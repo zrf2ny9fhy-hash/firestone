@@ -412,7 +412,43 @@ struct LiveWidget: View {
     }
 
     @ViewBuilder private var column: some View {
-        if !lobby, let player { liveColumn(player) } else { legacyColumn }
+        if lobby, let deck = model.selected { lobbyColumn(deck) }
+        else if !lobby, let player { liveColumn(player) }
+        else { legacyColumn }
+    }
+
+    /// Tournament deck-select screen: right-side flat decklist like Firestone's overlay
+    /// (winrate row, cost/name/count list — no "Choose Your Deck" prompt or zone headers).
+    private func lobbyColumn(_ deck: LiveDeck) -> some View {
+        let rows = zones.first?.cards ?? []
+        let totals = model.previewTotals
+        return VStack(spacing: 0) {
+            HStack(spacing: 5) {
+                Text("Deck's winrate").font(FSFont.ui(11, weight: .semibold)).foregroundStyle(TrackerColors.blue).lineLimit(1)
+                Spacer(minLength: 0)
+                if let t = totals, t.games > 0 {
+                    Text(t.winRateLabel).foregroundStyle(FS.win)
+                    Text("\(t.wins) / \(t.losses)").foregroundStyle(.white)
+                } else {
+                    Text("–").foregroundStyle(FS.textDim)
+                    Text("0 / 0").foregroundStyle(FS.textDim)
+                }
+            }.font(FSFont.ui(11, weight: .bold)).monospacedDigit().padding(.horizontal, 6).frame(height: 29)
+            .background(TrackerColors.panelAlt)
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 2) {
+                    ForEach(rows, id: \.self) { card in
+                        let ref = library.card(named: card.name)
+                        FirestoneDeckCardRow(artID: ref?.id, cost: card.cost, name: card.name, count: card.count,
+                                             isLegendary: (ref?.rarity ?? "").lowercased() == "legendary",
+                                             rarity: ref?.rarity, height: 26)
+                    }
+                }
+            }
+        }
+        .background(TrackerColors.panel.opacity(0.93)).clipShape(RoundedRectangle(cornerRadius: 7))
+        .frame(maxHeight: .infinity, alignment: .top)
+        .simultaneousGesture(drag)
     }
 
     private func liveColumn(_ player: Int) -> some View {
