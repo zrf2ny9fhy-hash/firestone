@@ -308,6 +308,63 @@ final class TrackerStatDatabase {
 
     /// Dimension-filtered statistics from actual match history.
     /// `mode` is "Standard"/"Wild" or nil (all); `days` nil = all time; `rank` nil = all ranks.
+    struct OpeningRate {
+        let games: Int
+        let kept: Double
+        let impact: Double?
+    }
+
+    func liveMatchup(deckID:String,opponent:String) -> TrackerStatTotals? {
+        guard let db else { return nil }
+        var stmt:OpaquePointer?
+        let sql = "SELECT SUM(won), COUNT(*) FROM match_results WHERE deck_id=? AND opponent_class=?"
+        guard sqlite3_prepare_v2(db,sql,-1,&stmt,nil) == SQLITE_OK else { return nil }
+        defer { sqlite3_finalize(stmt) }
+        sqlite3_bind_text(stmt,1,deckID,-1,transient)
+        sqlite3_bind_text(stmt,2,opponent,-1,transient)
+        guard sqlite3_step(stmt) == SQLITE_ROW else { return nil }
+        let wins = Int(sqlite3_column_int(stmt,0)), all = Int(sqlite3_column_int(stmt,1))
+        return TrackerStatTotals(wins:wins,losses:all-wins)
+    }
+
+    func openingRates(deckID:String) -> [String:OpeningRate] {
+        guard let db else { return [:] }
+        var stmt:OpaquePointer?
+        let sql = "SELECT card, COUNT(*), AVG(kept), AVG(CASE WHEN kept=1 THEN won END)-AVG(CASE WHEN kept=0 THEN won END) FROM live_openings WHERE deck=? GROUP BY card"
+        guard sqlite3_prepare_v2(db,sql,-1,&stmt,nil) == SQLITE_OK else { return [:] }
+        defer { sqlite3_finalize(stmt) }
+        sqlite3_bind_text(stmt,1,deckID,-1,transient)
+        var rates = [String:OpeningRate]()
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            let id = String(cString:sqlite3_column_text(stmt,0))
+            rates[id] = OpeningRate(games:Int(sqlite3_column_int(stmt,1)),kept:100*sqlite3_column_double(stmt,2),
+                impact:sqlite3_column_type(stmt,3) == SQLITE_NULL ? nil : 100*sqlite3_column_double(stmt,3))
+        }
+        return rates
+    }
+
+    func finishLive(key:String,deck:DeckSummary,won:Bool,opponent:String?,turns:Int,duration:Int?,first:Bool?,decisions:[String:Bool] = [:]) -> TrackerStatRecord? {
+        guard let db,sqlite3_exec(db,"BEGIN IMMEDIATE",nil,nil,nil) == SQLITE_OK else { return nil }
+        var committed = false
+        defer { if !committed { exec("ROLLBACK") } }
+        exec("CREATE TABLE IF NOT EXISTS live_receipts (game_key TEXT PRIMARY KEY)")
+        guard sqlite3_exec(db,"INSERT OR IGNORE INTO live_receipts VALUES ("+sqlString(key)+")",nil,nil,nil) == SQLITE_OK,
+              sqlite3_changes(db) == 1 else { return record(deckID:deck.id,mode:deck.format,rank:deck.rank) }
+        exec("CREATE TABLE IF NOT EXISTS live_openings (game_key TEXT, deck TEXT, card TEXT, kept INTEGER, won INTEGER, PRIMARY KEY(game_key,card))")
+        for (card,kept) in decisions {
+            let insert = "INSERT INTO live_openings VALUES (\(sqlString(key)),\(sqlString(deck.id)),\(sqlString(card)),\(kept ? 1 : 0),\(won ? 1 : 0))"
+            guard sqlite3_exec(db,insert,nil,nil,nil) == SQLITE_OK else { return nil }
+        }
+        let before = record(deckID:deck.id,mode:deck.format,rank:deck.rank)
+        let previous = filteredMatchSummary(mode:nil,days:nil,rank:nil,deckID:deck.id)?.games ?? 0
+        guard let updated = recordResult(deck,won:won,opponentClass:opponent,turns:turns,durationSeconds:duration,wentFirst:first),
+              updated.wins+updated.losses == (before?.wins ?? 0)+(before?.losses ?? 0)+1,
+              filteredMatchSummary(mode:nil,days:nil,rank:nil,deckID:deck.id)?.games == previous+1,
+              sqlite3_exec(db,"COMMIT",nil,nil,nil) == SQLITE_OK else { return nil }
+        committed = true
+        return updated
+    }
+
     func filteredTotals(deckID: String, mode: String?, days: Int?, rank: String?) -> TrackerStatTotals? {
         guard let db else { return nil }
         var whereParts = ["deck_id=\(sqlString(deckID))"]

@@ -144,6 +144,7 @@ struct SecretHelperOverlay: View {
     let state: TrackerSecretHelperSeed
     @Binding var hoveredId: String?
     @Binding var pinnedId: String?
+    var externalDetail: ((String?,CGFloat) -> Void)? = nil
 
     @State private var collapsed = false
     @State private var activeRowMidY: CGFloat?
@@ -180,9 +181,11 @@ struct SecretHelperOverlay: View {
         .coordinateSpace(name: "secretHelper")
         .onPreferenceChange(SecretActiveRowMidYKey.self) { y in
             if y > 0 { activeRowMidY = y }
+            externalDetail?(activeId,y)
         }
+        .onChange(of:activeId) { id in externalDetail?(id,activeRowMidY ?? -1) }
         .overlay(alignment: .topLeading) {
-            if let active {
+            if externalDetail == nil, let active {
                 TrackerCardDetailOverlay(name: active.name, cardID: active.id, tokenIDs: [])
                     .background(GeometryReader { g in
                         Color.clear.preference(key: SecretDetailHeightKey.self, value: g.size.height)
@@ -244,7 +247,7 @@ struct SecretHelperOverlay: View {
                 if focused {
                     GeometryReader { geo in
                         Color.clear.preference(key: SecretActiveRowMidYKey.self,
-                                               value: geo.frame(in: .named("secretHelper")).midY)
+                                               value: geo.frame(in: .named(externalDetail == nil ? "secretHelper" : "liveSecrets")).midY)
                     }
                 }
             }

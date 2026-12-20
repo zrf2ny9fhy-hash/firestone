@@ -1,0 +1,600 @@
+import SwiftUI
+import AppKit
+
+@MainActor
+final class LiveOverlay: ObservableObject {
+    static let shared = LiveOverlay()
+    static let related: [String:[String]] = {
+        for root in FSResources.roots {
+            let url = root.appendingPathComponent("ReferenceLibrary/live_related.json")
+            if let data = try? Data(contentsOf:url),
+               let map = try? JSONDecoder().decode([String:[String]].self,from:data) { return map }
+        }
+        return [:]
+    }()
+    @Published var state = LiveSnapshot()
+    @Published var rates = [String:TrackerStatDatabase.OpeningRate]()
+    @Published var matchup: TrackerStatTotals?
+    @Published var previewTotals: TrackerStatTotals?
+    @Published var record: TrackerStatRecord?
+    private var activeKey = ""
+    private var liveDeck: DeckSummary?
+    private var confirmed = false
+    @Published var enabled = true
+    @Published var locked = false
+    @Published var dismissID = 0
+    private var outside: Any?
+    @Published var manualCode: String? { didSet { updatePreview() } }
+    private func updatePreview() {
+        guard state.scene == "TOURNAMENT", let deck = selected else { previewTotals = nil; return }
+        previewTotals = TrackerStatDatabase.shared.modeTotals(deckID:"live-"+deck.code,mode:deck.format)
+    }
+    @Published var hidden = Set<Int>()
+    @Published var positions = [Int:CGPoint]()
+    private var detail: NSPanel?
+    private var detailSlot: Int?
+    private var panels = [Int:NSPanel]()
+    private var task: Task<Void,Never>?
+    private let feed = LiveFeed()
+    private(set) var catalog = [String:RefCard]()
+    var selected: LiveDeck? {
+        if state.scene == "TOURNAMENT", let code = manualCode {
+            return state.decks.decks.values.first { $0.code == code }
+        }
+        return state.queuedDeck
+    }
+
+    func start(_ library: ReferenceLibraryBackend) {
+        guard task == nil else { return }
+        outside = NSEvent.addGlobalMonitorForEvents(matching:[.leftMouseDown,.rightMouseDown]) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.panels.values.contains(where: \.isVisible) else { return }
+                self.dismissID += 1
+            }
+        }
+        task = Task {
+            var generation = -1
+            let root = URL(fileURLWithPath: "/Applications/Hearthstone/Logs")
+            while !Task.isCancelled {
+                if generation != library.dataGeneration || (catalog.isEmpty && library.data != nil) {
+                    generation = library.dataGeneration
+                    catalog = Dictionary((library.data?.cards ?? []).map { ($0.id,$0) }, uniquingKeysWith: { a,_ in a })
+                    objectWillChange.send()
+                }
+                if enabled, let next = await feed.poll(root: root) {
+                    if next.session != state.session || next.scene != state.scene ||
+                        next.decks.selected != state.decks.selected { manualCode = nil }
+                    if next.session != state.session || next.match.serial != state.match.serial { hidden = [] }
+                    state = next
+                    updatePreview()
+                    refreshWidgets()
+                    capture(next)
+                }
+                let area = enabled && !state.phase.isEmpty ? Self.gameRect() : nil
+                present(area, library: library)
+                try? await Task.sleep(nanoseconds: 500_000_000)
+            }
+        }
+    }
+
+    // Arm writes only after this process has witnessed a live game with a matching opening list.
+    private func capture(_ next:LiveSnapshot) {
+        let match = next.match
+        let key = URL(fileURLWithPath:next.session).lastPathComponent + "-" + match.startStamp
+        if activeKey != key {
+            activeKey = key
+            liveDeck = nil
+            record = nil
+            rates = [:]
+            matchup = nil
+            confirmed = false
+        }
+        guard match.constructed, let me = match.me else { return }
+        if match.phase == .ended {
+            if confirmed, let deck = liveDeck,let won = match.outcome {
+                record = TrackerStatDatabase.shared.finishLive(key:key,deck:deck,won:won,
+                    opponent:match.classes[3-me],turns:match.turn,duration:match.duration,first:match.firstPlayer.map { $0 == me },decisions:match.decisions)
+                confirmed = false
+            }
+            return
+        }
+        guard !confirmed, next.scene == "GAMEPLAY", match.phase == .mulligan || match.phase == .battle,
+              match.turn <= 2, let deck = next.queuedDeck, match.remaining(deck) != nil,
+              match.cards(me,"DECK").count > 0, !catalog.isEmpty else { return }
+        let cards = deck.cards.map { id,count in
+            let c = catalog[id]
+            return DeckCard(id:id,name:c?.name ?? id,cost:c?.cost ?? 0,count:count,rarity:c?.rarity ?? "",isLegendary:c?.rarity?.uppercased() == "LEGENDARY")
+        }
+        let summary = DeckSummary(id:"live-"+deck.code,deckName:deck.name,archetype:"",heroClass:match.classes[me] ?? "",
+            format:match.format.isEmpty ? deck.format : match.format,rank:match.type == "GT_RANKED" ? "Unknown" : "Unranked",
+            totalGames:0,totalWins:0,daysAgo:0,usedLabel:"Live",cards:cards,replays:[])
+        liveDeck = summary
+        confirmed = true
+        record = TrackerStatDatabase.shared.recognize(summary)
+        rates = TrackerStatDatabase.shared.openingRates(deckID:summary.id)
+        if let opponent = match.classes[3-me] { matchup = TrackerStatDatabase.shared.liveMatchup(deckID:summary.id,opponent:opponent) }
+    }
+
+    static func gameRect() -> CGRect? {
+        guard let game = NSWorkspace.shared.frontmostApplication,
+              game.bundleURL?.lastPathComponent.lowercased() == "hearthstone.app",
+              let primary = NSScreen.screens.first,
+              let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly,.excludeDesktopElements], kCGNullWindowID) as? [[String:Any]]
+        else { return nil }
+        return windows.compactMap { item -> CGRect? in
+            guard item[kCGWindowOwnerPID as String] as? Int32 == game.processIdentifier,
+                  let bounds = item[kCGWindowBounds as String] as? [String:CGFloat],
+                  let x = bounds["X"], let y = bounds["Y"], let w = bounds["Width"], let h = bounds["Height"],
+                  w > 600, h > 400 else { return nil }
+            return CGRect(x:x,y:primary.frame.maxY-y-h,width:w,height:h)
+        }.max { $0.width*$0.height < $1.width*$1.height }
+    }
+
+    func showDetail(slot:Int, mid:CGFloat, ref:RefCard?) {
+        guard let ref, mid > 0, let host = panels[slot], host.isVisible, !locked else {
+            if detailSlot == slot { detail?.orderOut(nil); detailSlot = nil }
+            return
+        }
+        let tokens = Array((Self.related[ref.id] ?? TrackerArt.relatedTokens[ref.name] ?? []).prefix(2))
+        let width = CGFloat(264 + 162*tokens.count)
+        let frame = host.frame
+        let rect = CGRect(x:slot == 0 ? frame.minX-width-5 : frame.maxX+5,
+                          y:frame.maxY-mid-204,width:width,height:408)
+        let window = detail ?? NSPanel(contentRect:rect,styleMask:[.nonactivatingPanel,.borderless],backing:.buffered,defer:false)
+        window.ignoresMouseEvents = true
+        window.isOpaque = false
+        window.hidesOnDeactivate = false
+        window.backgroundColor = .clear
+        window.hasShadow = false
+        window.level = .floating
+        window.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary]
+        let view = NSHostingView(rootView:TrackerCardDetailOverlay(name:ref.name,cardID:ref.id,tokenIDs:tokens))
+        view.sizingOptions = []
+        window.contentView = view
+        window.setFrame(rect,display:true)
+        window.orderFrontRegardless()
+        detail = window
+        detailSlot = slot
+    }
+
+    private func counterItems(_ player:Int) -> [TrackerCounterSeed] {
+        let match = state.match
+        let sources = [("CORPSES","Corpses","skull"),("FATIGUE","Fatigue","fatigue"),("NUM_TIMES_EXCAVATED","Excavate","dig")]
+        var items: [TrackerCounterSeed] = sources.compactMap { key,label,icon in
+            guard let value = match.counters[player]?[key],value > 0 else { return nil }
+            return TrackerCounterSeed(id:key,label:label,value:key == "NUM_TIMES_EXCAVATED" ? "\(TrackerExcavateSeed.tier(for:value))/4" : String(value),cardID:nil,icon:icon,tooltip:label)
+        }
+        let played = (match.played[player] ?? []).compactMap { catalog[$0] }
+        if match.counters[player]?["NUM_TIMES_EXCAVATED"] == nil {
+            let digs = played.filter { ($0.mechanics ?? []).contains("EXCAVATE") ||
+                ($0.text ?? "").lowercased().contains("<b>excavate</b>") }
+            if let last = digs.last {
+                items.append(.init(id:"dig",label:"Excavate",value:"\(TrackerExcavateSeed.tier(for:digs.count))/4",
+                                   cardID:last.id,icon:nil,tooltip:"Played cards with Excavate"))
+            }
+        }
+        let schools = Set(played.filter { $0.type.uppercased() == "SPELL" }.compactMap(\.spellSchool))
+        if !schools.isEmpty {
+            items.append(.init(id:"schools",label:"Schools",value:String(schools.count),cardID:played.last(where:{$0.spellSchool != nil})?.id,icon:nil,tooltip:schools.sorted().joined(separator:", ")))
+        }
+        for (id,e) in match.entities.sorted(by:{$0.key<$1.key}) where e.owner == player && e.zone == "SECRET" && e.goal > 0 && !e.card.isEmpty && !e.concealed {
+            items.append(.init(id:"quest-\(id)",label:"Quest",value:"\(e.progress)/\(e.goal)",cardID:e.card,icon:nil,tooltip:catalog[e.card]?.name))
+        }
+        return items
+    }
+
+    private(set) var widgets = [Int:TrackerCounterSeed]()
+    private(set) var effects = TrackerGlobalEffectsSeed(player:[],opponent:[])
+    private func refreshWidgets() {
+        var result = [Int:TrackerCounterSeed]()
+        let m = state.match
+        guard let me = m.me, m.constructed, m.phase == .battle else {
+            widgets = [:]
+            effects = .init(player:[],opponent:[])
+            return
+        }
+        for player in [me,3-me] {
+            for (i,item) in counterItems(player).prefix(8).enumerated() {
+                result[(player == me ? 10 : 20)+i] = item
+            }
+        }
+        widgets = result
+        func global(_ who:Int) -> [TrackerGlobalEffectCardSeed] {
+            var seen = Set<String>()
+            return (m.played[who] ?? []).compactMap { id in
+                guard let c = catalog[id], seen.insert(id).inserted,
+                      let text = c.text, refPlainText(text).lowercased().contains("rest of the game") else { return nil }
+                return TrackerGlobalEffectCardSeed(id:id,label:c.name,effect:nil,cardID:id,tooltip:refPlainText(text))
+            }
+        }
+        effects = .init(player:global(me),opponent:global(3-me))
+    }
+
+    func present(_ area: CGRect?, library: ReferenceLibraryBackend) {
+        if area == nil || locked || state.phase.isEmpty || (detailSlot == 6 && state.match.secretIDs().isEmpty) || detailSlot.map({hidden.contains($0)}) == true { detail?.orderOut(nil) }
+        let current = Set(0...7).union(widgets.keys)
+        for (key,panel) in panels where !current.contains(key) && panel.isVisible { panel.orderOut(nil) }
+        for slot in current.sorted() {
+            let battle = state.match.phase == .battle && state.scene == "GAMEPLAY"
+            let hasSecrets = !state.match.secretIDs().isEmpty && ["Wild","Standard"].contains(state.match.format) && state.match.me.flatMap { state.match.hero(3-$0) }?.isEmpty == false
+            guard slot != 7 || !effects.player.isEmpty || !effects.opponent.isEmpty,
+                  slot != 6 || hasSecrets, let area, !state.phase.isEmpty, !hidden.contains(slot),
+                  slot == 0 || battle || ((slot == 1 || slot == 2) && state.scene == "GAMEPLAY") else {
+                panels[slot]?.orderOut(nil)
+                continue
+            }
+            let w = min(250,max(175,area.width*0.18))
+            let h = min(790,area.height*0.79)
+            let anchor = positions[slot] ?? .zero
+            var rect = CGRect(x:slot == 0 ? area.maxX-w-8 : area.minX+8, y:area.midY-h/2, width:w,height:h)
+            if slot == 1 && !battle { rect.size.width = min(330,area.width*0.28) }
+            if slot == 2 {
+                let width = min(area.width-2*w-24, battle ? 300 : 450)
+                let height: CGFloat = battle ? 105 : 209
+                rect = CGRect(x:area.midX-width/2,y:battle ? area.minY+12 : area.maxY-height-32,width:width,height:height)
+            }
+            if slot == 3 { rect = area }
+            if slot == 4 || slot == 5 {
+                rect = CGRect(x:area.midX+area.height*0.495-29,y:area.midY+(slot == 4 ? 27 : -101),width:58,height:70)
+            }
+            if slot == 6 { rect = CGRect(x:area.minX+w+15,y:area.maxY-470,width:227,height:420) }
+            if slot == 7 { rect = CGRect(x:area.midX-135,y:area.minY+113,width:270,height:170) }
+            if slot >= 10 {
+                let i = slot % 10
+                let x = CGFloat(i%4)*66
+                let y = CGFloat(i/4)*72
+                rect = CGRect(x:area.minX+w+16+x,y:slot >= 20 ? area.maxY-105-y : area.minY+20+y,width:60,height:70)
+            }
+            rect.origin.x = min(area.maxX-rect.width,max(area.minX,rect.minX+anchor.x))
+            rect.origin.y = min(area.maxY-rect.height,max(area.minY,rect.minY+anchor.y))
+            let window: NSPanel
+            if let existing = panels[slot] { window = existing }
+            else {
+                window = NSPanel(contentRect: rect, styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
+                window.isOpaque = false
+                window.backgroundColor = .clear
+                window.level = .floating
+                window.hasShadow = false
+                window.hidesOnDeactivate = false
+                window.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary,.ignoresCycle]
+                let view = NSHostingView(rootView: LiveWidget(model:self, slot:slot).environmentObject(library).preferredColorScheme(.dark))
+                view.sizingOptions = []
+                window.contentView = view
+                panels[slot] = window
+            }
+            window.ignoresMouseEvents = locked || slot == 3
+            if window.frame != rect.integral { window.setFrame(rect.integral,display:true) }
+            if !window.isVisible { window.orderFrontRegardless() }
+        }
+    }
+
+    func checkWindows(_ library: ReferenceLibraryBackend) -> Bool {
+        let bounds = CGRect(x:0,y:0,width:1152,height:720)
+        defer { present(nil,library:library) }
+        state.scene = "TOURNAMENT"
+        present(bounds,library:library)
+        guard panels.values.filter(\.isVisible).count == 1 else { return false }
+        state.scene = "GAMEPLAY"
+        state.match.type = "GT_RANKED"
+        state.match.me = 1
+        state.match.entities[25] = LiveEntity(owner:2, position:1, entered:1, zone:"HAND")
+        state.match.phase = .mulligan
+        present(bounds,library:library)
+        guard panels.values.filter(\.isVisible).count == 3 else { return false }
+        state.match.phase = .battle
+        present(bounds,library:library)
+        guard panels.values.filter(\.isVisible).count == 6, panels[3]?.ignoresMouseEvents == true,
+              panels[0]?.ignoresMouseEvents == false else { return false }
+        state.match.format = "Standard"
+        state.match.entities[26] = LiveEntity(owner:2,zone:"PLAY",type:"HERO",heroClass:"MAGE")
+        state.match.entities[27] = LiveEntity(owner:2,zone:"SECRET")
+        state.match.counters[1] = ["CORPSES":3]
+        refreshWidgets()
+        present(bounds,library:library)
+        guard panels[6]?.isVisible == true,panels[10]?.isVisible == true else { return false }
+        state.match.entities[27]?.zone = "GRAVEYARD"
+        state.match.counters = [:]
+        refreshWidgets()
+        present(bounds,library:library)
+        guard panels[6]?.isVisible == false,panels[10]?.isVisible == false else { return false }
+        locked = true
+        present(bounds,library:library)
+        guard panels.values.filter(\.isVisible).allSatisfy(\.ignoresMouseEvents) else { return false }
+        state.match.phase = .ended
+        present(bounds,library:library)
+        return panels.values.allSatisfy { !$0.isVisible }
+    }
+}
+
+struct LiveWidget: View {
+    @ObservedObject var model: LiveOverlay
+    let slot: Int
+    @EnvironmentObject private var library: ReferenceLibraryBackend
+    @State private var secretHover: String?
+    @State private var secretPin: String?
+    @State private var hovered: String?
+    @State private var pinned: String?
+    @State private var rowMid: CGFloat = -1
+    @State private var sort = 0
+    @State private var ascending = false
+    @State private var compact = false
+    @State private var dragStart: CGPoint?
+    private var match: LiveMatch { model.state.match }
+    private var lobby: Bool { model.state.scene == "TOURNAMENT" }
+    private var own: Bool { slot == 0 }
+    private var player: Int? { match.me.map { own ? $0 : 3-$0 } }
+
+    var body: some View {
+        Group {
+            if let item = model.widgets[slot] {
+                TrackerKnownCounterWidget(useWindowDrag:true,counter:item,isPlayer:slot<20)
+                    .simultaneousGesture(drag)
+            } else if slot == 7 {
+                TrackerGlobalEffectPanel(useWindowDrag:true,effects:model.effects)
+                    .frame(maxHeight:.infinity,alignment:.top).simultaneousGesture(drag)
+            } else if slot == 3 { markers }
+            else if slot == 4 || slot == 5 {
+                if let me = match.me {
+                    TrackerBoardAttackWidget(value:match.attack(slot == 4 ? 3-me : me)).gesture(drag)
+                }
+            } else if slot == 6 {
+                if let me = match.me, let hero = match.hero(3-me), !hero.isEmpty {
+                    ScrollView(showsIndicators:false) {
+                        SecretHelperOverlay(mode:match.format,opponentClass:hero,
+                            state:.init(secretCount:match.secretIDs().count,observations:match.observations),
+                            hoveredId:$secretHover,pinnedId:$secretPin,
+                            externalDetail: { id,y in model.showDetail(slot:slot,mid:y,ref:id.flatMap { model.catalog[$0] }) })
+                    }.coordinateSpace(name:"liveSecrets").simultaneousGesture(drag)
+                }
+            }
+            else if slot == 2 || (slot == 1 && match.phase == .mulligan) { center }
+            else if slot < 2 { column }
+        }
+        .foregroundStyle(TrackerColors.blue)
+        .font(FSFont.ui(12,weight:.semibold))
+        .onChange(of: model.state.phase + String(match.serial) + model.state.session) { _ in
+            hovered = nil; pinned = nil; secretHover = nil; secretPin = nil; compact = false
+        }
+        .onChange(of: model.dismissID) { _ in
+            pinned = nil; hovered = nil; secretHover = nil; secretPin = nil
+        }
+        .onChange(of: model.selected?.code) { _ in pinned = nil; hovered = nil }
+    }
+
+    private var drag: some Gesture {
+        DragGesture(minimumDistance: 3, coordinateSpace: .global)
+            .onChanged { event in
+                let start = dragStart ?? model.positions[slot] ?? .zero
+                dragStart = start
+                model.positions[slot] = CGPoint(x:start.x+event.translation.width,y:start.y-event.translation.height)
+            }.onEnded { _ in dragStart = nil }
+    }
+
+    private var column: some View {
+        VStack(spacing:2) {
+            HStack {
+                Image(systemName:"flame.fill").foregroundStyle(FS.accent)
+                Text(lobby ? "Choose Your Deck" : player.flatMap { match.displayNames[$0] } ?? (own ? "Player" : "Opponent")).lineLimit(1)
+                Spacer()
+                Button { withAnimation(.easeOut(duration:0.15)) { compact.toggle() } } label: {
+                    Image(systemName:compact ? "plus" : "minus")
+                }
+                Button { model.hidden.insert(slot) } label: { Image(systemName:"xmark") }
+            }.buttonStyle(.plain).padding(7).background(TrackerColors.panelAlt).gesture(drag)
+            if !compact {
+                if lobby {
+                    Menu(model.selected?.name ?? "Preview a deck") {
+                        ForEach(model.state.decks.decks.keys.sorted(),id:\.self) { id in
+                            if let deck = model.state.decks.decks[id] {
+                            Button(deck.name) { model.manualCode = deck.code }
+                            }
+                        }
+                    }.padding(.horizontal,5)
+                }
+                HStack {
+                    Text(lobby ? (model.selected?.format ?? "Waiting for queue") :
+                         own ? model.selected?.name ?? match.format : match.format)
+                        .lineLimit(1).foregroundStyle(FS.accent)
+                    Spacer()
+                    if !lobby, let player {
+                        Label("\(match.cards(player,"HAND").count)",systemImage:"rectangle.stack")
+                        Label("\(match.cards(player,"DECK").count)",systemImage:"square.stack.3d.up")
+                    }
+                    if own, let deck = model.selected {
+                        Button { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(deck.code,forType:.string) }
+                            label: { Image(systemName:"doc.on.doc") }.buttonStyle(.plain).help("Copy deck code")
+                    }
+                }.padding(6).background(Color(hex:0x1A2140))
+                if own, !lobby, let r = model.record {
+                    HStack {
+                        Text("Deck's winrate")
+                        Spacer()
+                        Text(r.wins+r.losses > 0 ? r.winRateLabel : "–")
+                        Text("\(r.wins)").foregroundStyle(TrackerColors.win)
+                        Text("/ \(r.losses)").foregroundStyle(TrackerColors.loss)
+                    }.padding(5)
+                }
+                if own, !lobby, let me = match.me, let opponent = match.classes[3-me], let stats = model.matchup {
+                    HStack {
+                        Text("vs " + refClassLabel(opponent))
+                        Spacer()
+                        Text(stats.games == 0 ? "–" : stats.winRateLabel)
+                        Text("\(stats.wins) / \(stats.losses)")
+                    }.padding(5)
+                }
+                if lobby, let deck = model.selected {
+                    let totals = model.previewTotals
+                    HStack {
+                        Text(deck.name).lineLimit(1)
+                        Spacer()
+                        Text(totals.flatMap { $0.games > 0 ? $0.winRateLabel : nil } ?? "–")
+                        Text("\(totals?.wins ?? 0) / \(totals?.losses ?? 0)")
+                    }.padding(5)
+                }
+                if !lobby && player == nil { Text("Waiting for player identity").padding(6) }
+                if lobby && model.selected == nil {
+                    Text("Choose a deck above or queue in Hearthstone.").padding(8)
+                } else {
+                ScrollView(showsIndicators:false) {
+                    VStack(spacing:2) {
+                        ForEach(zones) { zone in
+                            TrackerZoneBlock(zone:zone, highlightedNames:highlighted, focusRowKey:pinned ?? hovered,
+                                onHover: { key,_,inside in
+                                    if inside { hovered = key } else if hovered == key { hovered = nil }
+                                }, onTap: { key,_ in pinned = pinned == key ? nil : key })
+                        }
+                    }
+                }
+                }
+            }
+        }
+        .coordinateSpace(name:"trackerBattle")
+        .onPreferenceChange(TrackerActiveRowMidYKey.self) { y in
+            rowMid = y
+            model.showDetail(slot:slot,mid:y,ref:focused)
+        }
+        .onChange(of:pinned ?? hovered) { _ in model.showDetail(slot:slot,mid:rowMid,ref:focused) }
+        .onChange(of:compact) { _ in pinned = nil; hovered = nil }
+        .simultaneousGesture(TapGesture().onEnded { if hovered == nil { pinned = nil } })
+        .background(TrackerColors.panel.opacity(0.93)).clipShape(RoundedRectangle(cornerRadius:7))
+        .frame(maxHeight:.infinity,alignment:.top)
+    }
+
+    private var focused: RefCard? {
+        guard let key = pinned ?? hovered else { return nil }
+        for zone in zones {
+            if let card = zone.cards.first(where:{ zone.id+"|"+$0.id == key }) { return library.card(named:card.name) }
+        }
+        return nil
+    }
+    private var highlighted: Set<String> {
+        guard let card = focused else { return [] }
+        let linked = (LiveOverlay.related[card.id] ?? []).compactMap { model.catalog[$0]?.name }
+        return Set((linked + (TrackerArt.relatedNames[card.name] ?? [])).map { $0.lowercased() })
+    }
+
+    private func zone(_ name:String, _ counts:[String:Int], total:Int, shaded:Bool = false) -> TrackerZoneSeed {
+        var rows = counts.map { id,n in
+            let ref = model.catalog[id]
+            return TrackerCardSeed(name:ref?.name ?? id,cost:ref?.cost ?? 0,count:n,marker:nil)
+        }.sorted { ($0.cost,$0.name) < ($1.cost,$1.name) }
+        let unknown = total-counts.values.reduce(0,+)
+        if unknown > 0 { rows.append(.init(name:"Unknown card",cost:0,count:unknown,marker:nil)) }
+        return TrackerZoneSeed(id:name,label:name,total:total,cards:rows,shaded:shaded,showTotal:true)
+    }
+
+    private var zones:[TrackerZoneSeed] {
+        if lobby {
+            guard let deck = model.selected else { return [] }
+            return [zone("Deck",deck.cards,total:deck.cards.values.reduce(0,+))]
+        }
+        guard let player else { return [] }
+        var result = [TrackerZoneSeed]()
+        let remaining = own ? model.selected.flatMap { match.remaining($0) } : nil
+        result.append(zone("Deck",remaining ?? [:],total:match.cards(player,"DECK").count))
+        for (key,title) in [("HAND","Hand"),("PLAY","Board"),("SECRET","Secrets"),("GRAVEYARD","Other")] {
+            let cards = match.cards(player,key).filter { key != "SECRET" || $0.goal == 0 }
+            guard !cards.isEmpty else { continue }
+            let visible = cards.filter { !$0.concealed && !$0.card.isEmpty && (own || key == "PLAY" || key == "GRAVEYARD") }
+            let groups = Dictionary(grouping:visible) { e in
+                e.card + "|" + (key == "GRAVEYARD" && e.type == "MINION" ? "skull" : e.generated ? "gift" : "")
+            }
+            var rows: [TrackerCardSeed] = groups.values.compactMap { group in
+                guard let e = group.first else { return nil }
+                let ref = model.catalog[e.card]
+                let mark = key == "GRAVEYARD" && e.type == "MINION" ? "skull" : e.generated ? "gift" : nil
+                return TrackerCardSeed(name:ref?.name ?? e.card,cost:ref?.cost ?? 0,count:group.count,marker:mark)
+            }
+            rows.sort { ($0.cost,$0.name) < ($1.cost,$1.name) }
+            if cards.count > visible.count {
+                rows.append(.init(name:"Unknown card",cost:0,count:cards.count-visible.count,marker:nil))
+            }
+            result.append(.init(id:title,label:title,total:cards.count,cards:rows,shaded:key=="GRAVEYARD",showTotal:true))
+        }
+        return result
+    }
+
+    @ViewBuilder private var center: some View {
+        if match.phase == .mulligan {
+            VStack(spacing:4) {
+                Text(slot == 1 ? "Deck mulligan overview" : "Starting Hand · Personal history").foregroundStyle(FS.accent)
+                    .frame(maxWidth:.infinity).contentShape(Rectangle()).gesture(drag)
+                HStack {
+                    ForEach(0..<3,id:\.self) { i in
+                        Button(["Kept%","Cost","Impact"][i] + (sort == i ? (ascending ? " ↑" : " ↓") : "")) {
+                            ascending = sort == i ? !ascending : i == 1
+                            sort = i
+                        }.frame(maxWidth:.infinity)
+                    }
+                }.buttonStyle(.plain)
+                ScrollView(showsIndicators:false) {
+                ForEach(opening, id:\.self) { id in
+                    let rate = model.rates[id]
+                    let card = model.catalog[id]
+                    HStack {
+                        Text(rate.map { String(format:"%.1f%%",$0.kept) } ?? "–").frame(width:54)
+                        FirestoneDeckCardRow(artID:id,cost:card?.cost ?? 0,name:card?.name ?? id,
+                            count:slot == 1 ? model.selected?.cards[id] ?? 1 : match.opening.values.filter{$0 == id}.count,
+                            isLegendary:card?.rarity?.uppercased()=="LEGENDARY",rarity:card?.rarity,height:25)
+                        Text(rate?.impact.map { String(format:"%+.1f",$0) } ?? "–").frame(width:49)
+                    }.help("Opening hands: \(rate?.games ?? 0)")
+                }
+                }
+                if model.rates.isEmpty { Text("No personal samples yet").font(FSFont.ui(10)) }
+            }.padding(9).background(TrackerColors.panel.opacity(0.94),in:RoundedRectangle(cornerRadius:7))
+        } else {
+            TimelineView(.periodic(from: .now, by:1)) { ctx in
+                let seconds = max(0,Int(ctx.date.timeIntervalSince(match.started)))
+                if let me = match.me {
+                    let active = match.activePlayer
+                    TrackerTimerPanel(timer:.init(turn:match.turn,turnTime:clock(seconds),
+                        playerName:"Player",opponentName:"Opponent",
+                        playerTurnTime:active == me ? clock(seconds) : "–",
+                        opponentTurnTime:active == 3-me ? clock(seconds) : "–",
+                        playerTotalTime:clock((match.elapsed[me] ?? 0)+(active == me ? seconds : 0)),
+                        opponentTotalTime:clock((match.elapsed[3-me] ?? 0)+(active == 3-me ? seconds : 0)),
+                        playerWentFirst:match.firstPlayer.map { $0 == me })).gesture(drag)
+                }
+            }
+        }
+    }
+    private var opening: [String] {
+        func value(_ id:String) -> Double? {
+            if sort == 1 { return model.catalog[id]?.cost.map(Double.init) }
+            return sort == 0 ? model.rates[id]?.kept : model.rates[id]?.impact
+        }
+        let ids = slot == 1 ? Set(model.selected?.cards.keys.map { $0 } ?? []) : Set(match.opening.values)
+        return ids.sorted {
+            let a = value($0), b = value($1)
+            if a == b { return $0 < $1 }
+            guard let a, let b else { return a != nil }
+            return ascending ? a < b : a > b
+        }
+    }
+
+    private func clock(_ n:Int) -> String { String(format:"%02d:%02d",n/60,n%60) }
+    @ViewBuilder private var markers: some View {
+        if let me = match.me {
+            GeometryReader { geo in
+                let hand = match.cards(3-me,"HAND")
+                let gap = min(geo.size.height*0.074,geo.size.width*0.38/CGFloat(max(1,hand.count)))
+                ForEach(Array(hand.enumerated()),id:\.offset) { i,e in
+                    let x = CGFloat(i)-CGFloat(hand.count-1)/2
+                    Text(e.entered > 0 ? "\((e.entered+1)/2)" : "–")
+                        .frame(width:23,height:23).background(TrackerColors.panel,in:Circle())
+                        .overlay(Circle().stroke(TrackerColors.blue,lineWidth:1.5))
+                        .position(x:geo.size.width*0.5+x*gap-geo.size.height*0.045,y:geo.size.height*0.115+x*x*1.4)
+                }
+                let board = match.cards(3-me,"PLAY").filter { $0.type == "MINION" }
+                ForEach(Array(board.enumerated()),id:\.offset) { i,e in
+                    let x = CGFloat(i)-CGFloat(board.count-1)/2
+                    Text("\((e.entered+1)/2)")
+                        .frame(width:23,height:23).background(TrackerColors.panel,in:Circle())
+                        .overlay(Circle().stroke(TrackerColors.blue,lineWidth:1.5))
+                        .opacity(e.entered > 0 ? 1 : 0)
+                        .position(x:geo.size.width/2+x*geo.size.height*0.13,y:geo.size.height*0.325)
+                }
+            }
+        }
+    }
+}

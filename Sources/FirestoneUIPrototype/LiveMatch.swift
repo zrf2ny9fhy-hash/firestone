@@ -1,0 +1,325 @@
+import Foundation
+
+struct LiveDeck: Equatable {
+    let name: String
+    let code: String
+    let cards: [String:Int]
+    let format: String
+
+    static let ids: [String:String] = {
+        for root in FSResources.roots {
+            let url = root.appendingPathComponent("ReferenceLibrary/deck_ids.json")
+            if let data = try? Data(contentsOf: url),
+               let map = try? JSONDecoder().decode([String:String].self, from: data) { return map }
+        }
+        return [:]
+    }()
+
+    static func decode(_ code: String, name: String) -> LiveDeck? {
+        guard let data = Data(base64Encoded: code) else { return nil }
+        var index = 0
+        func read() -> Int? {
+            var result = 0
+            for shift in stride(from: 0, through: 28, by: 7) {
+                guard index < data.count else { return nil }
+                let b = data[index]
+                index += 1
+                result |= Int(b & 127) << shift
+                if b < 128 { return result }
+            }
+            return nil
+        }
+        guard read() == 0, read() == 1, let format = read(), let heroes = read(), (1...5).contains(heroes) else { return nil }
+        for _ in 0..<heroes { guard read() != nil else { return nil } }
+        var cards = [String:Int]()
+        for copies in 1...3 {
+            guard let count = read(), count <= 100 else { return nil }
+            for _ in 0..<count {
+                guard let dbf = read(), let n = copies == 3 ? read() : copies, (1...100).contains(n) else { return nil }
+                cards[ids[String(dbf)] ?? "#\(dbf)", default: 0] += n
+            }
+        }
+        guard !cards.isEmpty else { return nil }
+        return LiveDeck(name: name, code: code, cards: cards, format: [1:"Wild",2:"Standard",3:"Twist"][format] ?? "")
+    }
+}
+
+struct LiveDeckLog {
+    var decks = [String:LiveDeck]()
+    var selectionStamp = ""
+    var selected: LiveDeck?
+    private var finding = false
+    private var name = ""
+    private var key = ""
+    mutating func consume(_ line: String) {
+        let fields = line.split(separator: " ", maxSplits: 2)
+        guard fields.count == 3 else { return }
+        let body = fields[2].trimmingCharacters(in: .whitespacesAndNewlines)
+        if body.hasSuffix("With Deck:") || body == "Deck Contents Received:" {
+            finding = body == "Finding Game With Deck:"
+            if finding { selected = nil; selectionStamp = String(fields[1]) }
+            name = ""; key = ""
+        } else if body.hasPrefix("### ") { name = String(body.dropFirst(4)) }
+        else if body.hasPrefix("# Deck ID: ") { key = String(body.dropFirst(11)) }
+        else if !name.isEmpty, let deck = LiveDeck.decode(body, name: name) {
+            decks[key.isEmpty ? name : key] = deck
+            if finding { selected = deck }
+            finding = false
+            name = ""
+        }
+    }
+}
+
+struct LiveEntity: Equatable {
+    var owner = 0, position = 0, entered = 0, attack = 0
+    var zone = "", card = "", type = "", original = ""
+    var progress = 0, goal = 0
+    var heroClass = ""
+    var knownReturn = false
+    var generated = false, concealed = false
+    var isCard: Bool { !["GAME","PLAYER","ENCHANTMENT","HERO","HERO_POWER"].contains(type) }
+}
+
+struct LiveMatch {
+    enum Phase: String { case waiting, mulligan, battle, ended }
+    var phase = Phase.waiting
+    var type = "", format = ""
+    var me: Int?
+    var counters = [Int:[String:Int]]()
+    private var players = [Int:Int]()
+    private var aliases = [String:Int]()
+    func hero(_ player:Int) -> String? {
+        entities.values.first { $0.owner == player && $0.zone == "PLAY" && $0.type == "HERO" }?.heroClass
+    }
+    var turn = 0
+    var started = Date()
+    var serial = 0
+    var firstPlayer: Int?
+    var elapsed = [Int:Int]()
+    var played = [Int:[String]]()
+    var opening = [Int:String]()
+    var decisions = [String:Bool]()
+    var outcome: Bool?
+    var previousStart = ""
+    var startStamp = ""
+    var duration: Int?
+    var displayNames = [Int:String]()
+    var classes = [Int:String]()
+    var startDate: Date?
+    var activePlayer: Int? { firstPlayer.map { turn % 2 == 1 ? $0 : 3-$0 } }
+    private var blockDepth = 0
+    private var playID: Int?
+    private var secretsAtPlay = Set<Int>()
+    private var secretTriggered = false
+    var observations = [String]()
+    func secretIDs() -> Set<Int> {
+        guard let me else { return [] }
+        return Set(entities.compactMap { id,e in
+            e.owner != me && e.owner > 0 && e.zone == "SECRET" && e.goal == 0 && e.isCard ? id : nil
+        })
+    }
+    func attack(_ player:Int) -> Int {
+        cards(player,"PLAY").filter { ["MINION","WEAPON"].contains($0.type) }.reduce(0) { $0 + $1.attack }
+    }
+    private func logDate(_ line:String) -> Date {
+        let fields = line.dropFirst(2).prefix(8).split(separator:":").compactMap { Int($0) }
+        guard fields.count == 3,let time = Calendar.current.date(bySettingHour:fields[0],minute:fields[1],second:fields[2],of:Date()) else { return Date() }
+        return time.timeIntervalSinceNow > 60 ? time.addingTimeInterval(-86400) : time
+    }
+    private mutating func completePlay() {
+        defer { playID = nil }
+        guard let id = playID, let e = entities[id], e.owner > 0, !e.card.isEmpty, !e.concealed,
+              e.zone != "HAND", e.zone != "DECK", e.zone != "SECRET" || e.owner == me || e.goal > 0 else { return }
+        played[e.owner,default:[]].append(e.card)
+        if e.owner == me && !secretTriggered && !secretsAtPlay.isEmpty && secretsAtPlay == secretIDs() {
+            if e.type == "SPELL" { observations.append("spell_cast_no_trigger") }
+            if e.type == "MINION" { observations.append("minion_played_no_trigger") }
+        }
+    }
+    var entities = [Int:LiveEntity]()
+    private var focus: Int?
+    private var localCandidates = Set<Int>()
+    private var masked = Set<Int>()
+    var constructed: Bool { ["GT_RANKED","GT_CASUAL","GT_FRIENDLY"].contains(type) }
+
+    private func number(_ s: String, _ key: String) -> Int? {
+        guard let r = s.range(of: key) else { return nil }
+        return Int(s[r.upperBound...].prefix(while: \.isNumber))
+    }
+    private func entity(_ s: String) -> Int? {
+        number(s, " id=") ?? number(s, "Entity=")
+    }
+
+    mutating func consume(_ line: String) {
+        if let r = line.range(of: "GameState.DebugPrintGame() - ") {
+            let s = line[r.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
+            if s.hasPrefix("GameType=") { type = String(s.dropFirst(9)) }
+            if s.hasPrefix("FormatType=FT_") { format = String(s.dropFirst(14)).capitalized }
+            if let id = number(s,"PlayerID="), let r = s.range(of:"PlayerName=") {
+                let name = String(s[r.upperBound...])
+                aliases[name] = id
+                if !name.hasPrefix("UNKNOWN") { displayNames[id] = name.components(separatedBy:"#")[0] }
+            }
+            if let id = number(s,"PlayerID="), s.contains("PlayerName=UNKNOWN HUMAN PLAYER") {
+                masked.insert(id)
+                if masked.count == 1 && (id == 1 || id == 2) { me = 3-id }
+                else { me = nil }
+            }
+            return
+        }
+        guard let r = line.range(of: "GameState.DebugPrintPower() - ") else { return }
+        let s = line[r.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
+        if s == "CREATE_GAME" {
+            let next = serial + 1
+            let previous = startStamp
+            self = LiveMatch()
+            previousStart = previous
+            serial = next
+            startStamp = String(line.dropFirst(2).prefix(16))
+            startDate = logDate(line)
+            return
+        }
+        guard serial > 0, phase != .ended else { return }
+        if !s.hasPrefix("tag=") { focus = nil }
+        if s.hasPrefix("BLOCK_START") {
+            if s.hasPrefix("BLOCK_START BlockType=PLAY ") && blockDepth == 0 {
+                playID = entity(s)
+                secretsAtPlay = secretIDs()
+                secretTriggered = false
+            }
+            blockDepth += 1
+            return
+        }
+        if s == "BLOCK_END" {
+            blockDepth = max(0,blockDepth-1)
+            if blockDepth == 0 { completePlay() }
+            return
+        }
+        if s.hasPrefix("Player EntityID="), let id = number(s,"EntityID="), let player = number(s,"PlayerID=") {
+            players[id] = player
+            focus = id
+            return
+        }
+        if s.hasPrefix("FULL_ENTITY") || s.hasPrefix("SHOW_ENTITY") || s.hasPrefix("CHANGE_ENTITY") {
+            guard let id = number(s, "Creating ID=") ?? entity(s) else { return }
+            focus = id
+            var e = entities[id] ?? LiveEntity()
+            if e.owner == 0 { e.owner = number(s," player=") ?? 0 }
+            if let c = s.range(of: "CardID=", options: .backwards) {
+                let value = String(s[c.upperBound...].prefix { !$0.isWhitespace })
+                if !value.isEmpty {
+                    e.card = value
+                    e.concealed = false
+                    if e.original.isEmpty { e.original = value }
+                }
+            }
+            entities[id] = e
+            return
+        }
+        guard let t = s.range(of:"tag="), let v = s.range(of:" value="), t.upperBound <= v.lowerBound else { return }
+        let tag = String(s[t.upperBound..<v.lowerBound])
+        let value = String(s[v.upperBound...].prefix { !$0.isWhitespace })
+        if s.contains("Entity=GameEntity ") || s.contains("Entity=1 tag=") {
+            if tag == "STATE" && value == "COMPLETE" || tag == "STEP" && value.hasPrefix("FINAL_") {
+                if let startDate { duration = max(0,Int(logDate(line).timeIntervalSince(startDate))) }
+                phase = .ended
+            } else if tag == "STEP" && value == "BEGIN_MULLIGAN" {
+                phase = .mulligan
+                if me == nil && masked.isEmpty && localCandidates.count == 1 { me = localCandidates.first }
+                if let me {
+                    for (id,e) in entities where e.owner == me && e.zone == "HAND" && !e.card.isEmpty &&
+                        !e.generated && !e.concealed && e.card != "GAME_005" {
+                        opening[id] = e.card
+                    }
+                }
+            } else if tag == "STEP" && value.hasPrefix("MAIN_") && phase != .battle {
+                if let me {
+                    for (id,card) in opening where entities[id]?.owner == me {
+                        guard let zone = entities[id]?.zone, ["DECK","HAND"].contains(zone) else { continue }
+                        decisions[card] = (decisions[card] ?? false) || zone == "HAND"
+                    }
+                }
+                phase = .battle
+                started = logDate(line)
+            } else if tag == "TURN", let n = Int(value), turn != n {
+                if phase == .battle, let p = activePlayer {
+                    elapsed[p,default:0] += max(0,Int(logDate(line).timeIntervalSince(started)))
+                }
+                turn = n
+                started = logDate(line)
+            }
+            return
+        }
+        if tag == "FIRST_PLAYER" && value == "1", let id = focus ?? entity(s) { firstPlayer = players[id] }
+        if tag == "PLAYSTATE", ["WON","LOST"].contains(value), let me,
+           let start = s.range(of:"Entity="), start.upperBound <= t.lowerBound {
+            let alias = String(s[start.upperBound..<t.lowerBound]).trimmingCharacters(in:.whitespaces)
+            if aliases[alias] == me || players[entity(s) ?? -1] == me { outcome = value == "WON" }
+        }
+        if ["CORPSES","FATIGUE","NUM_TIMES_EXCAVATED","RESOURCES"].contains(tag), let count = Int(value) {
+            let alias = s.range(of:"Entity=").map { String(s[$0.upperBound..<t.lowerBound]).trimmingCharacters(in:.whitespaces) }
+            if let who = players[focus ?? entity(s) ?? -1] ?? alias.flatMap({aliases[$0]}) {
+                counters[who,default:[:]][tag] = count
+            }
+        }
+        guard s.hasPrefix("tag=") || s.hasPrefix("TAG_CHANGE ") || s.hasPrefix("HIDE_ENTITY "),
+              let id = focus ?? entity(s) else { return }
+        var e = entities[id] ?? LiveEntity()
+        if s.hasPrefix("HIDE_ENTITY") { e.concealed = true }
+        switch tag {
+        case "ZONE":
+            if value != e.zone {
+                if value == "HAND" { e.entered = turn }
+                if value == "DECK" { e.knownReturn = e.owner == me && !e.card.isEmpty && ["HAND","PLAY","GRAVEYARD"].contains(e.zone) }
+                if value == "SECRET" || e.zone == "SECRET" {
+                    secretTriggered = true
+                    observations = []
+                }
+                e.position = 0
+                if value == "HAND" && phase == .waiting && !e.card.isEmpty && [1,2].contains(e.owner) {
+                    localCandidates.insert(e.owner)
+                }
+            }
+            e.zone = value
+        case "CONTROLLER": e.owner = Int(value) ?? 0
+        case "ZONE_POSITION": e.position = Int(value) ?? 0
+        case "QUEST_PROGRESS_TOTAL": e.goal = Int(value) ?? 0
+        case "QUEST_PROGRESS": e.progress = Int(value) ?? 0
+        case "REVEALED": if value == "1" && e.zone == "DECK" && e.owner == me { e.knownReturn = true }
+        case "CLASS": e.heroClass = value
+        case "CARDTYPE": e.type = value
+        case "CREATOR": e.generated = value != "0"
+        case "ATK": e.attack = Int(value) ?? 0
+        default: return
+        }
+        if e.type == "HERO" && e.zone == "PLAY" && !e.heroClass.isEmpty && e.owner > 0 {
+            classes[e.owner] = e.heroClass
+        }
+        entities[id] = e
+    }
+
+    func cards(_ player: Int, _ zone: String) -> [LiveEntity] {
+        entities.filter { $0.value.owner == player && $0.value.zone == zone && $0.value.isCard }
+            .sorted { ($0.value.position,$0.key) < ($1.value.position,$1.key) }.map(\.value)
+    }
+
+    func visible(_ player: Int, _ zone: String) -> [String] {
+        guard let me, zone != "DECK", player == me || ["PLAY","GRAVEYARD"].contains(zone) else { return [] }
+        return cards(player,zone).compactMap { $0.card.isEmpty || $0.concealed ? nil : $0.card }
+    }
+
+    func remaining(_ deck: LiveDeck) -> [String:Int]? {
+        guard let me, format.isEmpty || deck.format == format else { return nil }
+        let library = cards(me, "DECK")
+        if library.allSatisfy({ !$0.card.isEmpty && (!$0.concealed || $0.knownReturn) }) {
+            return Dictionary(grouping: library, by: \.card).mapValues(\.count)
+        }
+        // Never invent a card from a conflicting deck selection.
+        var counts = deck.cards
+        for e in entities.values where e.owner == me && !e.generated && e.isCard && !e.original.isEmpty &&
+            ["HAND","PLAY","SECRET","GRAVEYARD","REMOVEDFROMGAME","SETASIDE"].contains(e.zone) {
+            if let n = counts[e.original], n > 0 { counts[e.original] = n-1 }
+        }
+        return counts.values.reduce(0,+) == cards(me,"DECK").count ? counts.filter { $0.value > 0 } : nil
+    }
+}

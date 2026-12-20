@@ -72,7 +72,7 @@ struct ConstructedTrackerView: View {
             }
         }
         .overlay(alignment: .bottomTrailing) {
-            Text(tracker.uploadStatus)
+            Text("Preview · " + tracker.uploadStatus)
                 .font(FSFont.ui(9, weight: .semibold))
                 .foregroundStyle(FS.textDim)
                 .padding(.horizontal, 6).padding(.vertical, 3)
@@ -86,16 +86,6 @@ struct ConstructedTrackerView: View {
             await constructed.loadIfNeeded()
             await refLib.loadIfNeeded()
             tracker.boot(decks: constructed.decks)
-            // First-pass Hearthstone presence auto-switch. Do not override an explicit
-            // --tracker-phase CLI navigation.
-            if !CommandLine.arguments.contains("--tracker-phase") {
-                for _ in 0..<15 {
-                    try? await Task.sleep(nanoseconds: 1_000_000_000)
-                    if tracker.phase == .chooseDeck, HearthstonePresence.isRunning() {
-                        tracker.showDeckSelectPreview(); break
-                    }
-                }
-            }
         }
     }
 
@@ -561,7 +551,7 @@ private struct TrackerGlobalEffectsHeightKey: PreferenceKey {
     }
 }
 
-private struct TrackerActiveRowMidYKey: PreferenceKey {
+struct TrackerActiveRowMidYKey: PreferenceKey {
     static let defaultValue: CGFloat = -1
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
         let next = nextValue()
@@ -893,7 +883,7 @@ private struct TrackerColumnView: View {
     }
 
     @ViewBuilder private var playerStatRows: some View {
-        if let deck {
+        if deck != nil {
             HStack(spacing: 4) {
                 Text("Deck's winrate").font(FSFont.ui(11)).foregroundStyle(TrackerColors.blue)
                 Spacer(minLength: 0)
@@ -962,7 +952,7 @@ private struct TrackerGlobalEffectsBlock: View {
     }
 }
 
-private struct TrackerZoneBlock: View {
+struct TrackerZoneBlock: View {
     @EnvironmentObject private var refLib: ReferenceLibraryBackend
     let zone: TrackerZoneSeed
     let highlightedNames: Set<String>
@@ -1092,7 +1082,8 @@ struct TrackerCardDetailOverlay: View {
 /// Restored two-column list panel for LONG-LASTING global-effect cards
 /// (start of game / hero power / battlecry lasting for the whole game).
 /// The number widgets live separately as round circles above.
-private struct TrackerGlobalEffectPanel: View {
+struct TrackerGlobalEffectPanel: View {
+    var useWindowDrag = false
     let effects: TrackerGlobalEffectsSeed
     @State private var expanded = true
     @State private var expandedHeight: CGFloat = 0
@@ -1135,7 +1126,7 @@ private struct TrackerGlobalEffectPanel: View {
             try? await Task.sleep(nanoseconds: 1_500_000_000)
             expanded = false
         }
-        .trackerDraggable(offset: $drag)
+        .trackerDraggable(offset: useWindowDrag ? .constant(.zero) : $drag)
     }
 
     @ViewBuilder private func column(_ items: [TrackerGlobalEffectCardSeed], isPlayer: Bool) -> some View {
@@ -1175,7 +1166,7 @@ private struct TrackerGlobalEffectPanel: View {
 /// All known / triggered counters as independent round widgets (same scale as the
 /// board-attack widget). Only entries present in the local state exist: unknown counters
 /// (not in deck, not revealed, not triggered) are absent from the arrays and thus hidden.
-private struct TrackerKnownCountersCluster: View {
+struct TrackerKnownCountersCluster: View {
     let counters: TrackerCountersSeed
 
     var body: some View {
@@ -1204,7 +1195,8 @@ private struct TrackerKnownCountersCluster: View {
 /// One independently draggable round counter widget:
 /// big circle = card art (or fixed icon for fatigue / gold skull for corpses),
 /// top small bubble = current value.
-private struct TrackerKnownCounterWidget: View {
+struct TrackerKnownCounterWidget: View {
+    var useWindowDrag = false
     let counter: TrackerCounterSeed
     let isPlayer: Bool
     @State private var drag = CGSize.zero
@@ -1215,7 +1207,10 @@ private struct TrackerKnownCounterWidget: View {
                 if counter.icon == "fatigue", let image = TrackerFixedIcons.fatigue {
                     Image(nsImage: image).resizable().interpolation(.high).scaledToFill()
                         .frame(width: 58, height: 58)
-                } else if counter.icon == "skull" {
+                } else if counter.icon == "dig" {
+                Circle().fill(Color(hex: 0x2A2544)).frame(width:58,height:58)
+                    .overlay(Image(systemName:"hammer.fill").foregroundStyle(FS.accent))
+            } else if counter.icon == "skull" {
                     Circle().fill(Color(hex: 0x2A2544))
                         .frame(width: 58, height: 58)
                         .overlay(TrackerSkullGlyph().frame(width: 36, height: 36))
@@ -1243,11 +1238,11 @@ private struct TrackerKnownCounterWidget: View {
         .frame(width: 58, height: 68)
         .contentShape(TrackerCounterHitShape())
         .help((counter.label.isEmpty ? "" : counter.label + ": ") + (counter.tooltip ?? counter.value))
-        .trackerDraggable(offset: $drag)
+        .trackerDraggable(offset: useWindowDrag ? .constant(.zero) : $drag)
     }
 }
 
-private struct TrackerTimerPanel: View {
+struct TrackerTimerPanel: View {
     let timer: TrackerTimerSeed
     var body: some View {
         VStack(spacing: 4) {
@@ -1310,7 +1305,7 @@ struct TrackerAttackHitShape: Shape {
     }
 }
 
-private struct TrackerBoardAttackWidget: View {
+struct TrackerBoardAttackWidget: View {
     let value: Int
 
     var body: some View {

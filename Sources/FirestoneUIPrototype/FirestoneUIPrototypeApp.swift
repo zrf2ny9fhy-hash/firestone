@@ -3,6 +3,7 @@ import SwiftUI
 
 @main
 struct FirestoneUIPrototypeApp: App {
+    @StateObject private var live = LiveOverlay.shared
     @StateObject private var store = PrototypeStore()
     @StateObject private var decks = ConstructedBackend()
     @StateObject private var metaDecks = ConstructedMetaBackend()
@@ -38,6 +39,12 @@ struct FirestoneUIPrototypeApp: App {
 
     init() {
         FSFonts.registerAll()
+        if let index = CommandLine.arguments.firstIndex(of:"--live-check") {
+            do {
+                try LiveChecks.run(CommandLine.arguments.dropFirst(index+1).first)
+                exit(0)
+            } catch { print(error.localizedDescription); exit(1) }
+        }
         if CommandLine.arguments.contains("--backend-self-test") {
             Task { @MainActor in
                 let ok = await BackendSelfTest.run()
@@ -103,12 +110,19 @@ struct FirestoneUIPrototypeApp: App {
                 .preferredColorScheme(.dark)
                 .task {
                     await referenceLibrary.loadIfNeeded()
+                    live.start(referenceLibrary)
                     await ReferenceLibraryAutoUpdater.shared.start(library: referenceLibrary)
                 }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1280, height: 860)
         .commands {
+            CommandMenu("Live Tracker") {
+                Toggle("Constructed overlays", isOn: $live.enabled)
+                Toggle("Click through", isOn: $live.locked)
+                Button("Reset windows") { live.hidden = []; live.positions = [:] }
+                Text(live.state.phase.isEmpty ? "Waiting for Hearthstone" : live.state.phase)
+            }
             CommandMenu("Navigate") {
                 Button("Back") { store.back() }
                     .keyboardShortcut("[", modifiers: .command)
