@@ -10,3 +10,7 @@ User feedback: “卡牌详情可以再多近一点，留一点空就行” then
   - still in-place enough not to overlap neighbour area drastically; whole row keeps original layout/window width.
 - Applies to FirestoneDeckCardRow used by all deck details and deckbuilder selected rows.
 - Screenshots 95 (DeckDetail hover after 3D), 96 (Deckbuilder hover after 3D), 97/98.
+
+## Follow-up: left-up 3D lift
+User: “左侧可以超出一点，感觉上去应该是卡牌向左上移动”.
+Hover now uses `.scaleEffect(1.05, anchor: .bottomTrailing)` plus `.offset(x: -4, y: -2)` (replacing uniform center scale + y-only lift). Because the anchor is bottom-trailing, the row grows toward top-left and visibly moves left/up with slight left overflow, matching the raised feel. Glow, metallic stroke, highlight/shadow gradient remain.
