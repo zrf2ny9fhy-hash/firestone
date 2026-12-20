@@ -223,6 +223,24 @@ enum BackendSelfTest {
         if streams.streams.first?.streamer != "RduLIVE" { failures.append("live stream first row changed") }
         if streams.streams.last?.title != "Hearthstone Quicki am Dienstag" { failures.append("live stream last title changed") }
 
+        let mercs = MercenariesBackend()
+        if mercs.rows.count != 9 { failures.append("expected 9 mercenary rows") }
+        if mercs.filteredRows.first?.name != "Alexstrasza" { failures.append("mercenary default name sort changed") }
+        mercs.toggleNameSort()
+        if mercs.filteredRows.first?.name != "Baron Geddon" { failures.append("mercenary name descending sort failed") }
+        mercs.searchText = "Anduin"
+        if mercs.filteredRows.count != 1 { failures.append("mercenary search expected 1") }
+        mercs.searchText = ""
+        mercs.ownershipFilter = "Missing only"
+        if mercs.filteredRows.count != 1 { failures.append("mercenary missing filter expected 1") }
+        mercs.ownershipFilter = "Owned and missing"
+        mercs.upgradeFilter = "Fully upgraded"
+        if mercs.filteredRows.count != 1 { failures.append("mercenary fully upgraded filter expected 1") }
+        mercs.upgradeFilter = "All upgrades"
+        if mercs.filteredTeams.count != 1 { failures.append("mercenary team expected 1") }
+        mercs.teamRegion = "Americas"
+        if !mercs.filteredTeams.isEmpty { failures.append("mercenary team region filter failed") }
+
         if !failures.isEmpty {
             for failure in failures { print("FAIL: \(failure)") }
             return false
@@ -247,6 +265,7 @@ enum BackendSelfTest {
         print("achievements categories=13; rows=6; completed=1; pin toggle ok")
         print("tavern brawl entries=11; top=58.6; games=31000; deck codes ok")
         print("streams=5; viewers=4022; first=RduLIVE; last title ok")
+        print("mercenaries rows=9; search=1; missing=1; fully max=1; team=1")
         return true
     }
 }

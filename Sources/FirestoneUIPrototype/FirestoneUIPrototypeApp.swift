@@ -24,6 +24,7 @@ struct FirestoneUIPrototypeApp: App {
     @StateObject private var achievements = AchievementsBackend()
     @StateObject private var tavernBrawl = TavernBrawlMetaBackend()
     @StateObject private var streams = StreamsBackend()
+    @StateObject private var mercenaries = MercenariesBackend()
 
     init() {
         FSFonts.registerAll()
@@ -65,6 +66,7 @@ struct FirestoneUIPrototypeApp: App {
                 .environmentObject(achievements)
                 .environmentObject(tavernBrawl)
                 .environmentObject(streams)
+                .environmentObject(mercenaries)
                 .frame(minWidth: 980, minHeight: 680)
                 .preferredColorScheme(.dark)
         }

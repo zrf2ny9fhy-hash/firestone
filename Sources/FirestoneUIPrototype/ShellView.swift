@@ -13,6 +13,7 @@ struct ShellView: View {
                     Rectangle().fill(FS.line).frame(height: 1)
                     pageBody
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .padding(.top, 8)
                 }
             }
             if let toast = store.toast {
@@ -77,6 +78,10 @@ struct ShellView: View {
             TavernBrawlMetaView()
         } else if store.section == .streams && store.activeTabID == "live-streams" {
             LiveStreamsView()
+        } else if store.section == .mercenaries && store.activeTabID == "personal-hero-stats" {
+            MercenariesProgressionView()
+        } else if store.section == .mercenaries && store.activeTabID == "my-teams" {
+            MercenariesTeamsView()
         } else if store.section == .general {
             SettingsMockView()
         } else {
