@@ -320,14 +320,18 @@ final class TrackerStatDatabase {
         let impact: Double?
     }
 
-    func liveMatchup(deckID:String,opponent:String) -> TrackerStatTotals? {
+    func liveMatchup(deckID:String,opponent:String,mode:String) -> TrackerStatTotals? {
         guard let db else { return nil }
         var stmt:OpaquePointer?
-        let sql = "SELECT SUM(won), COUNT(*) FROM match_results WHERE deck_id=? AND opponent_class=?"
+        let sql = """
+        SELECT COALESCE(SUM(won),0), COUNT(*) FROM match_results
+        WHERE deck_id=? AND mode=? AND REPLACE(UPPER(opponent_class),' ','')=REPLACE(UPPER(?),' ','')
+        """
         guard sqlite3_prepare_v2(db,sql,-1,&stmt,nil) == SQLITE_OK else { return nil }
         defer { sqlite3_finalize(stmt) }
         sqlite3_bind_text(stmt,1,deckID,-1,transient)
-        sqlite3_bind_text(stmt,2,opponent,-1,transient)
+        sqlite3_bind_text(stmt,2,mode,-1,transient)
+        sqlite3_bind_text(stmt,3,opponent,-1,transient)
         guard sqlite3_step(stmt) == SQLITE_ROW else { return nil }
         let wins = Int(sqlite3_column_int(stmt,0)), all = Int(sqlite3_column_int(stmt,1))
         return TrackerStatTotals(wins:wins,losses:all-wins)

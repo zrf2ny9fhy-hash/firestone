@@ -857,6 +857,29 @@ private struct TrackerBattleView: View {
     }
 }
 
+struct TrackerRateRow: View {
+    let label:String
+    let rate:Double?
+    let wins:Int?
+    let losses:Int?
+
+    var body:some View {
+        HStack(spacing:4) {
+            Text(label).font(FSFont.ui(11)).foregroundStyle(TrackerColors.blue)
+            Spacer(minLength:0)
+            Text(rate.map { String(format:"%.1f%%",$0) } ?? "—")
+                .font(FSFont.ui(12,weight:.semibold)).foregroundStyle(.white)
+            HStack(spacing:0) {
+                Text(wins.map(String.init) ?? "—").foregroundStyle(TrackerColors.win)
+                Text(" / ").foregroundStyle(TrackerColors.blue)
+                Text(losses.map(String.init) ?? "—").foregroundStyle(TrackerColors.loss)
+            }.font(FSFont.ui(11,weight:.semibold)).frame(minWidth:42,alignment:.trailing)
+        }
+        .lineLimit(1).minimumScaleFactor(0.8).monospacedDigit()
+        .padding(.horizontal,5).frame(height:23).background(Color(hex:0x121733))
+    }
+}
+
 struct TrackerColumnView: View {
     @EnvironmentObject private var refLib: ReferenceLibraryBackend
     let side: TrackerSideSeed
@@ -922,26 +945,16 @@ struct TrackerColumnView: View {
 
     @ViewBuilder private var playerStatRows: some View {
         if deck != nil {
-            HStack(spacing: 4) {
-                Text("Deck's winrate").font(FSFont.ui(11)).foregroundStyle(TrackerColors.blue)
-                Spacer(minLength: 0)
-                if let record {
-                    Text(record.winRateLabel).font(FSFont.ui(12, weight: .semibold)).monospacedDigit().foregroundStyle(.white)
-                    HStack(spacing: 0) {
-                        Text("\(record.wins)").foregroundStyle(TrackerColors.win)
-                        Text(" / ").foregroundStyle(TrackerColors.blue)
-                        Text("\(record.losses)").foregroundStyle(TrackerColors.loss)
-                    }.font(FSFont.ui(11, weight: .semibold)).monospacedDigit().frame(minWidth: 42, alignment: .trailing)
-                } else {
-                    Text("no recorded games").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
-                }
+            TrackerRateRow(label:"Deck's winrate",rate:record.flatMap { $0.games > 0 ? $0.winRate : nil },
+                           wins:record?.wins,losses:record?.losses)
+            if let label = side.matchupLabel {
+                TrackerRateRow(label:label,rate:side.matchupWinRate,wins:side.matchupWins,losses:side.matchupLosses)
             }
-            .padding(.horizontal, 5).frame(height: 23).background(Color(hex: 0x121733))
             if let record {
                 HStack(spacing: 4) {
                     Text("Recognized rank").font(FSFont.ui(11)).foregroundStyle(TrackerColors.blue)
                     Spacer(minLength: 0)
-                    Text(record.rank).font(FSFont.ui(11, weight: .semibold)).foregroundStyle(TrackerColors.blue)
+                    Text(deck?.rankLabel ?? record.rank).font(FSFont.ui(11, weight: .semibold)).foregroundStyle(TrackerColors.blue)
                 }.padding(.horizontal, 5).frame(height: 21).background(Color(hex: 0x0E122B))
             }
         }

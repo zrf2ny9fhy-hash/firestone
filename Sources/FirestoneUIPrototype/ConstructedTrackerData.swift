@@ -51,6 +51,14 @@ struct TrackerZoneSeed: Codable, Identifiable, Hashable {
 }
 
 struct TrackerSideSeed: Codable, Hashable {
+    static func opponentLabel(_ opponent:String) -> String {
+        let names = ["DEATHKNIGHT":"死亡骑士","DEMONHUNTER":"恶魔猎手","DRUID":"德鲁伊",
+                     "HUNTER":"猎人","MAGE":"法师","PALADIN":"圣骑士","PRIEST":"牧师",
+                     "ROGUE":"潜行者","SHAMAN":"萨满祭司","WARLOCK":"术士","WARRIOR":"战士"]
+        let key = opponent.uppercased().replacingOccurrences(of:" ",with:"")
+        return "vs " + (names[key] ?? refClassLabel(opponent))
+    }
+
     let handCount: Int
     let deckCount: Int
     let matchupLabel: String?

@@ -243,10 +243,11 @@ final class LiveOverlay: ObservableObject {
         let summary = summary(match,deck,session:next.session,sample:db.lastSample)
         if liveDeck?.id != summary.id || liveDeck?.rankLabel != summary.rankLabel || liveDeck?.format != summary.format {
             liveDeck = summary
-            record = db.recognize(summary)
+            let bucket = db.recognize(summary)
+            record = db.modeRecord(deckID:summary.id,mode:summary.format,deckName:summary.deckName,rank:summary.rank) ?? bucket
             rates = db.openingRates(deckID:summary.id)
         }
-        if let opponent = match.classes[3-me] { matchup = db.liveMatchup(deckID:summary.id,opponent:refClassLabel(opponent)) }
+        matchup = match.classes[3-me].flatMap { db.liveMatchup(deckID:summary.id,opponent:$0,mode:summary.format) }
     }
 
     static func gameRect() -> CGRect? {
@@ -271,24 +272,25 @@ final class LiveOverlay: ObservableObject {
         }
         let tokens = Array((Self.related[ref.id] ?? TrackerArt.relatedTokens[ref.name]
                             ?? TrackerArt.relatedTokens[ref.nameEN ?? ""] ?? []).prefix(2))
-        let width = CGFloat(264 + 162*tokens.count)
+        let size = LiveCardPreview.size(related:tokens.count)
         let frame = host.frame
-        let rect = CGRect(x:slot == 0 ? frame.minX-width-5 : frame.maxX+5,
-                          y:frame.maxY-mid-204,width:width,height:408)
+        let rect = CGRect(x:slot == 0 ? frame.minX-size.width-5 : frame.maxX+5,
+                          y:frame.maxY-mid-size.height/2,width:size.width,height:size.height).integral
         let window = detail ?? NSPanel(contentRect:rect,styleMask:[.nonactivatingPanel,.borderless],backing:.buffered,defer:false)
-        window.ignoresMouseEvents = true
-        window.isOpaque = false
-        window.hidesOnDeactivate = false
-        window.backgroundColor = .clear
-        window.hasShadow = false
-        window.level = .floating
-        window.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary]
-        let view = NSHostingView(rootView:TrackerCardDetailOverlay(name:ref.name,cardID:ref.id,tokenIDs:tokens))
-        view.sizingOptions = []
-        window.contentView = view
-        window.setFrame(rect,display:true)
-        window.orderFrontRegardless()
-        detail = window
+        if detail == nil {
+            window.ignoresMouseEvents = true
+            window.isOpaque = false
+            window.hidesOnDeactivate = false
+            window.backgroundColor = .clear
+            window.hasShadow = false
+            window.level = .floating
+            window.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary]
+            window.contentView = LiveCardPreview(frame:CGRect(origin:.zero,size:size))
+            detail = window
+        }
+        if window.frame != rect { window.setFrame(rect,display:false) }
+        (window.contentView as? LiveCardPreview)?.update(primary:ref.id,tokens:tokens)
+        if !window.isVisible { window.orderFrontRegardless() }
         detailSlot = slot
     }
 
@@ -458,7 +460,7 @@ final class LiveOverlay: ObservableObject {
     }
 
     func checkWindows(_ library: ReferenceLibraryBackend) -> Bool {
-        let bounds = CGRect(x:0,y:0,width:1152,height:720)
+        let bounds = CGRect(x:-12000,y:-12000,width:1152,height:720)
         defer { present(nil,library:library) }
         state.scene = "TOURNAMENT"
         present(bounds,library:library)
@@ -620,10 +622,14 @@ struct LiveWidget: View {
     }
 
     private func liveColumn(_ player: Int) -> some View {
+        let opponent = own ? match.classes[3-player] : nil
+        let totals = opponent == nil ? nil : model.matchup
         let side = TrackerSideSeed(
             handCount: match.cards(player,"HAND").count,
             deckCount: match.cards(player,"DECK").count,
-            matchupLabel: nil, matchupWinRate: nil, matchupWins: nil, matchupLosses: nil,
+            matchupLabel: opponent.map(TrackerSideSeed.opponentLabel),
+            matchupWinRate: totals.flatMap { $0.games > 0 ? $0.winRate : nil },
+            matchupWins: totals?.wins, matchupLosses: totals?.losses,
             globalEffects: [], zones: zones)
         let title: String
         if own {
@@ -915,5 +921,53 @@ struct LiveWidget: View {
 private extension View {
     @ViewBuilder func scrollClipDisabledIfAvailable() -> some View {
         if #available(macOS 14.0, *) { self.scrollClipDisabled(true) } else { self }
+    }
+}
+
+/// The hover panel owns its geometry. Loading artwork must never change its
+/// intrinsic window size or invalidate the originating card row's layout.
+@MainActor
+final class LiveCardPreview:NSView {
+    private var ids = [String]()
+    private var images = [NSImageView]()
+    private var pending = [Task<Void,Never>]()
+
+    static func size(related:Int) -> CGSize {
+        CGSize(width:272 + 164*related,height:408)
+    }
+
+    func update(primary:String,tokens:[String],load:Bool = true) {
+        let next = tokens + [primary]
+        guard next != ids else { return }
+        for task in pending { task.cancel() }
+        pending.removeAll()
+        ids = next
+        while images.count < next.count {
+            let image = NSImageView(frame:.zero)
+            image.imageScaling = .scaleProportionallyUpOrDown
+            image.imageAlignment = .alignCenter
+            image.imageFrameStyle = .none
+            image.wantsLayer = true
+            image.layer?.shadowOpacity = 0.45
+            image.layer?.shadowRadius = 4
+            image.layer?.shadowOffset = CGSize(width:0,height:-2)
+            addSubview(image)
+            images.append(image)
+        }
+        for (i,image) in images.enumerated() {
+            image.isHidden = i >= next.count
+            guard !image.isHidden else { image.image = nil; continue }
+            let main = i == tokens.count
+            let size = main ? CGSize(width:264,height:400) : CGSize(width:158,height:240)
+            image.frame = CGRect(x:4+164*i,y:404-Int(size.height),width:Int(size.width),height:Int(size.height))
+            let id = next[i]
+            image.image = HearthstoneCardImageCache.shared.cached(cardID:id,size:"512x")
+            guard load, image.image == nil else { continue }
+            pending.append(Task { @MainActor [weak image] in
+                let artwork = await HearthstoneCardImageCache.shared.load(cardID:id,size:"512x")
+                guard !Task.isCancelled else { return }
+                image?.image = artwork ?? NSImage(systemSymbolName:"photo",accessibilityDescription:nil)
+            })
+        }
     }
 }

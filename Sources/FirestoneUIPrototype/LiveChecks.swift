@@ -196,7 +196,12 @@ enum LiveChecks {
         let d = DeckSummary(id:"test",deckName:"Test",archetype:"",heroClass:"Mage",format:"Wild",rank:"Unknown",totalGames:0,totalWins:0,daysAgo:0,usedLabel:"",cards:[],replays:[])
         for _ in 1...2 { _ = db.finishLive(key:"sample",deck:d,won:true,opponent:"Warrior",turns:6,duration:90,first:true,decisions:["A":true]) }
         precondition(db.filteredMatchSummary(mode:"Wild",days:nil,rank:nil,deckID:d.id)?.games == 1)
-        precondition(db.liveMatchup(deckID:d.id,opponent:"Warrior")?.wins == 1)
+        precondition(db.liveMatchup(deckID:d.id,opponent:"Warrior",mode:"Wild")?.wins == 1)
+        precondition(db.liveMatchup(deckID:d.id,opponent:"Warrior",mode:"Standard")?.games == 0)
+        precondition(db.liveMatchup(deckID:d.id,opponent:"Mage",mode:"Wild")?.games == 0)
+        precondition(db.liveMatchup(deckID:d.id,opponent:"WARRIOR",mode:"Wild")?.winRate == 100)
+        precondition(TrackerSideSeed.opponentLabel("DEATHKNIGHT") == "vs 死亡骑士")
+        precondition(TrackerSideSeed.opponentLabel("Demon Hunter") == "vs 恶魔猎手")
         precondition(db.openingRates(deckID:d.id)["A"]?.games == 1)
         precondition(db.openingRates(deckID:d.id)["A"]?.impact == nil)
         print("PASS: privacy, entry turn, attacks, secrets, counters, reset, routing, tail, isolated SQLite deduplication")
@@ -231,6 +236,25 @@ enum LiveChecks {
             print("PASS: phase transitions, quest log lines",quests)
         }
         _ = NSApplication.shared
+        let preview = LiveCardPreview(frame:.zero)
+        let panel = NSPanel(contentRect:CGRect(x:-1600,y:-1600,width:272,height:408),styleMask:[.nonactivatingPanel,.borderless],backing:.buffered,defer:false)
+        panel.contentView = preview
+        panel.ignoresMouseEvents = true
+        panel.orderFrontRegardless()
+        defer { panel.orderOut(nil) }
+        for i in 0..<150 {
+            let tokens = Array(["one","two"].prefix(i%3))
+            let size = LiveCardPreview.size(related:tokens.count)
+            panel.setContentSize(size)
+            preview.update(primary:String(i),tokens:tokens,load:false)
+            for image in preview.subviews.compactMap({ $0 as? NSImageView }) where !image.isHidden {
+                image.image = NSImage(size:NSSize(width:512,height:776))
+            }
+            panel.layoutIfNeeded()
+            RunLoop.current.run(until:Date().addingTimeInterval(0.003))
+            precondition(panel.frame.size == size && preview.subviews.filter({ !$0.isHidden }).count == tokens.count+1)
+        }
+        print("PASS: 150 hover panel changes and artwork updates with fixed geometry")
         precondition(LiveOverlay().checkWindows(ReferenceLibraryBackend()))
         print("PASS: nonactivating panel lifecycle and mouse passthrough")
     }
