@@ -49,3 +49,7 @@ swift run FirestoneUIPrototype --section profile --tab match-stats
 ## AppIcon 居中/放大修正
 
 用户反馈 logo 不够居中、应适当放大。实测原图标的火焰金色像素包围盒仅 365×508，中心 y=409.5（偏上约 102px）。将火焰放大到 475×660（约 1.3×）并按真实 alpha/金色包围盒居中到 (512,512)。新 1024 图标预览 `docs/screenshots/05-Firestone-app-icon.png`。ICNS 与 Firestone.app 重新生成、codesign 验证通过。
+
+## AppIcon 再上移
+
+用户再要求“图标略往上移动一点”：将火焰 logo 上移 20px，包围盒中心从 (512,511.5) 变为 (512,491.5)，b(275,162,749,821) 保留充足留白。重新生成 AppIcon.icns、签名 Firestone.app，并重开。
