@@ -17,7 +17,7 @@ struct ShellView: View {
             }
             if let toast = store.toast {
                 Text(toast)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(FSFont.ui(13, weight: .semibold))
                     .foregroundStyle(FS.textBright)
                     .padding(.horizontal, 16).padding(.vertical, 10)
                     .background(FS.surfaceRaised, in: Capsule())
@@ -27,6 +27,7 @@ struct ShellView: View {
             }
         }
         .animation(.easeOut(duration: 0.18), value: store.toast)
+        .font(FSFont.ui(13))
     }
 
     @ViewBuilder private var pageBody: some View {
@@ -54,6 +55,8 @@ struct ShellView: View {
             BattlegroundsCardsView()
         } else if store.section == .battlegrounds && store.activeTabID == "perfect-games" {
             BattlegroundsPerfectGamesView()
+        } else if store.section == .arena && store.activeTabID == "arena-runs" {
+            ArenaRunsView()
         } else if store.section == .general {
             SettingsMockView()
         } else {
@@ -157,7 +160,7 @@ private struct TopTabs: View {
             HStack(spacing: 4) {
                 Button { store.flash("Share / screenshot is a mock action") } label: {
                     Image(systemName: "square.and.arrow.up")
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(FSFont.ui(16, weight: .semibold))
                         .frame(width: 30, height: 30)
                         .foregroundStyle(FS.text)
                 }
@@ -166,7 +169,7 @@ private struct TopTabs: View {
                 .accessibilityLabel("Share")
                 Button { store.select(section: .general) } label: {
                     Image(systemName: "gearshape")
-                        .font(.system(size: 18, weight: .semibold))
+                        .font(FSFont.ui(18, weight: .semibold))
                         .frame(width: 30, height: 30)
                         .foregroundStyle(FS.text)
                 }
@@ -213,7 +216,7 @@ private struct MatchStatsView: View {
                 .overlay(RoundedRectangle(cornerRadius: 8).stroke(FS.line.opacity(0.7), lineWidth: 1))
 
                 Text("UI-only prototype · sample data from the Firestone Match stats reference screenshot")
-                    .font(.system(size: 11))
+                    .font(FSFont.ui(11))
                     .foregroundStyle(FS.textDim)
             }
             .padding(.horizontal, 24)
@@ -230,7 +233,7 @@ private struct MatchStatsView: View {
             Text("Wins").frame(width: 120, alignment: .trailing)
             Text("Losses").frame(width: 120, alignment: .trailing)
         }
-        .font(.system(size: 15, weight: .medium))
+        .font(FSFont.ui(15, weight: .medium))
         .foregroundStyle(FS.text)
         .padding(.horizontal, 20).frame(height: 46)
     }
@@ -241,8 +244,8 @@ private struct MatchStatsView: View {
                 Circle()
                     .fill(LinearGradient(colors: [FS.accent.opacity(0.9), FS.surfaceRaised], startPoint: .topLeading, endPoint: .bottomTrailing))
                     .frame(width: 32, height: 32)
-                    .overlay(Text(String(row.name.prefix(1))).font(.system(size: 14, weight: .bold)).foregroundStyle(FS.background))
-                Text(row.name).font(.system(size: 16, weight: .medium)).foregroundStyle(FS.textBright)
+                    .overlay(Text(String(row.name.prefix(1))).font(FSFont.ui(14, weight: .bold)).foregroundStyle(FS.background))
+                Text(row.name).font(FSFont.ui(16, weight: .medium)).foregroundStyle(FS.textBright)
             }
             .frame(width: 290, alignment: .leading)
             Text(row.winrate).foregroundStyle(row.good ? FS.win : FS.loss).frame(width: 140, alignment: .trailing)
@@ -267,23 +270,23 @@ private struct ModeCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(title).font(.system(size: 16, weight: .medium)).foregroundStyle(FS.accent)
+            Text(title).font(FSFont.ui(16, weight: .medium)).foregroundStyle(FS.accent)
                 .frame(maxWidth: .infinity)
             Image(systemName: symbol)
-                .font(.system(size: 44, weight: .medium))
+                .font(FSFont.ui(44, weight: .medium))
                 .foregroundStyle(LinearGradient(colors: [FS.textBright, tint], startPoint: .top, endPoint: .bottom))
                 .frame(height: 70).frame(maxWidth: .infinity)
             HStack(alignment: .top, spacing: 10) {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("Winrate").font(.system(size: 12)).foregroundStyle(FS.textDim)
-                    Text(winrate).font(.system(size: 18, weight: .bold)).monospacedDigit()
+                    Text("Winrate").font(FSFont.ui(12)).foregroundStyle(FS.textDim)
+                    Text(winrate).font(FSFont.ui(18, weight: .bold)).monospacedDigit()
                         .foregroundStyle(winrate == "-" ? FS.loss : (winrate.hasPrefix("5") || winrate.hasPrefix("6") ? FS.win : FS.loss))
                 }
                 Spacer(minLength: 0)
                 VStack(alignment: .trailing, spacing: 5) {
-                    Text("Matches").font(.system(size: 12)).foregroundStyle(FS.textDim)
-                    Text(matches).font(.system(size: 14, weight: .semibold)).monospacedDigit().foregroundStyle(FS.text)
-                    if let foot { Text(foot).font(.system(size: 12, weight: .semibold)).foregroundStyle(FS.win) }
+                    Text("Matches").font(FSFont.ui(12)).foregroundStyle(FS.textDim)
+                    Text(matches).font(FSFont.ui(14, weight: .semibold)).monospacedDigit().foregroundStyle(FS.text)
+                    if let foot { Text(foot).font(FSFont.ui(12, weight: .semibold)).foregroundStyle(FS.win) }
                 }
             }
         }
@@ -297,14 +300,14 @@ private struct XPGraphMockView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                Text("XP Graph").font(.system(size: 30, weight: .bold)).foregroundStyle(FS.textBright)
+                Text("XP Graph").font(FSFont.ui(30, weight: .bold)).foregroundStyle(FS.textBright)
                 Text("A UI-only placeholder route. The chart shape is mock data.")
                     .foregroundStyle(FS.textDim)
                 HStack(alignment: .bottom, spacing: 12) {
                     ForEach(Array([18.0, 28, 24, 37, 46, 43, 58, 63, 70, 72, 69, 80].enumerated()), id: \.offset) { index, value in
                         VStack(spacing: 5) {
                             RoundedRectangle(cornerRadius: 3).fill(FS.accent.opacity(0.8)).frame(height: CGFloat(value) * 2.4)
-                            Text("\(index + 1)").font(.system(size: 10)).foregroundStyle(FS.textDim)
+                            Text("\(index + 1)").font(FSFont.ui(10)).foregroundStyle(FS.textDim)
                         }
                     }
                 }
@@ -324,16 +327,16 @@ private struct ModulePlaceholderView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(section.title).font(.system(size: 32, weight: .bold)).foregroundStyle(FS.textBright)
+                    Text(section.title).font(FSFont.ui(32, weight: .bold)).foregroundStyle(FS.textBright)
                     Text("/").foregroundStyle(FS.textDim)
-                    Text(tab.title).font(.system(size: 20, weight: .medium)).foregroundStyle(FS.accent)
+                    Text(tab.title).font(FSFont.ui(20, weight: .medium)).foregroundStyle(FS.accent)
                     Spacer()
-                    Text("UI-only mock route").font(.system(size: 11, weight: .semibold))
+                    Text("UI-only mock route").font(FSFont.ui(11, weight: .semibold))
                         .padding(.horizontal, 9).padding(.vertical, 4)
                         .background(FS.surfaceRaised, in: Capsule()).foregroundStyle(FS.textDim)
                 }
                 Text(placeholderDescription)
-                    .font(.system(size: 14)).foregroundStyle(FS.text).fixedSize(horizontal: false, vertical: true)
+                    .font(FSFont.ui(14)).foregroundStyle(FS.text).fixedSize(horizontal: false, vertical: true)
 
                 HStack(spacing: 12) {
                     filterPill("All regions")
@@ -350,7 +353,7 @@ private struct ModulePlaceholderView: View {
 
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
-                        Text(tab.title).font(.system(size: 17, weight: .semibold)).foregroundStyle(FS.textBright)
+                        Text(tab.title).font(FSFont.ui(17, weight: .semibold)).foregroundStyle(FS.textBright)
                         Spacer()
                         Button("Refresh") { }.buttonStyle(.plain).foregroundStyle(FS.accent)
                     }
@@ -396,7 +399,7 @@ private struct ModulePlaceholderView: View {
     }
 
     private func filterPill(_ label: String) -> some View {
-        Text(label).font(.system(size: 13)).foregroundStyle(FS.textBright)
+        Text(label).font(FSFont.ui(13)).foregroundStyle(FS.textBright)
             .padding(.horizontal, 12).frame(height: 30)
             .background(FS.surface, in: RoundedRectangle(cornerRadius: 5))
             .overlay(RoundedRectangle(cornerRadius: 5).stroke(FS.line, lineWidth: 1))
@@ -404,8 +407,8 @@ private struct ModulePlaceholderView: View {
 
     private func Kpi(label: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(label).font(.system(size: 12)).foregroundStyle(FS.textDim)
-            Text(value).font(.system(size: 24, weight: .bold)).monospacedDigit().foregroundStyle(FS.textBright)
+            Text(label).font(FSFont.ui(12)).foregroundStyle(FS.textDim)
+            Text(value).font(FSFont.ui(24, weight: .bold)).monospacedDigit().foregroundStyle(FS.textBright)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16).background(FS.surface.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
@@ -419,7 +422,7 @@ private struct SettingsMockView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text("Settings").font(.system(size: 32, weight: .bold)).foregroundStyle(FS.textBright)
+                Text("Settings").font(FSFont.ui(32, weight: .bold)).foregroundStyle(FS.textBright)
                 Text("UI-only mock controls. Nothing here changes the system or the game.")
                     .foregroundStyle(FS.textDim)
                 VStack(alignment: .leading, spacing: 14) {

@@ -1,0 +1,99 @@
+import SwiftUI
+
+/// Mirrors Firestone's `filter-dropdown` CSS:
+/// Open Sans 13, 30px height, rgba(255,255,255,0.08) background,
+/// 1px #841063 border, 30px right caret in #dfb3d3.
+struct FSFilterMenu: View {
+    @Binding var selection: String
+    let options: [String]
+    var width: CGFloat = 155
+    @State private var isOpen = false
+
+    private let textColor = Color(hex: 0xdfb3d3)
+    private let borderColor = Color(hex: 0x841063)
+    private let menuBackground = Color(hex: 0x1e0116)
+
+    var body: some View {
+        Button { isOpen.toggle() } label: {
+            HStack(spacing: 0) {
+                Text(selection)
+                    .font(FSFont.ui(13))
+                    .foregroundStyle(textColor)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                Spacer(minLength: 0)
+                Image(systemName: "triangle.fill")
+                    .font(.system(size: 8))
+                    .foregroundStyle(textColor)
+                    .rotationEffect(.degrees(isOpen ? 180 : 0))
+                    .frame(width: 30, height: 30)
+            }
+            .padding(.leading, 10)
+            .frame(width: width, height: 30)
+            .background(Color.white.opacity(0.08))
+            .overlay(Rectangle().stroke(borderColor, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .overlay(alignment: .topLeading) {
+            if isOpen {
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(options, id: \.self) { option in
+                            Button {
+                                selection = option
+                                isOpen = false
+                            } label: {
+                                HStack {
+                                    Text(option)
+                                        .font(FSFont.ui(13))
+                                        .foregroundStyle(textColor)
+                                    Spacer(minLength: 0)
+                                    if option == selection {
+                                        Image(systemName: "checkmark")
+                                            .font(.system(size: 11, weight: .semibold))
+                                            .foregroundStyle(Color(hex: 0xce73b4))
+                                    }
+                                }
+                                .padding(.horizontal, 9)
+                                .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
+                                .background(option == selection ? Color(hex: 0x5f0b47) : Color.clear)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .frame(width: max(width, 155), alignment: .leading)
+                .frame(maxHeight: 360)
+                .background(menuBackground)
+                .overlay(Rectangle().stroke(borderColor, lineWidth: 1))
+                .offset(y: 29)
+            }
+        }
+        .zIndex(isOpen ? 1000 : 0)
+    }
+}
+
+/// Firestone-style sortable column heading: title + stacked up/down carets.
+struct FSSortHeader: View {
+    let title: String
+    let ascending: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Text(title).font(FSFont.ui(14)).foregroundStyle(FS.text)
+                VStack(spacing: 1) {
+                    Image(systemName: "triangle.fill").font(.system(size: 5))
+                        .rotationEffect(.degrees(0))
+                        .foregroundStyle(ascending ? FS.textBright : FS.textDim.opacity(0.55))
+                    Image(systemName: "triangle.fill").font(.system(size: 5))
+                        .rotationEffect(.degrees(180))
+                        .foregroundStyle(ascending ? FS.textDim.opacity(0.55) : FS.textBright)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+    }
+}

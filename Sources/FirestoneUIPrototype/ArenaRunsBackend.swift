@@ -1,0 +1,79 @@
+import Foundation
+import SwiftUI
+
+struct ArenaRunMatch: Identifiable, Hashable {
+    let id: String
+    let opponent: String
+    let opponentClass: String
+    let scoreBefore: String
+}
+
+struct ArenaRunRow: Identifiable, Hashable {
+    let id: String
+    let dateGroup: String
+    let heroClass: String
+    let region: String
+    let wins: Int
+    let losses: Int
+    let daysAgo: Int
+    let matches: [ArenaRunMatch]
+    let rewards: [String]
+
+    var scoreLabel: String { "\(wins) - \(losses)" }
+    var isActive: Bool { wins < 3 && losses < 3 }
+}
+
+@MainActor
+final class ArenaRunsBackend: ObservableObject {
+    @Published var region = "All regions"
+    @Published var timeFilter = "All time"
+    @Published var classFilter = "All classes"
+    @Published var expandedIDs: Set<String> = []
+    @Published var isLoading = false
+
+    let regionOptions = ["All regions", "Americas", "Europe", "Asia", "China"]
+    let timeOptions = ["All time", "Past 7 days", "Past 30 days"]
+    let classOptions = ["All classes", "Rogue", "Demon Hunter", "Shaman", "Mage", "Druid"]
+    let runs: [ArenaRunRow] = MockArenaRunData.runs
+
+    var filteredRuns: [ArenaRunRow] {
+        runs.filter { run in
+            (region == "All regions" || run.region == region)
+                && (classFilter == "All classes" || run.heroClass == classFilter)
+                && (timeFilter == "All time" || (timeFilter == "Past 7 days" ? run.daysAgo <= 7 : run.daysAgo <= 30))
+        }
+    }
+
+    var dateGroups: [(date: String, runs: [ArenaRunRow])] {
+        var result: [(String, [ArenaRunRow])] = []
+        for run in filteredRuns {
+            if let index = result.firstIndex(where: { $0.0 == run.dateGroup }) {
+                result[index].1.append(run)
+            } else {
+                result.append((run.dateGroup, [run]))
+            }
+        }
+        return result.map { (date: $0.0, runs: $0.1) }
+    }
+
+    func toggleExpanded(_ id: String) {
+        if expandedIDs.contains(id) { expandedIDs.remove(id) } else { expandedIDs.insert(id) }
+    }
+
+    func loadIfNeeded() async {
+        guard !isLoading else { return }
+        isLoading = true
+        try? await Task.sleep(nanoseconds: 90_000_000)
+        isLoading = false
+    }
+}
+
+enum MockArenaRunData {
+    static let runs: [ArenaRunRow] = [
+        .init(id: "a01", dateGroup: "Sep 21, 2023", heroClass: "Rogue", region: "Americas", wins: 0, losses: 1, daysAgo: 0, matches: [.init(id: "a01m1", opponent: "Chovolian", opponentClass: "Demon Hunter", scoreBefore: "0 - 0")], rewards: []),
+        .init(id: "a02", dateGroup: "Sep 20, 2023", heroClass: "Shaman", region: "Europe", wins: 3, losses: 2, daysAgo: 1, matches: [.init(id: "a02m1", opponent: "RenoLover", opponentClass: "Mage", scoreBefore: "0 - 0"), .init(id: "a02m2", opponent: "YoggFan", opponentClass: "Rogue", scoreBefore: "1 - 0")], rewards: ["1 pack", "40 gold"]),
+        .init(id: "a03", dateGroup: "Sep 15, 2023", heroClass: "Mage", region: "Americas", wins: 7, losses: 3, daysAgo: 6, matches: [], rewards: ["250 gold", "1 pack"]),
+        .init(id: "a04", dateGroup: "Aug 04, 2023", heroClass: "Demon Hunter", region: "Europe", wins: 0, losses: 1, daysAgo: 48, matches: [], rewards: []),
+        .init(id: "a05", dateGroup: "Aug 01, 2023", heroClass: "Druid", region: "Asia", wins: 5, losses: 3, daysAgo: 51, matches: [], rewards: ["150 gold", "2 packs"])
+    ]
+}

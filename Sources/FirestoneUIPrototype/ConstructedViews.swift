@@ -25,7 +25,7 @@ struct ConstructedDecksView: View {
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if backend.filteredDecks.isEmpty && !backend.decks.isEmpty {
                 VStack(spacing: 10) {
-                    Text("No decks match these filters.").font(.system(size: 20, weight: .semibold)).foregroundStyle(FS.textBright)
+                    Text("No decks match these filters.").font(FSFont.ui(20, weight: .semibold)).foregroundStyle(FS.textBright)
                     Button("Clear filters") { backend.clearFilters() }
                         .buttonStyle(.borderedProminent).tint(FS.accentDeep)
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -59,33 +59,19 @@ struct ConstructedDecksView: View {
             filterMenu(selection: $backend.rankFilter, options: backend.rankOptions)
             TextField("Search deck...", text: $backend.query)
                 .textFieldStyle(.plain)
-                .font(.system(size: 14))
+                .font(FSFont.ui(14))
                 .foregroundStyle(FS.textBright)
                 .padding(.horizontal, 12).frame(height: 32)
                 .background(FS.background.opacity(0.4), in: RoundedRectangle(cornerRadius: 4))
                 .overlay(RoundedRectangle(cornerRadius: 4).stroke(FS.accent.opacity(0.45), lineWidth: 1))
                 .frame(maxWidth: 230)
-            Text("\(backend.filteredDecks.count) decks").font(.system(size: 12)).foregroundStyle(FS.textDim)
+            Text("\(backend.filteredDecks.count) decks").font(FSFont.ui(12)).foregroundStyle(FS.textDim)
             Spacer()
         }
     }
 
     private func filterMenu(selection: Binding<String>, options: [String]) -> some View {
-        Menu {
-            ForEach(options, id: \.self) { option in
-                Button(option) { selection.wrappedValue = option }
-            }
-        } label: {
-            HStack(spacing: 18) {
-                Text(selection.wrappedValue).font(.system(size: 14)).foregroundStyle(FS.textBright)
-                Image(systemName: "triangle.fill").font(.system(size: 7)).rotationEffect(.degrees(180)).foregroundStyle(FS.accent)
-            }
-            .padding(.horizontal, 12).frame(height: 32)
-            .background(FS.surface, in: RoundedRectangle(cornerRadius: 4))
-            .overlay(RoundedRectangle(cornerRadius: 4).stroke(FS.lineStrong, lineWidth: 1))
-        }
-        .menuStyle(.borderlessButton)
-        .fixedSize()
+        FSFilterMenu(selection: selection, options: options, width: 155)
     }
 }
 
@@ -95,7 +81,7 @@ private struct DeckSummaryCard: View {
     var body: some View {
         VStack(spacing: 5) {
             Text(deck.deckName)
-                .font(.system(size: 15, weight: .semibold)).foregroundStyle(FS.accent)
+                .font(FSFont.ui(15, weight: .semibold)).foregroundStyle(FS.accent)
                 .lineLimit(1).minimumScaleFactor(0.75)
             ZStack {
                 RoundedRectangle(cornerRadius: 30)
@@ -103,13 +89,13 @@ private struct DeckSummaryCard: View {
                     .frame(width: 96, height: 96)
                     .overlay(RoundedRectangle(cornerRadius: 30).stroke(FS.accent.opacity(0.55), lineWidth: 2))
                 Image(systemName: classSymbol(deck.heroClass))
-                    .font(.system(size: 34, weight: .semibold))
+                    .font(FSFont.ui(34, weight: .semibold))
                     .foregroundStyle(FS.textBright.opacity(0.9))
             }
             .padding(.top, 2)
-            Text("\(deck.totalGames) games").font(.system(size: 12)).foregroundStyle(FS.text)
-            Text(deck.winRateLabel + " winrate").font(.system(size: 12)).foregroundStyle(deck.winRate >= 50 ? FS.win : FS.loss)
-            Text("Used: " + deck.usedLabel).font(.system(size: 11)).foregroundStyle(FS.textDim)
+            Text("\(deck.totalGames) games").font(FSFont.ui(12)).foregroundStyle(FS.text)
+            Text(deck.winRateLabel + " winrate").font(FSFont.ui(12)).foregroundStyle(deck.winRate >= 50 ? FS.win : FS.loss)
+            Text("Used: " + deck.usedLabel).font(FSFont.ui(11)).foregroundStyle(FS.textDim)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 12).padding(.horizontal, 8)
@@ -159,10 +145,10 @@ private struct DeckDetailView: View {
                     Button(action: onBack) {
                         Image(systemName: "chevron.left").font(.system(size: 22, weight: .semibold)).foregroundStyle(FS.accent)
                     }.buttonStyle(.plain).help("Back to My Decks")
-                    Text(deck.deckName).font(.system(size: 25, weight: .semibold)).foregroundStyle(FS.accent)
-                    Text(deck.heroClass).font(.system(size: 13)).foregroundStyle(FS.textDim)
+                    Text(deck.deckName).font(FSFont.ui(25, weight: .semibold)).foregroundStyle(FS.accent)
+                    Text(deck.heroClass).font(FSFont.ui(13)).foregroundStyle(FS.textDim)
                     Spacer()
-                    Text("UI-only mock detail").font(.system(size: 11)).foregroundStyle(FS.textDim)
+                    Text("UI-only mock detail").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
                 }
 
                 HStack(spacing: 10) {
@@ -195,7 +181,7 @@ private struct DeckDetailView: View {
 
     private func smallFilter(_ label: String) -> some View {
         HStack(spacing: 18) {
-            Text(label).font(.system(size: 14)).foregroundStyle(FS.textBright)
+            Text(label).font(FSFont.ui(14)).foregroundStyle(FS.textBright)
             Image(systemName: "triangle.fill").font(.system(size: 7)).rotationEffect(.degrees(180)).foregroundStyle(FS.accent)
         }
         .padding(.horizontal, 12).frame(height: 30)
@@ -205,8 +191,8 @@ private struct DeckDetailView: View {
 
     private func statBox(_ label: String, _ value: String) -> some View {
         VStack(spacing: 5) {
-            Text(label).font(.system(size: 13, weight: .medium)).foregroundStyle(FS.textBright)
-            Text(value).font(.system(size: 18, weight: .bold)).monospacedDigit().foregroundStyle(FS.accent)
+            Text(label).font(FSFont.ui(13, weight: .medium)).foregroundStyle(FS.textBright)
+            Text(value).font(FSFont.ui(18, weight: .bold)).monospacedDigit().foregroundStyle(FS.accent)
         }
         .frame(maxWidth: .infinity, minHeight: 58)
         .background(FS.surface.opacity(0.34), in: RoundedRectangle(cornerRadius: 3))
@@ -215,7 +201,7 @@ private struct DeckDetailView: View {
 
     private var classBreakdown: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Opponent class breakdown").font(.system(size: 20, weight: .medium)).foregroundStyle(FS.accent)
+            Text("Opponent class breakdown").font(FSFont.ui(20, weight: .medium)).foregroundStyle(FS.accent)
             HStack(alignment: .center, spacing: 18) {
                 DonutChart(values: MockData.classRows.compactMap { Double($0.matches.replacingOccurrences(of: ",", with: "")) ?? 0 },
                            colors: [FS.accent, FS.accent.opacity(0.75), FS.accent.opacity(0.55), Color(hex: 0x3c6f94), Color(hex: 0x7e5e3f), Color(hex: 0x6e4c8e), Color(hex: 0x7a3a3a)])
@@ -223,8 +209,8 @@ private struct DeckDetailView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(MockData.classRows.prefix(7)) { row in
                         HStack {
-                            Text(row.name).font(.system(size: 12)).foregroundStyle(FS.text).frame(width: 115, alignment: .leading)
-                            Text(row.winrate).font(.system(size: 12, weight: .semibold)).foregroundStyle(row.good ? FS.win : FS.loss)
+                            Text(row.name).font(FSFont.ui(12)).foregroundStyle(FS.text).frame(width: 115, alignment: .leading)
+                            Text(row.winrate).font(FSFont.ui(12, weight: .semibold)).foregroundStyle(row.good ? FS.win : FS.loss)
                         }
                     }
                 }
@@ -236,7 +222,7 @@ private struct DeckDetailView: View {
                     Text("Win%").frame(width: 62, alignment: .trailing)
                     Text("Wins").frame(width: 52, alignment: .trailing)
                     Text("Losses").frame(width: 58, alignment: .trailing)
-                }.font(.system(size: 12, weight: .semibold)).foregroundStyle(FS.textDim)
+                }.font(FSFont.ui(12, weight: .semibold)).foregroundStyle(FS.textDim)
                 ForEach(MockData.classRows.prefix(6)) { row in
                     HStack {
                         Text(row.name).frame(maxWidth: .infinity, alignment: .leading)
@@ -244,7 +230,7 @@ private struct DeckDetailView: View {
                         Text(row.winrate).foregroundStyle(row.good ? FS.win : FS.loss).frame(width: 62, alignment: .trailing)
                         Text(row.wins).foregroundStyle(FS.win).frame(width: 52, alignment: .trailing)
                         Text(row.losses).foregroundStyle(FS.loss).frame(width: 58, alignment: .trailing)
-                    }.font(.system(size: 13)).foregroundStyle(FS.text)
+                    }.font(FSFont.ui(13)).foregroundStyle(FS.text)
                         .padding(.vertical, 4)
                 }
             }
@@ -255,15 +241,15 @@ private struct DeckDetailView: View {
 
     private var overall: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Overall stats").font(.system(size: 16, weight: .medium)).foregroundStyle(FS.accent)
+            Text("Overall stats").font(FSFont.ui(16, weight: .medium)).foregroundStyle(FS.accent)
             HStack(spacing: 18) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(deck.winRateLabel).font(.system(size: 32, weight: .bold)).foregroundStyle(deck.winRate >= 50 ? FS.win : FS.loss)
-                    Text("winrate").font(.system(size: 12)).foregroundStyle(FS.textDim)
+                    Text(deck.winRateLabel).font(FSFont.ui(32, weight: .bold)).foregroundStyle(deck.winRate >= 50 ? FS.win : FS.loss)
+                    Text("winrate").font(FSFont.ui(12)).foregroundStyle(FS.textDim)
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("\(deck.totalGames)").font(.system(size: 28, weight: .bold)).foregroundStyle(FS.textBright)
-                    Text("games").font(.system(size: 12)).foregroundStyle(FS.textDim)
+                    Text("\(deck.totalGames)").font(FSFont.ui(28, weight: .bold)).foregroundStyle(FS.textBright)
+                    Text("games").font(FSFont.ui(12)).foregroundStyle(FS.textDim)
                 }
                 Spacer()
             }
@@ -276,25 +262,25 @@ private struct DeckDetailView: View {
     private var deckList: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("Deck list").font(.system(size: 16, weight: .medium)).foregroundStyle(FS.accent)
+                Text("Deck list").font(FSFont.ui(16, weight: .medium)).foregroundStyle(FS.accent)
                 Spacer()
                 if !deck.cards.isEmpty {
-                    Button("Copy deck code") {}.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(FS.accent)
+                    Button("Copy deck code") {}.buttonStyle(.plain).font(FSFont.ui(12)).foregroundStyle(FS.accent)
                 }
             }
             if deck.cards.isEmpty {
                 Text("No mock card list has been authored for this deck yet.")
-                    .font(.system(size: 13)).foregroundStyle(FS.textDim)
+                    .font(FSFont.ui(13)).foregroundStyle(FS.textDim)
                     .padding(.vertical, 20)
             } else {
                 ForEach(deck.cards) { card in
                     HStack(spacing: 7) {
-                        Text("\(card.cost)").font(.system(size: 12, weight: .bold)).monospacedDigit()
+                        Text("\(card.cost)").font(FSFont.ui(12, weight: .bold)).monospacedDigit()
                             .frame(width: 20, height: 20).background(FS.accent.opacity(0.28), in: RoundedRectangle(cornerRadius: 3))
                             .foregroundStyle(FS.accent)
-                        Text(card.name).font(.system(size: 12)).foregroundStyle(FS.textBright).lineLimit(1)
+                        Text(card.name).font(FSFont.ui(12)).foregroundStyle(FS.textBright).lineLimit(1)
                         Spacer()
-                        Text("×\(card.count)").font(.system(size: 12, weight: .semibold)).foregroundStyle(FS.accent)
+                        Text("×\(card.count)").font(FSFont.ui(12, weight: .semibold)).foregroundStyle(FS.accent)
                     }
                 }
             }
@@ -306,7 +292,7 @@ private struct DeckDetailView: View {
     private var replayList: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("Last \(deck.replays.count) replays").font(.system(size: 17, weight: .medium)).foregroundStyle(FS.accent)
+                Text("Last \(deck.replays.count) replays").font(FSFont.ui(17, weight: .medium)).foregroundStyle(FS.accent)
                 Spacer()
             }
             ForEach(deck.replays.prefix(4)) { replay in
@@ -318,7 +304,7 @@ private struct DeckDetailView: View {
                     Text(replay.result).foregroundStyle(replay.result == "Win" ? FS.win : FS.loss)
                     Text("Turn \(replay.turn)").foregroundStyle(FS.textDim)
                     Text(replay.date).foregroundStyle(FS.textDim)
-                }.font(.system(size: 12)).padding(.vertical, 4)
+                }.font(FSFont.ui(12)).padding(.vertical, 4)
             }
         }
         .padding(14).background(FS.surface.opacity(0.3), in: RoundedRectangle(cornerRadius: 6))

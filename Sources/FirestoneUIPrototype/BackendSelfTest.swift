@@ -4,6 +4,8 @@ import Foundation
 enum BackendSelfTest {
     static func run() async -> Bool {
         var failures: [String] = []
+        FSFonts.registerAll()
+        if !FSFonts.isAvailable() { failures.append("Open Sans font was not registered") }
         let backend = ConstructedBackend()
         await backend.reload()
         if backend.decks.count != 16 { failures.append("expected 16 decks, got \(backend.decks.count)") }
@@ -133,6 +135,18 @@ enum BackendSelfTest {
         perfect.heroFilter = "Shudderwock"
         if perfect.filteredGames.isEmpty || !perfect.filteredGames.allSatisfy({ $0.heroName == "Shudderwock" }) { failures.append("perfect games hero filter failed") }
 
+        let arena = ArenaRunsBackend()
+        if arena.runs.count != 5 { failures.append("expected 5 arena runs") }
+        if arena.dateGroups.count != 5 { failures.append("arena date grouping unexpected") }
+        arena.timeFilter = "Past 7 days"
+        if arena.filteredRuns.count != 3 { failures.append("arena 7-day filter expected 3") }
+        arena.timeFilter = "All time"
+        arena.classFilter = "Rogue"
+        if arena.filteredRuns.count != 1 { failures.append("arena class filter expected 1") }
+        arena.classFilter = "All classes"
+        arena.toggleExpanded("a01")
+        if !arena.expandedIDs.contains("a01") { failures.append("arena expand toggle failed") }
+
         if !failures.isEmpty {
             for failure in failures { print("FAIL: \(failure)") }
             return false
@@ -148,6 +162,7 @@ enum BackendSelfTest {
         print("bg rating points=92; peak>=4500; 7-day filter=28")
         print("bg cards=17; tier groups=17; Molten search=1; sort ok")
         print("bg perfect games=9; one date group; hero filter ok")
+        print("arena runs=5; past7=3; Rogue=1; expand toggle ok")
         return true
     }
 }

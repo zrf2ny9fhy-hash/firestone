@@ -15,8 +15,10 @@ struct FirestoneUIPrototypeApp: App {
     @StateObject private var bgRating = BattlegroundsRatingBackend()
     @StateObject private var bgCards = BattlegroundsCardsBackend()
     @StateObject private var bgPerfect = BattlegroundsPerfectGamesBackend()
+    @StateObject private var arenaRuns = ArenaRunsBackend()
 
     init() {
+        FSFonts.registerAll()
         if CommandLine.arguments.contains("--backend-self-test") {
             Task { @MainActor in
                 let ok = await BackendSelfTest.run()
@@ -46,6 +48,7 @@ struct FirestoneUIPrototypeApp: App {
                 .environmentObject(bgRating)
                 .environmentObject(bgCards)
                 .environmentObject(bgPerfect)
+                .environmentObject(arenaRuns)
                 .frame(minWidth: 980, minHeight: 680)
                 .preferredColorScheme(.dark)
         }

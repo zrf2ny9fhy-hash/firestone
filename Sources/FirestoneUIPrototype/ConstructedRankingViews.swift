@@ -18,14 +18,14 @@ struct ConstructedRankingView: View {
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text(backend.summaryText).font(.system(size: 13)).foregroundStyle(FS.textDim)
+                        Text(backend.summaryText).font(FSFont.ui(13)).foregroundStyle(FS.textDim)
                         RankChartView(points: backend.displayedPoints, axisLabels: backend.axisLabels)
                             .frame(height: 650)
                             .padding(8)
                             .background(FS.surface.opacity(0.18), in: RoundedRectangle(cornerRadius: 4))
                             .overlay(RoundedRectangle(cornerRadius: 4).stroke(FS.line.opacity(0.5), lineWidth: 1))
                         Text("Ranked progression grouped by day · UI-only mock data")
-                            .font(.system(size: 11)).foregroundStyle(FS.textDim)
+                            .font(FSFont.ui(11)).foregroundStyle(FS.textDim)
                     }
                     .padding(.bottom, 16)
                 }
@@ -36,18 +36,7 @@ struct ConstructedRankingView: View {
     }
 
     private func filterMenu(_ selection: Binding<String>, _ options: [String], _ width: CGFloat) -> some View {
-        Menu {
-            ForEach(options, id: \.self) { option in Button(option) { selection.wrappedValue = option } }
-        } label: {
-            HStack(spacing: 12) {
-                Text(selection.wrappedValue).font(.system(size: 13)).foregroundStyle(FS.textBright).lineLimit(1)
-                Spacer(minLength: 0)
-                Image(systemName: "triangle.fill").font(.system(size: 6)).rotationEffect(.degrees(180)).foregroundStyle(FS.accent)
-            }
-            .padding(.horizontal, 10).frame(width: width, height: 30)
-            .background(FS.surface.opacity(0.7), in: RoundedRectangle(cornerRadius: 3))
-            .overlay(RoundedRectangle(cornerRadius: 3).stroke(FS.lineStrong, lineWidth: 1))
-        }.menuStyle(.borderlessButton).fixedSize()
+        FSFilterMenu(selection: selection, options: options, width: width)
     }
 }
 
@@ -69,7 +58,7 @@ struct RankChartView: View {
                 grid.move(to: CGPoint(x: plot.minX, y: y))
                 grid.addLine(to: CGPoint(x: plot.maxX, y: y))
                 context.stroke(grid, with: .color(FS.line.opacity(0.55)), lineWidth: 0.7)
-                var yLabel = context.resolve(Text(axisLabels[i]).font(.system(size: 12)))
+                var yLabel = context.resolve(Text(axisLabels[i]).font(FSFont.ui(12)))
                 yLabel.shading = .color(FS.textBright)
                 context.draw(yLabel, at: CGPoint(x: plot.minX - 8, y: y), anchor: .trailing)
             }
@@ -78,7 +67,7 @@ struct RankChartView: View {
             let step = max(1, (points.count - 1) / 13)
             for i in stride(from: 0, to: points.count, by: step) {
                 let x = plot.minX + CGFloat(i) / CGFloat(points.count - 1) * plot.width
-                var xLabel = context.resolve(Text(points[i].label).font(.system(size: 10)))
+                var xLabel = context.resolve(Text(points[i].label).font(FSFont.ui(10)))
                 xLabel.shading = .color(FS.textBright)
                 context.draw(xLabel, at: CGPoint(x: x, y: plot.maxY + 8), anchor: .top)
             }

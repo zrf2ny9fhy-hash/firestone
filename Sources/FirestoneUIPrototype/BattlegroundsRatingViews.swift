@@ -9,10 +9,10 @@ struct BattlegroundsRatingView: View {
                 menu($backend.grouping, backend.groupingOptions, 160)
                 menu($backend.timeRange, backend.timeOptions, 135)
                 Spacer()
-                Text(backend.peakLabel).font(.system(size: 12)).foregroundStyle(FS.textDim)
-                Text(backend.currentLabel).font(.system(size: 12, weight: .semibold)).foregroundStyle(FS.accent)
+                Text(backend.peakLabel).font(FSFont.ui(12)).foregroundStyle(FS.textDim)
+                Text(backend.currentLabel).font(FSFont.ui(12, weight: .semibold)).foregroundStyle(FS.accent)
             }
-            Text("MMR / Matches").font(.system(size: 12)).foregroundStyle(FS.textDim)
+            Text("MMR / Matches").font(FSFont.ui(12)).foregroundStyle(FS.textDim)
             if backend.isLoading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
             else {
                 ScrollView {
@@ -26,18 +26,7 @@ struct BattlegroundsRatingView: View {
     }
 
     private func menu(_ selection: Binding<String>, _ options: [String], _ width: CGFloat) -> some View {
-        Menu {
-            ForEach(options, id: \.self) { option in Button(option) { selection.wrappedValue = option } }
-        } label: {
-            HStack(spacing: 10) {
-                Text(selection.wrappedValue).font(.system(size: 13)).foregroundStyle(FS.textBright).lineLimit(1)
-                Spacer(minLength: 0)
-                Image(systemName: "triangle.fill").font(.system(size: 6)).rotationEffect(.degrees(180)).foregroundStyle(FS.accent)
-            }
-            .padding(.horizontal, 10).frame(width: width, height: 30)
-            .background(FS.surface.opacity(0.7), in: RoundedRectangle(cornerRadius: 3))
-            .overlay(RoundedRectangle(cornerRadius: 3).stroke(FS.lineStrong, lineWidth: 1))
-        }.menuStyle(.borderlessButton).fixedSize()
+        FSFilterMenu(selection: selection, options: options, width: width)
     }
 }
 
@@ -56,7 +45,7 @@ private struct BGMMRChartView: View {
                 let y = plot.minY + CGFloat(i) / 10 * plot.height
                 var grid = Path(); grid.move(to: CGPoint(x: plot.minX, y: y)); grid.addLine(to: CGPoint(x: plot.maxX, y: y))
                 context.stroke(grid, with: .color(FS.line.opacity(0.45)), lineWidth: 0.7)
-                var label = context.resolve(Text("\(value)").font(.system(size: 11)))
+                var label = context.resolve(Text("\(value)").font(FSFont.ui(11)))
                 label.shading = .color(FS.textBright)
                 context.draw(label, at: CGPoint(x: plot.minX - 7, y: y), anchor: .trailing)
             }
@@ -65,7 +54,7 @@ private struct BGMMRChartView: View {
                 let x = plot.minX + CGFloat(i) / CGFloat(points.count - 1) * plot.width
                 var grid = Path(); grid.move(to: CGPoint(x: x, y: plot.minY)); grid.addLine(to: CGPoint(x: x, y: plot.maxY))
                 context.stroke(grid, with: .color(FS.line.opacity(0.25)), lineWidth: 0.5)
-                var label = context.resolve(Text("\(i + 1)").font(.system(size: 10)))
+                var label = context.resolve(Text("\(i + 1)").font(FSFont.ui(10)))
                 label.shading = .color(FS.textDim)
                 context.draw(label, at: CGPoint(x: x, y: plot.maxY + 9), anchor: .top)
             }

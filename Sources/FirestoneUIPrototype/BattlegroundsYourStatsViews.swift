@@ -58,15 +58,15 @@ struct BattlegroundsYourStatsView: View {
                 Text("Net MMR").frame(width: 100, alignment: .trailing)
                 Text("Placement Distribution").frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 26)
             }
-            .font(.system(size: 14)).foregroundStyle(FS.text).padding(.horizontal, 16).frame(height: 34)
+            .font(FSFont.ui(14)).foregroundStyle(FS.text).padding(.horizontal, 16).frame(height: 34)
             ForEach(backend.heroes) { hero in
                 HStack(spacing: 0) {
                     HStack(spacing: 10) {
                         Circle().fill(LinearGradient(colors: [FS.accent, Color(hex: 0x3e5576)], startPoint: .topLeading, endPoint: .bottomTrailing))
                             .frame(width: 42, height: 42)
-                            .overlay(Text(String(hero.name.prefix(1))).font(.system(size: 18, weight: .bold)).foregroundStyle(FS.background))
+                            .overlay(Text(String(hero.name.prefix(1))).font(FSFont.ui(18, weight: .bold)).foregroundStyle(FS.background))
                             .overlay(Circle().stroke(FS.accent.opacity(0.7), lineWidth: 1))
-                        Text(hero.name).font(.system(size: 16)).foregroundStyle(FS.textBright).lineLimit(1)
+                        Text(hero.name).font(FSFont.ui(16)).foregroundStyle(FS.textBright).lineLimit(1)
                     }.frame(width: 290, alignment: .leading)
                     Text(String(format: "%.2f", hero.avgPlacement)).monospacedDigit().frame(width: 90, alignment: .trailing)
                     Text("\(hero.games)").monospacedDigit().frame(width: 120, alignment: .trailing)
@@ -87,8 +87,8 @@ struct BattlegroundsYourStatsView: View {
 
     private func statCard(_ label: String, _ value: String) -> some View {
         VStack(spacing: 4) {
-            Text(label).font(.system(size: 15, weight: .medium)).foregroundStyle(FS.textBright)
-            Text(value).font(.system(size: 22, weight: .bold)).monospacedDigit().foregroundStyle(FS.accent)
+            Text(label).font(FSFont.ui(15, weight: .medium)).foregroundStyle(FS.textBright)
+            Text(value).font(FSFont.ui(22, weight: .bold)).monospacedDigit().foregroundStyle(FS.accent)
         }
         .frame(minWidth: 200, minHeight: 66)
         .background(FS.surface.opacity(0.32), in: RoundedRectangle(cornerRadius: 3))
@@ -96,17 +96,6 @@ struct BattlegroundsYourStatsView: View {
     }
 
     private func menu(_ selection: Binding<String>, _ options: [String], _ width: CGFloat) -> some View {
-        Menu {
-            ForEach(options, id: \.self) { option in Button(option) { selection.wrappedValue = option } }
-        } label: {
-            HStack(spacing: 10) {
-                Text(selection.wrappedValue).font(.system(size: 13)).foregroundStyle(FS.textBright).lineLimit(1)
-                Spacer(minLength: 0)
-                Image(systemName: "triangle.fill").font(.system(size: 6)).rotationEffect(.degrees(180)).foregroundStyle(FS.accent)
-            }
-            .padding(.horizontal, 10).frame(width: width, height: 30)
-            .background(FS.surface.opacity(0.7), in: RoundedRectangle(cornerRadius: 3))
-            .overlay(RoundedRectangle(cornerRadius: 3).stroke(FS.lineStrong, lineWidth: 1))
-        }.menuStyle(.borderlessButton).fixedSize()
+        FSFilterMenu(selection: selection, options: options, width: width)
     }
 }
