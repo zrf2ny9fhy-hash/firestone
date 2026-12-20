@@ -104,6 +104,7 @@ struct LiveMatch {
     var startStamp = ""
     var duration: Int?
     var displayNames = [Int:String]()
+    var accountIDs = [Int:String]()
     var classes = [Int:String]()
     var startDate: Date?
     var activePlayer: Int? { firstPlayer.map { turn % 2 == 1 ? $0 : 3-$0 } }
@@ -197,6 +198,7 @@ struct LiveMatch {
         }
         if s.hasPrefix("Player EntityID="), let id = number(s,"EntityID="), let player = number(s,"PlayerID=") {
             players[id] = player
+            if let lo = number(s,"lo=") { accountIDs[player] = String(lo) }
             focus = id
             return
         }
