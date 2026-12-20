@@ -1,0 +1,38 @@
+# Firestone UI Prototype v0.1 · 从零壳层 + Profile Match stats
+
+日期：2026-12-20
+
+## 已编码
+
+- 新 SwiftPM macOS 13 可执行 app：`FirestoneUIPrototype`（独立于旧 HDTracker，无日志、无真实数据）。
+- 原版 SVG 资源复制到 `Resources/Icons`（15 个，含 firestone_logo_no_text）；logo CSS 变量 fill 在本地副本固定为 #FFB948 才能在 NSImage 显示。无公开分发。
+- 左侧 rail 按 16.12.8 截图顺序：constructed / battlegrounds / arena / duels / tavern brawl / mercenaries → replay / achievements / collection → profile / streams(LIVE) → premium heart → login avatar。communities 与 live 仍可通过 Navigate 菜单到达。
+- 顶部 tabs（各模块 PageTab），右上 share/settings，mock toast。
+- Profile / Match stats 高保真第一屏：4 模式卡、职业统计表、参考截图 mock 数字；XP Graph mock 柱状图。
+- 其他一级模块/所有二级 tab 有可切换的 mock 生成页；`--section`、`--tab` 启动参数用于截图/验证；`Navigate` 菜单含 Back ⌘[ 与全部 AppSection。
+- 截图：`01-profile-match-stats.png` sha `37f05dd2...`（修了百分比后重拍）、`02-constructed-decks.png` sha `5333d8ff...`。
+- 文案：所有页面标注 UI-only mock。
+
+## 未完成
+
+- 除 profile/match-stats 外，其余模块页还是通用骨架，未逐屏对照截图制作内容。
+- 尚未带动画/hover 全量 UX 交互、上下文菜单、过滤下拉展开、详情层级路由。
+- 还没有把 149 张图逐张匹配到具体页面；目前 22 模块、路由矩阵已列。
+- 没有 unit tests；只有 swift build + 启动截图验证。
+- 未接 GitHub（新原型未发布）。
+
+## 运行
+
+```bash
+cd FirestoneUIPrototype
+swift run FirestoneUIPrototype
+# 或
+swift run FirestoneUIPrototype --section profile --tab match-stats
+```
+
+## 修复记录（用户反馈：战棋界面有问题）
+
+- 13 个 Battlegrounds category 全塞顶部 tabs → 1280 窗口右侧被撑出、share/settings 和内容被裁。
+- 修复 1：TopTabs 改为水平 ScrollView + 右侧固定 share/settings。
+- 修复 2：按 16.12.8 截图把顶部 tabs 收敛为 9 个（Your stats / Heroes / Quests / Trinkets / Rating / Records Broken / Perfect Games / Leaderboards / Simulator）；额外源码类目留在 route matrix。
+- 结果：`03-battlegrounds-fixed.png` 里 9 tabs、右侧按钮、badge、列表均可见；`swift build` 通过。
