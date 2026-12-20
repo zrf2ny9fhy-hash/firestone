@@ -45,3 +45,7 @@ swift run FirestoneUIPrototype --section profile --tab match-stats
 - 资源加载：.app 中优先从 `Bundle.main.resourceURL` 找 SVG，找不到才回退 `Bundle.module`；资源 bundle 仅放 `Contents/Resources`（放 app 根目录会破坏 codesign）。
 - 验证：`codesign --verify --deep --strict` 通过；运行进程名 Firestone；菜单栏应用名 Firestone；原版 SVG 图标在 bundle 中仍加载。截图 `04-Firestone-app-profile.png`。
 - 如何运行：`./build-app.sh` 然后 `open dist/Firestone.app`。
+
+## AppIcon 居中/放大修正
+
+用户反馈 logo 不够居中、应适当放大。实测原图标的火焰金色像素包围盒仅 365×508，中心 y=409.5（偏上约 102px）。将火焰放大到 475×660（约 1.3×）并按真实 alpha/金色包围盒居中到 (512,512)。新 1024 图标预览 `docs/screenshots/05-Firestone-app-icon.png`。ICNS 与 Firestone.app 重新生成、codesign 验证通过。
