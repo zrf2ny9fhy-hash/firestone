@@ -170,18 +170,18 @@ private struct MetaDeckDetailView: View {
                     // Firestone constructed-meta-deck-details-cards.component.scss:
                     // .constructed-meta-deck-details-cards { justify-content: space-around }
                     // .container { flex-basis: 23% } → 1232 * 23% ≈ 283.4pt, same narrow look as deckbuilder.
-                    HStack(alignment: .top, spacing: 95) {
+                    HStack(alignment: .top, spacing: 123) {
                         if !row.detail.coreCards.isEmpty {
                             cardColumn("Archetype core cards (\(row.detail.coreCards.reduce(0) { $0 + $1.count }) cards)", cards: row.detail.coreCards)
-                                .frame(width: 284, alignment: .topLeading)
+                                .frame(width: 246, alignment: .topLeading)
                         }
                         if !row.detail.removedCards.isEmpty {
                             cardColumn("Removed cards (\(row.detail.removedCards.reduce(0) { $0 + $1.count }) cards)", cards: row.detail.removedCards, tint: Color(hex: 0x6e4c8e))
-                                .frame(width: 284, alignment: .topLeading)
+                                .frame(width: 246, alignment: .topLeading)
                         }
                         if !row.detail.addedCards.isEmpty {
                             cardColumn("Added cards (\(row.detail.addedCards.reduce(0) { $0 + $1.count }) cards)", cards: row.detail.addedCards, tint: FS.accent)
-                                .frame(width: 284, alignment: .topLeading)
+                                .frame(width: 246, alignment: .topLeading)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .center)
@@ -204,6 +204,7 @@ private struct MetaDeckDetailView: View {
         }
         .task {
             await refLib.loadIfNeeded()
+            while !refLib.isLoaded { try? await Task.sleep(nanoseconds: 50_000_000) }
             if let i = CommandLine.arguments.firstIndex(of: "--meta-hover-card"), CommandLine.arguments.indices.contains(i + 1) {
                 pinnedCard = refLib.card(named: CommandLine.arguments[i + 1])
             }
@@ -250,6 +251,7 @@ private struct MetaDeckDetailView: View {
     private func cardColumn(_ title: String, cards: [MetaCardEntry], tint: Color = FS.surfaceRaised) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title).font(FSFont.ui(14)).foregroundStyle(FS.accent.opacity(0.8))
+            VStack(spacing: 1) {
             ForEach(Array(cards.enumerated()), id: \.offset) { index, card in
                 let ref = refLib.card(named: card.name)
                 let stateKey = "\(title)#\(index)#\(card.name)"
@@ -258,7 +260,7 @@ private struct MetaDeckDetailView: View {
                     if pinnedKey == stateKey { pinnedCard = nil; pinnedKey = nil; hoveredCard = nil; hoveredKey = nil }
                     else { pinnedCard = ref; pinnedKey = stateKey; hoveredCard = ref; hoveredKey = stateKey }
                 } label: {
-                    FirestoneDeckCardRow(artID: ref?.id, cost: card.cost, name: card.name, count: card.count, isLegendary: card.isLegendary, rarity: ref?.rarity, height: 32, highlighted: pinnedKey == stateKey, onHoverChange: { inside in
+                    FirestoneDeckCardRow(artID: ref?.id, cost: card.cost, name: card.name, count: card.count, isLegendary: card.isLegendary, rarity: ref?.rarity, height: 26, highlighted: pinnedKey == stateKey, onHoverChange: { inside in
                         guard pinnedKey == nil else { return }
                         if inside { hoveredCard = ref; hoveredKey = stateKey }
                         else if hoveredKey == stateKey { hoveredCard = nil; hoveredKey = nil }
@@ -268,6 +270,9 @@ private struct MetaDeckDetailView: View {
                     Color.clear.preference(key: MetaCardFrameKey.self, value: [stateKey: proxy.frame(in: .named("metaDetail"))])
                 })
             }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
