@@ -342,6 +342,15 @@ enum BackendSelfTest {
         } else { failures.append("collection Titans set missing") }
         if collection.sets.filter({ $0.complete }).count < 5 { failures.append("collection complete set flags missing") }
 
+        let collectionExtras = CollectionExtrasBackend()
+        if collectionExtras.cardBackOwned != 138 || collectionExtras.cardBackTotal != 258 { failures.append("collection card back counts changed") }
+        if collectionExtras.cardBackCount != 258 { failures.append("collection card back default filter count") }
+        collectionExtras.cardBackFilter = "Missing"
+        if collectionExtras.cardBackCount != 120 { failures.append("collection card back missing filter failed") }
+        if collectionExtras.coins.count != 20 { failures.append("expected 20 coins") }
+        if collectionExtras.coins.first?.description != "Gain 1 Mana Crystal this turn only." { failures.append("collection coin description changed") }
+        if collectionExtras.coinOwned != 14 || collectionExtras.coinTotal != 20 { failures.append("collection coin progress changed") }
+
         if !failures.isEmpty {
             for failure in failures { print("FAIL: \(failure)") }
             return false
@@ -375,6 +384,7 @@ enum BackendSelfTest {
         print("duels buckets=8; cards=64; Brain Freeze search=1; class filter ok")
         print("duels deck builder=17 cards, starts 2 (Dispose/Battlefiend), search Blur=1, toggle add/remove ok")
         print("collection set index=44; mini flags; Titans=10; Flint detail; complete flags ok")
+        print("collection extras: card backs 138/258; missing=120; coins=20 (14/20) ok")
         return true
     }
 }
