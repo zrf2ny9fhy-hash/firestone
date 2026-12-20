@@ -480,10 +480,17 @@ struct LiveWidget: View {
             matchupLabel: nil, matchupWinRate: nil, matchupWins: nil, matchupLosses: nil,
             globalEffects: [], zones: zones)
         let title: String
-        if let name = match.displayNames[player] { title = own ? name : "Opponent · \(name)" }
-        else if own { title = "Player" }
-        else if let accountID = match.accountIDs[player] { title = "Opponent · \(accountID)" }
-        else { title = "Opponent" }
+        if own {
+            title = match.displayNames[player] ?? "Player"
+        } else if let cls = match.classes[player], !cls.isEmpty {
+            title = "Opponent · \(refClassLabel(cls))"
+        } else if let name = match.displayNames[player] {
+            title = "Opponent · \(name)"
+        } else if let accountID = match.accountIDs[player] {
+            title = "Opponent · \(accountID)"
+        } else {
+            title = "Opponent"
+        }
         return TrackerColumnView(side: side, isPlayer: own,
                                  deck: own ? model.liveSummary : nil,
                                  record: own ? model.record : nil,
