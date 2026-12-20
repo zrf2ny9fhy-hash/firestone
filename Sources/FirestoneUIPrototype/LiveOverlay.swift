@@ -31,7 +31,9 @@ final class LiveOverlay: ObservableObject {
         previewTotals = TrackerStatDatabase.shared.modeTotals(deckID:"live-"+deck.code,mode:deck.format)
     }
     @Published var hidden = Set<Int>()
-    @Published var positions = [Int:CGPoint]()
+    // NOT @Published: dragging updates this on every mouse move. Publishing caused every
+    // LiveWidget (both columns + every circle) to re-evaluate on each move -> visible lag.
+    var positions = [Int:CGPoint]()
     private var detail: NSPanel?
     private var detailSlot: Int?
     private var panels = [Int:NSPanel]()
@@ -211,6 +213,15 @@ final class LiveOverlay: ObservableObject {
         effects = .init(player:global(me),opponent:global(3-me))
     }
 
+    /// Move an existing panel immediately during a drag without invalidating SwiftUI views.
+    func movePanelBy(slot: Int, dx: CGFloat, dy: CGFloat) {
+        guard let panel = panels[slot] else { return }
+        var frame = panel.frame
+        frame.origin.x += dx
+        frame.origin.y += dy
+        panel.setFrame(frame, display: true)
+    }
+
     func present(_ area: CGRect?, library: ReferenceLibraryBackend) {
         if area == nil || locked || state.phase.isEmpty || (detailSlot == 6 && state.match.secretIDs().isEmpty) || detailSlot.map({hidden.contains($0)}) == true { detail?.orderOut(nil) }
         let current = Set(0...7).union(widgets.keys)
@@ -366,8 +377,11 @@ struct LiveWidget: View {
         DragGesture(minimumDistance: 3, coordinateSpace: .global)
             .onChanged { event in
                 let start = dragStart ?? model.positions[slot] ?? .zero
-                dragStart = start
-                model.positions[slot] = CGPoint(x:start.x+event.translation.width,y:start.y-event.translation.height)
+                if dragStart == nil { dragStart = start }
+                let old = model.positions[slot] ?? .zero
+                let next = CGPoint(x:start.x+event.translation.width,y:start.y-event.translation.height)
+                model.positions[slot] = next
+                model.movePanelBy(slot: slot, dx: next.x-old.x, dy: next.y-old.y)
             }.onEnded { _ in dragStart = nil }
     }
 
