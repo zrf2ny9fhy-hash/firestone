@@ -449,19 +449,25 @@ struct LiveWidget: View {
         let rows = zones.first?.cards ?? []
         let totals = model.previewTotals
         return VStack(spacing: 0) {
-            HStack(spacing: 5) {
+            let rateText = (totals?.games ?? 0) > 0 ? (totals?.winRateLabel ?? "–") : "–"
+            let winText = "\(totals?.wins ?? 0)"
+            let lossText = "\(totals?.losses ?? 0)"
+            HStack(spacing: 0) {
                 Text(deck.name).font(FSFont.ui(11, weight: .semibold)).foregroundStyle(TrackerColors.blue)
-                    .lineLimit(1).minimumScaleFactor(0.7)
-                Spacer(minLength: 0)
-                if let t = totals, t.games > 0 {
-                    Text(t.winRateLabel).foregroundStyle(FS.win)
-                    Text("\(t.wins) / \(t.losses)").foregroundStyle(.white)
-                } else {
-                    Text("–").foregroundStyle(FS.textDim)
-                    Text("0 / 0").foregroundStyle(FS.textDim)
-                }
-            }.font(FSFont.ui(11, weight: .bold)).monospacedDigit().padding(.horizontal, 6).frame(height: 29)
+                    .lineLimit(1).minimumScaleFactor(0.62)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 5)
+                Rectangle().fill(TrackerColors.blue.opacity(0.45)).frame(width: 1)
+                Text(rateText).font(FSFont.ui(12, weight: .semibold)).foregroundStyle(TrackerColors.blue)
+                    .frame(width: 68)
+                Rectangle().fill(TrackerColors.blue.opacity(0.45)).frame(width: 1)
+                HStack(spacing: 2) {
+                    Text(winText).foregroundStyle(TrackerColors.win)
+                    Text("/").foregroundStyle(TrackerColors.blue.opacity(0.6))
+                    Text(lossText).foregroundStyle(TrackerColors.loss)
+                }.font(FSFont.ui(12, weight: .bold)).monospacedDigit().frame(width: 68)
+            }.frame(height: 29)
             .background(TrackerColors.panelAlt)
+            .overlay(Rectangle().stroke(TrackerColors.blue.opacity(0.45), lineWidth: 1))
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 2) {
                     ForEach(rows, id: \.self) { card in
