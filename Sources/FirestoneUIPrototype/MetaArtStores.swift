@@ -135,7 +135,7 @@ final class HearthstoneCardImageCache {
         let key = "\(size)|\(cardID)"
         if let hit = images.object(forKey: key as NSString) { return hit }
         if let running = loading[key] { return await running.value }
-        guard let url = URL(string: "https://art.hearthstonejson.com/v1/render/latest/enUS/\(size)/\(cardID).png") else { return nil }
+        guard let url = URL(string: "https://art.hearthstonejson.com/v1/render/latest/zhCN/\(size)/\(cardID).png") else { return nil }
         let task = Task { () -> NSImage? in
             var request = URLRequest(url: url)
             request.timeoutInterval = 20

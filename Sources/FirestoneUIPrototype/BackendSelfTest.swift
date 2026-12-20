@@ -80,8 +80,8 @@ enum BackendSelfTest {
         builder.tribeFilter = "Beast"
         if builder.filteredCards.isEmpty || !builder.filteredCards.allSatisfy({ ($0.races ?? []).map(refTribeLabel).contains("Beast") }) { failures.append("deckbuilder tribe filter failed") }
         builder.tribeFilter = "All tribes"
-        builder.query = "Bone"
-        if !builder.filteredCards.contains(where: { $0.name == "Bone Breaker" }) { failures.append("deckbuilder search lost Bone Breaker") }
+        builder.query = "碎骨"
+        if !builder.filteredCards.contains(where: { $0.name == "碎骨手斧" }) { failures.append("deckbuilder search lost Bone Breaker") }
         builder.query = ""
         let firstCard = builder.filteredCards.first(where: { builder.count(of: $0) < builder.maxCopies(of: $0) }) ?? builder.cardPool[0]
         let beforeCount = builder.totalCount
@@ -94,17 +94,17 @@ enum BackendSelfTest {
         if !builder.runes.isEmpty { failures.append("cleared DK deck must have no rune requirements") }
         if builder.displayRunes != ["", "", ""] { failures.append("cleared DK deck should show 3 empty rune slots") }
         if builder.availableCount != 1776 { failures.append("empty-rune DK wild pool expected 1776, got \(builder.availableCount)") }
-        builder.query = "Abusive Sergeant"
+        builder.query = "叫嚣的中士"
         if builder.filteredCards.count != 1 { failures.append("deckbuilder must dedupe Abusive Sergeant reprints (got \(builder.filteredCards.count))") }
         if builder.filteredCards.first?.isStandard != true { failures.append("dedupe should keep standard/Core Abusive Sergeant") }
         builder.query = ""
-        let horn = builder.cardPool.first(where: { $0.name == "Horn of Winter" })!
+        let horn = builder.cardPool.first(where: { $0.name == "寒冬号角" })!
         builder.add(horn)
         if builder.runes != ["Frost", "Frost"] { failures.append("adding Horn (2 Frost) should auto-update runes to FF, got \(builder.runes)") }
-        let ripper = builder.cardPool.first(where: { $0.name == "Arcanite Ripper" })!
+        let ripper = builder.cardPool.first(where: { $0.name == "奥金利斧" })!
         builder.add(ripper)
         if builder.runes != ["Frost", "Frost", "Blood"] { failures.append("adding Arcanite Ripper should auto-update runes to FFB") }
-        let plagueStrike = builder.cardPool.first(where: { $0.name == "Plague Strike" })!
+        let plagueStrike = builder.cardPool.first(where: { $0.name == "凋零打击" })!
         builder.add(plagueStrike)
         if builder.count(of: plagueStrike) != 0 { failures.append("FFB must not allow adding an Unholy card (freeRunes=0)") }
         if builder.filteredCards.contains(where: { $0.id == plagueStrike.id }) { failures.append("FFB filtered pool must hide Plague Strike") }
@@ -482,7 +482,7 @@ enum BackendSelfTest {
             if b.opponentClass != "Mage" { failures.append("tracker opponentClass should be Mage") }
             let cands = SecretHelperEngine.candidates(mode: "Standard", opponentClass: "Mage", observations: b.secretHelper?.observations ?? [], library: refLib)
             if cands.count < 5 || cands.filter({ $0.isPossible }).count != cands.count - 1 { failures.append("tracker secret candidates expected N -> N-1 possible, actual \(cands.count)/\(cands.filter({ $0.isPossible }).count)") }
-            if cands.first(where: { $0.name == "Counterspell" })?.isPossible != false { failures.append("tracker secret confusion: Counterspell should be ruled out after spell no-trigger") }
+            if cands.first(where: { $0.name == "法术反制" })?.isPossible != false { failures.append("tracker secret confusion: Counterspell should be ruled out after spell no-trigger") }
             if b.counters.player.count != 8 || b.counters.opponent.count != 2 { failures.append("tracker counters fixture counts unexpected") }
             let counterPath = TrackerCounterHitShape().path(in: CGRect(x: 0, y: 0, width: 58, height: 68))
             let attackPath = TrackerAttackHitShape().path(in: CGRect(x: 0, y: 0, width: 58, height: 66))

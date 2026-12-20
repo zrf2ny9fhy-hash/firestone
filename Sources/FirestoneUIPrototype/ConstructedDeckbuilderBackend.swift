@@ -36,7 +36,7 @@ final class ConstructedDeckbuilderBackend: ObservableObject {
         guard !didConfigure else { return }
         var deathKnightSelection: [String: Int] = [:]
         for (name, count) in Self.initialNames {
-            if let card = cards.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
+            if let card = cards.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame || $0.nameEN?.caseInsensitiveCompare(name) == .orderedSame }) {
                 deathKnightSelection[card.id] = count
             }
         }

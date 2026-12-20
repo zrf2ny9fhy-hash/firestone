@@ -23,6 +23,7 @@ struct RefLibrary: Codable {
 struct RefCard: Codable, Identifiable, Hashable {
     let id: String
     let name: String
+    var nameEN: String? = nil
     let set: String
     let setName: String?
     let type: String
@@ -236,7 +237,7 @@ final class ReferenceLibraryBackend: ObservableObject {
                 default: return cost == Int(cardCost)
                 }
             }()
-            let qOK = q.isEmpty || card.name.localizedCaseInsensitiveContains(q) || refPlainText(card.text).localizedCaseInsensitiveContains(q)
+            let qOK = q.isEmpty || card.name.localizedCaseInsensitiveContains(q) || (card.nameEN?.localizedCaseInsensitiveContains(q) ?? false) || refPlainText(card.text).localizedCaseInsensitiveContains(q)
             return inFormat && classOK && typeOK && costOK && qOK
         }
         switch cardSort {
@@ -281,6 +282,7 @@ extension ReferenceLibraryBackend {
     }
     func card(named name: String) -> RefCard? {
         if let card = cards.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) { return card }
+        if let card = cards.first(where: { $0.nameEN?.caseInsensitiveCompare(name) == .orderedSame }) { return card }
         return supplementByName[name.lowercased()]
     }
 }

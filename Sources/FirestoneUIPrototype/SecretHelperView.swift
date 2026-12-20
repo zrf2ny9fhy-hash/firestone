@@ -70,29 +70,29 @@ enum SecretHelperEngine {
         let t = normalized(text)
         switch observation {
         case "spell_cast_no_trigger":
-            return t.contains("casts a spell") || t.contains("spell on a minion")
+            return t.contains("casts a spell") || t.contains("spell on a minion") || t.contains("施放一个法术") || t.contains("施放法术") || t.contains("随从为目标") || t.contains("法术为一个随从")
         case "minion_played_no_trigger":
-            return t.contains("plays a minion") || t.contains("plays another")
+            return t.contains("plays a minion") || t.contains("plays another") || t.contains("使用一张随从牌") || t.contains("使用一张随从")
         case "hero_attacked_no_trigger":
-            return t.contains("hero is attacked") || t.contains("attacks your hero")
+            return t.contains("hero is attacked") || t.contains("attacks your hero") || t.contains("英雄受到攻击") || t.contains("攻击你的英雄")
         case "minion_attacked_no_trigger":
-            return t.contains("minion is attacked") || t.contains("minions is attacked")
+            return t.contains("minion is attacked") || t.contains("minions is attacked") || t.contains("随从受到攻击")
         case "any_attack_no_trigger":
-            return t.contains("enemy minion attacks") || t.contains("an enemy minion attacks") || t.contains("an enemy attacks")
+            return t.contains("enemy minion attacks") || t.contains("an enemy minion attacks") || t.contains("an enemy attacks") || t.contains("敌方随从攻击") || t.contains("敌人攻击")
         case "hero_damaged_no_trigger":
-            return t.contains("hero takes damage") || t.contains("hero takes fatal damage")
+            return t.contains("hero takes damage") || t.contains("hero takes fatal damage") || t.contains("英雄受到伤害") || t.contains("英雄将要承受致命伤害")
         case "friendly_minion_died_no_trigger":
-            return t.contains("friendly minion dies") || t.contains("one of your minions dies") || t.contains("minion dies")
+            return t.contains("friendly minion dies") || t.contains("one of your minions dies") || t.contains("minion dies") || t.contains("友方随从死亡") || t.contains("随从死亡")
         case "turn_end_no_trigger":
-            return t.contains("turn ends") || t.contains("turn end") || t.contains("ends their turn") || t.contains("end of your opponent's turn")
+            return t.contains("turn ends") || t.contains("turn end") || t.contains("ends their turn") || t.contains("end of your opponent's turn") || t.contains("回合结束")
         case "turn_start_no_trigger":
-            return t.contains("your turn starts")
+            return t.contains("your turn starts") || t.contains("你的回合开始")
         case "hero_power_used_no_trigger":
-            return t.contains("hero power")
+            return t.contains("hero power") || t.contains("英雄技能")
         case "three_cards_no_trigger":
-            return t.contains("three cards")
+            return t.contains("three cards") || t.contains("三张牌")
         case "weapon_played_no_trigger":
-            return t.contains("weapon")
+            return t.contains("weapon") || t.contains("武器")
         default:
             return false
         }
