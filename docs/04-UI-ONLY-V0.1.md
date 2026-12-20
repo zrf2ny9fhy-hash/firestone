@@ -59,3 +59,7 @@ swift run FirestoneUIPrototype --section profile --tab match-stats
 反馈 Firestone 图标变回最早样式。检查确认 `dist/Firestone.app` 的 AppIcon.icns 与最新居中版 hash 一致（5171b497…），没有回退；真正原因是后续 UI 测试用 `.build/debug/FirestoneUIPrototype`（SwiftPM debug 可执行文件）启动，绕过了 .app bundle，Dock 显示默认开发图标。
 
 修复：App 启动时从资源中显式读取 AppIcon.icns 并设置 `NSApplication.shared.applicationIconImage`；重新 `./build-app.sh`，终止 debug 进程，仅 `open dist/Firestone.app`。Dock 验证截图 `docs/screenshots/09-firestone-dock-icon.png`。之后不要再从 debug 可执行文件长期展示应用，开发截图用完即关。
+
+## AppIcon 再次上移
+
+用户要求再“略上移一点点”：火焰再上移 10px，包围盒中心由 (512,491.5) → (512,481.5)，bbox (275,152)-(749,811)。重生成 AppIcon.icns、重签 Firestone.app、重新打开。
