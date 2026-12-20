@@ -175,6 +175,7 @@ struct SecretHelperOverlay: View {
         }
         .padding(.horizontal, 4).padding(.top, 4).padding(.bottom, 5)
         .frame(width: 227, alignment: .leading)
+        .animation(.easeOut(duration: 0.15), value: collapsed)
         .background(Color(hex: 0x07081F).opacity(0.90))
         .coordinateSpace(name: "secretHelper")
         .onPreferenceChange(SecretActiveRowMidYKey.self) { y in
@@ -199,13 +200,25 @@ struct SecretHelperOverlay: View {
             Text("Secret helper").font(FSFont.ui(13, weight: .medium)).foregroundStyle(.white)
             Spacer(minLength: 0)
             Text("1 secret").font(FSFont.ui(10)).foregroundStyle(TrackerColors.blue.opacity(0.8))
-            Button { collapsed.toggle() } label: {
+            Button { toggleMinimized() } label: {
                 Image(systemName: collapsed ? "plus" : "minus").font(.system(size: 11, weight: .bold))
                     .foregroundStyle(TrackerColors.blue)
-                    .frame(width: 20, height: 20)
+                    .frame(width: 26, height: 26).contentShape(Rectangle())
             }.buttonStyle(.plain)
+            .help(collapsed ? "Expand Secret helper" : "Minimize Secret helper")
         }
-        .padding(.horizontal, 4).frame(height: 22)
+        .padding(.horizontal, 4).frame(height: 26)
+    }
+
+    /// Minimize to just the header line. Also clear hover/pin state so the
+    /// detail overlay cannot stay open after collapsing.
+    private func toggleMinimized() {
+        withAnimation(.easeOut(duration: 0.15)) { collapsed.toggle() }
+        if collapsed {
+            hoveredId = nil
+            pinnedId = nil
+            activeRowMidY = nil
+        }
     }
 
     private func candidateRow(_ candidate: SecretCandidate) -> some View {

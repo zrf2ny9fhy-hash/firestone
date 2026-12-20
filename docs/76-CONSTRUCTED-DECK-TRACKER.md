@@ -124,3 +124,6 @@ swift run FirestoneUIPrototype --backend-self-test
 ## MyDecks local store (docs/80)
 - `MyDecksStore` JSON channel at App Support/FirestoneUIPrototype/my_decks.json; ConstructedBackend.reload reads loadOrSeed(); deckbuilder Save really upserts DeckSummary and posts myDecksDidChange → reload → MyDecks display.
 - Secret helper detail height measured via GeometryReader (`detailHeight`), offset y = rowMidY − detailHeight/2; x=150.
+
+- Secret helper minimize: top-right minus button now 26×26 hit area, tooltip, ease animation; toggleMinimized clears hovered/pinned state and y preference so detail closes too. Verified by real CGEvent click: before OCR had Secret helper+Explosive Runes, after only Secret helper (list hidden), plus shows again.
+- Secret helper detail is vertically centered dynamically: GeometryReader measures detailHeight (408) → offset y = activeRowMidY − detailHeight/2; x=150. MyDecks store docs at 80.
