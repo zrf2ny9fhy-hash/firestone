@@ -140,8 +140,8 @@ struct FirestoneDeckCardRow: View {
         )
         .shadow(color: .black.opacity(hovering ? 0.8 : 0), radius: hovering ? 6 : 0, x: 0, y: hovering ? 4 : 0)
         .shadow(color: FS.accent.opacity(hovering ? 0.45 : 0), radius: hovering ? 6 : 0)
-        .scaleEffect(hovering ? 1.05 : 1.0, anchor: .bottomTrailing)
-        .offset(x: hovering ? -4 : 0, y: hovering ? -2 : 0)
+        .scaleEffect(hovering ? 1.06 : 1.0)
+        .offset(y: hovering ? -2 : 0)
         .animation(.easeOut(duration: 0.12), value: hovering)
         .zIndex(hovering ? 9 : 0)
         .onHover { inside in

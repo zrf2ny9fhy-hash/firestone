@@ -14,3 +14,7 @@ User feedback: “卡牌详情可以再多近一点，留一点空就行” then
 ## Follow-up: left-up 3D lift
 User: “左侧可以超出一点，感觉上去应该是卡牌向左上移动”.
 Hover now uses `.scaleEffect(1.05, anchor: .bottomTrailing)` plus `.offset(x: -4, y: -2)` (replacing uniform center scale + y-only lift). Because the anchor is bottom-trailing, the row grows toward top-left and visibly moves left/up with slight left overflow, matching the raised feel. Glow, metallic stroke, highlight/shadow gradient remain.
+
+## Correction: overall centered scale + lift
+User: “我搞错了应该是整体抬升放大”.
+Removed the bottom-trailing anchor and x offset. Hover now uses centered `.scaleEffect(1.06)` plus `.offset(y: -2)` — the whole row enlarges around its center and lifts upward, keeping the metallic stroke, highlight/shadow gradient, drop shadow and accent glow.
