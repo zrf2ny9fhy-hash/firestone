@@ -217,6 +217,12 @@ enum BackendSelfTest {
         if tavern.entries.reduce(0, { $0 + $1.games }) != 31000 { failures.append("Tavern Brawl games total changed") }
         if tavern.entries.contains(where: { $0.deckCode.isEmpty }) { failures.append("Tavern Brawl deck code missing") }
 
+        let streams = StreamsBackend()
+        if streams.streams.count != 5 { failures.append("expected 5 live streams") }
+        if streams.streams.reduce(0, { $0 + $1.viewers }) != 4022 { failures.append("live stream viewer total changed") }
+        if streams.streams.first?.streamer != "RduLIVE" { failures.append("live stream first row changed") }
+        if streams.streams.last?.title != "Hearthstone Quicki am Dienstag" { failures.append("live stream last title changed") }
+
         if !failures.isEmpty {
             for failure in failures { print("FAIL: \(failure)") }
             return false
@@ -240,6 +246,7 @@ enum BackendSelfTest {
         print("replays=12; groups=2; Arena=5; Americas=2; selected Zochi; timeline ok")
         print("achievements categories=13; rows=6; completed=1; pin toggle ok")
         print("tavern brawl entries=11; top=58.6; games=31000; deck codes ok")
+        print("streams=5; viewers=4022; first=RduLIVE; last title ok")
         return true
     }
 }

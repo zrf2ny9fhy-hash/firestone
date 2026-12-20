@@ -75,6 +75,8 @@ struct ShellView: View {
             AchievementsListView()
         } else if store.section == .tavernBrawl && store.activeTabID == "meta" {
             TavernBrawlMetaView()
+        } else if store.section == .streams && store.activeTabID == "live-streams" {
+            LiveStreamsView()
         } else if store.section == .general {
             SettingsMockView()
         } else {
