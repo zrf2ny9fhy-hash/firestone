@@ -422,6 +422,9 @@ enum BackendSelfTest {
         await refLib.loadIfNeeded()
         if let err = refLib.errorMessage { failures.append("reference library: \(err)") }
         if refLib.cards.count != 6008 { failures.append("reference cards expected 6008, got \(refLib.cards.count)") }
+        if refLib.supplementCards.count != 141 { failures.append("meta supplement expected 141, got \(refLib.supplementCards.count)") }
+        if refLib.card(named: "Low Security Wing")?.id != "JAIL_987" { failures.append("meta supplement lookup missing Low Security Wing") }
+        if refLib.card(named: "Static Shock")?.id != "TIME_218" || refLib.card(named: "Tiny Pal")?.id != "JAIL_458t4" { failures.append("meta supplement lookup ids wrong") }
         if refLib.cards.filter({ $0.isStandard }).count != 1420 { failures.append("reference standard expected 1420") }
         if refLib.cards.filter({ $0.isArena }).count != 1075 { failures.append("reference arena expected 1075") }
         if refLib.heroes.count != 125 { failures.append("reference heroes expected 125") }

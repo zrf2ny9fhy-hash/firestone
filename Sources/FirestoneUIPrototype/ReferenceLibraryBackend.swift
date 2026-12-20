@@ -99,6 +99,8 @@ func refClassLabel(_ raw: String) -> String {
 @MainActor
 final class ReferenceLibraryBackend: ObservableObject {
     @Published var data: RefLibrary? = nil
+    @Published var supplementCards: [RefCard] = []
+    private var supplementByName: [String: RefCard] = [:]
     @Published var isLoading = false
     @Published var isLoaded = false
     @Published var errorMessage: String? = nil
@@ -139,8 +141,27 @@ final class ReferenceLibraryBackend: ObservableObject {
         do {
             let decoded = try JSONDecoder().decode(RefLibrary.self, from: try Data(contentsOf: url))
             data = decoded
+            // Current live meta snapshots contain cards newer than reference-data 3.0.167;
+            // load them from raw cards_enUS only for name lookup (never alters `cards` counts).
+            if let supURL = Self.locateSupplement() {
+                let supplement = try JSONDecoder().decode([RefCard].self, from: try Data(contentsOf: supURL))
+                supplementCards = supplement
+                supplementByName = Dictionary(uniqueKeysWithValues: supplement.map { ($0.name.lowercased(), $0) })
+            }
             errorMessage = nil
         } catch { errorMessage = "Could not decode reference library: \(error.localizedDescription)" }
+    }
+
+    private static func locateSupplement() -> URL? {
+        let roots = [Bundle.main.resourceURL, Bundle.module.resourceURL].compactMap { $0 }
+        for root in roots {
+            if let e = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) {
+                while let url = e.nextObject() as? URL {
+                    if url.lastPathComponent == "meta_card_supplement.json" { return url }
+                }
+            }
+        }
+        return nil
     }
 
     private static func locateLibrary() -> URL? {
@@ -233,6 +254,7 @@ final class ReferenceLibraryBackend: ObservableObject {
 
 extension ReferenceLibraryBackend {
     func card(named name: String) -> RefCard? {
-        cards.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+        if let card = cards.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) { return card }
+        return supplementByName[name.lowercased()]
     }
 }

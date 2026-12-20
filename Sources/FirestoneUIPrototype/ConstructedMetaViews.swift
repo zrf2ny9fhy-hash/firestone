@@ -181,6 +181,12 @@ private struct MetaDeckDetailView: View {
             .padding(.horizontal, 24).padding(.top, 2).padding(.bottom, 24)
         }
         .sheet(item: $detailCard) { MetaCardDetailSheet(card: $0) }
+        .task {
+            await refLib.loadIfNeeded()
+            if let i = CommandLine.arguments.firstIndex(of: "--meta-card-detail"), CommandLine.arguments.indices.contains(i + 1) {
+                detailCard = refLib.card(named: CommandLine.arguments[i + 1])
+            }
+        }
     }
 
     private func classView(_ heroClass: String, size: CGFloat) -> some View {
