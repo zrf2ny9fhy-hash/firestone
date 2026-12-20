@@ -747,7 +747,7 @@ struct LiveWidget: View {
                     Text(e.entered > 0 ? "\((e.entered+1)/2)" : "–")
                         .frame(width:23,height:23).background(TrackerColors.panel,in:Circle())
                         .overlay(Circle().stroke(TrackerColors.blue,lineWidth:1.5))
-                        .position(x:geo.size.width*0.5+x*gap-geo.size.height*0.074,y:geo.size.height*0.115+x*x*1.4)
+                        .position(x:geo.size.width*0.5+x*gap-geo.size.height*0.074,y:geo.size.height*0.250+x*x*1.4)
                 }
                 let board = match.cards(3-me,"PLAY").filter { $0.type == "MINION" }
                 ForEach(Array(board.enumerated()),id:\.offset) { i,e in
@@ -756,7 +756,7 @@ struct LiveWidget: View {
                         .frame(width:23,height:23).background(TrackerColors.panel,in:Circle())
                         .overlay(Circle().stroke(TrackerColors.blue,lineWidth:1.5))
                         .opacity(e.entered > 0 ? 1 : 0)
-                        .position(x:geo.size.width/2+x*geo.size.height*0.13-geo.size.height*0.065,y:geo.size.height*0.325)
+                        .position(x:geo.size.width/2+x*geo.size.height*0.13-geo.size.height*0.065,y:geo.size.height*0.485)
                 }
             }
         }
