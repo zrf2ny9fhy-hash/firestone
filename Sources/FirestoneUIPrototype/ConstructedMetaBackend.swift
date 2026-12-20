@@ -32,27 +32,27 @@ struct MetaDeckDetail: Hashable {
 final class ConstructedMetaBackend: ObservableObject {
     @Published var rows: [MetaDeckRow] = []
     @Published var isLoading = false
-    @Published var format = "标准"
-    @Published var patch = "上个补丁"
-    @Published var rank = "前 2000 名传说"
-    @Published var heroClass = "全部职业"
-    @Published var archetype = "全部流派"
-    @Published var minGames = "至少 200 场"
-    @Published var dust = "全部尘量"
+    @Published var format = "Standard"
+    @Published var patch = "Last patch"
+    @Published var rank = "Top 2000 legend"
+    @Published var heroClass = "All classes"
+    @Published var archetype = "All archetypes"
+    @Published var minGames = "200 games"
+    @Published var dust = "All dusts"
     @Published var conservativeWinrate = false
 
     var filteredRows: [MetaDeckRow] {
         rows.filter { row in
-            (heroClass == "全部职业" || row.heroClass == heroClass)
-                && (archetype == "全部流派" || row.archetype == archetype)
+            (heroClass == "All classes" || row.heroClass == heroClass)
+                && (archetype == "All archetypes" || row.archetype == archetype)
                 && row.games >= Self.minimumGames(for: minGames)
-                && (dust == "全部尘量" || (dust == "0 尘" && row.cost == 0))
+                && (dust == "All dusts" || (dust == "0 dust" && row.cost == 0))
         }
         .sorted { conservativeWinrate ? $0.winrate < $1.winrate : $0.winrate > $1.winrate }
     }
 
     private static func minimumGames(for label: String) -> Int {
-        Int(label.filter(\.isNumber)) ?? 200
+        Int(label.split(separator: " ").first ?? "200") ?? 200
     }
 
     func loadIfNeeded() async {
@@ -89,14 +89,14 @@ enum MockMetaData {
         .init(id: "wa3", name: "Remornia, Living Blade", cost: 7, count: 1, isLegendary: true),
         .init(id: "wa4", name: "Grommash Hellscream", cost: 8, count: 1, isLegendary: true)
     ]
-    static let warrior = MetaDeckDetail(format: "标准", coreCards: warriorCore, removedCards: warriorRemoved, addedCards: warriorAdded)
+    static let warrior = MetaDeckDetail(format: "Standard", coreCards: warriorCore, removedCards: warriorRemoved, addedCards: warriorAdded)
 
     static let rows: [MetaDeckRow] = [
-        .init(id: "m01", heroClass: "战士", archetype: "激怒战", cost: 0, winrate: 54.4, games: 3000, detail: warrior),
-        .init(id: "m02", heroClass: "法师", archetype: "彩虹法师", cost: 0, winrate: 50.1, games: 3000, detail: .init(format: "标准", coreCards: [], removedCards: [], addedCards: [])),
-        .init(id: "m03", heroClass: "潜行者", archetype: "机械贼", cost: 80, winrate: 50.2, games: 2000, detail: .init(format: "标准", coreCards: [], removedCards: [], addedCards: [])),
-        .init(id: "m04", heroClass: "战士", archetype: "激怒战", cost: 0, winrate: 54.0, games: 2000, detail: warrior),
-        .init(id: "m05", heroClass: "战士", archetype: "激怒战", cost: 0, winrate: 50.3, games: 1000, detail: warrior),
-        .init(id: "m06", heroClass: "战士", archetype: "奥丁战", cost: 80, winrate: 50.2, games: 1000, detail: .init(format: "标准", coreCards: [], removedCards: [], addedCards: []))
+        .init(id: "m01", heroClass: "Warrior", archetype: "Enrage Warrior", cost: 0, winrate: 54.4, games: 3000, detail: warrior),
+        .init(id: "m02", heroClass: "Mage", archetype: "Rainbow Mage", cost: 0, winrate: 50.1, games: 3000, detail: .init(format: "Standard", coreCards: [], removedCards: [], addedCards: [])),
+        .init(id: "m03", heroClass: "Rogue", archetype: "Mech Rogue", cost: 80, winrate: 50.2, games: 2000, detail: .init(format: "Standard", coreCards: [], removedCards: [], addedCards: [])),
+        .init(id: "m04", heroClass: "Warrior", archetype: "Enrage Warrior", cost: 0, winrate: 54.0, games: 2000, detail: warrior),
+        .init(id: "m05", heroClass: "Warrior", archetype: "Enrage Warrior", cost: 0, winrate: 50.3, games: 1000, detail: warrior),
+        .init(id: "m06", heroClass: "Warrior", archetype: "Odyn Warrior", cost: 80, winrate: 50.2, games: 1000, detail: .init(format: "Standard", coreCards: [], removedCards: [], addedCards: []))
     ]
 }

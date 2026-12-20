@@ -9,43 +9,43 @@ struct RankSnapshot: Identifiable, Hashable {
 
 @MainActor
 final class ConstructedRankingBackend: ObservableObject {
-    @Published var format = "标准"
-    @Published var category = "铜–钻石"
-    @Published var grouping = "按天"
-    @Published var timeRange = "全部时间"
+    @Published var format = "Standard"
+    @Published var category = "Bronze-Diamond"
+    @Published var grouping = "Group by day"
+    @Published var timeRange = "All time"
     @Published var isLoading = false
 
-    let formatOptions = ["标准", "狂野", "幻变"]
-    let categoryOptions = ["铜–钻石", "传说"]
-    let groupingOptions = ["按天", "每场"]
-    let timeOptions = ["全部时间", "最近 30 天", "最近 7 天"]
+    let formatOptions = ["Standard", "Wild", "Twist"]
+    let categoryOptions = ["Bronze-Diamond", "Legend"]
+    let groupingOptions = ["Group by day", "Per match"]
+    let timeOptions = ["All time", "Past 30 days", "Past 7 days"]
     let xLabels = ["08/01", "08/08", "08/15", "08/22", "08/29", "09/05", "09/12", "09/19", "09/26", "10/03", "10/10", "10/17", "10/24", "10/31"]
 
     let leaguePoints: [RankSnapshot]
     let legendPoints: [RankSnapshot]
 
     init() {
-        if CommandLine.arguments.contains("--ranking-legend") { category = "传说" }
-        if CommandLine.arguments.contains("--ranking-30days") { timeRange = "最近 30 天" }
+        if CommandLine.arguments.contains("--ranking-legend") { category = "Legend" }
+        if CommandLine.arguments.contains("--ranking-30days") { timeRange = "Past 30 days" }
         leaguePoints = Self.makeLeaguePoints()
         legendPoints = Self.makeLegendPoints()
     }
 
     var axisLabels: [String] {
-        category == "传说"
-            ? ["前 10000", "前 7500", "前 5000", "前 3500", "前 2000", "前 1000", "前 750", "前 500", "前 250", "第 1 名"]
-            : ["青铜10", "青铜5", "白银10", "白银5", "黄金10", "黄金5", "铂金10", "铂金5", "钻石10", "钻石5"]
+        category == "Legend"
+            ? ["Top 10000", "Top 7500", "Top 5000", "Top 3500", "Top 2000", "Top 1000", "Top 750", "Top 500", "Top 250", "Rank #1"]
+            : ["Bronze 10", "Bronze 5", "Silver 10", "Silver 5", "Gold 10", "Gold 5", "Platinum 10", "Platinum 5", "Diamond 10", "Diamond 5"]
     }
 
     var displayedPoints: [RankSnapshot] {
-        let source = category == "传说" ? legendPoints : leaguePoints
+        let source = category == "Legend" ? legendPoints : leaguePoints
         let base: [RankSnapshot]
         switch timeRange {
-        case "最近 7 天": base = Array(source.suffix(7))
-        case "最近 30 天": base = Array(source.suffix(30))
+        case "Past 7 days": base = Array(source.suffix(7))
+        case "Past 30 days": base = Array(source.suffix(30))
         default: base = source
         }
-        if grouping == "每场" {
+        if grouping == "Per match" {
             var expanded: [RankSnapshot] = []
             for i in base.indices {
                 expanded.append(RankSnapshot(id: i * 2, label: base[i].label, value: base[i].value))
@@ -63,7 +63,7 @@ final class ConstructedRankingBackend: ObservableObject {
     var summaryText: String {
         let points = displayedPoints
         guard let first = points.first, let last = points.last else { return "" }
-        return "\(first.label) → \(last.label) · 起始 \(axisLabels[Int(first.value.rounded())]) · 当前 \(axisLabels[Int(last.value.rounded())])"
+        return "\(first.label) → \(last.label) · Start \(axisLabels[Int(first.value.rounded())]) · Current \(axisLabels[Int(last.value.rounded())])"
     }
 
     func loadIfNeeded() async {

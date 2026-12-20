@@ -15,10 +15,10 @@ enum BackendSelfTest {
         if !backend.filteredDecks.allSatisfy({ $0.deckName.contains("Rainbow") }) { failures.append("search leak") }
 
         backend.clearFilters()
-        backend.timeFilter = "最近 30 天"
-        backend.formatFilter = "标准"
+        backend.timeFilter = "Past 30 days"
+        backend.formatFilter = "Standard"
         if backend.filteredDecks.isEmpty { failures.append("time+format filter unexpectedly empty") }
-        if !backend.filteredDecks.allSatisfy({ $0.daysAgo <= 30 && $0.format == "标准" }) {
+        if !backend.filteredDecks.allSatisfy({ $0.daysAgo <= 30 && $0.format == "Standard" }) {
             failures.append("time+format filter returned a non-matching deck")
         }
 
@@ -31,15 +31,15 @@ enum BackendSelfTest {
         let meta = ConstructedMetaBackend()
         await meta.loadIfNeeded()
         if meta.rows.count != 6 { failures.append("expected 6 meta decks, got \(meta.rows.count)") }
-        meta.heroClass = "战士"
+        meta.heroClass = "Warrior"
         if meta.filteredRows.count != 4 { failures.append("Warrior meta filter expected 4, got \(meta.filteredRows.count)") }
-        meta.heroClass = "全部职业"
-        meta.archetype = "彩虹法师"
+        meta.heroClass = "All classes"
+        meta.archetype = "Rainbow Mage"
         if meta.filteredRows.count != 1 { failures.append("Rainbow Mage archetype filter expected 1, got \(meta.filteredRows.count)") }
-        meta.archetype = "全部流派"
-        meta.minGames = "至少 3000 场"
+        meta.archetype = "All archetypes"
+        meta.minGames = "3000 games"
         if meta.filteredRows.count != 2 { failures.append("3000 games filter expected 2, got \(meta.filteredRows.count)") }
-        meta.minGames = "至少 200 场"
+        meta.minGames = "200 games"
         meta.conservativeWinrate = true
         if let first = meta.filteredRows.first, let last = meta.filteredRows.last, first.winrate > last.winrate {
             failures.append("conservative winrate toggle did not sort ascending")
@@ -62,15 +62,30 @@ enum BackendSelfTest {
         let ranking = ConstructedRankingBackend()
         if ranking.leaguePoints.count != 92 { failures.append("expected 92 league ranking points") }
         if ranking.axisLabels.count != 10 { failures.append("expected 10 ranking axis labels") }
-        ranking.timeRange = "最近 30 天"
+        ranking.timeRange = "Past 30 days"
         if ranking.displayedPoints.count != 30 { failures.append("30-day ranking filter expected 30") }
-        ranking.timeRange = "全部时间"
-        ranking.category = "传说"
+        ranking.timeRange = "All time"
+        ranking.category = "Legend"
         if ranking.displayedPoints.count != 92 { failures.append("legend points should cover 92 days") }
-        ranking.category = "铜–钻石"
-        ranking.grouping = "每场"
+        ranking.category = "Bronze-Diamond"
+        ranking.grouping = "Per match"
         if ranking.displayedPoints.count != 183 { failures.append("per-match grouping expected 183 points") }
-        ranking.grouping = "按天"
+        ranking.grouping = "Group by day"
+
+        let builder = ConstructedDeckbuilderBackend()
+        if builder.totalCount != 13 { failures.append("expected initial deckbuilder count 13, got \(builder.totalCount)") }
+        if builder.cardPool.count < 10 { failures.append("card pool too small") }
+        let firstCard = builder.cardPool[0]
+        let beforeCount = builder.totalCount
+        builder.add(firstCard)
+        if builder.totalCount != beforeCount + 1 { failures.append("deckbuilder add failed") }
+        builder.remove(firstCard)
+        if builder.totalCount != beforeCount { failures.append("deckbuilder remove failed") }
+        builder.query = "Bone"
+        if builder.filteredCards.count != 1 { failures.append("deckbuilder search expected 1") }
+        builder.query = ""
+        builder.clear()
+        if builder.totalCount != 0 { failures.append("deckbuilder clear failed") }
 
         if !failures.isEmpty {
             for failure in failures { print("FAIL: \(failure)") }
@@ -80,6 +95,7 @@ enum BackendSelfTest {
         print("meta reload=6; Warrior=4; Rainbow Mage=1; 3000 games=2; conservative winrate sort ascending")
         print("stats classes=11; every row populated; percentage toggle ok; grand total populated")
         print("ranking points=92; 30-day filter=30; legend category points=92")
+        print("deckbuilder initial=13; add/remove ok; search(Bone)=1; clear ok")
         return true
     }
 }

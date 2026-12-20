@@ -6,14 +6,14 @@ struct ConstructedStatsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                filterMenu($backend.format, ["全部格式", "标准", "狂野", "幻变"], 100)
-                filterMenu($backend.time, ["全部时间", "最近 7 天", "最近 30 天"], 115)
-                filterMenu($backend.rank, ["全部段位", "钻石", "传说"], 105)
-                filterMenu($backend.deck, ["全部套牌", "彩虹法师", "激怒战"], 100)
+                filterMenu($backend.format, ["All formats", "Standard", "Wild", "Twist"], 100)
+                filterMenu($backend.time, ["All time", "Past 7 days", "Past 30 days"], 115)
+                filterMenu($backend.rank, ["All ranks", "Diamond", "Legend"], 105)
+                filterMenu($backend.deck, ["All decks", "Rainbow Mage", "Enrage Warrior"], 100)
                 Image(systemName: "questionmark.circle").foregroundStyle(FS.accent.opacity(0.8)).font(.system(size: 17))
                 Spacer()
-                modeButton(.overview, symbol: "eye.fill", help: "总览")
-                modeButton(.matchups, symbol: "figure.fencing", help: "对局矩阵")
+                modeButton(.overview, symbol: "eye.fill", help: "Overview")
+                modeButton(.matchups, symbol: "figure.fencing", help: "Matchups")
             }
 
             if backend.isLoading {
@@ -56,20 +56,20 @@ struct ConstructedStatsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(spacing: 12) {
-                    metric("对局总数", "\(backend.totalGames)")
-                    metric("总时长", backend.totalTime)
-                    metric("获胜回合数", String(format: "%.1f", backend.turnsToWin))
-                    metric("落败回合数", String(format: "%.1f", backend.turnsToLose))
+                    metric("Total games played", "\(backend.totalGames)")
+                    metric("Total time played", backend.totalTime)
+                    metric("Turns to win", String(format: "%.1f", backend.turnsToWin))
+                    metric("Turns to lose", String(format: "%.1f", backend.turnsToLose))
                 }
                 HStack(spacing: 12) {
-                    metric("胜率", String(format: "%.1f%%", backend.winrate))
-                    metric("先手胜率", String(format: "%.1f%%", backend.winrateFirst))
-                    metric("后手胜率", String(format: "%.1f%%", backend.winrateCoin))
+                    metric("Winrate", String(format: "%.1f%%", backend.winrate))
+                    metric("Winrate (first)", String(format: "%.1f%%", backend.winrateFirst))
+                    metric("Winrate (coin)", String(format: "%.1f%%", backend.winrateCoin))
                     Spacer(minLength: 0)
                 }
                 HStack(alignment: .top, spacing: 55) {
-                    ClassPieView(title: "己方职业分布", slices: backend.playerBreakdown)
-                    ClassPieView(title: "对手职业分布", slices: backend.opponentBreakdown)
+                    ClassPieView(title: "Player class breakdown", slices: backend.playerBreakdown)
+                    ClassPieView(title: "Opponent class breakdown", slices: backend.opponentBreakdown)
                 }
                 .padding(.top, 14)
             }
@@ -90,9 +90,9 @@ struct ConstructedStatsView: View {
     private var matchups: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 30) {
-                toggle("显示为 %", $backend.showAsPercent)
-                toggle("仅先手", $backend.goingFirstOnly)
-                toggle("仅后手", $backend.coinOnly)
+                toggle("Show as %", $backend.showAsPercent)
+                toggle("Going first only", $backend.goingFirstOnly)
+                toggle("Coin only", $backend.coinOnly)
                 Spacer()
             }.padding(.horizontal, 60).padding(.top, 3)
 
@@ -105,7 +105,7 @@ struct ConstructedStatsView: View {
                                 .frame(width: 74, height: 34)
                                 .background(FS.surface.opacity(0.55))
                         }
-                        Text("合计").frame(width: 90, height: 34).font(.system(size: 12)).foregroundStyle(FS.text)
+                        Text("Total").frame(width: 90, height: 34).font(.system(size: 12)).foregroundStyle(FS.text)
                     }
                     ForEach(Array(backend.classes.enumerated()), id: \.element.id) { row, cls in
                         HStack(spacing: 0) {
@@ -127,7 +127,7 @@ struct ConstructedStatsView: View {
                         }
                     }
                     HStack(spacing: 0) {
-                        Text("合计").font(.system(size: 12, weight: .semibold)).foregroundStyle(FS.text)
+                        Text("Total").font(.system(size: 12, weight: .semibold)).foregroundStyle(FS.text)
                             .frame(width: 155, height: 36, alignment: .leading)
                         ForEach(Array(backend.classes.enumerated()), id: \.element.id) { column, _ in
                             let total = backend.columnTotal(column)
@@ -149,17 +149,17 @@ struct ConstructedStatsView: View {
 
     private func shortLabel(_ label: String) -> String {
         switch label {
-        case "死亡骑士": "死骑"
-        case "德鲁伊": "德"
-        case "猎人": "猎"
-        case "法师": "法"
-        case "圣骑士": "骑"
-        case "牧师": "牧"
-        case "潜行者": "贼"
-        case "萨满祭司": "萨"
-        case "术士": "术"
-        case "战士": "战"
-        case "恶魔猎手": "瞎"
+        case "Death Knight": "DK"
+        case "Druid": "Dr"
+        case "Hunter": "Hu"
+        case "Mage": "Ma"
+        case "Paladin": "Pa"
+        case "Priest": "Pr"
+        case "Rogue": "Ro"
+        case "Shaman": "Sh"
+        case "Warlock": "Lo"
+        case "Warrior": "Wa"
+        case "Demon Hunter": "DH"
         default: String(label.prefix(2))
         }
     }

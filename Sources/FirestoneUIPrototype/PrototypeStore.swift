@@ -31,6 +31,9 @@ final class PrototypeStore: ObservableObject {
         }
         self.section = start
         self.selectedTabBySection = tabs
+        if args.contains("--debug-nav") {
+            print("NAV DEBUG section=\(start.rawValue) tab=\(tabs[start] ?? "nil") args=\(args)")
+        }
     }
 
     var tabs: [PageTab] { section.tabs }
@@ -45,7 +48,7 @@ final class PrototypeStore: ObservableObject {
         guard next != section else { return }
         backStack.append(Route(section: section, tab: activeTabID))
         if next == .login {
-            toast = "账号 / 登录在 UI 原型中仅作模拟。"
+            toast = "Account / login is a mock flow in this UI prototype"
             return
         }
         section = next

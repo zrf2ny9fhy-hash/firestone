@@ -45,13 +45,13 @@ final class ConstructedBackend: ObservableObject {
     @Published var isLoading = false
     @Published var loadError: String?
     @Published var query = ""
-    @Published var formatFilter = "全部格式"
-    @Published var timeFilter = "全部时间"
-    @Published var rankFilter = "全部段位"
+    @Published var formatFilter = "All formats"
+    @Published var timeFilter = "All time"
+    @Published var rankFilter = "All ranks"
 
-    let formatOptions = ["全部格式", "标准", "狂野", "幻变"]
-    let timeOptions = ["全部时间", "最近 30 天", "最近 7 天"]
-    let rankOptions = ["全部段位", "钻石", "传说"]
+    let formatOptions = ["All formats", "Standard", "Wild", "Twist"]
+    let timeOptions = ["All time", "Past 30 days", "Past 7 days"]
+    let rankOptions = ["All ranks", "Diamond", "Legend"]
 
     init() {
         let args = CommandLine.arguments
@@ -61,12 +61,12 @@ final class ConstructedBackend: ObservableObject {
 
     var filteredDecks: [DeckSummary] {
         decks.filter { deck in
-            let formatOK = formatFilter == "全部格式" || deck.format == formatFilter
-            let rankOK = rankFilter == "全部段位" || deck.rank == rankFilter
+            let formatOK = formatFilter == "All formats" || deck.format == formatFilter
+            let rankOK = rankFilter == "All ranks" || deck.rank == rankFilter
             let timeOK: Bool
             switch timeFilter {
-            case "最近 7 天": timeOK = deck.daysAgo <= 7
-            case "最近 30 天": timeOK = deck.daysAgo <= 30
+            case "Past 7 days": timeOK = deck.daysAgo <= 7
+            case "Past 30 days": timeOK = deck.daysAgo <= 30
             default: timeOK = true
             }
             let searchOK = query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -78,7 +78,7 @@ final class ConstructedBackend: ObservableObject {
     }
 
     func clearFilters() {
-        query = ""; formatFilter = "全部格式"; timeFilter = "全部时间"; rankFilter = "全部段位"
+        query = ""; formatFilter = "All formats"; timeFilter = "All time"; rankFilter = "All ranks"
     }
 
     func loadIfNeeded() async {
@@ -93,7 +93,7 @@ final class ConstructedBackend: ObservableObject {
             try await Task.sleep(nanoseconds: 280_000_000)
             decks = MockDeckData.decks
         } catch {
-            loadError = "模拟套牌服务加载失败。"
+            loadError = "The mock deck service could not load."
         }
         isLoading = false
     }
@@ -122,32 +122,32 @@ enum MockDeckData {
     ]
 
     static let replays: [DeckReplay] = [
-        .init(id: "r1", opponent: "ironic", result: "胜", turn: 10, date: "2023年11月7日"),
-        .init(id: "r2", opponent: "Marcellous", result: "胜", turn: 9, date: "2023年11月6日"),
-        .init(id: "r3", opponent: "Dommer4", result: "负", turn: 8, date: "2023年11月5日"),
-        .init(id: "r4", opponent: "NullSpace", result: "胜", turn: 13, date: "2023年11月4日"),
-        .init(id: "r5", opponent: "ДикийВолк", result: "胜", turn: 7, date: "2023年11月3日"),
-        .init(id: "r6", opponent: "Minimono", result: "胜", turn: 12, date: "2023年11月2日"),
-        .init(id: "r7", opponent: "НужныйЗмей", result: "胜", turn: 9, date: "2023年11月1日"),
-        .init(id: "r8", opponent: "God0Ex", result: "胜", turn: 8, date: "2023年10月31日")
+        .init(id: "r1", opponent: "ironic", result: "Win", turn: 10, date: "Nov 07, 2023"),
+        .init(id: "r2", opponent: "Marcellous", result: "Win", turn: 9, date: "Nov 06, 2023"),
+        .init(id: "r3", opponent: "Dommer4", result: "Loss", turn: 8, date: "Nov 05, 2023"),
+        .init(id: "r4", opponent: "NullSpace", result: "Win", turn: 13, date: "Nov 04, 2023"),
+        .init(id: "r5", opponent: "ДикийВолк", result: "Win", turn: 7, date: "Nov 03, 2023"),
+        .init(id: "r6", opponent: "Minimono", result: "Win", turn: 12, date: "Nov 02, 2023"),
+        .init(id: "r7", opponent: "НужныйЗмей", result: "Win", turn: 9, date: "Nov 01, 2023"),
+        .init(id: "r8", opponent: "God0Ex", result: "Win", turn: 8, date: "Oct 31, 2023")
     ]
 
     static let decks: [DeckSummary] = [
-        .init(id: "d01", deckName: "Rainbow Mage", archetype: "Rainbow Mage", heroClass: "法师", format: "标准", rank: "传说", totalGames: 14, totalWins: 8, daysAgo: 0, usedLabel: "2023年11月7日", cards: rainbowCards, replays: replays),
-        .init(id: "d02", deckName: "Totem Shaman", archetype: "Totem Shaman", heroClass: "萨满祭司", format: "标准", rank: "钻石", totalGames: 1, totalWins: 0, daysAgo: 1, usedLabel: "2023年11月6日", cards: [], replays: []),
-        .init(id: "d03", deckName: "UUU Plague DK", archetype: "Plague Death Knight", heroClass: "死亡骑士", format: "标准", rank: "钻石", totalGames: 6, totalWins: 3, daysAgo: 8, usedLabel: "2023年10月30日", cards: [], replays: []),
-        .init(id: "d04", deckName: "Custom Paladin2", archetype: "Custom Paladin", heroClass: "圣骑士", format: "标准", rank: "钻石", totalGames: 8, totalWins: 6, daysAgo: 11, usedLabel: "2023年10月27日", cards: [], replays: []),
-        .init(id: "d05", deckName: "Unknown Druid", archetype: "Druid", heroClass: "德鲁伊", format: "狂野", rank: "钻石", totalGames: 2, totalWins: 0, daysAgo: 13, usedLabel: "2023年10月25日", cards: [], replays: []),
-        .init(id: "d06", deckName: "Rainbow Mage", archetype: "Rainbow Mage", heroClass: "法师", format: "标准", rank: "传说", totalGames: 3, totalWins: 3, daysAgo: 19, usedLabel: "2023年10月19日", cards: rainbowCards, replays: replays),
-        .init(id: "d07", deckName: "Custom Paladin", archetype: "Paladin", heroClass: "圣骑士", format: "标准", rank: "钻石", totalGames: 1, totalWins: 0, daysAgo: 49, usedLabel: "2023年10月2日", cards: [], replays: []),
-        .init(id: "d08", deckName: "warlock", archetype: "Warlock", heroClass: "术士", format: "狂野", rank: "钻石", totalGames: 1, totalWins: 1, daysAgo: 53, usedLabel: "2023年9月28日", cards: [], replays: []),
-        .init(id: "d09", deckName: "Broken Discolock", archetype: "Discolock", heroClass: "术士", format: "狂野", rank: "钻石", totalGames: 1, totalWins: 1, daysAgo: 58, usedLabel: "2023年9月23日", cards: [], replays: []),
-        .init(id: "d10", deckName: "Discolock", archetype: "Discolock", heroClass: "术士", format: "狂野", rank: "钻石", totalGames: 8, totalWins: 4, daysAgo: 59, usedLabel: "2023年9月22日", cards: [], replays: []),
-        .init(id: "d11", deckName: "Odin Warrior", archetype: "Odin Warrior", heroClass: "战士", format: "标准", rank: "钻石", totalGames: 1, totalWins: 1, daysAgo: 60, usedLabel: "2023年9月21日", cards: [], replays: []),
-        .init(id: "d12", deckName: "Treant Druid", archetype: "Treant Druid", heroClass: "德鲁伊", format: "标准", rank: "钻石", totalGames: 1, totalWins: 0, daysAgo: 62, usedLabel: "2023年9月19日", cards: [], replays: []),
-        .init(id: "d13", deckName: "Control Warlock", archetype: "Control Warlock", heroClass: "术士", format: "标准", rank: "钻石", totalGames: 2, totalWins: 1, daysAgo: 105, usedLabel: "2023年9月7日", cards: [], replays: []),
-        .init(id: "d14", deckName: "Custom Hunter", archetype: "Custom Hunter", heroClass: "猎人", format: "标准", rank: "钻石", totalGames: 1, totalWins: 0, daysAgo: 106, usedLabel: "2023年9月6日", cards: [], replays: []),
-        .init(id: "d15", deckName: "Dredge", archetype: "Dredge", heroClass: "战士", format: "狂野", rank: "钻石", totalGames: 1, totalWins: 0, daysAgo: 110, usedLabel: "2023年9月2日", cards: [], replays: []),
-        .init(id: "d16", deckName: "Nature Shaman", archetype: "Nature Shaman", heroClass: "萨满祭司", format: "标准", rank: "钻石", totalGames: 1, totalWins: 1, daysAgo: 130, usedLabel: "2023年8月11日", cards: [], replays: [])
+        .init(id: "d01", deckName: "Rainbow Mage", archetype: "Rainbow Mage", heroClass: "Mage", format: "Standard", rank: "Legend", totalGames: 14, totalWins: 8, daysAgo: 0, usedLabel: "Nov 07, 2023", cards: rainbowCards, replays: replays),
+        .init(id: "d02", deckName: "Totem Shaman", archetype: "Totem Shaman", heroClass: "Shaman", format: "Standard", rank: "Diamond", totalGames: 1, totalWins: 0, daysAgo: 1, usedLabel: "Nov 06, 2023", cards: [], replays: []),
+        .init(id: "d03", deckName: "UUU Plague DK", archetype: "Plague Death Knight", heroClass: "Death Knight", format: "Standard", rank: "Diamond", totalGames: 6, totalWins: 3, daysAgo: 8, usedLabel: "Oct 30, 2023", cards: [], replays: []),
+        .init(id: "d04", deckName: "Custom Paladin2", archetype: "Custom Paladin", heroClass: "Paladin", format: "Standard", rank: "Diamond", totalGames: 8, totalWins: 6, daysAgo: 11, usedLabel: "Oct 27, 2023", cards: [], replays: []),
+        .init(id: "d05", deckName: "Unknown Druid", archetype: "Druid", heroClass: "Druid", format: "Wild", rank: "Diamond", totalGames: 2, totalWins: 0, daysAgo: 13, usedLabel: "Oct 25, 2023", cards: [], replays: []),
+        .init(id: "d06", deckName: "Rainbow Mage", archetype: "Rainbow Mage", heroClass: "Mage", format: "Standard", rank: "Legend", totalGames: 3, totalWins: 3, daysAgo: 19, usedLabel: "Oct 19, 2023", cards: rainbowCards, replays: replays),
+        .init(id: "d07", deckName: "Custom Paladin", archetype: "Paladin", heroClass: "Paladin", format: "Standard", rank: "Diamond", totalGames: 1, totalWins: 0, daysAgo: 49, usedLabel: "Oct 02, 2023", cards: [], replays: []),
+        .init(id: "d08", deckName: "warlock", archetype: "Warlock", heroClass: "Warlock", format: "Wild", rank: "Diamond", totalGames: 1, totalWins: 1, daysAgo: 53, usedLabel: "Sep 28, 2023", cards: [], replays: []),
+        .init(id: "d09", deckName: "Broken Discolock", archetype: "Discolock", heroClass: "Warlock", format: "Wild", rank: "Diamond", totalGames: 1, totalWins: 1, daysAgo: 58, usedLabel: "Sep 23, 2023", cards: [], replays: []),
+        .init(id: "d10", deckName: "Discolock", archetype: "Discolock", heroClass: "Warlock", format: "Wild", rank: "Diamond", totalGames: 8, totalWins: 4, daysAgo: 59, usedLabel: "Sep 22, 2023", cards: [], replays: []),
+        .init(id: "d11", deckName: "Odin Warrior", archetype: "Odin Warrior", heroClass: "Warrior", format: "Standard", rank: "Diamond", totalGames: 1, totalWins: 1, daysAgo: 60, usedLabel: "Sep 21, 2023", cards: [], replays: []),
+        .init(id: "d12", deckName: "Treant Druid", archetype: "Treant Druid", heroClass: "Druid", format: "Standard", rank: "Diamond", totalGames: 1, totalWins: 0, daysAgo: 62, usedLabel: "Sep 19, 2023", cards: [], replays: []),
+        .init(id: "d13", deckName: "Control Warlock", archetype: "Control Warlock", heroClass: "Warlock", format: "Standard", rank: "Diamond", totalGames: 2, totalWins: 1, daysAgo: 105, usedLabel: "Sep 07, 2023", cards: [], replays: []),
+        .init(id: "d14", deckName: "Custom Hunter", archetype: "Custom Hunter", heroClass: "Hunter", format: "Standard", rank: "Diamond", totalGames: 1, totalWins: 0, daysAgo: 106, usedLabel: "Sep 06, 2023", cards: [], replays: []),
+        .init(id: "d15", deckName: "Dredge", archetype: "Dredge", heroClass: "Warrior", format: "Wild", rank: "Diamond", totalGames: 1, totalWins: 0, daysAgo: 110, usedLabel: "Sep 02, 2023", cards: [], replays: []),
+        .init(id: "d16", deckName: "Nature Shaman", archetype: "Nature Shaman", heroClass: "Shaman", format: "Standard", rank: "Diamond", totalGames: 1, totalWins: 1, daysAgo: 130, usedLabel: "Aug 11, 2023", cards: [], replays: [])
     ]
 }

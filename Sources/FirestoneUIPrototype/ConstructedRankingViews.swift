@@ -24,7 +24,7 @@ struct ConstructedRankingView: View {
                             .padding(8)
                             .background(FS.surface.opacity(0.18), in: RoundedRectangle(cornerRadius: 4))
                             .overlay(RoundedRectangle(cornerRadius: 4).stroke(FS.line.opacity(0.5), lineWidth: 1))
-                        Text("按天聚合的段位变化 · 仅 UI 模拟数据")
+                        Text("Ranked progression grouped by day · UI-only mock data")
                             .font(.system(size: 11)).foregroundStyle(FS.textDim)
                     }
                     .padding(.bottom, 16)

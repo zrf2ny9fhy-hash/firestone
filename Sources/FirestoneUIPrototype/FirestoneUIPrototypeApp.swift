@@ -8,6 +8,7 @@ struct FirestoneUIPrototypeApp: App {
     @StateObject private var metaDecks = ConstructedMetaBackend()
     @StateObject private var stats = ConstructedStatsBackend()
     @StateObject private var ranking = ConstructedRankingBackend()
+    @StateObject private var builder = ConstructedDeckbuilderBackend()
 
     init() {
         if CommandLine.arguments.contains("--backend-self-test") {
@@ -32,14 +33,15 @@ struct FirestoneUIPrototypeApp: App {
                 .environmentObject(metaDecks)
                 .environmentObject(stats)
                 .environmentObject(ranking)
+                .environmentObject(builder)
                 .frame(minWidth: 980, minHeight: 680)
                 .preferredColorScheme(.dark)
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1280, height: 860)
         .commands {
-            CommandMenu("导航") {
-                Button("返回") { store.back() }
+            CommandMenu("Navigate") {
+                Button("Back") { store.back() }
                     .keyboardShortcut("[", modifiers: .command)
                     .disabled(store.backStack.isEmpty)
                 Divider()

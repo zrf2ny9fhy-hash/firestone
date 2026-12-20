@@ -9,8 +9,8 @@ struct ClassBreakdownSlice: Identifiable, Hashable {
 }
 
 enum ConstructedStatsMode: String, CaseIterable {
-    case overview = "总览"
-    case matchups = "对局矩阵"
+    case overview = "Overview"
+    case matchups = "Matchups"
 }
 
 struct MatchupRecord: Hashable {
@@ -23,10 +23,10 @@ struct MatchupRecord: Hashable {
 @MainActor
 final class ConstructedStatsBackend: ObservableObject {
     @Published var mode: ConstructedStatsMode = .overview
-    @Published var format = "全部格式"
-    @Published var time = "最近 30 天"
-    @Published var rank = "全部段位"
-    @Published var deck = "全部套牌"
+    @Published var format = "All formats"
+    @Published var time = "Past 30 days"
+    @Published var rank = "All ranks"
+    @Published var deck = "All decks"
     @Published var showAsPercent = false
     @Published var goingFirstOnly = false
     @Published var coinOnly = false
@@ -38,7 +38,7 @@ final class ConstructedStatsBackend: ObservableObject {
     }
 
     let totalGames = 24
-    let totalTime = "3 小时 02 分"
+    let totalTime = "3 hours 02 min"
     let turnsToWin = 7.6
     let turnsToLose = 8.1
     let winrate = 58.3
@@ -46,38 +46,38 @@ final class ConstructedStatsBackend: ObservableObject {
     let winrateCoin = 69.2
 
     let playerBreakdown: [ClassBreakdownSlice] = [
-        .init(id: "p-dk", label: "死亡骑士", value: 20, colorHex: 0x6ec5c1),
-        .init(id: "p-druid", label: "德鲁伊", value: 10, colorHex: 0x6b4428),
-        .init(id: "p-paladin", label: "圣骑士", value: 40, colorHex: 0xd08c22),
-        .init(id: "p-shaman", label: "萨满祭司", value: 5, colorHex: 0x244679),
-        .init(id: "p-mage", label: "法师", value: 25, colorHex: 0x2487c7)
+        .init(id: "p-dk", label: "Death Knight", value: 20, colorHex: 0x6ec5c1),
+        .init(id: "p-druid", label: "Druid", value: 10, colorHex: 0x6b4428),
+        .init(id: "p-paladin", label: "Paladin", value: 40, colorHex: 0xd08c22),
+        .init(id: "p-shaman", label: "Shaman", value: 5, colorHex: 0x244679),
+        .init(id: "p-mage", label: "Mage", value: 25, colorHex: 0x2487c7)
     ]
 
     let opponentBreakdown: [ClassBreakdownSlice] = [
-        .init(id: "o-dk", label: "死亡骑士", value: 8, colorHex: 0x6ec5c1),
-        .init(id: "o-rogue", label: "潜行者", value: 92, colorHex: 0x403d42),
-        .init(id: "o-druid", label: "德鲁伊", value: 36, colorHex: 0x543420),
-        .init(id: "o-hunter", label: "猎人", value: 107, colorHex: 0x487a25),
-        .init(id: "o-paladin", label: "圣骑士", value: 58, colorHex: 0xd08c22),
-        .init(id: "o-warrior", label: "战士", value: 46, colorHex: 0xc84127),
-        .init(id: "o-warlock", label: "术士", value: 54, colorHex: 0x7e2e83),
-        .init(id: "o-shaman", label: "萨满祭司", value: 36, colorHex: 0x264073),
-        .init(id: "o-mage", label: "法师", value: 82, colorHex: 0x1c85c0),
-        .init(id: "o-priest", label: "牧师", value: 30, colorHex: 0x9fb0c7)
+        .init(id: "o-dk", label: "Death Knight", value: 8, colorHex: 0x6ec5c1),
+        .init(id: "o-rogue", label: "Rogue", value: 92, colorHex: 0x403d42),
+        .init(id: "o-druid", label: "Druid", value: 36, colorHex: 0x543420),
+        .init(id: "o-hunter", label: "Hunter", value: 107, colorHex: 0x487a25),
+        .init(id: "o-paladin", label: "Paladin", value: 58, colorHex: 0xd08c22),
+        .init(id: "o-warrior", label: "Warrior", value: 46, colorHex: 0xc84127),
+        .init(id: "o-warlock", label: "Warlock", value: 54, colorHex: 0x7e2e83),
+        .init(id: "o-shaman", label: "Shaman", value: 36, colorHex: 0x264073),
+        .init(id: "o-mage", label: "Mage", value: 82, colorHex: 0x1c85c0),
+        .init(id: "o-priest", label: "Priest", value: 30, colorHex: 0x9fb0c7)
     ]
 
     let classes: [ClassBreakdownSlice] = [
-        .init(id: "c1", label: "死亡骑士", value: 0, colorHex: 0x6ec5c1),
-        .init(id: "c2", label: "德鲁伊", value: 0, colorHex: 0x6b4428),
-        .init(id: "c3", label: "猎人", value: 0, colorHex: 0x487a25),
-        .init(id: "c4", label: "法师", value: 0, colorHex: 0x1c85c0),
-        .init(id: "c5", label: "圣骑士", value: 0, colorHex: 0xd08c22),
-        .init(id: "c6", label: "牧师", value: 0, colorHex: 0x9fb0c7),
-        .init(id: "c7", label: "潜行者", value: 0, colorHex: 0x403d42),
-        .init(id: "c8", label: "萨满祭司", value: 0, colorHex: 0x264073),
-        .init(id: "c9", label: "术士", value: 0, colorHex: 0x7e2e83),
-        .init(id: "c10", label: "战士", value: 0, colorHex: 0xc84127),
-        .init(id: "c11", label: "恶魔猎手", value: 0, colorHex: 0x5c4c77)
+        .init(id: "c1", label: "Death Knight", value: 0, colorHex: 0x6ec5c1),
+        .init(id: "c2", label: "Druid", value: 0, colorHex: 0x6b4428),
+        .init(id: "c3", label: "Hunter", value: 0, colorHex: 0x487a25),
+        .init(id: "c4", label: "Mage", value: 0, colorHex: 0x1c85c0),
+        .init(id: "c5", label: "Paladin", value: 0, colorHex: 0xd08c22),
+        .init(id: "c6", label: "Priest", value: 0, colorHex: 0x9fb0c7),
+        .init(id: "c7", label: "Rogue", value: 0, colorHex: 0x403d42),
+        .init(id: "c8", label: "Shaman", value: 0, colorHex: 0x264073),
+        .init(id: "c9", label: "Warlock", value: 0, colorHex: 0x7e2e83),
+        .init(id: "c10", label: "Warrior", value: 0, colorHex: 0xc84127),
+        .init(id: "c11", label: "Demon Hunter", value: 0, colorHex: 0x5c4c77)
     ]
 
     private lazy var rawMatrix: [String: MatchupRecord] = {

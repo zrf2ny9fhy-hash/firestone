@@ -15,16 +15,16 @@ struct ConstructedMetaDecksView: View {
     private var metaList: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                menu($backend.format, options: ["标准", "狂野", "幻变"], width: 90)
-                menu($backend.patch, options: ["上个补丁", "最近 7 天", "最近 30 天"], width: 100)
-                menu($backend.rank, options: ["前 2000 名传说", "前 500 名传说", "钻石"], width: 140)
-                menu($backend.heroClass, options: ["全部职业", "战士", "法师", "潜行者"], width: 100)
-                menu($backend.archetype, options: ["全部流派", "激怒战", "彩虹法师", "机械贼", "奥丁战"], width: 120)
-                menu($backend.minGames, options: ["至少 200 场", "至少 1000 场", "至少 2000 场", "至少 3000 场"], width: 110)
-                menu($backend.dust, options: ["全部尘量", "0 尘"], width: 90)
+                menu($backend.format, options: ["Standard", "Wild", "Twist"], width: 90)
+                menu($backend.patch, options: ["Last patch", "Past 7 days", "Past 30 days"], width: 100)
+                menu($backend.rank, options: ["Top 2000 legend", "Top 500 legend", "Diamond"], width: 140)
+                menu($backend.heroClass, options: ["All classes", "Warrior", "Mage", "Rogue"], width: 100)
+                menu($backend.archetype, options: ["All archetypes", "Enrage Warrior", "Rainbow Mage", "Mech Rogue", "Odyn Warrior"], width: 120)
+                menu($backend.minGames, options: ["200 games", "1000 games", "2000 games", "3000 games"], width: 100)
+                menu($backend.dust, options: ["All dusts", "0 dust"], width: 90)
                 Spacer()
                 Toggle(isOn: $backend.conservativeWinrate) {
-                    Text("保守胜率").font(.system(size: 13)).foregroundStyle(FS.textDim)
+                    Text("Conservative winrate").font(.system(size: 13)).foregroundStyle(FS.textDim)
                 }.toggleStyle(.switch).tint(FS.accentDeep)
             }
 
@@ -34,12 +34,12 @@ struct ConstructedMetaDecksView: View {
                 ScrollView {
                     VStack(spacing: 6) {
                         HStack(spacing: 0) {
-                            Text("职业").frame(width: 125, alignment: .leading)
-                            Text("流派").frame(maxWidth: .infinity, alignment: .leading)
-                            Text("尘量").frame(width: 80, alignment: .trailing)
-                            Text("胜率").frame(width: 85, alignment: .trailing)
-                            Text("场次").frame(width: 70, alignment: .trailing).padding(.trailing, 18)
-                            Text("卡牌").frame(width: 130, alignment: .leading)
+                            Text("Class").frame(width: 125, alignment: .leading)
+                            Text("Archetype").frame(maxWidth: .infinity, alignment: .leading)
+                            Text("Cost").frame(width: 80, alignment: .trailing)
+                            Text("Winrate").frame(width: 85, alignment: .trailing)
+                            Text("Games").frame(width: 70, alignment: .trailing).padding(.trailing, 18)
+                            Text("Cards").frame(width: 130, alignment: .leading)
                         }
                         .font(.system(size: 14, weight: .medium)).foregroundStyle(FS.textDim)
                         .padding(.horizontal, 16).frame(height: 34)
@@ -48,7 +48,7 @@ struct ConstructedMetaDecksView: View {
                             Button { selectedRow = row } label: { metaRow(row) }.buttonStyle(.plain)
                         }
                         if backend.filteredRows.isEmpty {
-                            Text("没有符合筛选条件的环境套牌。").foregroundStyle(FS.textDim).padding(.top, 60)
+                            Text("No meta decks match these filters.").foregroundStyle(FS.textDim).padding(.top, 60)
                         }
                     }
                     .padding(.bottom, 20)
@@ -109,9 +109,9 @@ struct ConstructedMetaDecksView: View {
 
     private func classColor(_ heroClass: String) -> Color {
         switch heroClass {
-        case "法师": Color(hex: 0x3a6fa8)
-        case "潜行者": Color(hex: 0x53663a)
-        case "战士": Color(hex: 0x7a4731)
+        case "Mage": Color(hex: 0x3a6fa8)
+        case "Rogue": Color(hex: 0x53663a)
+        case "Warrior": Color(hex: 0x7a4731)
         default: Color(hex: 0x624a4a)
         }
     }
@@ -129,7 +129,7 @@ private struct MetaDeckDetailView: View {
                     Text(row.archetype).font(.system(size: 25, weight: .semibold)).foregroundStyle(FS.accent)
                     Spacer()
                 }
-                HStack(spacing: 8) { miniFilter("上个补丁"); miniFilter("前 2000 名传说"); miniFilter("全部尘量"); Spacer() }
+                HStack(spacing: 8) { miniFilter("Last patch"); miniFilter("Top 2000 legend"); miniFilter("All dusts"); Spacer() }
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 14) {
                         Circle().fill(LinearGradient(colors: [FS.accent, Color(hex: 0x3a6fa8)], startPoint: .topLeading, endPoint: .bottomTrailing))
@@ -138,13 +138,13 @@ private struct MetaDeckDetailView: View {
                             .overlay(Circle().stroke(FS.accent, lineWidth: 2))
                         VStack(alignment: .leading, spacing: 3) {
                             Text(row.archetype).font(.system(size: 25, weight: .medium)).foregroundStyle(FS.accent)
-                            Text("类型  套牌列表      格式  \(row.detail.format)").font(.system(size: 12)).foregroundStyle(FS.text)
-                            Text("场次  \(row.games)      胜率  \(row.winrateLabel)").font(.system(size: 12)).foregroundStyle(FS.text)
+                            Text("Type  Decklist      Format  \(row.detail.format)").font(.system(size: 12)).foregroundStyle(FS.text)
+                            Text("Games  \(row.games)      Winrate  \(row.winrateLabel)").font(.system(size: 12)).foregroundStyle(FS.text)
                         }
                         Spacer()
                         VStack(alignment:.leading, spacing: 8) {
-                            Button("复制到《炉石传说》") {}.buttonStyle(.plain).foregroundStyle(FS.accent)
-                            Button("在线查看") {}.buttonStyle(.plain).foregroundStyle(FS.accent)
+                            Button("Copy to Hearthstone") {}.buttonStyle(.plain).foregroundStyle(FS.accent)
+                            Button("View online") {}.buttonStyle(.plain).foregroundStyle(FS.accent)
                         }.font(.system(size: 13))
                     }
                 }
@@ -153,20 +153,20 @@ private struct MetaDeckDetailView: View {
                 .overlay(RoundedRectangle(cornerRadius: 12).stroke(FS.accent.opacity(0.65), lineWidth: 1))
 
                 HStack(spacing: 26) {
-                    Text("卡牌").font(.system(size: 16, weight: .medium)).foregroundStyle(FS.accent)
-                    lockedLabel("卡牌统计")
-                    lockedLabel("对阵数据")
+                    Text("Cards").font(.system(size: 16, weight: .medium)).foregroundStyle(FS.accent)
+                    lockedLabel("Card Stats")
+                    lockedLabel("Matchups")
                 }
                 .padding(.top, 10)
                 Rectangle().fill(FS.line).frame(height: 1)
 
                 if row.detail.coreCards.isEmpty {
-                    Text("这副环境套牌尚未录入模拟卡牌列表。").foregroundStyle(FS.textDim).padding(.vertical, 30)
+                    Text("This mock meta deck has no card list yet.").foregroundStyle(FS.textDim).padding(.vertical, 30)
                 } else {
                     HStack(alignment: .top, spacing: 22) {
-                        cardColumn("流派核心卡（\(row.detail.coreCards.count) 张）", cards: row.detail.coreCards)
-                        cardColumn("移出卡牌（\(row.detail.removedCards.count) 张）", cards: row.detail.removedCards, tint: Color(hex: 0x6e4c8e))
-                        cardColumn("加入卡牌（\(row.detail.addedCards.count) 张）", cards: row.detail.addedCards, tint: FS.accent)
+                        cardColumn("Archetype core cards (\(row.detail.coreCards.count) rows)", cards: row.detail.coreCards)
+                        cardColumn("Removed cards (\(row.detail.removedCards.count) card)", cards: row.detail.removedCards, tint: Color(hex: 0x6e4c8e))
+                        cardColumn("Added cards (\(row.detail.addedCards.count) cards)", cards: row.detail.addedCards, tint: FS.accent)
                     }
                 }
             }
