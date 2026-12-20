@@ -618,21 +618,21 @@
      "id": "h1",
      "enteredTurn": 1,
      "x": 0.4236,
-     "y": 0.029,
+     "y": 0.1129,
      "label": "Opponent hand card 1"
     },
     {
      "id": "h2",
      "enteredTurn": 4,
      "x": 0.447,
-     "y": 0.029,
+     "y": 0.1129,
      "label": "Opponent hand card 2"
     },
     {
      "id": "h3",
      "enteredTurn": 4,
      "x": 0.4705,
-     "y": 0.029,
+     "y": 0.1129,
      "label": "Opponent hand card 3"
     }
    ],

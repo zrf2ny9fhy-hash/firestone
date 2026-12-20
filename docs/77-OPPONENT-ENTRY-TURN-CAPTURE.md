@@ -1,13 +1,12 @@
 # Opponent card entry-turn markers — UI + capture plan
 
 ## Shipped UI (134)
-- Opponent **hand** cards: a 25pt circle badge at each card's **top-left corner**; board minions: same badge at the **top-centre border**.
+- Opponent **hand** cards: a 25pt circle badge at each card's **bottom-left corner**; board minions: same badge at the **top-centre border**.
 - Badge = Firestone `opponent-card-turn-number` style: fill `#07081F`, 2px border `#9FB6D7`, digit `#9FB6D7` (bold, monospaced). The number is the **Round** in which the card entered the opponent's hand (`enteredRound = max(1,(enteredTurn+1)/2)`; one round = first player personal turn + second player personal turn).
 - Data: `battle.opponentEntryTurns.hand` / `.board` → `TrackerOpponentEntryMarkerSeed{id, enteredTurn, x, y, label}`. Each entry is kept separately: 3 hand entries with enteredTurn 1,4,4 show `1,2,2`; 3 board entries 1,3,4 show `1,2,2`. Multiple cards drawn in the same turn are distinct entries (same number, no merge). Tooltip: `entered hand on personal turn 4 → Round 2`.
 - Anchors are normalized to the 1315×700 replay-board image (`x`,`y` 0…1) and mapped through the **same scaledToFill math** as the battle background: `scale = max(w/1315,h/700); ox=(w-1315*scale)/2; oy=(h-700*scale)/2; point=(x*1315*scale+ox, y*700*scale+oy)`. So resizing the window keeps them attached. New file: `OpponentEntryTurnView.swift`. `battleBody` puts the marker layer at zIndex 13.
-- Fixture hand anchors: (0.4236,0.0290), (0.4470,0.0290), (0.4705,0.0290) — left/top corners of the top hand row in the board image. Board anchors: (0.4335,0.326), (0.5034,0.326), (0.5856,0.326) — top-centre of the 3 opponent minions.
-- While `opponentEntryTurns != nil`, the top-centre `Standard · Legend · Change deck · Starting hand` capsule is hidden (it collides with hand-card top-left badges; the caption is debug/navigation chrome only).
-- New battle field: `opponentEntryTurns: {hand:[…], board:[…]}` (optional → old fixtures still decode).
+- Fixture hand anchors (bottom-left, y=79/700): (0.4236,0.1129), (0.4470,0.1129), (0.4705,0.1129) — bottom-left corners of the top hand row in the board image. Board anchors: (0.4335,0.326), (0.5034,0.326), (0.5856,0.326) — top-centre of the 3 opponent minions.
+- - New battle field: `opponentEntryTurns: {hand:[…], board:[…]}` (optional → old fixtures still decode).
 
 ## Firestone source grounding (Craft evidence)
 - `opponent-card-turn-number.component.ts` (ev_643358ed816976bd31ccc929e7756fed176bb2a47ca523a8d38e68680cc89823): `metaInfo.turnAtWhichCardEnteredCurrentZone`; `'mulligan' → 'M'`.
@@ -21,7 +20,7 @@
 winid=$(swift /tmp/list_fs_windows.swift | awk '/Firestone Firestone \(/ {print $1; exit}')
 screencapture -x -o -l "$winid" /tmp/134-en-tracker-battle.png   # 2560×1720 captured content
 ```
-Then view the screenshot (or crop / OCR) to check numbers: hand 1,2,2 at the top-left corners; board 1,2,2 at the tops of the three opponent minions. The same normalized anchors work at any window size because they are transformed with the background's own scale/crop math.
+Then view the screenshot (or crop / OCR) to check numbers: hand 1,2,2 at the bottom-left corners; board 1,2,2 at the tops of the three opponent minions. The same normalized anchors work at any window size because they are transformed with the background's own scale/crop math.
 
 ### Real-game capture (next)
 1. Capture only the Hearthstone window: macOS ScreenCaptureKit `SCContentFilter(desktopIndependentWindow:)` + `SCScreenshotManager.captureImage` (or `CGWindowListCreateImage`). Prefer 2×/native backing; crop the board rect and rescale the 1315×700 anchor space to it.

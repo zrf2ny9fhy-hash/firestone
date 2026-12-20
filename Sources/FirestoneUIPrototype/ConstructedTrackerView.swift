@@ -525,21 +525,19 @@ private struct TrackerBattleView: View {
             }
         }
         .overlay(alignment: .top) {
-            // The top caption would collide with the opponent hand entry-turn badges
-            // (their anchors are the top-left corners of the hand cards).
-            if data.battle.opponentEntryTurns == nil {
-                HStack(spacing: 8) {
-                    Text("\(deck.format) · \(deck.rank)").foregroundStyle(TrackerColors.blue)
-                    Text("·").foregroundStyle(FS.textDim)
-                    Button("‹ Change deck", action: onBack).buttonStyle(.plain)
-                    Text("·").foregroundStyle(FS.textDim)
-                    Button("Starting hand", action: onMulligan).buttonStyle(.plain)
-                }
-                .font(FSFont.ui(11, weight: .semibold)).foregroundStyle(FS.accent.opacity(0.85))
-                .padding(.horizontal, 10).padding(.vertical, 3)
-                .background(Color.black.opacity(0.34), in: Capsule())
-                .padding(.top, 2)
+            // Entry-turn hand badges are at the hand cards' bottom-left corners, so the
+            // top caption no longer collides and stays available for navigation.
+            HStack(spacing: 8) {
+                Text("\(deck.format) · \(deck.rank)").foregroundStyle(TrackerColors.blue)
+                Text("·").foregroundStyle(FS.textDim)
+                Button("‹ Change deck", action: onBack).buttonStyle(.plain)
+                Text("·").foregroundStyle(FS.textDim)
+                Button("Starting hand", action: onMulligan).buttonStyle(.plain)
             }
+            .font(FSFont.ui(11, weight: .semibold)).foregroundStyle(FS.accent.opacity(0.85))
+            .padding(.horizontal, 10).padding(.vertical, 3)
+            .background(Color.black.opacity(0.34), in: Capsule())
+            .padding(.top, 2)
         }
         .overlay {
             if (pinnedName != nil && !cliPinned) || secretPinnedId != nil {
