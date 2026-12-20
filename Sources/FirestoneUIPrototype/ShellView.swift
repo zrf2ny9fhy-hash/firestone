@@ -42,6 +42,8 @@ struct ShellView: View {
             ConstructedRankingView()
         } else if store.section == .constructed && store.activeTabID == "deckbuilder" {
             ConstructedDeckbuilderView()
+        } else if store.section == .battlegrounds && store.activeTabID == "personal-heroes" {
+            BattlegroundsHeroesView()
         } else if store.section == .general {
             SettingsMockView()
         } else {

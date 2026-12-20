@@ -87,6 +87,15 @@ enum BackendSelfTest {
         builder.clear()
         if builder.totalCount != 0 { failures.append("deckbuilder clear failed") }
 
+        let bg = BattlegroundsHeroesBackend()
+        if bg.heroes.count != 12 { failures.append("expected 12 BG heroes, got \(bg.heroes.count)") }
+        if bg.tiers.reduce(0, { $0 + $1.heroes.count }) != 12 { failures.append("BG tier grouping dropped heroes") }
+        bg.tierFilter = "Tier A"
+        if bg.filteredHeroes.contains(where: { $0.tier != "Tier A" }) { failures.append("BG tier filter failed") }
+        bg.tierFilter = "All tiers"
+        bg.tribeFilter = "Beasts"
+        if bg.filteredHeroes.isEmpty || !bg.filteredHeroes.allSatisfy({ $0.bestTribes.contains("Beasts") }) { failures.append("BG tribe filter failed") }
+
         if !failures.isEmpty {
             for failure in failures { print("FAIL: \(failure)") }
             return false
@@ -96,6 +105,7 @@ enum BackendSelfTest {
         print("stats classes=11; every row populated; percentage toggle ok; grand total populated")
         print("ranking points=92; 30-day filter=30; legend category points=92")
         print("deckbuilder initial=13; add/remove ok; search(Bone)=1; clear ok")
+        print("bg heroes=12; tier groups ok; Tier A filter ok; Beasts filter ok")
         return true
     }
 }

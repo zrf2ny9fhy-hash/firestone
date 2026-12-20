@@ -9,6 +9,7 @@ struct FirestoneUIPrototypeApp: App {
     @StateObject private var stats = ConstructedStatsBackend()
     @StateObject private var ranking = ConstructedRankingBackend()
     @StateObject private var builder = ConstructedDeckbuilderBackend()
+    @StateObject private var bgHeroes = BattlegroundsHeroesBackend()
 
     init() {
         if CommandLine.arguments.contains("--backend-self-test") {
@@ -34,6 +35,7 @@ struct FirestoneUIPrototypeApp: App {
                 .environmentObject(stats)
                 .environmentObject(ranking)
                 .environmentObject(builder)
+                .environmentObject(bgHeroes)
                 .frame(minWidth: 980, minHeight: 680)
                 .preferredColorScheme(.dark)
         }
