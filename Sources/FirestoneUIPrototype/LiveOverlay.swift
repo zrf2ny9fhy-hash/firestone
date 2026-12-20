@@ -18,6 +18,7 @@ final class LiveOverlay: ObservableObject {
     @Published var previewTotals: TrackerStatTotals?
     @Published var record: TrackerStatRecord?
     private var activeKey = ""
+    private var lastDeckOCR = Date.distantPast
     private var liveDeck: DeckSummary?
     var liveSummary: DeckSummary? { liveDeck }
     private var confirmed = false
@@ -75,6 +76,18 @@ final class LiveOverlay: ObservableObject {
                 }
                 let area = enabled && !state.phase.isEmpty ? Self.gameRect() : nil
                 present(area, library: library)
+                if enabled, state.scene == "TOURNAMENT", Date().timeIntervalSince(lastDeckOCR) >= 1.0 {
+                    lastDeckOCR = Date()
+                    let known = state.decks.decks.values.map(\.name)
+                    Task { @MainActor [weak self] in
+                        guard let self, let name = await DeckSelectOCR.selectedDeckName(known: known),
+                              let deck = self.state.decks.decks.values.first(where: { $0.name == name }),
+                              self.state.decks.selected?.code != deck.code else { return }
+                        var snap = self.state
+                        snap.decks.selected = deck
+                        self.state = snap
+                    }
+                }
                 try? await Task.sleep(nanoseconds: 500_000_000)
             }
         }

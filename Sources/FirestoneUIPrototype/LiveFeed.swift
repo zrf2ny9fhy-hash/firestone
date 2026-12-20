@@ -6,12 +6,11 @@ struct LiveSnapshot {
     var match = LiveMatch()
     var session = ""
     var queuedDeck: LiveDeck? {
+        // In the deck-select lobby Decks.log has no line when the user switches decks;
+        // selected is also updated by DeckSelectOCR from the highlighted screen tile.
+        if scene == "TOURNAMENT" { return decks.selected }
         let stamp = decks.selectionStamp
         guard !stamp.isEmpty else { return nil }
-        // Back at the deck-select screen after a game, Decks.log has no new Finding Game
-        // line until the user queues again. The previously selected deck is still the
-        // highlighted one in Hearthstone, so keep showing it instead of going nil.
-        if scene == "TOURNAMENT" { return decks.selected }
         guard stamp > match.previousStart, stamp <= match.startStamp else { return nil }
         return decks.selected
     }
