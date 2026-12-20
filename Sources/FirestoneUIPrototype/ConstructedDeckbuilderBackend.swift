@@ -118,6 +118,10 @@ final class ConstructedDeckbuilderBackend: ObservableObject {
 
     var filteredCards: [RefCard] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        // Derived runes scan/sort the selected cards; compute once per filter pass.
+        // Calling the computed `runes` from inside this 6008-card closure made the
+        // deckbuilder spin at 99% CPU in an endless layout loop.
+        let activeRunes = runes
         return cardPool.filter { card in
             let inFormat = format == "Standard" ? card.isStandard : card.isWild
             let classNames = (card.classes ?? []).map(refClassLabel)
@@ -132,7 +136,7 @@ final class ConstructedDeckbuilderBackend: ObservableObject {
                 }
             }()
             let queryOK = trimmed.isEmpty || card.name.lowercased().contains(trimmed) || refPlainText(card.text).lowercased().contains(trimmed)
-            let runeOK = heroClass != "Death Knight" || isCardCompatibleWithRunes(card, with: runes)
+            let runeOK = heroClass != "Death Knight" || isCardCompatibleWithRunes(card, with: activeRunes)
             return inFormat && classOK && tribeOK && costOK && queryOK && runeOK
         }.sorted { a, b in
             let ca = a.cost ?? 0, cb = b.cost ?? 0
