@@ -468,7 +468,6 @@ struct LiveWidget: View {
             .scrollClipDisabledIfAvailable()
         }
         .background(TrackerColors.panel.opacity(0.93), in: RoundedRectangle(cornerRadius: 7))
-        .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color(hex: 0x263056), lineWidth: 1))
         .frame(maxHeight: .infinity, alignment: .top)
         .simultaneousGesture(drag)
     }
