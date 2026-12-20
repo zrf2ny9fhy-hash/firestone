@@ -620,8 +620,24 @@ private struct TrackerBattleView: View {
     private var highlightedNames: Set<String> {
         guard let activeName else { return [] }
         var names: Set<String> = [activeName.lowercased()]
+        // After zhCN localization the legacy name-keyed map may not hit; live_related is
+        // keyed by card id and covers the full card pool.
+        if let active = refLib.card(named: activeName) {
+            for id in LiveOverlay.related[active.id] ?? [] {
+                if let linked = refLib.cards.first(where: { $0.id == id }) { names.insert(linked.name.lowercased()) }
+            }
+            for n in TrackerArt.relatedNames[active.nameEN ?? activeName] ?? [] { names.insert(n.lowercased()) }
+        }
         for n in TrackerArt.relatedNames[activeName] ?? [] { names.insert(n.lowercased()) }
         return names
+    }
+
+    private func relatedTokenIDs(named name: String) -> [String] {
+        if let card = refLib.card(named: name) {
+            if let ids = LiveOverlay.related[card.id], !ids.isEmpty { return ids }
+            if let ids = TrackerArt.relatedTokens[card.nameEN ?? ""], !ids.isEmpty { return ids }
+        }
+        return TrackerArt.relatedTokens[name] ?? []
     }
 
     var body: some View {
@@ -688,7 +704,7 @@ private struct TrackerBattleView: View {
         .overlay(alignment: .topTrailing) {
             if let active = activeName, detailsOpen,
                let card = refLib.card(named: active) {
-                TrackerCardDetailOverlay(name: active, cardID: card.id, tokenIDs: TrackerArt.relatedTokens[active] ?? [])
+                TrackerCardDetailOverlay(name: active, cardID: card.id, tokenIDs: relatedTokenIDs(named: active))
                     .padding(.trailing, 272)
                     .offset(y: (activeRowMidY ?? height / 2) - 204)
                     .allowsHitTesting(false)

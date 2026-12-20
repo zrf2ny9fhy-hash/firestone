@@ -156,7 +156,8 @@ final class LiveOverlay: ObservableObject {
             if detailSlot == slot { detail?.orderOut(nil); detailSlot = nil }
             return
         }
-        let tokens = Array((Self.related[ref.id] ?? TrackerArt.relatedTokens[ref.name] ?? []).prefix(2))
+        let tokens = Array((Self.related[ref.id] ?? TrackerArt.relatedTokens[ref.name]
+                            ?? TrackerArt.relatedTokens[ref.nameEN ?? ""] ?? []).prefix(2))
         let width = CGFloat(264 + 162*tokens.count)
         let frame = host.frame
         let rect = CGRect(x:slot == 0 ? frame.minX-width-5 : frame.maxX+5,
@@ -619,13 +620,15 @@ struct LiveWidget: View {
     private var highlighted: Set<String> {
         guard let card = focused else { return [] }
         let linked = (LiveOverlay.related[card.id] ?? []).compactMap { model.catalog[$0]?.name }
-        return Set((linked + (TrackerArt.relatedNames[card.name] ?? [])).map { $0.lowercased() })
+        return Set((linked + (TrackerArt.relatedNames[card.name] ?? [])
+                    + (TrackerArt.relatedNames[card.nameEN ?? ""] ?? [])).map { $0.lowercased() })
     }
 
-    private func zone(_ name:String, _ counts:[String:Int], total:Int, shaded:Bool = false) -> TrackerZoneSeed {
+    private func zone(_ name:String, _ counts:[String:Int], total:Int, shaded:Bool = false, generated: Set<String> = []) -> TrackerZoneSeed {
         var rows = counts.map { id,n in
             let ref = model.catalog[id]
-            return TrackerCardSeed(name:ref?.name ?? id,cost:ref?.cost ?? 0,count:n,marker:nil)
+            return TrackerCardSeed(name:ref?.name ?? id,cost:ref?.cost ?? 0,count:n,
+                                   marker: generated.contains(id) ? "gift" : nil)
         }.sorted { ($0.cost,$0.name) < ($1.cost,$1.name) }
         let unknown = total-counts.values.reduce(0,+)
         if unknown > 0 { rows.append(.init(name:"Unknown card",cost:0,count:unknown,marker:nil)) }
@@ -640,11 +643,19 @@ struct LiveWidget: View {
         guard let player else { return [] }
         var result = [TrackerZoneSeed]()
         let remaining = own ? model.selected.flatMap { match.remaining($0) } : nil
-        result.append(zone("Deck",remaining ?? [:],total:match.cards(player,"DECK").count))
+        let deckEntities = match.cards(player,"DECK")
+        let generatedInDeck = Set(deckEntities.filter { $0.generated }.map(\.card))
+        result.append(zone("Deck",remaining ?? [:],total:deckEntities.count, generated: generatedInDeck))
         for (key,title) in [("HAND","Hand"),("PLAY","Board"),("SECRET","Secrets"),("GRAVEYARD","Other")] {
             let cards = match.cards(player,key).filter { key != "SECRET" || $0.goal == 0 }
             guard !cards.isEmpty else { continue }
-            let visible = cards.filter { !$0.concealed && !$0.card.isEmpty && (own || key == "PLAY" || key == "GRAVEYARD") }
+            let visible = cards.filter { e in
+                guard !e.card.isEmpty else { return false }
+                // Our own hand/deck cards are always visible to us; generated/discovered
+                // cards can still carry a stale concealed flag from their hidden creation.
+                if own { return true }
+                return !e.concealed && (key == "PLAY" || key == "GRAVEYARD")
+            }
             let groups = Dictionary(grouping:visible) { e in
                 e.card + "|" + (key == "GRAVEYARD" && e.type == "MINION" ? "skull" : e.generated ? "gift" : "")
             }
