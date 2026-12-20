@@ -367,6 +367,8 @@ private struct DeckDetailView: View {
                                 .onTapGesture { detailCard = ref }
                             }
                         }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
                     }
                     .scrollIndicators(.hidden)
                     .frame(height: 480)
@@ -396,7 +398,7 @@ private struct DeckDetailView: View {
 
     private func deckPreviewTop(for card: RefCard) -> CGFloat {
         guard let index = deck.cards.firstIndex(where: { $0.name.caseInsensitiveCompare(card.name) == .orderedSame }) else { return 0 }
-        let center = 24 + CGFloat(index) * 27 + 13
+        let center = 28 + CGFloat(index) * 27 + 13
         return center - (260 * 776 / 512) / 2
     }
 

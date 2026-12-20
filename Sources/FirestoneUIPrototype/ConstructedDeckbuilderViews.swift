@@ -124,6 +124,8 @@ struct ConstructedDeckbuilderView: View {
                         selectedRow(entry.card, count: entry.count)
                     }
                 }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
             }
             .frame(height: selectedListHeight)
             .animation(.easeOut(duration: 0.16), value: backend.totalCount)
@@ -150,13 +152,13 @@ struct ConstructedDeckbuilderView: View {
     private var selectedListHeight: CGFloat {
         let count = backend.selectedCards.count
         guard count > 0 else { return 0 }
-        return min(CGFloat(count) * 38 + 2, 620)
+        return min(CGFloat(count) * 38 + 8, 624)
     }
 
 
     private var leftHoverPreviewTop: CGFloat {
         guard let leftHoverCard, let index = backend.selectedCards.firstIndex(where: { $0.card.id == leftHoverCard.id }) else { return 0 }
-        let rowCenterY: CGFloat = 40 + CGFloat(index) * 38 + 18
+        let rowCenterY: CGFloat = 44 + CGFloat(index) * 38 + 18
         let previewHeight: CGFloat = 300 * 776 / 512 + 22
         return rowCenterY - previewHeight / 2
     }
