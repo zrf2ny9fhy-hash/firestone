@@ -63,6 +63,8 @@ struct ShellView: View {
             ArenaTierListView()
         } else if store.section == .arena && store.activeTabID == "card-stats" {
             ArenaCardStatsView()
+        } else if store.section == .arena && store.activeTabID == "arena-high-wins-runs" {
+            ArenaHighWinsView()
         } else if store.section == .general {
             SettingsMockView()
         } else {

@@ -170,6 +170,19 @@ enum BackendSelfTest {
         arenaCards.sortBy(.pickRate6Plus)
         if arenaCards.filteredRows.first?.name != "Crusty the Crustacean" { failures.append("arena card pick rate 6+ sort unexpected") }
 
+        let arenaHigh = ArenaHighWinsBackend()
+        if arenaHigh.rows.count != 12 { failures.append("expected 12 arena high-win runs") }
+        if arenaHigh.filteredRows.count != 12 { failures.append("arena high-win default filter expected 12") }
+        arenaHigh.winsFilter = "12+ wins"
+        if arenaHigh.filteredRows.count != 6 { failures.append("arena high-win 12+ filter expected 6") }
+        arenaHigh.winsFilter = "11+ wins"
+        arenaHigh.classFilter = "Mage"
+        if arenaHigh.filteredRows.count != 1 { failures.append("arena high-win Mage filter expected 1") }
+        arenaHigh.open(arenaHigh.rows[1])
+        if arenaHigh.selectedRun?.wins != 12 { failures.append("arena high-win deck detail selection failed") }
+        arenaHigh.closeDeck()
+        if arenaHigh.deck.count != 30 { failures.append("arena high-win deck expected 30 cards") }
+
         if !failures.isEmpty {
             for failure in failures { print("FAIL: \(failure)") }
             return false
@@ -189,6 +202,7 @@ enum BackendSelfTest {
         print("arena stats rows=11; total games=2819; winrate sort first=Death Knight")
         print("arena tier list rows=11; 3 tiers; Tier A first; Warlock 59.1")
         print("arena card stats rows=20; default first=Drilly; Rheastrasza search=1; 6+ sort ok")
+        print("arena high-win runs=12; 12+=6; Mage=1; deck=30; detail toggle ok")
         return true
     }
 }
