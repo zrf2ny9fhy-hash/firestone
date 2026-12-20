@@ -86,14 +86,8 @@ private struct DeckSummaryCard: View {
                 .lineLimit(1).minimumScaleFactor(0.75)
             Group {
                 if let portrait = HeroPortraitStore.image(deck.heroClass) {
-                    ZStack {
-                        Image(nsImage: portrait).resizable().interpolation(.high).scaledToFill()
-                            .frame(width: 96, height: 96)
-                            .clipShape(UnevenRoundedRectangle(topLeadingRadius: 45, bottomLeadingRadius: 4, bottomTrailingRadius: 4, topTrailingRadius: 45))
-                        if let frame = HeroPortraitStore.frame {
-                            Image(nsImage: frame).resizable().interpolation(.high).frame(width: 96, height: 96)
-                        }
-                    }.frame(width: 96, height: 96)
+                    Image(nsImage: portrait).resizable().interpolation(.high).scaledToFit()
+                        .frame(width: 96, height: 96)
                 } else {
                     ZStack {
                         RoundedRectangle(cornerRadius: 30)
