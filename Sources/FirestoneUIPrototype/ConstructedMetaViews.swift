@@ -119,7 +119,6 @@ private struct MetaDeckDetailView: View {
     let onBack: () -> Void
     @EnvironmentObject private var refLib: ReferenceLibraryBackend
     @EnvironmentObject private var store: PrototypeStore
-    @State private var detailCard: RefCard?
     @State private var hoveredCard: RefCard?
     @State private var hoveredKey: String?
     @State private var cardFrames: [String: CGRect] = [:]
@@ -203,12 +202,8 @@ private struct MetaDeckDetailView: View {
                 }
             }
         }
-        .sheet(item: $detailCard) { MetaCardDetailSheet(card: $0) }
         .task {
             await refLib.loadIfNeeded()
-            if let i = CommandLine.arguments.firstIndex(of: "--meta-card-detail"), CommandLine.arguments.indices.contains(i + 1) {
-                detailCard = refLib.card(named: CommandLine.arguments[i + 1])
-            }
             if let i = CommandLine.arguments.firstIndex(of: "--meta-hover-card"), CommandLine.arguments.indices.contains(i + 1) {
                 pinnedCard = refLib.card(named: CommandLine.arguments[i + 1])
             }
@@ -220,17 +215,13 @@ private struct MetaDeckDetailView: View {
             let preview = pinnedCard ?? hoveredCard
             let previewKey = pinnedKey ?? hoveredKey ?? preview.flatMap { p in cardFrames.keys.first(where: { $0.hasSuffix("#\(p.name)") }) }
             if let preview, let previewKey, let frame = cardFrames[previewKey] {
-                let itemHeight: CGFloat = 260 * 776 / 512 + 22
+                let itemHeight: CGFloat = 260 * 776 / 512
                 let fitsRight = frame.maxX + 22 + 260 <= geo.size.width
                 let x = fitsRight ? frame.maxX + 22 : max(8, frame.minX - 22 - 260)
-                VStack(spacing: 4) {
-                    HearthstoneCardRender(cardID: preview.id, size: "512x").frame(width: 260)
-                    Text(preview.name).font(FSFont.ui(13, weight: .semibold)).foregroundStyle(FS.accent)
-                }
-                .frame(width: 260)
-                .offset(x: x, y: frame.midY - itemHeight / 2)
-                .allowsHitTesting(false)
-                .shadow(radius: 20)
+                HearthstoneCardRender(cardID: preview.id, size: "512x").frame(width: 260)
+                    .offset(x: x, y: frame.midY - itemHeight / 2)
+                    .allowsHitTesting(false)
+                    .shadow(radius: 20)
             }
         }
     }
