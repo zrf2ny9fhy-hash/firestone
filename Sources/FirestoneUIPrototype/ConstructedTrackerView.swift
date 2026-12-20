@@ -1289,7 +1289,7 @@ struct TrackerTimerPanel: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(timer.playerTurnTime).font(FSFont.ui(13, weight: .semibold)).monospacedDigit().foregroundStyle(.white)
                     GeometryReader { g in
-                        ZStack(alignment: .leading) {
+                        ZStack(alignment: timer.playerIsActive ? .leading : .trailing) {
                             Capsule().fill(Color.white.opacity(0.2)).frame(height: 2)
                             Capsule().fill(Color(hex: 0xF7A633)).frame(width: g.size.width * 0.33, height: 2)
                         }

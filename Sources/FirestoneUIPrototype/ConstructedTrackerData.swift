@@ -75,6 +75,13 @@ struct TrackerTimerSeed: Codable, Hashable {
     /// One round = the first player's personal turn + the second player's personal turn.
     /// `turn` counts individual personal turns, so current round = ceil(turn / 2).
     var roundNumber: Int { max(1, (turn + 1) / 2) }
+
+    /// The Timer passes "–" for the inactive side's time, so a non-dash player time
+    /// means it is the player's turn; otherwise the opponent is the active side.
+    var playerIsActive: Bool {
+        let t = playerTurnTime.trimmingCharacters(in: .whitespaces)
+        return !(t.isEmpty || t == "–" || t == "-")
+    }
 }
 
 /// One known / triggered counter instance. An entry is present only when the tracker
