@@ -29,3 +29,7 @@
 - `filteredDecks`: when any of Format/Time/Rank is non-default, only decks with `statTotals(for:) != nil` in that statistics bucket remain (same bucketing as the visible stats).
 - filters row now ends with `N decks · G games · X.X% winrate` summary computed from `ConstructedBackend.filteredTotals` (sum over filteredDecks' filteredTotals); if none → no recorded stats in this filter.
 - Only MyDecks was wired to the DB classification in this pass; other pages with the same filter-header pattern still need the same `filteredTotals`/category-count treatment.
+
+## Constructed Stats filters (Overview) now DB-backed
+- ConstructedStatsBackend totalGames/winrate now call filteredOverallTotals(mode, days, rank, deckID) against match_results; default Past30 days + All ranks gives 18 games. time/rank/deck filters change the numbers.
+- fields not recorded yet (Total time played, turns to win/lose, first/coin winrate) show placeholders instead of old mock constants.

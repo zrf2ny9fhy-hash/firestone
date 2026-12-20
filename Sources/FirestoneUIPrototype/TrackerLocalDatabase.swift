@@ -223,6 +223,24 @@ final class TrackerStatDatabase {
         return TrackerStatTotals(wins: wins, losses: games - wins)
     }
 
+    /// Like filteredTotals but across all decks (optional deck filter).
+    func filteredOverallTotals(mode: String?, days: Int?, rank: String?, deckID: String?) -> TrackerStatTotals? {
+        guard let db else { return nil }
+        var w = ["1=1"]
+        if let mode, !mode.isEmpty { w.append("mode=\(sqlString(mode))") }
+        if let rank, !rank.isEmpty { w.append("rank=\(sqlString(rank))") }
+        if let deckID, !deckID.isEmpty { w.append("deck_id=\(sqlString(deckID))") }
+        if let days { w.append("played_at >= \(Date().timeIntervalSince1970 - Double(days) * 86400)") }
+        let sql = "SELECT COALESCE(SUM(won),0), COUNT(*) FROM match_results WHERE " + w.joined(separator: " AND ")
+        var st: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &st, nil) == SQLITE_OK else { return nil }
+        defer { sqlite3_finalize(st) }
+        guard sqlite3_step(st) == SQLITE_ROW else { return nil }
+        let wins = Int(sqlite3_column_int64(st, 0)); let games = Int(sqlite3_column_int64(st, 1))
+        guard games > 0 else { return nil }
+        return TrackerStatTotals(wins: wins, losses: games - wins)
+    }
+
     /// Sum of recorded results for one deck + mode across all recognized ranks.
     func modeTotals(deckID: String, mode: String) -> TrackerStatTotals? {
         guard let db else { return nil }

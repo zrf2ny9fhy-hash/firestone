@@ -37,13 +37,27 @@ final class ConstructedStatsBackend: ObservableObject {
         if CommandLine.arguments.contains("--stats-percent") { showAsPercent = true }
     }
 
-    let totalGames = 24
-    let totalTime = "3 hours 02 min"
-    let turnsToWin = 7.6
-    let turnsToLose = 8.1
-    let winrate = 58.3
-    let winrateFirst = 45.5
-    let winrateCoin = 69.2
+    private var statDays: Int? { time == "Past 7 days" ? 7 : (time == "Past 30 days" ? 30 : nil) }
+    private var statDeckID: String? {
+        guard deck != "All decks" else { return nil }
+        return MyDecksStore.shared.loadOrSeed().first(where: { $0.deckName == deck })?.id
+    }
+    private var statTotals: TrackerStatTotals? {
+        TrackerStatDatabase.shared.filteredOverallTotals(
+            mode: format == "All formats" ? nil : format,
+            days: statDays,
+            rank: rank == "All ranks" ? nil : rank,
+            deckID: statDeckID)
+    }
+    /// Filtered against actual match_results using the visible Format/Time/Rank/Deck selectors.
+    var totalGames: Int { statTotals?.games ?? 0 }
+    var winrate: Double { statTotals?.winRate ?? 0 }
+    // No duration / turn / first-player fields have been recorded yet, so don't show fake numbers.
+    var totalTime: String { "—" }
+    var turnsToWin: Double { 0 }
+    var turnsToLose: Double { 0 }
+    var winrateFirst: Double { 0 }
+    var winrateCoin: Double { 0 }
 
     let playerBreakdown: [ClassBreakdownSlice] = [
         .init(id: "p-dk", label: "Death Knight", value: 20, colorHex: 0x6ec5c1),
