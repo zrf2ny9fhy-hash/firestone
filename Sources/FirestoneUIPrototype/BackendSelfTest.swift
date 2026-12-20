@@ -313,6 +313,19 @@ enum BackendSelfTest {
         duelBuckets.selectedClass = "Warrior"
         if !duelBuckets.filteredBuckets.isEmpty { failures.append("Duels bucket Warrior filter should be empty") }
 
+        let duelBuilder = DuelsDeckbuilderBackend()
+        if duelBuilder.cards.count != 17 { failures.append("expected 17 Duels builder cards") }
+        if duelBuilder.selectedIDs.count != 2 { failures.append("Duels builder should start with 2 selected") }
+        if duelBuilder.filteredCards.count != 17 { failures.append("Duels builder default card count") }
+        duelBuilder.query = "Blur"
+        if duelBuilder.filteredCards.count != 1 { failures.append("Duels builder Blur search expected 1") }
+        duelBuilder.query = ""
+        duelBuilder.toggle(duelBuilder.cards[2])
+        if duelBuilder.selectedIDs.count != 3 { failures.append("Duels builder add card failed") }
+        duelBuilder.selectedIDs = Set(duelBuilder.cards.prefix(15).map { $0.id })
+        duelBuilder.toggle(duelBuilder.cards[14])
+        if duelBuilder.selectedIDs.count != 14 || duelBuilder.maxCards != 15 { failures.append("Duels builder remove failed") }
+
         if !failures.isEmpty {
             for failure in failures { print("FAIL: \(failure)") }
             return false
@@ -344,6 +357,7 @@ enum BackendSelfTest {
         print("duels treasures=8; tiers=2; first Shadowcasting 101; hide low data ok")
         print("duels high-wins=13; matches=14; cards=15; dust40=3; detail select ok")
         print("duels buckets=8; cards=64; Brain Freeze search=1; class filter ok")
+        print("duels deck builder=17 cards, starts 2 (Dispose/Battlefiend), search Blur=1, toggle add/remove ok")
         return true
     }
 }
