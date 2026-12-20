@@ -82,6 +82,16 @@ final class ConstructedBackend: ObservableObject {
         }
     }
 
+    /// Stats for the current Format/Time/Rank selection from actual recorded match history.
+    func statTotals(for deck: DeckSummary) -> TrackerStatTotals? {
+        let days: Int? = timeFilter == "Past 7 days" ? 7 : (timeFilter == "Past 30 days" ? 30 : nil)
+        return TrackerStatDatabase.shared.filteredTotals(
+            deckID: deck.id,
+            mode: formatFilter == "All formats" ? nil : formatFilter,
+            days: days,
+            rank: rankFilter == "All ranks" ? nil : rankFilter)
+    }
+
     func clearFilters() {
         query = ""; formatFilter = "All formats"; timeFilter = "All time"; rankFilter = "All ranks"
     }

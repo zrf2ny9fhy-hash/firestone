@@ -127,3 +127,5 @@ swift run FirestoneUIPrototype --backend-self-test
 
 - Secret helper minimize: top-right minus button now 26×26 hit area, tooltip, ease animation; toggleMinimized clears hovered/pinned state and y preference so detail closes too. Verified by real CGEvent click: before OCR had Secret helper+Explosive Runes, after only Secret helper (list hidden), plus shows again.
 - Secret helper detail is vertically centered dynamically: GeometryReader measures detailHeight (408) → offset y = activeRowMidY − detailHeight/2; x=150. MyDecks store docs at 80.
+
+- MyDecks statistics now dimension-filtered: match_results table (per game, played_at), filteredTotals(mode, days, rank); DeckSummaryCard/Detail use backend.statTotals(for:) instead of deck.totalGames/winRate.

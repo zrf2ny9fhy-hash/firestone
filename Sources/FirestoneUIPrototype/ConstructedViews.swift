@@ -77,6 +77,7 @@ struct ConstructedDecksView: View {
 }
 
 private struct DeckSummaryCard: View {
+    @EnvironmentObject private var backend: ConstructedBackend
     let deck: DeckSummary
 
     var body: some View {
@@ -101,8 +102,9 @@ private struct DeckSummaryCard: View {
                 }
             }
             .padding(.top, 2)
-            Text("\(deck.totalGames) games").font(FSFont.ui(12)).foregroundStyle(FS.text)
-            Text(deck.winRateLabel + " winrate").font(FSFont.ui(12)).foregroundStyle(deck.winRate >= 50 ? FS.win : FS.loss)
+            let stats = backend.statTotals(for: deck)
+            Text(stats == nil ? "no games in this filter" : "\(stats!.games) games").font(FSFont.ui(12)).foregroundStyle(FS.text)
+            Text(stats == nil ? "— winrate" : stats!.winRateLabel + " winrate").font(FSFont.ui(12)).foregroundStyle((stats?.winRate ?? 0) >= 50 ? FS.win : FS.loss)
             Text("Used: " + deck.usedLabel).font(FSFont.ui(11)).foregroundStyle(FS.textDim)
         }
         .frame(maxWidth: .infinity)
@@ -166,6 +168,7 @@ private let deckMatchupSamples: [DeckMatchupSample] = [
 ]
 
 private struct DeckDetailView: View {
+    @EnvironmentObject private var backend: ConstructedBackend
     let deck: DeckSummary
     let onBack: () -> Void
     @EnvironmentObject private var refLib: ReferenceLibraryBackend
@@ -431,12 +434,12 @@ private struct DeckDetailView: View {
             HStack(alignment: .bottom, spacing: 16) {
                 VStack(spacing: 2) {
                     Image(systemName: "crown.fill").foregroundStyle(FS.accent)
-                    Text(String(format: "%.1f%%", deck.winRate)).font(FSFont.ui(22, weight: .bold)).monospacedDigit().foregroundStyle(FS.textBright)
+                    Text(String(format: "%.1f%%", backend.statTotals(for: deck)?.winRate ?? 0)).font(FSFont.ui(22, weight: .bold)).monospacedDigit().foregroundStyle(FS.textBright)
                     Text("winrate").font(FSFont.ui(10)).foregroundStyle(FS.textDim)
                 }
                 VStack(spacing: 2) {
                     Image(systemName: "star.fill").foregroundStyle(FS.accent)
-                    Text("\(deck.totalGames)").font(FSFont.ui(22, weight: .bold)).monospacedDigit().foregroundStyle(FS.textBright)
+                    Text("\(backend.statTotals(for: deck)?.games ?? 0)").font(FSFont.ui(22, weight: .bold)).monospacedDigit().foregroundStyle(FS.textBright)
                     Text("games").font(FSFont.ui(10)).foregroundStyle(FS.textDim)
                 }
                 manaCurveChart.frame(maxWidth: .infinity)

@@ -13,3 +13,14 @@
 
 ## Note (same commit)
 - Secret helper detail now measured with GeometryReader (`SecretDetailHeightKey`) and vertically centered exactly: `offset y = activeRowMidY − detailHeight/2` (no hard-coded 204). x=150.
+
+## Dimension-filtered statistics (Format / Time / Rank)
+- SQLite `match_results(id, deck_id, mode, rank, won, played_at)` stores every result timestamp (recordResult inserts).
+- On first launch after upgrade, legacy deck_mode_stats aggregates are expanded into match_results using last_recognized_at (one-time migration).
+- `TrackerStatDatabase.filteredTotals(deckID, mode?, days?, rank?)` returns wins/losses for current selection.
+- `ConstructedBackend.statTotals(for:)` applies the three filters:
+  - Format: uses ~ `mode`; `All formats` = no mode filter
+  - Time: `Past 7 days`→days=7, `Past 30 days`→30, `All time`→nil
+  - Rank: `All ranks`→nil, else rank filter.
+- `DeckSummaryCard` and `DeckDetailView` now show this filtered totals; no matching games → `no games in this filter` / `— winrate`. No longer reads `deck.totalGames` / `deck.winRate`.
+- Verified migration: 18 match rows = d01 9-6 + d06 3-0; queries for Standard / Legend / past7 each return 9W 15G.

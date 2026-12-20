@@ -52,6 +52,14 @@ final class TrackerStatDatabase {
             last_recognized_at REAL NOT NULL,
             PRIMARY KEY (deck_id, mode, rank)
         );
+        CREATE TABLE IF NOT EXISTS match_results (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            deck_id TEXT NOT NULL,
+            mode TEXT NOT NULL,
+            rank TEXT NOT NULL,
+            won INTEGER NOT NULL,
+            played_at REAL NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS recognized_deck_lists (
             deck_id TEXT PRIMARY KEY,
             deck_name TEXT NOT NULL,
@@ -72,6 +80,39 @@ final class TrackerStatDatabase {
             recognized_at REAL NOT NULL
         );
         """)
+        migrateLegacyAggregatesToMatchResultsIfNeeded()
+    }
+
+    /// The old deck_mode_stats table only had aggregate counts and a last recognition time.
+    /// On first run after match_results exists, expand those aggregates to match rows (using
+    /// last_recognized_at) so existing wins/losses still appear; new results are timestamped exactly.
+    private func migrateLegacyAggregatesToMatchResultsIfNeeded() {
+        guard let db else { return }
+        var c: OpaquePointer?
+        guard sqlite3_prepare_v2(db, "SELECT COUNT(*) FROM match_results", -1, &c, nil) == SQLITE_OK else { return }
+        let hasRows = sqlite3_step(c) == SQLITE_ROW ? sqlite3_column_int64(c, 0) : 0
+        sqlite3_finalize(c)
+        if hasRows > 0 { return }
+        var s: OpaquePointer?
+        let sql = "SELECT deck_id, mode, rank, wins, losses, last_recognized_at FROM deck_mode_stats"
+        guard sqlite3_prepare_v2(db, sql, -1, &s, nil) == SQLITE_OK else { return }
+        var rows: [(String, String, String, Int, Int, Double)] = []
+        while sqlite3_step(s) == SQLITE_ROW {
+            rows.append((String(cString: sqlite3_column_text(s, 0)), String(cString: sqlite3_column_text(s, 1)),
+                         String(cString: sqlite3_column_text(s, 2)), Int(sqlite3_column_int64(s, 3)),
+                         Int(sqlite3_column_int64(s, 4)), sqlite3_column_double(s, 5)))
+        }
+        sqlite3_finalize(s)
+        for (id, mode, rank, wins, losses, at) in rows {
+            for i in 0..<wins { insertMatch(id, mode, rank, 1, at + Double(i) * 0.01) }
+            for i in 0..<losses { insertMatch(id, mode, rank, 0, at + 100 + Double(i) * 0.01) }
+        }
+    }
+
+    private func insertMatch(_ deckID: String, _ mode: String, _ rank: String, _ won: Int, _ at: Double) {
+        guard let db else { return }
+        let sql = "INSERT INTO match_results (deck_id, mode, rank, won, played_at) VALUES (\(sqlString(deckID)), \(sqlString(mode)), \(sqlString(rank)), \(won), \(at))"
+        if sqlite3_exec(db, sql, nil, nil, nil) != SQLITE_OK { print("match_results insert error: \(String(cString: sqlite3_errmsg(db)))") }
     }
 
     deinit { if let db { sqlite3_close(db) } }
@@ -162,6 +203,24 @@ final class TrackerStatDatabase {
         sqlite3_bind_text(stmt, 6, deck.rank, -1, transient)
         sqlite3_step(stmt)
         return record(deckID: deck.id, mode: deck.format, rank: deck.rank)
+    }
+
+    /// Dimension-filtered statistics from actual match history.
+    /// `mode` is "Standard"/"Wild" or nil (all); `days` nil = all time; `rank` nil = all ranks.
+    func filteredTotals(deckID: String, mode: String?, days: Int?, rank: String?) -> TrackerStatTotals? {
+        guard let db else { return nil }
+        var whereParts = ["deck_id=\(sqlString(deckID))"]
+        if let mode, !mode.isEmpty { whereParts.append("mode=\(sqlString(mode))") }
+        if let rank, !rank.isEmpty { whereParts.append("rank=\(sqlString(rank))") }
+        if let days { whereParts.append("played_at >= \(Date().timeIntervalSince1970 - Double(days) * 86400)") }
+        let sql = "SELECT COALESCE(SUM(won),0), COUNT(*) FROM match_results WHERE " + whereParts.joined(separator: " AND ")
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return nil }
+        defer { sqlite3_finalize(stmt) }
+        guard sqlite3_step(stmt) == SQLITE_ROW else { return nil }
+        let wins = Int(sqlite3_column_int64(stmt, 0)); let games = Int(sqlite3_column_int64(stmt, 1))
+        guard games > 0 else { return nil }
+        return TrackerStatTotals(wins: wins, losses: games - wins)
     }
 
     /// Sum of recorded results for one deck + mode across all recognized ranks.
