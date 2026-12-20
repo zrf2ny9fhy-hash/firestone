@@ -65,7 +65,8 @@ final class ConstructedBackend: ObservableObject {
     }
 
     var filteredDecks: [DeckSummary] {
-        decks.filter { deck in
+        let hasActiveFilter = formatFilter != "All formats" || timeFilter != "All time" || rankFilter != "All ranks"
+        return decks.filter { deck in
             let formatOK = formatFilter == "All formats" || deck.format == formatFilter
             let rankOK = rankFilter == "All ranks" || deck.rank == rankFilter
             let timeOK: Bool
@@ -78,8 +79,18 @@ final class ConstructedBackend: ObservableObject {
                 || deck.deckName.localizedCaseInsensitiveContains(query)
                 || deck.archetype.localizedCaseInsensitiveContains(query)
                 || deck.heroClass.localizedCaseInsensitiveContains(query)
-            return formatOK && rankOK && timeOK && searchOK
+            // With a filter selected, only decks that actually have recorded stats in
+            // that statistics bucket (format/time/rank) are shown.
+            let statsOK = !hasActiveFilter || statTotals(for: deck) != nil
+            return formatOK && rankOK && timeOK && searchOK && statsOK
         }
+    }
+
+    /// Sum of the currently filtered decks' DB stats (for the summary line).
+    var filteredTotals: TrackerStatTotals? {
+        let rows = filteredDecks.compactMap { statTotals(for: $0) }
+        guard !rows.isEmpty else { return nil }
+        return TrackerStatTotals(wins: rows.reduce(0) { $0 + $1.wins }, losses: rows.reduce(0) { $0 + $1.losses })
     }
 
     /// Stats for the current Format/Time/Rank selection from actual recorded match history.

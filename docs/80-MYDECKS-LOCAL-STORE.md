@@ -24,3 +24,8 @@
   - Rank: `All ranks`→nil, else rank filter.
 - `DeckSummaryCard` and `DeckDetailView` now show this filtered totals; no matching games → `no games in this filter` / `— winrate`. No longer reads `deck.totalGames` / `deck.winRate`.
 - Verified migration: 18 match rows = d01 9-6 + d06 3-0; queries for Standard / Legend / past7 each return 9W 15G.
+
+## Filter classification now drives the stats list
+- `filteredDecks`: when any of Format/Time/Rank is non-default, only decks with `statTotals(for:) != nil` in that statistics bucket remain (same bucketing as the visible stats).
+- filters row now ends with `N decks · G games · X.X% winrate` summary computed from `ConstructedBackend.filteredTotals` (sum over filteredDecks' filteredTotals); if none → no recorded stats in this filter.
+- Only MyDecks was wired to the DB classification in this pass; other pages with the same filter-header pattern still need the same `filteredTotals`/category-count treatment.

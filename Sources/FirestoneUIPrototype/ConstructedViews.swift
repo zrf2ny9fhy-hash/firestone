@@ -66,9 +66,14 @@ struct ConstructedDecksView: View {
                 .background(FS.background.opacity(0.4), in: RoundedRectangle(cornerRadius: 4))
                 .overlay(RoundedRectangle(cornerRadius: 4).stroke(FS.accent.opacity(0.45), lineWidth: 1))
                 .frame(maxWidth: 230)
-            Text("\(backend.filteredDecks.count) decks").font(FSFont.ui(12)).foregroundStyle(FS.textDim)
+            Text("\(backend.filteredDecks.count) decks · " + filterSummary).font(FSFont.ui(12)).foregroundStyle(FS.textDim)
             Spacer()
         }
+    }
+
+    private var filterSummary: String {
+        guard let t = backend.filteredTotals else { return "no recorded stats in this filter" }
+        return String(format: "%d games · %.1f%% winrate", t.games, t.winRate)
     }
 
     private func filterMenu(selection: Binding<String>, options: [String]) -> some View {
