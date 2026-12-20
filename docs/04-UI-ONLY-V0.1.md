@@ -53,3 +53,9 @@ swift run FirestoneUIPrototype --section profile --tab match-stats
 ## AppIcon 再上移
 
 用户再要求“图标略往上移动一点”：将火焰 logo 上移 20px，包围盒中心从 (512,511.5) 变为 (512,491.5)，b(275,162,749,821) 保留充足留白。重新生成 AppIcon.icns、签名 Firestone.app，并重开。
+
+## AppIcon 回退修复（用户反馈）
+
+反馈 Firestone 图标变回最早样式。检查确认 `dist/Firestone.app` 的 AppIcon.icns 与最新居中版 hash 一致（5171b497…），没有回退；真正原因是后续 UI 测试用 `.build/debug/FirestoneUIPrototype`（SwiftPM debug 可执行文件）启动，绕过了 .app bundle，Dock 显示默认开发图标。
+
+修复：App 启动时从资源中显式读取 AppIcon.icns 并设置 `NSApplication.shared.applicationIconImage`；重新 `./build-app.sh`，终止 debug 进程，仅 `open dist/Firestone.app`。Dock 验证截图 `docs/screenshots/09-firestone-dock-icon.png`。之后不要再从 debug 可执行文件长期展示应用，开发截图用完即关。

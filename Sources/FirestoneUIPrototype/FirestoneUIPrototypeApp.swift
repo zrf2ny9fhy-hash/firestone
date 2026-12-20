@@ -15,6 +15,9 @@ struct FirestoneUIPrototypeApp: App {
             }
             return
         }
+        if let appIcon = FSIconStore.appIconImage() {
+            NSApplication.shared.applicationIconImage = appIcon
+        }
         NSApplication.shared.setActivationPolicy(.regular)
     }
 

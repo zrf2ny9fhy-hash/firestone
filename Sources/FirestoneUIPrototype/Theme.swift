@@ -47,6 +47,21 @@ enum FSIconStore {
         image.isTemplate = false
         return image
     }
+
+    /// The app icon is normally applied by the .app bundle's Info.plist. SwiftPM
+    /// debug runs do not get that treatment, so set it explicitly as well.
+    static func appIconImage() -> NSImage? {
+        func findIcon(in root: URL) -> NSImage? {
+            guard let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) else { return nil }
+            for case let url as URL in enumerator where url.lastPathComponent == "AppIcon.icns" {
+                if let image = NSImage(contentsOf: url) { return image }
+            }
+            return nil
+        }
+        if let root = Bundle.main.resourceURL, let image = findIcon(in: root) { return image }
+        if let root = Bundle.module.resourceURL, let image = findIcon(in: root) { return image }
+        return nil
+    }
 }
 
 struct FSIcon: View {
