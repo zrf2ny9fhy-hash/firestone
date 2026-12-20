@@ -41,28 +41,10 @@ enum DeckSelectOCR {
     }
 
     private static func captureWindow() async -> CGImage? {
-        // Never invoke a capture attempt while the app lacks permission: repeatedly spawning
-        // screencapture subprocesses caused the macOS permission prompt to reappear each second.
-        guard CGPreflightScreenCaptureAccess() else { return nil }
-        if #available(macOS 14.0, *) {
-            do {
-                let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-                let windows = content.windows.filter { w in
-                    (w.owningApplication?.applicationName ?? "").lowercased().contains("hearthstone")
-                        && w.frame.width >= 700 && w.frame.height >= 450
-                }
-                guard let win = windows.max(by: { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }) else { return nil }
-                let filter = SCContentFilter(desktopIndependentWindow: win)
-                let config = SCStreamConfiguration()
-                let scale = NSScreen.main?.backingScaleFactor ?? 1
-                config.width = Int(win.frame.width * scale)
-                config.height = Int(win.frame.height * scale)
-                config.showsCursor = false
-                return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
-            } catch { return nil }
-        }
-        // Older macOS fallback, but only when permission is already granted (preflight above).
-        guard let window = hearthstoneWindow() else { return nil }
+        // Use the proven screencapture path (ScreenCaptureKit's screenshot path aborted in this
+        // app). Never attempt a capture while permission is missing: the preflight guard avoids
+        // repeated prompts.
+        guard CGPreflightScreenCaptureAccess(), let window = hearthstoneWindow() else { return nil }
         let path = NSTemporaryDirectory() + "firestone-deckocr-\(getpid()).png"
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
