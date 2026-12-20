@@ -4,7 +4,7 @@ struct ConstructedDeckbuilderView: View {
     @EnvironmentObject private var backend: ConstructedDeckbuilderBackend
     @EnvironmentObject private var library: ReferenceLibraryBackend
     @State private var detailCard: RefCard?
-    @State private var hoveredCard: RefCard?
+    @State private var leftHoverCard: RefCard?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -27,11 +27,11 @@ struct ConstructedDeckbuilderView: View {
                                 if backend.filteredCards.isEmpty { Text("No cards match these filters.").foregroundStyle(FS.textDim).padding(.top, 40) }
                             }
                         }
-                        if let hoveredCard {
+                        if let leftHoverCard {
                             HStack(spacing: 6) {
                                 VStack(alignment: .center, spacing: 4) {
-                                    HearthstoneCardRender(cardID: hoveredCard.id, size: "512x").frame(width: 300)
-                                    Text(hoveredCard.name).font(FSFont.ui(14, weight: .semibold)).foregroundStyle(FS.accent)
+                                    HearthstoneCardRender(cardID: leftHoverCard.id, size: "512x").frame(width: 300)
+                                    Text(leftHoverCard.name).font(FSFont.ui(14, weight: .semibold)).foregroundStyle(FS.accent)
                                 }
                                 Spacer()
                             }.padding(.leading, 90).padding(.top, 36).allowsHitTesting(false).transition(.opacity).shadow(radius: 20)
@@ -71,6 +71,7 @@ struct ConstructedDeckbuilderView: View {
                 .background(FS.background.opacity(0.45), in: RoundedRectangle(cornerRadius: 3))
                 .overlay(RoundedRectangle(cornerRadius: 3).stroke(FS.line, lineWidth: 1))
         }
+        .zIndex(1000)
     }
 
     private func runeButton(_ index: Int) -> some View {
@@ -93,9 +94,10 @@ struct ConstructedDeckbuilderView: View {
             }
             Spacer(minLength: 4)
             FSFilterMenu(selection: $backend.format, options: backend.formatOptions, width: 88)
-            FSFilterMenu(selection: $backend.typeFilter, options: backend.typeOptions, width: 96)
+            FSFilterMenu(selection: $backend.tribeFilter, options: backend.tribeOptions, width: 112)
             FSFilterMenu(selection: $backend.costFilter, options: backend.costOptions, width: 92)
         }
+        .zIndex(1000)
     }
 
     private var sidebar: some View {
@@ -153,15 +155,22 @@ struct ConstructedDeckbuilderView: View {
                 Text(card.name).font(FSFont.ui(15, weight: .medium)).foregroundStyle(FS.textBright).lineLimit(1).padding(.leading, 8)
                 Spacer(minLength: 4)
                 Text("×\(count)").font(FSFont.ui(14, weight: .bold)).monospacedDigit().foregroundStyle(FS.accent)
-                Button { backend.remove(card) } label: {
-                    Image(systemName: "minus.circle").font(.system(size: 14)).foregroundStyle(FS.loss.opacity(0.85))
-                }.buttonStyle(.plain).padding(.leading, 8).help("Remove one")
+                Image(systemName: "minus.circle").font(.system(size: 14)).foregroundStyle(FS.loss.opacity(0.85)).padding(.leading, 8)
             }.padding(.trailing, 5)
         }
         .frame(height: 36).clipShape(RoundedRectangle(cornerRadius: 2))
         .overlay(RoundedRectangle(cornerRadius: 2).stroke(FS.line.opacity(0.6), lineWidth: 1))
         .contentShape(Rectangle())
+        .onTapGesture {
+            leftHoverCard = nil
+            backend.remove(card)
+        }
+        .onHover { inside in
+            if inside { leftHoverCard = card }
+            else if leftHoverCard?.id == card.id { leftHoverCard = nil }
+        }
         .contextMenu { Button("View card details") { detailCard = card } }
+        .help("Click to remove one · hover to preview")
     }
 
     private func builderCardTile(_ card: RefCard) -> some View {
@@ -179,16 +188,11 @@ struct ConstructedDeckbuilderView: View {
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(count > 0 ? FS.accent : FS.line.opacity(0.45), lineWidth: count > 0 ? 2 : 1))
         .contentShape(Rectangle())
         .onTapGesture { backend.add(card) }
-        .onHover { inside in
-            if inside { hoveredCard = card }
-            else if hoveredCard?.id == card.id { hoveredCard = nil }
-        }
         .contextMenu {
             Button("Add one") { backend.add(card) }
             Button("Remove one") { backend.remove(card) }
             Divider()
             Button("View card details") { detailCard = card }
         }
-        .help(count < maxCopies ? "\(card.name) · click to add · right-click for details" : "\(card.name) · copy limit reached · right-click for details")
     }
 }

@@ -64,7 +64,7 @@ struct FSFilterMenu: View {
                     }
                 }
                 .frame(width: max(width, 155), alignment: .leading)
-                .frame(maxHeight: 360)
+                .frame(height: min(CGFloat(max(1, options.count)) * 30, 360), alignment: .top)
                 .background(menuBackground)
                 .overlay(Rectangle().stroke(borderColor, lineWidth: 1))
                 .offset(y: 29)

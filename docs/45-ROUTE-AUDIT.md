@@ -19,3 +19,7 @@ print(len(declared), [x for x in declared if x not in routed])
 PY
 ```
 Result: 53 declared; not matched: ['match-stats','xp-graph','general']; ModulePlaceholderView occurrences: 0 after removal.
+
+## Round 27 correction
+
+The ModulePlaceholderView struct + fallback were still present at the time of the first audit note above. They have now actually been deleted from ShellView (grep count 0); unmatched fallback is EmptyView(). SettingsMockView was kept.

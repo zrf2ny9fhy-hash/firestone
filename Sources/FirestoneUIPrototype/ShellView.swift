@@ -137,7 +137,7 @@ struct ShellView: View {
         } else if store.section == .general {
             SettingsMockView()
         } else {
-            ModulePlaceholderView(section: store.section, tab: store.activeTab)
+            EmptyView()
         }
     }
 }
@@ -437,103 +437,6 @@ private struct XPGraphMockView: View {
             }
             .padding(24)
         }
-    }
-}
-
-private struct ModulePlaceholderView: View {
-    let section: AppSection
-    let tab: PageTab
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(section.title).font(FSFont.ui(32, weight: .bold)).foregroundStyle(FS.textBright)
-                    Text("/").foregroundStyle(FS.textDim)
-                    Text(tab.title).font(FSFont.ui(20, weight: .medium)).foregroundStyle(FS.accent)
-                    Spacer()
-                    Text("UI-only mock route").font(FSFont.ui(11, weight: .semibold))
-                        .padding(.horizontal, 9).padding(.vertical, 4)
-                        .background(FS.surfaceRaised, in: Capsule()).foregroundStyle(FS.textDim)
-                }
-                Text(placeholderDescription)
-                    .font(FSFont.ui(14)).foregroundStyle(FS.text).fixedSize(horizontal: false, vertical: true)
-
-                HStack(spacing: 12) {
-                    filterPill("All regions")
-                    filterPill("Last 30 days")
-                    filterPill("All classes")
-                    Spacer()
-                }
-
-                HStack(spacing: 14) {
-                    Kpi(label: "Samples", value: "1,248")
-                    Kpi(label: "Winrate", value: "54.2%")
-                    Kpi(label: "Last updated", value: "Today")
-                }
-
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Text(tab.title).font(FSFont.ui(17, weight: .semibold)).foregroundStyle(FS.textBright)
-                        Spacer()
-                        Button("Refresh") { }.buttonStyle(.plain).foregroundStyle(FS.accent)
-                    }
-                    ForEach(0..<4) { i in
-                        HStack {
-                            Circle().fill(FS.accent.opacity(0.35)).frame(width: 24, height: 24)
-                            Text("\(section.title) · \(tab.title) mock row \(i + 1)")
-                                .foregroundStyle(FS.text)
-                            Spacer()
-                            Text(["62.4%", "57.1%", "51.8%", "46.3%"][i]).monospacedDigit()
-                                .foregroundStyle(i < 2 ? FS.win : FS.loss)
-                        }
-                        .padding(.horizontal, 12).frame(height: 40)
-                        .background(FS.surface.opacity(0.52), in: RoundedRectangle(cornerRadius: 6))
-                    }
-                }
-                .padding(16)
-                .background(FS.surface.opacity(0.4), in: RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(FS.line.opacity(0.8), lineWidth: 1))
-            }
-            .padding(24)
-        }
-    }
-
-    private var placeholderDescription: String {
-        switch section {
-        case .constructed: "Deck list, stats and meta tabs from the UI reference. All rows and numbers on this screen are mock state."
-        case .battlegrounds: "Battlegrounds module shell with the 9 tabs shown in the 16.12.8 reference; the source enum's other personal/meta categories stay in the route map."
-        case .arena: "Arena runs, stats, tier list, card stats and high-win runs, with filters."
-        case .duels: "Duels tabs reconstructed from OCR: My runs, My decks, Heroes, Treasures and more."
-        case .tavernBrawl: "Single Meta page from the one Tavern Brawl reference screenshot."
-        case .mercenaries: "Mercenaries progression and team pages."
-        case .replays: "Replay list → match details → replay / stats tabs."
-        case .achievements: "Achievement categories, list and drill-down."
-        case .collection: "Cards, card backs, portraits, coins and packs tabs."
-        case .communities: "No gallery reference; route exists from source menu. No pixel-parity claim."
-        case .streams: "Live streams cards; counts are mock."
-        case .live: "Live overlay entry (UI-only preview)."
-        case .premium: "Premium Duels layout from the gallery; legacy page kept as deprecated."
-        case .login: "Account / login sheet mock."
-        case .general, .profile: ""
-        }
-    }
-
-    private func filterPill(_ label: String) -> some View {
-        Text(label).font(FSFont.ui(13)).foregroundStyle(FS.textBright)
-            .padding(.horizontal, 12).frame(height: 30)
-            .background(FS.surface, in: RoundedRectangle(cornerRadius: 5))
-            .overlay(RoundedRectangle(cornerRadius: 5).stroke(FS.line, lineWidth: 1))
-    }
-
-    private func Kpi(label: String, value: String) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(label).font(FSFont.ui(12)).foregroundStyle(FS.textDim)
-            Text(value).font(FSFont.ui(24, weight: .bold)).monospacedDigit().foregroundStyle(FS.textBright)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16).background(FS.surface.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(FS.line, lineWidth: 1))
     }
 }
 

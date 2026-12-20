@@ -9,7 +9,7 @@ final class ConstructedDeckbuilderBackend: ObservableObject {
     @Published var deckName = "Unnamed deck"
     @Published var heroClass = "Death Knight"
     @Published var format = "Wild"
-    @Published var typeFilter = "All types"
+    @Published var tribeFilter = "All tribes"
     @Published var costFilter = "All costs"
     @Published var savedMessage: String?
     @Published var runes: [String] = ["Frost", "Frost", "Blood"]
@@ -17,7 +17,6 @@ final class ConstructedDeckbuilderBackend: ObservableObject {
 
     let maxDeckSize = 30
     let formatOptions = ["Standard", "Wild"]
-    let typeOptions = ["All types", "Minion", "Spell", "Weapon", "Location"]
     let costOptions = ["All costs", "0", "1", "2", "3", "4", "5", "6", "7+"]
     let heroClassOptions = ["Death Knight", "Demon Hunter", "Druid", "Hunter", "Mage", "Paladin", "Priest", "Rogue", "Shaman", "Warlock", "Warrior"]
     let runeOptions = ["Blood", "Frost", "Unholy"]
@@ -84,6 +83,11 @@ final class ConstructedDeckbuilderBackend: ObservableObject {
         return true
     }
 
+    var tribeOptions: [String] {
+        let names = Set(cardPool.flatMap { ($0.races ?? []).map(refTribeLabel) })
+        return ["All tribes"] + names.sorted()
+    }
+
     var availableCount: Int { filteredCards.count }
 
     var filteredCards: [RefCard] {
@@ -92,7 +96,7 @@ final class ConstructedDeckbuilderBackend: ObservableObject {
             let inFormat = format == "Standard" ? card.isStandard : card.isWild
             let classNames = (card.classes ?? []).map(refClassLabel)
             let classOK = classNames.contains(heroClass) || classNames.contains("Neutral")
-            let typeOK = typeFilter == "All types" || card.type == typeFilter
+            let tribeOK = tribeFilter == "All tribes" || (card.races ?? []).map(refTribeLabel).contains(tribeFilter)
             let cost = card.cost ?? 0
             let costOK: Bool = {
                 switch costFilter {
@@ -103,7 +107,7 @@ final class ConstructedDeckbuilderBackend: ObservableObject {
             }()
             let queryOK = trimmed.isEmpty || card.name.lowercased().contains(trimmed) || refPlainText(card.text).lowercased().contains(trimmed)
             let runeOK = heroClass != "Death Knight" || runeCompatible(card, with: runes)
-            return inFormat && classOK && typeOK && costOK && queryOK && runeOK
+            return inFormat && classOK && tribeOK && costOK && queryOK && runeOK
         }.sorted { a, b in
             let ca = a.cost ?? 0, cb = b.cost ?? 0
             return ca == cb ? a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending : ca < cb

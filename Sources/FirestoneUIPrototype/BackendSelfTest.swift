@@ -77,6 +77,9 @@ enum BackendSelfTest {
         if builder.totalCount != 13 { failures.append("returning to Death Knight did not restore 13 selected cards") }
         builder.cycleRune(at: 2)
         if builder.runeMessage == nil || builder.runes[2] != "Blood" { failures.append("rune change should be blocked by deck cards requiring Blood") }
+        builder.tribeFilter = "Beast"
+        if builder.filteredCards.isEmpty || !builder.filteredCards.allSatisfy({ ($0.races ?? []).map(refTribeLabel).contains("Beast") }) { failures.append("deckbuilder tribe filter failed") }
+        builder.tribeFilter = "All tribes"
         builder.query = "Bone"
         if !builder.filteredCards.contains(where: { $0.name == "Bone Breaker" }) { failures.append("deckbuilder search lost Bone Breaker") }
         builder.query = ""
