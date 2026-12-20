@@ -158,7 +158,6 @@ struct ConstructedDeckbuilderView: View {
                 Text(card.name).font(FSFont.ui(15, weight: .medium)).foregroundStyle(FS.textBright).lineLimit(1).padding(.leading, 8)
                 Spacer(minLength: 4)
                 Text("×\(count)").font(FSFont.ui(14, weight: .bold)).monospacedDigit().foregroundStyle(FS.accent)
-                Image(systemName: "minus.circle").font(.system(size: 14)).foregroundStyle(FS.loss.opacity(0.85)).padding(.leading, 8)
             }.padding(.trailing, 5)
         }
         .frame(height: 36).clipShape(RoundedRectangle(cornerRadius: 2))

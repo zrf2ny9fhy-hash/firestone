@@ -15,3 +15,6 @@ Cause: FSFilterMenu trigger uses `.frame(width: width)` but menu overlay used `.
 Fix: menu overlay now `.frame(width: width, alignment: .leading)` exactly like trigger. Option Text gets `.lineLimit(1).minimumScaleFactor(0.72)` to stay readable in narrow widths.
 CUA AX bounds confirm: trigger Death Knight = [481,157.5,136,31]; open menu Mage option = [481.5,307,135,30] — same width, no 155 spill. All FSFilterMenu-based dropdowns (Wild, All tribes, All costs, page filters) inherit the fix.
 Screenshots 84 (menu aligned) and 82 (clean, official rune icons). Build + selftest PASS.
+
+## Follow-up 2026-12-20: red minus icon removed
+User: “这个红色圆圈带一横的删除符号可以不用了”. Since selected rows already remove on whole-row click (Round 27), the decorative `minus.circle` image has been deleted from `selectedRow`; the row now shows only cost, name and ×count (right-aligned). Click-anywhere removal + hover preview remain unchanged. Screenshot 88 / refreshed 82.
