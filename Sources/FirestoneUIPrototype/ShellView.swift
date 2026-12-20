@@ -118,6 +118,22 @@ struct ShellView: View {
             ReferenceTrinketLibraryView()
         } else if store.section == .battlegrounds && store.activeTabID == "minion-library" {
             ReferenceMinionLibraryView()
+        } else if store.section == .constructed && store.activeTabID == "meta-archetypes" {
+            ConstructedMetaArchetypesLockedView()
+        } else if store.section == .battlegrounds && store.activeTabID == "records-broken" {
+            BattlegroundsRecordsBrokenView()
+        } else if store.section == .battlegrounds && store.activeTabID == "leaderboard" {
+            BattlegroundsLeaderboardView()
+        } else if store.section == .communities && store.activeTabID == "my-communities" {
+            CommunitiesMyView()
+        } else if store.section == .communities && store.activeTabID == "manage" {
+            CommunitiesManageView()
+        } else if store.section == .premium && store.activeTabID == "duels" {
+            PremiumDuelsView()
+        } else if store.section == .login && store.activeTabID == "account" {
+            LoginAccountView()
+        } else if store.section == .live && store.activeTabID == "overview" {
+            LiveOverviewView()
         } else if store.section == .general {
             SettingsMockView()
         } else {
@@ -202,10 +218,15 @@ private struct TopTabs: View {
                         let selected = tab.id == store.activeTabID
                         Button { store.selectTab(tab) } label: {
                             VStack(spacing: 7) {
-                                Text(tab.title)
-                                    .font(FSFont.ui(15, weight: selected ? .semibold : .regular))
-                                    .foregroundStyle(selected ? FS.accent : FS.tabInactive)
-                                    .lineLimit(1)
+                                HStack(spacing: 4) {
+                                    if tab.locked {
+                                        Image(systemName: "lock.fill").font(.system(size: 12, weight: .semibold)).foregroundStyle(FS.accent)
+                                    }
+                                    Text(tab.title)
+                                        .font(FSFont.ui(15, weight: selected ? .semibold : .regular))
+                                        .foregroundStyle(selected ? FS.accent : FS.tabInactive)
+                                        .lineLimit(1)
+                                }
                                 Rectangle()
                                     .fill(selected ? FS.accent : .clear)
                                     .frame(height: 2)

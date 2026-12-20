@@ -3,6 +3,13 @@ import Foundation
 struct PageTab: Identifiable, Hashable {
     let id: String
     let title: String
+    let locked: Bool
+
+    init(id: String, title: String, locked: Bool = false) {
+        self.id = id
+        self.title = title
+        self.locked = locked
+    }
 }
 
 enum AppSection: String, CaseIterable, Identifiable {
@@ -84,7 +91,7 @@ enum AppSection: String, CaseIterable, Identifiable {
         switch self {
         case .constructed:
             [PageTab(id: "decks", title: "My Decks"), PageTab(id: "meta-decks", title: "Meta Decks"),
-             PageTab(id: "meta-archetypes", title: "Meta Archetypes"), PageTab(id: "stats", title: "Stats"),
+             PageTab(id: "meta-archetypes", title: "Meta Archetypes", locked: true), PageTab(id: "stats", title: "Stats"),
              PageTab(id: "ranking", title: "Ranking"), PageTab(id: "deckbuilder", title: "Deckbuilder")]
         case .battlegrounds:
             [PageTab(id: "personal-heroes", title: "Heroes"), PageTab(id: "hero-library", title: "Hero Library"),

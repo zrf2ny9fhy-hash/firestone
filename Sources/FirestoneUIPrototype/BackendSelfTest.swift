@@ -30,23 +30,6 @@ enum BackendSelfTest {
         backend.clearFilters()
         if backend.filteredDecks.count != 16 { failures.append("clearFilters did not restore 16") }
 
-        let meta = ConstructedMetaBackend()
-        await meta.loadIfNeeded()
-        if meta.rows.count != 6 { failures.append("expected 6 meta decks, got \(meta.rows.count)") }
-        meta.heroClass = "Warrior"
-        if meta.filteredRows.count != 4 { failures.append("Warrior meta filter expected 4, got \(meta.filteredRows.count)") }
-        meta.heroClass = "All classes"
-        meta.archetype = "Rainbow Mage"
-        if meta.filteredRows.count != 1 { failures.append("Rainbow Mage archetype filter expected 1, got \(meta.filteredRows.count)") }
-        meta.archetype = "All archetypes"
-        meta.minGames = "3000 games"
-        if meta.filteredRows.count != 2 { failures.append("3000 games filter expected 2, got \(meta.filteredRows.count)") }
-        meta.minGames = "200 games"
-        meta.conservativeWinrate = true
-        if let first = meta.filteredRows.first, let last = meta.filteredRows.last, first.winrate > last.winrate {
-            failures.append("conservative winrate toggle did not sort ascending")
-        }
-
         let stats = ConstructedStatsBackend()
         if stats.classes.count != 11 { failures.append("expected 11 matchup classes") }
         for row in stats.classes.indices {
@@ -75,19 +58,61 @@ enum BackendSelfTest {
         ranking.grouping = "Group by day"
 
         let builder = ConstructedDeckbuilderBackend()
+        if builder.totalCount != 0 { failures.append("deckbuilder should start empty before reference pool configure") }
+        let builderLib = ReferenceLibraryBackend()
+        await builderLib.loadIfNeeded()
+        builder.configure(with: builderLib.cards)
         if builder.totalCount != 13 { failures.append("expected initial deckbuilder count 13, got \(builder.totalCount)") }
-        if builder.cardPool.count < 10 { failures.append("card pool too small") }
-        let firstCard = builder.cardPool[0]
+        if builder.cardPool.count != 6008 { failures.append("deckbuilder full wild pool expected 6008, got \(builder.cardPool.count)") }
+        if builder.heroClassOptions.count != 11 { failures.append("deckbuilder should offer 11 hero classes") }
+        if builder.availableCount != 1797 { failures.append("deckbuilder wild Death Knight+Neutral FFB expected 1797, got \(builder.availableCount)") }
+        builder.format = "Standard"
+        if builder.availableCount != 404 { failures.append("deckbuilder standard DK+Neutral FFB expected 404, got \(builder.availableCount)") }
+        builder.selectHeroClass("Mage")
+        if builder.totalCount != 0 { failures.append("switching to Mage should start an empty deck") }
+        if builder.availableCount != 432 { failures.append("deckbuilder standard Mage+Neutral expected 432, got \(builder.availableCount)") }
+        builder.format = "Wild"
+        if builder.availableCount != 2107 { failures.append("deckbuilder wild Mage+Neutral expected 2107, got \(builder.availableCount)") }
+        builder.selectHeroClass("Death Knight")
+        if builder.totalCount != 13 { failures.append("returning to Death Knight did not restore 13 selected cards") }
+        builder.cycleRune(at: 2)
+        if builder.runeMessage == nil || builder.runes[2] != "Blood" { failures.append("rune change should be blocked by deck cards requiring Blood") }
+        builder.query = "Bone"
+        if !builder.filteredCards.contains(where: { $0.name == "Bone Breaker" }) { failures.append("deckbuilder search lost Bone Breaker") }
+        builder.query = ""
+        let firstCard = builder.filteredCards.first(where: { builder.count(of: $0) < builder.maxCopies(of: $0) }) ?? builder.cardPool[0]
         let beforeCount = builder.totalCount
         builder.add(firstCard)
         if builder.totalCount != beforeCount + 1 { failures.append("deckbuilder add failed") }
         builder.remove(firstCard)
         if builder.totalCount != beforeCount { failures.append("deckbuilder remove failed") }
-        builder.query = "Bone"
-        if builder.filteredCards.count != 1 { failures.append("deckbuilder search expected 1") }
-        builder.query = ""
         builder.clear()
         if builder.totalCount != 0 { failures.append("deckbuilder clear failed") }
+        builder.runes = ["Frost", "Frost", "Frost"]
+        builder.query = "Arcanite Ripper"
+        if !builder.filteredCards.isEmpty { failures.append("FFF runes must hide Blood-requiring Arcanite Ripper") }
+        builder.query = ""
+        builder.runes = ["Frost", "Frost", "Blood"]
+        builder.format = "Wild"
+
+        let meta = ConstructedMetaBackend()
+        await meta.loadIfNeeded()
+        if let err = meta.loadError { failures.append("live meta: \(err)") }
+        if meta.rows.count != 40 { failures.append("live meta expected 40 rows, got \(meta.rows.count)") }
+        if meta.filteredRows.count != 20 { failures.append("live meta default Standard expected 20 rows, got \(meta.filteredRows.count)") }
+        meta.format = "Wild"
+        if meta.filteredRows.count != 20 || !meta.filteredRows.allSatisfy({ $0.detail.format == "Wild" }) { failures.append("live meta Wild filter expected 20") }
+        meta.format = "Standard"; meta.heroClass = "Death Knight"
+        if meta.filteredRows.count != 1 || meta.filteredRows.first?.archetype != "Harold Blood DK" { failures.append("live meta Standard Death Knight expected Harold Blood DK") }
+        if meta.rows.isEmpty { failures.append("live meta has no rows") }
+        for row in meta.rows {
+            let coreTotal: Int = row.detail.coreCards.reduce(0) { (acc: Int, entry: MetaCardEntry) -> Int in acc + entry.count }
+            let addedTotal: Int = row.detail.addedCards.reduce(0) { (acc: Int, entry: MetaCardEntry) -> Int in acc + entry.count }
+            let removedTotal: Int = row.detail.removedCards.reduce(0) { (acc: Int, entry: MetaCardEntry) -> Int in acc + entry.count }
+            let total: Int = coreTotal + addedTotal - removedTotal
+            if total != 30 && total != 40 { failures.append("live meta \(row.id) has \(total) cards") }
+            if row.detail.coreCards.isEmpty && row.detail.addedCards.isEmpty { failures.append("live meta \(row.id) has no card list") }
+        }
 
         let bg = BattlegroundsHeroesBackend()
         if bg.heroes.count != 12 { failures.append("expected 12 BG heroes, got \(bg.heroes.count)") }
@@ -418,6 +443,7 @@ enum BackendSelfTest {
         print("collection extras: card backs 138/258; missing=120; coins=20 (14/20) ok")
         print("collection portraits groups=3 items=71; packs=52 groups=3 mainOnly ok")
         print("reference library: cards 6008 / standard 1420 / arena 1075 / heroes 125 / trinkets 420 (current 241) / minions 1913 (current 453)")
+        print("live meta: 40 rows; Std 20 / Wild 20; deckbuilder pool 6008 (Std 1420); DK+Neutral FFB wild 1797; 11 classes + rune filter")
         return true
     }
 }

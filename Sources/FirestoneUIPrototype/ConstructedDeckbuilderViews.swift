@@ -2,114 +2,193 @@ import SwiftUI
 
 struct ConstructedDeckbuilderView: View {
     @EnvironmentObject private var backend: ConstructedDeckbuilderBackend
+    @EnvironmentObject private var library: ReferenceLibraryBackend
+    @State private var detailCard: RefCard?
+    @State private var hoveredCard: RefCard?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 14) {
-                Text("Build your Deck").font(FSFont.ui(25, weight: .semibold)).foregroundStyle(FS.textBright)
-                Text(backend.heroClass).font(FSFont.ui(15)).foregroundStyle(FS.accent)
-                Text("Runes  Frost   Frost   Unholy").font(FSFont.ui(12)).foregroundStyle(FS.textDim)
-                Spacer()
-                TextField("Deck name", text: $backend.deckName)
-                    .textFieldStyle(.plain).font(FSFont.ui(14)).foregroundStyle(FS.textBright)
-                    .padding(.horizontal, 10).frame(width: 260, height: 32)
-                    .background(FS.background.opacity(0.4), in: RoundedRectangle(cornerRadius: 3))
-                    .overlay(RoundedRectangle(cornerRadius: 3).stroke(FS.accent.opacity(0.6), lineWidth: 1))
-            }
-
-            HStack(alignment: .top, spacing: 18) {
-                sidebar.frame(width: 240)
-                FSPageScroll {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 160, maximum: 190), spacing: 14)], spacing: 14) {
-                        ForEach(backend.filteredCards) { card in
-                            builderCardTile(card)
+        VStack(alignment: .leading, spacing: 8) {
+            header
+            if let message = backend.runeMessage { Text(message).font(FSFont.ui(11)).foregroundStyle(FS.loss) }
+            if library.data == nil {
+                ProgressView("Loading all Standard and Wild cards…").frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let err = library.errorMessage {
+                Text(err).foregroundStyle(FS.loss).padding(.top, 40)
+            } else {
+                HStack(alignment: .top, spacing: 18) {
+                    sidebar.frame(width: 300)
+                    ZStack(alignment: .topLeading) {
+                        VStack(alignment: .leading, spacing: 5) {
+                            toolbar
+                            FSPageScroll {
+                                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 5), spacing: 16) {
+                                    ForEach(backend.filteredCards) { card in builderCardTile(card) }
+                                }.padding(.bottom, 30)
+                                if backend.filteredCards.isEmpty { Text("No cards match these filters.").foregroundStyle(FS.textDim).padding(.top, 40) }
+                            }
+                        }
+                        if let hoveredCard {
+                            HStack(spacing: 6) {
+                                VStack(alignment: .center, spacing: 4) {
+                                    HearthstoneCardRender(cardID: hoveredCard.id, size: "512x").frame(width: 300)
+                                    Text(hoveredCard.name).font(FSFont.ui(14, weight: .semibold)).foregroundStyle(FS.accent)
+                                }
+                                Spacer()
+                            }.padding(.leading, 90).padding(.top, 36).allowsHitTesting(false).transition(.opacity).shadow(radius: 20)
                         }
                     }
-                    .padding(.bottom, 30)
                 }
             }
         }
         .padding(.horizontal, 24).padding(.top, 2)
+        .task {
+            await library.loadIfNeeded()
+            backend.configure(with: library.cards)
+            if let i = CommandLine.arguments.firstIndex(of: "--hero-class"), CommandLine.arguments.indices.contains(i + 1) {
+                backend.selectHeroClass(CommandLine.arguments[i + 1])
+            }
+        }
+        .sheet(item: $detailCard) { MetaCardDetailSheet(card: $0) }
+    }
+
+    private var header: some View {
+        HStack(alignment: .center, spacing: 9) {
+            Text("Build your Deck").font(FSFont.ui(27, weight: .bold)).foregroundStyle(FS.textBright)
+            if let crest = ClassCrestStore.image(backend.heroClass) {
+                Image(nsImage: crest).resizable().scaledToFit().frame(width: 35, height: 35)
+            }
+            FSFilterMenu(selection: Binding(get: { backend.heroClass }, set: { backend.selectHeroClass($0) }), options: backend.heroClassOptions, width: 135)
+            if backend.heroClass == "Death Knight" {
+                Text("DK runes").font(FSFont.ui(15)).foregroundStyle(FS.text)
+                HStack(spacing: 5) {
+                    ForEach(0..<3, id: \.self) { index in runeButton(index) }
+                }
+            }
+            Spacer()
+            TextField("Unnamed deck", text: $backend.deckName)
+                .textFieldStyle(.plain).font(FSFont.ui(18, weight: .medium)).foregroundStyle(FS.textBright)
+                .multilineTextAlignment(.center).padding(.horizontal, 12).frame(width: 300, height: 38)
+                .background(FS.background.opacity(0.45), in: RoundedRectangle(cornerRadius: 3))
+                .overlay(RoundedRectangle(cornerRadius: 3).stroke(FS.line, lineWidth: 1))
+        }
+    }
+
+    private func runeButton(_ index: Int) -> some View {
+        let name = backend.runes[index]
+        let color = name == "Blood" ? Color(hex: 0xaa3548) : (name == "Frost" ? Color(hex: 0x3d8bd8) : Color(hex: 0x5b9b45))
+        let symbol = name == "Blood" ? "drop.fill" : (name == "Frost" ? "snowflake" : "skull.fill")
+        return Button { backend.cycleRune(at: index) } label: {
+            ZStack {
+                Circle().fill(LinearGradient(colors: [color.opacity(0.95), color.opacity(0.45)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                Image(systemName: symbol).font(.system(size: 12, weight: .bold)).foregroundStyle(Color.white.opacity(0.9))
+            }.frame(width: 25, height: 25).overlay(Circle().stroke(FS.accent.opacity(0.65), lineWidth: 1))
+        }.buttonStyle(.plain).help("\(name) rune — click to cycle Blood / Frost / Unholy")
+    }
+
+    private var toolbar: some View {
+        HStack(spacing: 6) {
+            Text("Card pool \(backend.availableCount) of \(backend.cardPool.count)").font(FSFont.ui(13, weight: .medium)).foregroundStyle(FS.accent)
+            if backend.heroClass == "Death Knight" {
+                Text("· Runes \(backend.runes.joined(separator: " / "))").font(FSFont.ui(11)).foregroundStyle(FS.textDim).lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            FSFilterMenu(selection: $backend.format, options: backend.formatOptions, width: 88)
+            FSFilterMenu(selection: $backend.typeFilter, options: backend.typeOptions, width: 96)
+            FSFilterMenu(selection: $backend.costFilter, options: backend.costOptions, width: 92)
+        }
     }
 
     private var sidebar: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            TextField("Search card...", text: $backend.query)
-                .textFieldStyle(.plain).font(FSFont.ui(14)).foregroundStyle(FS.textBright)
-                .padding(.horizontal, 10).frame(height: 31)
-                .background(FS.background.opacity(0.4), in: RoundedRectangle(cornerRadius: 4))
-                .overlay(RoundedRectangle(cornerRadius: 4).stroke(FS.accent.opacity(0.65), lineWidth: 1))
-
-            Text("Selected cards  \(backend.totalCount) / \(backend.maxDeckSize)")
-                .font(FSFont.ui(13, weight: .medium)).foregroundStyle(FS.accent)
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass").font(.system(size: 13)).foregroundStyle(FS.textBright)
+                TextField("Search card...", text: $backend.query).textFieldStyle(.plain).font(FSFont.ui(14)).foregroundStyle(FS.textBright)
+            }
+            .padding(.horizontal, 9).frame(height: 33)
+            .background(FS.background.opacity(0.55), in: RoundedRectangle(cornerRadius: 3))
+            .overlay(RoundedRectangle(cornerRadius: 3).stroke(FS.accent.opacity(0.35), lineWidth: 1))
 
             ScrollView {
                 VStack(spacing: 2) {
                     ForEach(backend.selectedCards, id: \.card.id) { entry in
-                        HStack(spacing: 6) {
-                            Text("\(entry.card.cost)").font(FSFont.ui(12, weight: .bold)).monospacedDigit()
-                                .foregroundStyle(FS.accent).frame(width: 22, alignment: .trailing)
-                            Text(entry.card.name).font(FSFont.ui(12)).foregroundStyle(FS.textBright).lineLimit(1)
-                            Spacer(minLength: 4)
-                            Text("×\(entry.count)").font(FSFont.ui(12, weight: .semibold)).monospacedDigit().foregroundStyle(FS.accent)
-                            Button { backend.remove(entry.card) } label: {
-                                Image(systemName: "minus.circle").foregroundStyle(FS.loss).font(.system(size: 13))
-                            }.buttonStyle(.plain).help("Remove one")
-                        }
-                        .padding(.horizontal, 7).frame(height: 26)
-                        .background(FS.surface.opacity(0.45), in: RoundedRectangle(cornerRadius: 2))
+                        selectedRow(entry.card, count: entry.count)
                     }
                 }
             }
-            .frame(maxHeight: 380)
+            .frame(height: selectedListHeight)
+            .animation(.easeOut(duration: 0.16), value: backend.totalCount)
 
-            HStack(spacing: 8) {
-                Button("Save deck") { backend.save() }.buttonStyle(.borderedProminent).tint(FS.accentDeep).controlSize(.small)
-                Button("Clear") { backend.clear() }.buttonStyle(.bordered).controlSize(.small)
-                Spacer()
-            }
+            Text("Ongoing (\(backend.totalCount) / \(backend.maxDeckSize))")
+                .font(FSFont.ui(16, weight: .medium)).italic().foregroundStyle(FS.tabInactive).frame(maxWidth: .infinity).padding(.top, 6)
+                .contextMenu {
+                    Button("Save deck") { backend.save() }
+                    Button("Clear deck") { backend.clear() }
+                }
+
             if let message = backend.savedMessage {
                 Text(message).font(FSFont.ui(11)).foregroundStyle(FS.win)
             }
             if backend.totalCount >= backend.maxDeckSize {
                 Text("30-card limit reached").font(FSFont.ui(11)).foregroundStyle(FS.accent)
             }
+            Text("Pool: Firestone reference-data 3.0.167 · Standard 1,420 / Wild 6,008 · card faces HearthstoneJSON · row art Firestone tiles")
+                .font(FSFont.ui(9)).foregroundStyle(FS.textDim).padding(.top, 3)
         }
     }
 
-    private func builderCardTile(_ card: BuilderCard) -> some View {
+
+    private var selectedListHeight: CGFloat {
+        let count = backend.selectedCards.count
+        guard count > 0 else { return 0 }
+        return min(CGFloat(count) * 38 + 2, 620)
+    }
+
+    private func selectedRow(_ card: RefCard, count: Int) -> some View {
+        ZStack(alignment: .leading) {
+            DeckbuilderTileBanner(cardID: card.id).frame(maxWidth: .infinity, alignment: .trailing).frame(height: 36).clipped()
+            LinearGradient(colors: [FS.background.opacity(0.96), FS.background.opacity(0.55), FS.background.opacity(0.05)], startPoint: .leading, endPoint: .trailing)
+            HStack(spacing: 0) {
+                Text("\(card.cost ?? 0)").font(FSFont.ui(16, weight: .bold)).monospacedDigit().foregroundStyle(FS.background)
+                    .frame(width: 30, height: 34).background(card.cost == 0 ? FS.accent : Color(hex: 0x4c78a8))
+                Text(card.name).font(FSFont.ui(15, weight: .medium)).foregroundStyle(FS.textBright).lineLimit(1).padding(.leading, 8)
+                Spacer(minLength: 4)
+                Text("×\(count)").font(FSFont.ui(14, weight: .bold)).monospacedDigit().foregroundStyle(FS.accent)
+                Button { backend.remove(card) } label: {
+                    Image(systemName: "minus.circle").font(.system(size: 14)).foregroundStyle(FS.loss.opacity(0.85))
+                }.buttonStyle(.plain).padding(.leading, 8).help("Remove one")
+            }.padding(.trailing, 5)
+        }
+        .frame(height: 36).clipShape(RoundedRectangle(cornerRadius: 2))
+        .overlay(RoundedRectangle(cornerRadius: 2).stroke(FS.line.opacity(0.6), lineWidth: 1))
+        .contentShape(Rectangle())
+        .contextMenu { Button("View card details") { detailCard = card } }
+    }
+
+    private func builderCardTile(_ card: RefCard) -> some View {
         let count = backend.count(of: card)
-        let atLimit = count >= card.maxCopies
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text("\(card.cost)").font(FSFont.ui(16, weight: .bold)).monospacedDigit()
-                    .foregroundStyle(FS.background).frame(width: 26, height: 26)
-                    .background(FS.accent, in: RoundedRectangle(cornerRadius: 5))
-                Text(card.name).font(FSFont.ui(13, weight: .semibold)).foregroundStyle(FS.accent).lineLimit(1).minimumScaleFactor(0.62)
-                Spacer(minLength: 0)
-            }
-            RoundedRectangle(cornerRadius: 6)
-                .fill(LinearGradient(colors: [Color(hex: 0x34485e), FS.surfaceRaised], startPoint: .topLeading, endPoint: .bottomTrailing))
-                .frame(height: 62)
-                .overlay(Image(systemName: card.type == "Spell" ? "sparkles" : (card.type == "Weapon" ? "shield.fill" : "person.fill"))
-                    .font(FSFont.ui(26)).foregroundStyle(FS.accent.opacity(0.8)))
-            Text(card.text).font(FSFont.ui(11)).foregroundStyle(FS.text).lineLimit(3).frame(maxWidth: .infinity, alignment: .leading)
-            HStack {
-                Text(card.type).font(FSFont.ui(10)).foregroundStyle(FS.textDim)
-                Spacer()
-                Text(count == 0 ? "Click to add" : "Selected \(count) / \(card.maxCopies)")
-                    .font(FSFont.ui(10, weight: .semibold)).foregroundStyle(atLimit ? FS.textDim : FS.accent)
+        let maxCopies = backend.maxCopies(of: card)
+        let atLimit = count >= maxCopies
+        return ZStack(alignment: .topTrailing) {
+            HearthstoneCardRender(cardID: card.id)
+                .opacity(atLimit ? 1.0 : 0.86)
+            if count > 0 {
+                Text("×\(count)").font(FSFont.ui(13, weight: .bold)).foregroundStyle(FS.background).padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(FS.accent, in: Capsule()).padding(4)
             }
         }
-        .padding(9)
-        .background(FS.surface.opacity(0.42), in: RoundedRectangle(cornerRadius: 6))
-        .overlay(RoundedRectangle(cornerRadius: 6).stroke(atLimit ? FS.line.opacity(0.8) : FS.accent.opacity(0.55), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(count > 0 ? FS.accent : FS.line.opacity(0.45), lineWidth: count > 0 ? 2 : 1))
         .contentShape(Rectangle())
         .onTapGesture { backend.add(card) }
+        .onHover { inside in
+            if inside { hoveredCard = card }
+            else if hoveredCard?.id == card.id { hoveredCard = nil }
+        }
         .contextMenu {
             Button("Add one") { backend.add(card) }
             Button("Remove one") { backend.remove(card) }
+            Divider()
+            Button("View card details") { detailCard = card }
         }
-        .help(count < card.maxCopies ? "Click to add card" : "Copy limit reached")
+        .help(count < maxCopies ? "\(card.name) · click to add · right-click for details" : "\(card.name) · copy limit reached · right-click for details")
     }
 }

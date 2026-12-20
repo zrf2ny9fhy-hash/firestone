@@ -47,10 +47,6 @@ final class PrototypeStore: ObservableObject {
     func select(section next: AppSection) {
         guard next != section else { return }
         backStack.append(Route(section: section, tab: activeTabID))
-        if next == .login {
-            toast = "Account / login is a mock flow in this UI prototype"
-            return
-        }
         section = next
     }
 

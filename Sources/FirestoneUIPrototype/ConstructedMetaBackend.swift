@@ -1,7 +1,7 @@
 import Foundation
 import SwiftUI
 
-struct MetaCardEntry: Identifiable, Hashable {
+struct MetaCardEntry: Identifiable, Hashable, Codable {
     let id: String
     let name: String
     let cost: Int
@@ -9,7 +9,7 @@ struct MetaCardEntry: Identifiable, Hashable {
     let isLegendary: Bool
 }
 
-struct MetaDeckRow: Identifiable, Hashable {
+struct MetaDeckRow: Identifiable, Hashable, Codable {
     let id: String
     let heroClass: String
     let archetype: String
@@ -21,17 +21,26 @@ struct MetaDeckRow: Identifiable, Hashable {
     var winrateLabel: String { String(format: "%.1f%%", winrate) }
 }
 
-struct MetaDeckDetail: Hashable {
+struct MetaDeckDetail: Hashable, Codable {
     let format: String
     let coreCards: [MetaCardEntry]
     let removedCards: [MetaCardEntry]
     let addedCards: [MetaCardEntry]
 }
 
+struct MetaDeckSnapshot: Decodable {
+    let source: String
+    let lastUpdated: String
+    let dataPoints: Int
+    let decks: [MetaDeckRow]
+}
+
 @MainActor
 final class ConstructedMetaBackend: ObservableObject {
     @Published var rows: [MetaDeckRow] = []
     @Published var isLoading = false
+    @Published var loadError: String?
+    @Published var sourceLabel = ""
     @Published var format = "Standard"
     @Published var patch = "Last patch"
     @Published var rank = "Top 2000 legend"
@@ -41,14 +50,33 @@ final class ConstructedMetaBackend: ObservableObject {
     @Published var dust = "All dusts"
     @Published var conservativeWinrate = false
 
+    let formatOptions = ["Standard", "Wild"]
+    let minGamesOptions = ["200 games", "300 games", "400 games"]
+    let dustOptions = ["All dusts", "≤ 5000 dust", "≤ 10000 dust", "≤ 20000 dust"]
+    let patchOptions = ["Last patch", "Past 7 days", "Past 30 days"]
+    let rankOptions = ["Top 2000 legend", "Top 500 legend", "Legend", "Diamond"]
+
+    var heroClassOptions: [String] { ["All classes"] + Array(Set(rows.map { $0.heroClass })).sorted() }
+    var archetypeOptions: [String] { ["All archetypes"] + Array(Set(rows.map { $0.archetype })).sorted() }
+
     var filteredRows: [MetaDeckRow] {
         rows.filter { row in
-            (heroClass == "All classes" || row.heroClass == heroClass)
+            (format == "All formats" || row.detail.format == format)
+                && (heroClass == "All classes" || row.heroClass == heroClass)
                 && (archetype == "All archetypes" || row.archetype == archetype)
                 && row.games >= Self.minimumGames(for: minGames)
-                && (dust == "All dusts" || (dust == "0 dust" && row.cost == 0))
+                && dustMatches(row.cost)
         }
         .sorted { conservativeWinrate ? $0.winrate < $1.winrate : $0.winrate > $1.winrate }
+    }
+
+    private func dustMatches(_ cost: Int) -> Bool {
+        switch dust {
+        case "≤ 5000 dust": return cost <= 5000
+        case "≤ 10000 dust": return cost <= 10000
+        case "≤ 20000 dust": return cost <= 20000
+        default: return true
+        }
     }
 
     private static func minimumGames(for label: String) -> Int {
@@ -58,45 +86,25 @@ final class ConstructedMetaBackend: ObservableObject {
     func loadIfNeeded() async {
         guard rows.isEmpty, !isLoading else { return }
         isLoading = true
-        try? await Task.sleep(nanoseconds: 180_000_000)
-        rows = MockMetaData.rows
-        isLoading = false
+        defer { isLoading = false }
+        guard let url = Self.locateSnapshot() else { loadError = "meta_decks_live.json not found in app resources"; return }
+        do {
+            let snapshot = try JSONDecoder().decode(MetaDeckSnapshot.self, from: try Data(contentsOf: url))
+            rows = snapshot.decks
+            sourceLabel = "Firestone official meta · \(snapshot.lastUpdated.prefix(10)) · \(snapshot.dataPoints.formatted()) data points"
+            loadError = nil
+        } catch { loadError = "Could not decode meta_decks_live.json: \(error.localizedDescription)" }
     }
-}
 
-enum MockMetaData {
-    static let warriorCore: [MetaCardEntry] = [
-        .init(id: "w1", name: "Foul Egg", cost: 1, count: 2, isLegendary: false),
-        .init(id: "w2", name: "Sanguine Depths", cost: 1, count: 2, isLegendary: false),
-        .init(id: "w3", name: "Sunfury Champion", cost: 1, count: 2, isLegendary: false),
-        .init(id: "w4", name: "Anima Extractor", cost: 2, count: 2, isLegendary: false),
-        .init(id: "w5", name: "Battleworn Faceless", cost: 2, count: 2, isLegendary: false),
-        .init(id: "w6", name: "Crazed Wretch", cost: 2, count: 2, isLegendary: false),
-        .init(id: "w7", name: "Embers of Strength", cost: 2, count: 2, isLegendary: false),
-        .init(id: "w8", name: "Jam Session", cost: 2, count: 2, isLegendary: false),
-        .init(id: "w9", name: "Roaring Applause", cost: 2, count: 2, isLegendary: false),
-        .init(id: "w10", name: "Acolyte of Pain", cost: 3, count: 2, isLegendary: false),
-        .init(id: "w11", name: "Imbued Axe", cost: 3, count: 2, isLegendary: false),
-        .init(id: "w12", name: "Steam Guardian", cost: 3, count: 2, isLegendary: false),
-        .init(id: "w13", name: "Light of the Phoenix", cost: 4, count: 2, isLegendary: false),
-        .init(id: "w14", name: "Thor'ibore", cost: 4, count: 1, isLegendary: true),
-        .init(id: "w15", name: "Trial by Fire", cost: 6, count: 2, isLegendary: false)
-    ]
-    static let warriorRemoved: [MetaCardEntry] = [.init(id: "wr1", name: "Roaring Applause", cost: 2, count: 1, isLegendary: false)]
-    static let warriorAdded: [MetaCardEntry] = [
-        .init(id: "wa1", name: "Acolyte of Pain", cost: 3, count: 1, isLegendary: false),
-        .init(id: "wa2", name: "Decimator Olgra", cost: 6, count: 1, isLegendary: true),
-        .init(id: "wa3", name: "Remornia, Living Blade", cost: 7, count: 1, isLegendary: true),
-        .init(id: "wa4", name: "Grommash Hellscream", cost: 8, count: 1, isLegendary: true)
-    ]
-    static let warrior = MetaDeckDetail(format: "Standard", coreCards: warriorCore, removedCards: warriorRemoved, addedCards: warriorAdded)
-
-    static let rows: [MetaDeckRow] = [
-        .init(id: "m01", heroClass: "Warrior", archetype: "Enrage Warrior", cost: 0, winrate: 54.4, games: 3000, detail: warrior),
-        .init(id: "m02", heroClass: "Mage", archetype: "Rainbow Mage", cost: 0, winrate: 50.1, games: 3000, detail: .init(format: "Standard", coreCards: [], removedCards: [], addedCards: [])),
-        .init(id: "m03", heroClass: "Rogue", archetype: "Mech Rogue", cost: 80, winrate: 50.2, games: 2000, detail: .init(format: "Standard", coreCards: [], removedCards: [], addedCards: [])),
-        .init(id: "m04", heroClass: "Warrior", archetype: "Enrage Warrior", cost: 0, winrate: 54.0, games: 2000, detail: warrior),
-        .init(id: "m05", heroClass: "Warrior", archetype: "Enrage Warrior", cost: 0, winrate: 50.3, games: 1000, detail: warrior),
-        .init(id: "m06", heroClass: "Warrior", archetype: "Odyn Warrior", cost: 80, winrate: 50.2, games: 1000, detail: .init(format: "Standard", coreCards: [], removedCards: [], addedCards: []))
-    ]
+    private static func locateSnapshot() -> URL? {
+        let roots = [Bundle.main.resourceURL, Bundle.module.resourceURL].compactMap { $0 }
+        for root in roots {
+            if let e = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) {
+                while let url = e.nextObject() as? URL {
+                    if url.lastPathComponent == "meta_decks_live.json" { return url }
+                }
+            }
+        }
+        return nil
+    }
 }

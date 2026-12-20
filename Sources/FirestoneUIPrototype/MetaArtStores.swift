@@ -1,0 +1,150 @@
+import AppKit
+import SwiftUI
+
+enum ClassCrestStore {
+    private static let index: [String: URL] = {
+        var result: [String: URL] = [:]
+        func collect(from root: URL?) {
+            guard let root, let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) else { return }
+            for case let url as URL in enumerator where url.pathExtension.lowercased() == "png" && url.deletingLastPathComponent().lastPathComponent == "ClassIcons" {
+                result[url.deletingPathExtension().lastPathComponent.lowercased()] = url
+            }
+        }
+        collect(from: Bundle.main.resourceURL)
+        collect(from: Bundle.module.resourceURL)
+        return result
+    }()
+
+    static func image(_ heroClass: String) -> NSImage? {
+        let key = heroClass.lowercased().replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "-", with: "")
+        guard let url = index[key] else { return nil }
+        return NSImage(contentsOf: url)
+    }
+}
+
+enum MetaCardArtStore {
+    private static let index: [String: URL] = {
+        var result: [String: URL] = [:]
+        func collect(from root: URL?) {
+            guard let root, let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) else { return }
+            for case let url as URL in enumerator where ["jpg", "jpeg", "png"].contains(url.pathExtension.lowercased()) && url.deletingLastPathComponent().lastPathComponent == "CardArt" {
+                result[url.deletingPathExtension().lastPathComponent] = url
+            }
+        }
+        collect(from: Bundle.main.resourceURL)
+        collect(from: Bundle.module.resourceURL)
+        return result
+    }()
+    private static var cache: [String: NSImage] = [:]
+
+    static func image(_ cardID: String) -> NSImage? {
+        if let cached = cache[cardID] { return cached }
+        guard let url = index[cardID], let image = NSImage(contentsOf: url) else { return nil }
+        cache[cardID] = image
+        return image
+    }
+}
+
+struct CardArtView: View {
+    let cardID: String
+    var height: CGFloat = 62
+
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: [Color(hex: 0x34485e), FS.surfaceRaised], startPoint: .topLeading, endPoint: .bottomTrailing)
+            if let local = MetaCardArtStore.image(cardID) {
+                Image(nsImage: local).resizable().interpolation(.high).scaledToFill()
+            } else if let url = URL(string: "https://static.zerotoheroes.com/hearthstone/cardart/256x/\(cardID).jpg") {
+                AsyncImage(url: url) { phase in
+                    if let image = phase.image { image.resizable().scaledToFill() }
+                    else if phase.error != nil { Image(systemName: "photo").font(.system(size: 22)).foregroundStyle(FS.accent.opacity(0.75)) }
+                    else { ProgressView().controlSize(.small) }
+                }
+            } else {
+                Image(systemName: "photo").font(.system(size: 22)).foregroundStyle(FS.accent.opacity(0.75))
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: height)
+        .clipped()
+    }
+}
+
+struct MetaCardDetailSheet: View {
+    let card: RefCard
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .top, spacing: 18) {
+                    CardArtView(cardID: card.id, height: 230).frame(width: 230)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(FS.accent.opacity(0.7), lineWidth: 2))
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(card.name).font(FSFont.ui(24, weight: .semibold)).foregroundStyle(FS.accent)
+                        Text(card.type + (card.rarity.map { " · \($0)" } ?? "")).font(FSFont.ui(12)).foregroundStyle(FS.textDim)
+                        if let attack = card.attack, let health = card.health {
+                            Text(verbatim: "\(attack) / \(health)").font(FSFont.ui(22, weight: .bold)).foregroundStyle(FS.textBright)
+                        }
+                        Text(refPlainText(card.text)).font(FSFont.ui(14)).foregroundStyle(FS.text).padding(.top, 6)
+                    }
+                    Spacer(minLength: 0)
+                }
+                Rectangle().fill(FS.line).frame(height: 1)
+                Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 7) {
+                    GridRow { detailLabel("Class"); Text((card.classes ?? []).map(refClassLabel).joined(separator: " / ")).foregroundStyle(FS.text) }
+                    GridRow { detailLabel("Set"); Text(card.setName ?? card.set).foregroundStyle(FS.text) }
+                    GridRow { detailLabel("Type"); Text(card.type).foregroundStyle(FS.text) }
+                    GridRow { detailLabel("Rarity"); Text(card.rarity ?? "—").foregroundStyle(FS.text) }
+                    if let school = card.spellSchool { GridRow { detailLabel("Spell school"); Text(school).foregroundStyle(FS.text) } }
+                    if let races = card.races, !races.isEmpty { GridRow { detailLabel("Tribe"); Text(races.map(refTribeLabel).joined(separator: ", ")).foregroundStyle(FS.text) } }
+                    if let mechanics = card.mechanics, !mechanics.isEmpty { GridRow { detailLabel("Mechanics"); Text(mechanics.joined(separator: ", ")).foregroundStyle(FS.text) } }
+                    GridRow { detailLabel("Card ID"); Text(card.id).foregroundStyle(FS.text) }
+                }.font(FSFont.ui(13))
+                HStack(spacing: 6) {
+                    if card.isStandard { miniBadge("STANDARD") }
+                    if card.isWild { miniBadge("WILD") }
+                    if card.isArena { miniBadge("ARENA") }
+                    Spacer()
+                    Button("Close") { dismiss() }.buttonStyle(.bordered).controlSize(.small)
+                }
+            }.padding(22)
+        }.frame(width: 520, height: 540).background(FS.background)
+    }
+
+    private func detailLabel(_ text: String) -> some View {
+        Text(text).font(FSFont.ui(12, weight: .semibold)).foregroundStyle(FS.accent).frame(width: 95, alignment: .leading)
+    }
+    private func miniBadge(_ text: String) -> some View {
+        Text(text).font(FSFont.ui(9, weight: .bold)).foregroundStyle(FS.background).padding(.horizontal, 5).padding(.vertical, 2).background(FS.accent, in: Capsule())
+    }
+}
+
+struct HearthstoneCardRender: View {
+    let cardID: String
+    var size = "256x"
+
+    var body: some View {
+        AsyncImage(url: URL(string: "https://art.hearthstonejson.com/v1/render/latest/enUS/\(size)/\(cardID).png")) { phase in
+            if let image = phase.image {
+                image.resizable().interpolation(.high).scaledToFit()
+            } else if phase.error != nil {
+                ZStack { FS.surface; Image(systemName: "photo").font(.system(size: 30)).foregroundStyle(FS.accent.opacity(0.65)) }
+            } else {
+                ZStack { FS.surface; ProgressView().controlSize(.small) }
+            }
+        }.aspectRatio(512.0 / 776.0, contentMode: .fit)
+    }
+}
+
+struct DeckbuilderTileBanner: View {
+    let cardID: String
+
+    var body: some View {
+        AsyncImage(url: URL(string: "https://static.zerotoheroes.com/hearthstone/cardart/tiles/\(cardID).png")) { phase in
+            if let image = phase.image { image.resizable().interpolation(.high).scaledToFill() }
+            else { Color.clear }
+        }
+    }
+}

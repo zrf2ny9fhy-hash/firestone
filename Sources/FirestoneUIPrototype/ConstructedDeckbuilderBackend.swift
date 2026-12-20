@@ -1,61 +1,165 @@
 import Foundation
 import SwiftUI
 
-struct BuilderCard: Identifiable, Hashable {
-    let id: String
-    let name: String
-    let cost: Int
-    let maxCopies: Int
-    let text: String
-    let type: String
-}
-
 @MainActor
 final class ConstructedDeckbuilderBackend: ObservableObject {
-    @Published var cardPool: [BuilderCard] = MockBuilderData.cards
-    @Published var selected: [String: Int] = MockBuilderData.initialSelection
+    @Published var cardPool: [RefCard] = []
+    @Published var selected: [String: Int] = [:]
     @Published var query = ""
     @Published var deckName = "Unnamed deck"
     @Published var heroClass = "Death Knight"
+    @Published var format = "Wild"
+    @Published var typeFilter = "All types"
+    @Published var costFilter = "All costs"
     @Published var savedMessage: String?
+    @Published var runes: [String] = ["Frost", "Frost", "Blood"]
+    @Published var runeMessage: String?
 
     let maxDeckSize = 30
+    let formatOptions = ["Standard", "Wild"]
+    let typeOptions = ["All types", "Minion", "Spell", "Weapon", "Location"]
+    let costOptions = ["All costs", "0", "1", "2", "3", "4", "5", "6", "7+"]
+    let heroClassOptions = ["Death Knight", "Demon Hunter", "Druid", "Hunter", "Mage", "Paladin", "Priest", "Rogue", "Shaman", "Warlock", "Warrior"]
+    let runeOptions = ["Blood", "Frost", "Unholy"]
 
-    var filteredCards: [BuilderCard] {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return cardPool }
-        return cardPool.filter { $0.name.localizedCaseInsensitiveContains(trimmed) || $0.text.contains(trimmed) }
+    private var didConfigure = false
+    private var savedSelectionsByClass: [String: [String: Int]] = [:]
+    private static let initialNames: [String: Int] = [
+        "Horn of Winter": 1, "Bone Breaker": 1, "Noxious Cadaver": 1, "Runeforging": 1,
+        "Ymirjar Frostbreaker": 2, "Cold Feet": 1, "Frozen Over": 1, "Mosh Pit": 2,
+        "Acolyte of Death": 1, "Arcanite Ripper": 1, "Chillfallen Baron": 1
+    ]
+
+    func configure(with cards: [RefCard]) {
+        guard !didConfigure else { return }
+        cardPool = cards
+        var deathKnightSelection: [String: Int] = [:]
+        for (name, count) in Self.initialNames {
+            if let card = cards.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
+                deathKnightSelection[card.id] = count
+            }
+        }
+        savedSelectionsByClass["Death Knight"] = deathKnightSelection
+        selected = deathKnightSelection
+        didConfigure = true
     }
 
-    var selectedCards: [(card: BuilderCard, count: Int)] {
+    func selectHeroClass(_ next: String) {
+        guard next != heroClass, heroClassOptions.contains(next) else { return }
+        savedSelectionsByClass[heroClass] = selected
+        heroClass = next
+        selected = savedSelectionsByClass[next] ?? [:]
+        savedMessage = nil
+        runeMessage = nil
+    }
+
+    var runeCounts: [String: Int] {
+        Dictionary(grouping: runes, by: { $0 }).mapValues { $0.count }
+    }
+
+    private func runeKey(_ name: String) -> String {
+        switch name { case "Blood": return "BLOODRUNE"; case "Frost": return "FROSTRUNE"; default: return "UNHOLYRUNE" }
+    }
+
+    func runeCostLabel(_ card: RefCard) -> String? {
+        guard let costs = card.runeCosts, !costs.isEmpty else { return nil }
+        let order = ["FROSTRUNE", "BLOODRUNE", "UNHOLYRUNE"]
+        var parts: [String] = []
+        for key in order {
+            guard let n = costs[key], n > 0 else { continue }
+            let label: String = key == "FROSTRUNE" ? "Frost" : (key == "BLOODRUNE" ? "Blood" : "Unholy")
+            parts.append("\(n) \(label)")
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private func runeCompatible(_ card: RefCard, with runeList: [String]) -> Bool {
+        guard let costs = card.runeCosts, !costs.isEmpty else { return true }
+        let counts = Dictionary(grouping: runeList, by: { $0 }).mapValues { $0.count }
+        for (key, needed) in costs {
+            let label: String
+            switch key { case "FROSTRUNE": label = "Frost"; case "BLOODRUNE": label = "Blood"; case "UNHOLYRUNE": label = "Unholy"; default: continue }
+            if counts[label, default: 0] < needed { return false }
+        }
+        return true
+    }
+
+    var availableCount: Int { filteredCards.count }
+
+    var filteredCards: [RefCard] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return cardPool.filter { card in
+            let inFormat = format == "Standard" ? card.isStandard : card.isWild
+            let classNames = (card.classes ?? []).map(refClassLabel)
+            let classOK = classNames.contains(heroClass) || classNames.contains("Neutral")
+            let typeOK = typeFilter == "All types" || card.type == typeFilter
+            let cost = card.cost ?? 0
+            let costOK: Bool = {
+                switch costFilter {
+                case "All costs": return true
+                case "7+": return cost >= 7
+                default: return cost == Int(costFilter)
+                }
+            }()
+            let queryOK = trimmed.isEmpty || card.name.lowercased().contains(trimmed) || refPlainText(card.text).lowercased().contains(trimmed)
+            let runeOK = heroClass != "Death Knight" || runeCompatible(card, with: runes)
+            return inFormat && classOK && typeOK && costOK && queryOK && runeOK
+        }.sorted { a, b in
+            let ca = a.cost ?? 0, cb = b.cost ?? 0
+            return ca == cb ? a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending : ca < cb
+        }
+    }
+
+    var selectedCards: [(card: RefCard, count: Int)] {
         cardPool.compactMap { card in
             guard let count = selected[card.id], count > 0 else { return nil }
             return (card, count)
+        }.sorted { a, b in
+            let ca = a.card.cost ?? 0, cb = b.card.cost ?? 0
+            return ca == cb ? a.card.name < b.card.name : ca < cb
         }
     }
 
     var totalCount: Int { selected.values.reduce(0, +) }
     var canAddMore: Bool { totalCount < maxDeckSize }
 
-    func count(of card: BuilderCard) -> Int { selected[card.id, default: 0] }
+    func maxCopies(of card: RefCard) -> Int { card.rarity == "Legendary" ? 1 : 2 }
+    func count(of card: RefCard) -> Int { selected[card.id, default: 0] }
 
-    func add(_ card: BuilderCard) {
+    func add(_ card: RefCard) {
         let current = count(of: card)
-        guard current < card.maxCopies, canAddMore else { return }
+        guard current < maxCopies(of: card), canAddMore else { return }
+        if heroClass == "Death Knight" && !runeCompatible(card, with: runes) { return }
         selected[card.id] = current + 1
         savedMessage = nil
     }
 
-    func remove(_ card: BuilderCard) {
+    func remove(_ card: RefCard) {
         let current = count(of: card)
         guard current > 0 else { return }
         if current == 1 { selected.removeValue(forKey: card.id) } else { selected[card.id] = current - 1 }
         savedMessage = nil
     }
 
+    func cycleRune(at index: Int) {
+        guard heroClass == "Death Knight", runes.indices.contains(index) else { return }
+        let current = runes[index]
+        let next = runeOptions[(runeOptions.firstIndex(of: current) ?? 0) + 1 == runeOptions.count ? 0 : (runeOptions.firstIndex(of: current) ?? 0) + 1]
+        var candidate = runes
+        candidate[index] = next
+        if let blocker = selectedCards.first(where: { !runeCompatible($0.card, with: candidate) }) {
+            runeMessage = "Run e change blocked: \(blocker.card.name) requires \(runeCostLabel(blocker.card) ?? "different runes"). Move the runes to a compatible combination first."
+            return
+        }
+        runes = candidate
+        runeMessage = nil
+        savedMessage = nil
+    }
+
     func clear() {
         selected = [:]
         savedMessage = nil
+        runeMessage = nil
     }
 
     func save() {
@@ -63,35 +167,4 @@ final class ConstructedDeckbuilderBackend: ObservableObject {
             ? "Saved \"\(deckName)\" — UI prototype only"
             : "Saved draft \"\(deckName)\" (\(totalCount) / \(maxDeckSize)) — UI prototype only"
     }
-}
-
-enum MockBuilderData {
-    static let selectedIDs = ["horn", "bone", "noxious", "runeforging", "ymirjar", "coldfeet", "frozenover", "moshpit", "acolyte", "arcanite", "chillfallen"]
-
-    static let initialSelection: [String: Int] = [
-        "horn": 1, "bone": 1, "noxious": 1, "runeforging": 1, "ymirjar": 2,
-        "coldfeet": 1, "frozenover": 1, "moshpit": 2, "acolyte": 1, "arcanite": 1, "chillfallen": 1
-    ]
-
-    static let cards: [BuilderCard] = [
-        .init(id: "horn", name: "Horn of Winter", cost: 0, maxCopies: 2, text: "Draw a card. Give a friendly Undead +1/+1.", type: "Spell"),
-        .init(id: "bone", name: "Bone Breaker", cost: 1, maxCopies: 2, text: "After your hero attacks a minion, deal 2 damage to the enemy hero.", type: "Minion"),
-        .init(id: "noxious", name: "Noxious Cadaver", cost: 1, maxCopies: 2, text: "Poisonous. Battlecry: Deal 1 damage.", type: "Minion"),
-        .init(id: "runeforging", name: "Runeforging", cost: 1, maxCopies: 2, text: "Draw a weapon. Spend a Corpse to reduce its Cost by (1).", type: "Spell"),
-        .init(id: "ymirjar", name: "Ymirjar Frostbreaker", cost: 1, maxCopies: 2, text: "Your next spell this turn costs (1) less.", type: "Minion"),
-        .init(id: "coldfeet", name: "Cold Feet", cost: 2, maxCopies: 2, text: "Enemy minions cost (5) more next turn.", type: "Spell"),
-        .init(id: "frozenover", name: "Frozen Over", cost: 2, maxCopies: 2, text: "Freeze an enemy minion.", type: "Spell"),
-        .init(id: "moshpit", name: "Mosh Pit", cost: 2, maxCopies: 2, text: "Summon two 1/1 Undead.", type: "Spell"),
-        .init(id: "acolyte", name: "Acolyte of Death", cost: 3, maxCopies: 2, text: "After you cast a spell, draw a card.", type: "Minion"),
-        .init(id: "arcanite", name: "Arcanite Ripper", cost: 3, maxCopies: 2, text: "After you spend a Corpse, gain +1 Attack.", type: "Weapon"),
-        .init(id: "chillfallen", name: "Chillfallen Baron", cost: 3, maxCopies: 1, text: "Battlecry: Draw a card. Gain 2 Corpses.", type: "Minion"),
-        .init(id: "runes", name: "Runes of Darkness", cost: 1, maxCopies: 2, text: "Discover a weapon.", type: "Spell"),
-        .init(id: "skeleton", name: "Skeletal Sidekick", cost: 1, maxCopies: 2, text: "Battlecry: Give a friendly Undead +2 Attack.", type: "Minion"),
-        .init(id: "chiller", name: "Deathchiller", cost: 2, maxCopies: 2, text: "After you cast a spell, deal 1 damage to two random enemies.", type: "Minion"),
-        .init(id: "defrost", name: "Defrost", cost: 2, maxCopies: 2, text: "Draw a card. Spend 2 Corpses to draw another.", type: "Spell"),
-        .init(id: "harbinger", name: "Harbinger of Winter", cost: 2, maxCopies: 2, text: "Deathrattle: Draw a Frost spell.", type: "Minion"),
-        .init(id: "navigation", name: "Northern Navigation", cost: 3, maxCopies: 2, text: "Discover a Frost spell.", type: "Spell"),
-        .init(id: "obliterate", name: "Obliterate", cost: 3, maxCopies: 2, text: "Destroy a minion. Your hero takes 3 damage.", type: "Spell"),
-        .init(id: "bloodworm", name: "Vicious Bloodworm", cost: 3, maxCopies: 2, text: "Battlecry: Give a friendly Undead +1/+1.", type: "Minion")
-    ]
 }

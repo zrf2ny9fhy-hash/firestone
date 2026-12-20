@@ -38,6 +38,7 @@ basic_keys = ['id','name','set','type','cost','attack','health','text','rarity',
 def card_obj(c):
     o = {k: c.get(k) for k in basic_keys if c.get(k) is not None}
     o['setName'] = set_names.get(c.get('set','').lower(), c.get('set'))
+    if c.get('additionalCosts'): o['runeCosts'] = c.get('additionalCosts')
     st = c.get('set','').lower()
     o['isStandard'] = st in standard_sets
     o['isWild'] = st in wild_sets

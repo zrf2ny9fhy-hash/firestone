@@ -35,6 +35,7 @@ struct RefCard: Decodable, Identifiable, Hashable {
     let spellSchool: String?
     let races: [String]?
     let mechanics: [String]?
+    let runeCosts: [String: Int]?
     let isStandard: Bool
     let isWild: Bool
     let isArena: Bool
@@ -227,5 +228,11 @@ final class ReferenceLibraryBackend: ObservableObject {
                 && (minionPool == "Current pool" ? m.isBaconPool : true)
                 && (q.isEmpty || m.name.localizedCaseInsensitiveContains(q) || refPlainText(m.text).localizedCaseInsensitiveContains(q))
         }.sorted { $0.tier == $1.tier ? $0.name < $1.name : $0.tier < $1.tier }
+    }
+}
+
+extension ReferenceLibraryBackend {
+    func card(named name: String) -> RefCard? {
+        cards.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }
     }
 }

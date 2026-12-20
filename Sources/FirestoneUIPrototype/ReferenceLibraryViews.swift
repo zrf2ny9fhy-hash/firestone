@@ -37,7 +37,7 @@ private func refHeroAsset(_ classes: [String]) -> String? {
 }
 
 private func refNumber(_ value: Int) -> String { value.formatted(.number.grouping(.automatic)) }
-private func refTribeLabel(_ raw: String) -> String { raw.replacingOccurrences(of: "_", with: " ").capitalized }
+func refTribeLabel(_ raw: String) -> String { raw.replacingOccurrences(of: "_", with: " ").capitalized }
 
 struct ReferenceCardLibraryView: View {
     @EnvironmentObject private var backend: ReferenceLibraryBackend
@@ -97,7 +97,12 @@ struct ReferenceCardLibraryView: View {
                     Text(card.type + ((card.races?.first.map { " · " + refTribeLabel($0) } ?? ""))).font(FSFont.ui(10)).foregroundStyle(FS.textDim)
                     Spacer(minLength: 0)
                 }.padding(.horizontal, 8).padding(.top, 26).padding(.bottom, 4).frame(maxWidth: .infinity, minHeight: 118)
-                    .background(LinearGradient(colors: [refClassColor(card), FS.surface], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .background(
+                        ZStack {
+                            CardArtView(cardID: card.id, height: 118).opacity(0.75)
+                            LinearGradient(colors: [refClassColor(card).opacity(0.35), FS.surface.opacity(0.9)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                        }
+                    )
                     .clipShape(RoundedRectangle(cornerRadius: 7))
                     .overlay(RoundedRectangle(cornerRadius: 7).stroke(FS.accent.opacity(0.45), lineWidth: 1))
                 Text(card.cost.map { "\($0)" } ?? "·").font(FSFont.ui(16, weight: .bold)).foregroundStyle(FS.textBright)
@@ -126,7 +131,12 @@ struct ReferenceCardLibraryView: View {
                         Text(refPlainText(card.text)).font(FSFont.ui(15)).foregroundStyle(FS.text).multilineTextAlignment(.center).padding(.horizontal, 22)
                         Spacer(minLength: 0)
                     }.padding(.top, 44).padding(.bottom, 30).frame(width: 330, height: 390)
-                        .background(LinearGradient(colors: [refClassColor(card), FS.surface], startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .background(
+                            ZStack {
+                                CardArtView(cardID: card.id, height: 390).opacity(0.55)
+                                LinearGradient(colors: [refClassColor(card).opacity(0.5), FS.surface.opacity(0.9)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                            }
+                        )
                         .clipShape(RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(FS.accent.opacity(0.7), lineWidth: 2))
                     Text(card.cost.map { "\($0)" } ?? "·").font(FSFont.ui(27, weight: .bold)).foregroundStyle(FS.textBright)
                         .frame(width: 48, height: 48).background(FS.background.opacity(0.8), in: Circle()).padding(8)
