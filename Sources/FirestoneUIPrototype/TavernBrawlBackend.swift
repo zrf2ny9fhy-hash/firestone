@@ -28,17 +28,19 @@ final class TavernBrawlMetaBackend: ObservableObject {
 }
 
 enum MockTavernBrawlData {
+    // Class order verified by matching the 11 circular icons in reference 079 against ClassIcons:
+    // Priest, Paladin, Warrior, Shaman, Death Knight, Druid, Hunter, Warlock, Mage, Rogue, Demon Hunter.
     static let entries: [TavernBrawlClassStat] = [
-        .init(id: "death-knight", heroClass: "Death Knight", winrate: 58.6, games: 8517, symbol: "snowflake"),
+        .init(id: "priest", heroClass: "Priest", winrate: 58.6, games: 8517, symbol: "cross.fill"),
         .init(id: "paladin", heroClass: "Paladin", winrate: 56.9, games: 1411, symbol: "shield.fill"),
-        .init(id: "shaman", heroClass: "Shaman", winrate: 55.1, games: 1688, symbol: "bolt.fill"),
-        .init(id: "rogue", heroClass: "Rogue", winrate: 51.0, games: 959, symbol: "chevron.left.forwardslash.chevron.right"),
-        .init(id: "mage", heroClass: "Mage", winrate: 50.5, games: 3222, symbol: "wand.and.stars"),
-        .init(id: "warrior", heroClass: "Warrior", winrate: 49.4, games: 4070, symbol: "shield.lefthalf.filled"),
-        .init(id: "druid", heroClass: "Druid", winrate: 49.4, games: 1317, symbol: "leaf.fill"),
-        .init(id: "priest", heroClass: "Priest", winrate: 48.1, games: 1835, symbol: "sparkles"),
-        .init(id: "hunter", heroClass: "Hunter", winrate: 47.7, games: 4521, symbol: "scope"),
-        .init(id: "demon-hunter", heroClass: "Demon Hunter", winrate: 45.0, games: 2192, symbol: "flame.fill"),
-        .init(id: "warlock", heroClass: "Warlock", winrate: 41.9, games: 1268, symbol: "circle.hexagongrid.fill")
+        .init(id: "warrior", heroClass: "Warrior", winrate: 55.1, games: 1688, symbol: "shield.lefthalf.filled"),
+        .init(id: "shaman", heroClass: "Shaman", winrate: 51.0, games: 959, symbol: "bolt.fill"),
+        .init(id: "death-knight", heroClass: "Death Knight", winrate: 50.5, games: 3222, symbol: "snowflake"),
+        .init(id: "druid", heroClass: "Druid", winrate: 49.4, games: 4070, symbol: "leaf.fill"),
+        .init(id: "hunter", heroClass: "Hunter", winrate: 49.4, games: 1317, symbol: "scope"),
+        .init(id: "warlock", heroClass: "Warlock", winrate: 48.1, games: 1835, symbol: "sparkles"),
+        .init(id: "mage", heroClass: "Mage", winrate: 47.7, games: 4521, symbol: "wand.and.stars"),
+        .init(id: "rogue", heroClass: "Rogue", winrate: 45.0, games: 2192, symbol: "chevron.left.forwardslash.chevron.right"),
+        .init(id: "demon-hunter", heroClass: "Demon Hunter", winrate: 41.9, games: 1268, symbol: "flame.fill")
     ]
 }

@@ -215,7 +215,10 @@ struct ReferenceHeroLibraryView: View {
         Button { store.flash("\(hero.name) — \(hero.health) HP / \(hero.armor) armor") } label: {
             HStack(alignment: .top, spacing: 10) {
                 Group {
-                    if let asset = refHeroAsset(hero.classes), let image = HeroPortraitStore.image(asset) {
+                    if let image = BGHeroArtStore.heroImage(heroID: hero.id) {
+                        BGHeroPortraitView(image: image, name: hero.name, health: hero.health, width: 56, height: 64)
+                            .frame(width: 60, height: 72)
+                    } else if let asset = refHeroAsset(hero.classes), let image = HeroPortraitStore.image(asset) {
                         Image(nsImage: image).resizable().scaledToFit().frame(width: 60, height: 72)
                     } else {
                         ZStack {

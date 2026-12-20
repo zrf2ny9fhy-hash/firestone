@@ -3,6 +3,7 @@ import SwiftUI
 struct BattlegroundsPerfectGamesView: View {
     @EnvironmentObject private var backend: BattlegroundsPerfectGamesBackend
     @EnvironmentObject private var store: PrototypeStore
+    @EnvironmentObject private var refLib: ReferenceLibraryBackend
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -17,7 +18,7 @@ struct BattlegroundsPerfectGamesView: View {
             else { gameList }
         }
         .padding(.horizontal, 24).padding(.top, 2)
-        .task { await backend.loadIfNeeded() }
+        .task { await backend.loadIfNeeded(); await refLib.loadIfNeeded() }
     }
 
     private var gameList: some View {
@@ -33,19 +34,15 @@ struct BattlegroundsPerfectGamesView: View {
     }
 
     private func gameRow(_ game: BGPerfectGame) -> some View {
-        HStack(spacing: 12) {
+        let meta = refLib.hero(named: game.heroName)
+        return HStack(spacing: 12) {
             Text("\(game.rating)").font(FSFont.ui(15, weight: .bold)).monospacedDigit().foregroundStyle(FS.accent).frame(width: 48, alignment: .leading)
-            Circle().fill(LinearGradient(colors: [FS.accent, Color(hex: 0x38507a)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                .frame(width: 38, height: 38)
-                .overlay(Text(String(game.heroName.prefix(1))).font(FSFont.ui(15, weight: .bold)).foregroundStyle(FS.background))
+            BGHeroPortraitView(image: meta.flatMap { BGHeroArtStore.heroImage(heroID: $0.id) },
+                               name: game.heroName, health: meta?.health ?? 30, width: 38, height: 44)
             Text("Perfect!").font(FSFont.ui(15, weight: .medium)).foregroundStyle(FS.textBright).frame(width: 75, alignment: .leading)
             HStack(spacing: 3) {
                 ForEach(Array(game.lineup.enumerated()), id: \.offset) { index, tribe in
-                    Circle().fill(index % 2 == 0 ? Color(hex: 0x405e4c) : Color(hex: 0x4d4370))
-                        .frame(width: 34, height: 34)
-                        .overlay(Text(String(tribe.prefix(1))).font(FSFont.ui(11, weight: .bold)).foregroundStyle(FS.background))
-                        .overlay(Circle().stroke(FS.accent.opacity(0.45), lineWidth: 1))
-                        .help(tribe)
+                    BGTribeBadge(tribe: tribe, size: 34)
                 }
             }
             Spacer(minLength: 8)

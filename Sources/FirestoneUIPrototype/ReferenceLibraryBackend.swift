@@ -253,6 +253,9 @@ final class ReferenceLibraryBackend: ObservableObject {
 }
 
 extension ReferenceLibraryBackend {
+    func hero(named name: String) -> RefHero? {
+        heroes.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+    }
     func card(named name: String) -> RefCard? {
         if let card = cards.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) { return card }
         return supplementByName[name.lowercased()]

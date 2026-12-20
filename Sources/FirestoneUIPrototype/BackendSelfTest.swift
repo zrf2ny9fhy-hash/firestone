@@ -289,6 +289,7 @@ enum BackendSelfTest {
 
         let tavern = TavernBrawlMetaBackend()
         if tavern.entries.count != 11 { failures.append("expected 11 Tavern Brawl classes") }
+        if tavern.entries.first?.heroClass != "Priest" { failures.append("Tavern Brawl top icon mapping should be Priest") }
         if tavern.entries.first?.winrate != 58.6 { failures.append("Tavern Brawl top winrate changed") }
         if tavern.entries.reduce(0, { $0 + $1.games }) != 31000 { failures.append("Tavern Brawl games total changed") }
         if tavern.entries.contains(where: { $0.deckCode.isEmpty }) { failures.append("Tavern Brawl deck code missing") }
@@ -440,6 +441,8 @@ enum BackendSelfTest {
         await refLib.loadIfNeeded()
         if let err = refLib.errorMessage { failures.append("reference library: \(err)") }
         if refLib.cards.count != 6008 { failures.append("reference cards expected 6008, got \(refLib.cards.count)") }
+        if BGHeroArtStore.heroImage(heroID: "BG22_HERO_007") == nil { failures.append("BG hero portrait art missing (BG22_HERO_007)") }
+        if BGHeroArtStore.tribeImage("Beasts") == nil { failures.append("BG tribe art missing (Beasts)") }
         if refLib.supplementCards.count != 141 { failures.append("meta supplement expected 141, got \(refLib.supplementCards.count)") }
         if refLib.card(named: "Low Security Wing")?.id != "JAIL_987" { failures.append("meta supplement lookup missing Low Security Wing") }
         if refLib.card(named: "Static Shock")?.id != "TIME_218" || refLib.card(named: "Tiny Pal")?.id != "JAIL_458t4" { failures.append("meta supplement lookup ids wrong") }

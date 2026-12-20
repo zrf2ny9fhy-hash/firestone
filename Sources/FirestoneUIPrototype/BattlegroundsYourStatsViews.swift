@@ -2,6 +2,7 @@ import SwiftUI
 
 struct BattlegroundsYourStatsView: View {
     @EnvironmentObject private var backend: BattlegroundsYourStatsBackend
+    @EnvironmentObject private var refLib: ReferenceLibraryBackend
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -29,7 +30,7 @@ struct BattlegroundsYourStatsView: View {
             }
         }
         .padding(.horizontal, 24).padding(.top, 2)
-        .task { await backend.loadIfNeeded() }
+        .task { await backend.loadIfNeeded(); await refLib.loadIfNeeded() }
     }
 
     private var sparkline: some View {
@@ -60,12 +61,11 @@ struct BattlegroundsYourStatsView: View {
             }
             .font(FSFont.ui(14)).foregroundStyle(FS.text).padding(.horizontal, 16).frame(height: 34)
             ForEach(backend.heroes) { hero in
+                let meta = refLib.hero(named: hero.name)
                 HStack(spacing: 0) {
                     HStack(spacing: 10) {
-                        Circle().fill(LinearGradient(colors: [FS.accent, Color(hex: 0x3e5576)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                            .frame(width: 42, height: 42)
-                            .overlay(Text(String(hero.name.prefix(1))).font(FSFont.ui(18, weight: .bold)).foregroundStyle(FS.background))
-                            .overlay(Circle().stroke(FS.accent.opacity(0.7), lineWidth: 1))
+                        BGHeroPortraitView(image: meta.flatMap { BGHeroArtStore.heroImage(heroID: $0.id) },
+                                           name: hero.name, health: meta?.health ?? 30, width: 42, height: 48)
                         Text(hero.name).font(FSFont.ui(16)).foregroundStyle(FS.textBright).lineLimit(1)
                     }.frame(width: 290, alignment: .leading)
                     Text(String(format: "%.2f", hero.avgPlacement)).monospacedDigit().frame(width: 90, alignment: .trailing)

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct BattlegroundsHeroesView: View {
     @EnvironmentObject private var backend: BattlegroundsHeroesBackend
+    @EnvironmentObject private var refLib: ReferenceLibraryBackend
     @State private var selectedHero: BGHero?
 
     var body: some View {
@@ -29,6 +30,7 @@ struct BattlegroundsHeroesView: View {
         .padding(.horizontal, 24).padding(.top, 2)
         .task {
             await backend.loadIfNeeded()
+            await refLib.loadIfNeeded()
             if selectedHero == nil, let i = CommandLine.arguments.firstIndex(of: "--bg-hero-id"),
                CommandLine.arguments.indices.contains(i + 1) {
                 selectedHero = backend.heroes.first { $0.id == CommandLine.arguments[i + 1] }
@@ -61,12 +63,11 @@ struct BattlegroundsHeroesView: View {
     }
 
     private func heroRow(_ hero: BGHero) -> some View {
-        HStack(spacing: 0) {
+        let meta = refLib.hero(named: hero.name)
+        return HStack(spacing: 0) {
             HStack(spacing: 10) {
-                Circle().fill(LinearGradient(colors: [FS.accent, Color(hex: 0x384a77)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .frame(width: 50, height: 50)
-                    .overlay(Text(String(hero.name.prefix(1))).font(FSFont.ui(21, weight: .bold)).foregroundStyle(FS.background))
-                    .overlay(Circle().stroke(FS.accent.opacity(0.8), lineWidth: 2))
+                BGHeroPortraitView(image: meta.flatMap { BGHeroArtStore.heroImage(heroID: $0.id) },
+                                   name: hero.name, health: meta?.health ?? 30, width: 58, height: 66)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(hero.name).font(FSFont.ui(17, weight: .semibold)).foregroundStyle(FS.accent)
                     Text("\(hero.gamesLabel) games").font(FSFont.ui(12)).foregroundStyle(FS.textDim)
@@ -79,10 +80,7 @@ struct BattlegroundsHeroesView: View {
             placementBars(hero.distribution).frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 4) {
                 ForEach(hero.bestTribes, id: \.self) { tribe in
-                    Circle().fill(tribeColor(tribe)).frame(width: 28, height: 28)
-                        .overlay(Text(String(tribe.prefix(1))).font(FSFont.ui(10, weight: .bold)).foregroundStyle(FS.background))
-                        .overlay(Circle().stroke(FS.accent.opacity(0.6), lineWidth: 1))
-                        .help(tribe)
+                    BGTribeBadge(tribe: tribe, size: 44)
                 }
             }.frame(width: 160, alignment: .leading)
         }

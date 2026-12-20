@@ -27,11 +27,17 @@ struct TavernBrawlMetaView: View {
     private func card(_ entry: TavernBrawlClassStat, index: Int) -> some View {
         Button { copy(entry) } label: {
             VStack(spacing: 12) {
-                ZStack {
-                    Circle().fill(LinearGradient(colors: [Color(hex: 0x6d5a7a), Color(hex: 0x2f2340)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                        .frame(width: 92, height: 92)
-                    Image(systemName: entry.symbol).font(.system(size: 35, weight: .semibold)).foregroundStyle(FS.accent)
-                    Circle().stroke(FS.text.opacity(0.55), lineWidth: 2).frame(width: 92, height: 92)
+                Group {
+                    if let crest = ClassCrestStore.image(entry.heroClass) {
+                        Image(nsImage: crest).resizable().interpolation(.high).scaledToFit()
+                            .frame(width: 96, height: 96)
+                    } else {
+                        ZStack {
+                            Circle().fill(LinearGradient(colors: [Color(hex: 0x6d5a7a), Color(hex: 0x2f2340)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                .frame(width: 92, height: 92)
+                            Image(systemName: entry.symbol).font(.system(size: 35, weight: .semibold)).foregroundStyle(FS.accent)
+                        }
+                    }
                 }
                 Text(entry.winrateLabel).font(FSFont.ui(15)).monospacedDigit().foregroundStyle(FS.textBright)
                 Text(entry.gamesLabel).font(FSFont.ui(15)).monospacedDigit().foregroundStyle(FS.text)
