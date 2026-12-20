@@ -412,7 +412,6 @@ private struct TrackerBattleView: View {
     @State private var playerDrag: CGSize = .zero
     @State private var countersDrag: CGSize = .zero
     @State private var timerDrag: CGSize = .zero
-    @State private var schoolsDrag: CGSize = .zero
     @State private var attackDrag: CGSize = .zero
     @State private var activeRowMidY: CGFloat?
 
@@ -573,14 +572,10 @@ private struct TrackerBattleView: View {
                 .trackerDraggable(offset: $countersDrag)
             TrackerTimerPanel(timer: data.battle.timer)
                 .trackerDraggable(offset: $timerDrag)
-            VStack(spacing: 8) {
-                TrackerCircleWidget(glyph: "book.closed.fill", value: data.battle.spellSchools.count,
-                                    tint: Color(hex: 0xE2B04A), help: "You have played " + data.battle.spellSchools.joined(separator: ", ") + " spell schools")
-                    .trackerDraggable(offset: $schoolsDrag)
-                TrackerCircleWidget(glyph: "crossed.swords", value: data.battle.boardAttack,
-                                    tint: Color(hex: 0xACB7E5), help: "Board attack")
-                    .trackerDraggable(offset: $attackDrag)
-            }
+            // Only the board-attack circle is a persistent widget of this type.
+            // Spell-school data stays in the local port but is not permanently docked.
+            TrackerBoardAttackWidget(value: data.battle.boardAttack)
+                .trackerDraggable(offset: $attackDrag)
         }
     }
 
@@ -929,24 +924,47 @@ private struct TrackerTimerPanel: View {
     }
 }
 
-private struct TrackerCircleWidget: View {
-    let glyph: String
+private struct TrackerBoardAttackWidget: View {
     let value: Int
-    let tint: Color
-    let help: String
 
     var body: some View {
         ZStack(alignment: .top) {
-            Circle().fill(Color(hex: 0x2A2750)).frame(width: 56, height: 56)
-                .overlay(Circle().stroke(Color(hex: 0xA5B1D6), lineWidth: 2))
-            Image(systemName: glyph).font(.system(size: 22, weight: .semibold)).foregroundStyle(tint)
-                .frame(width: 50, height: 50).offset(y: 5)
-            Text("\(value)").font(FSFont.ui(13, weight: .bold)).foregroundStyle(.white)
-                .frame(width: 22, height: 22).background(Color(hex: 0xB8C5DF), in: Circle())
-                .foregroundStyle(Color(hex: 0x11142F)).offset(y: -8)
+            // Reference 05: big dark circle carries the count...
+            Circle()
+                .fill(LinearGradient(colors: [Color(hex: 0x2F2860), Color(hex: 0x231C4C)], startPoint: .top, endPoint: .bottom))
+                .frame(width: 58, height: 58)
+                .overlay(Circle().stroke(Color(hex: 0xA7AECB), lineWidth: 2))
+                .overlay(
+                    Text("\(value)").font(FSFont.ui(20, weight: .semibold)).monospacedDigit()
+                        .foregroundStyle(.white)
+                )
+                .padding(.top, 8)
+            // ...and the little light badge on top carries the dagger.
+            ZStack {
+                Circle().fill(Color(hex: 0xAEB6D2)).frame(width: 30, height: 30)
+                DaggerGlyph().frame(width: 18, height: 18)
+            }
         }
-        .frame(width: 58, height: 62)
-        .help(help)
+        .frame(width: 58, height: 66)
+        .help("Board attack")
+    }
+}
+
+/// Small diagonal dagger (match Firestone’s board-attack badge): blade + crossguard + pommel.
+private struct DaggerGlyph: View {
+    private let ink = Color(hex: 0x262735)
+    var body: some View {
+        ZStack {
+            Path { p in
+                p.move(to: CGPoint(x: 4.9, y: 13.1))
+                p.addLine(to: CGPoint(x: 14.0, y: 4.0))
+            }.stroke(ink, style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
+            Path { p in
+                p.move(to: CGPoint(x: 3.5, y: 11.8))
+                p.addLine(to: CGPoint(x: 7.3, y: 15.6))
+            }.stroke(ink, style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
+            Circle().fill(ink).frame(width: 2.6, height: 2.6).offset(x: -4.5, y: 4.4)
+        }.frame(width: 18, height: 18)
     }
 }
 
