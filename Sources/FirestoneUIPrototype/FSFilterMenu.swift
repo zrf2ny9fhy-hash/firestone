@@ -47,6 +47,7 @@ struct FSFilterMenu: View {
                                     Text(option)
                                         .font(FSFont.ui(13))
                                         .foregroundStyle(textColor)
+                                        .lineLimit(1).minimumScaleFactor(0.72)
                                     Spacer(minLength: 0)
                                     if option == selection {
                                         Image(systemName: "checkmark")
@@ -63,7 +64,7 @@ struct FSFilterMenu: View {
                         }
                     }
                 }
-                .frame(width: max(width, 155), alignment: .leading)
+                .frame(width: width, alignment: .leading)
                 .frame(height: min(CGFloat(max(1, options.count)) * 30, 360), alignment: .top)
                 .background(menuBackground)
                 .overlay(Rectangle().stroke(borderColor, lineWidth: 1))

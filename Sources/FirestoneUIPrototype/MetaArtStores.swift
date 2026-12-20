@@ -148,3 +148,23 @@ struct DeckbuilderTileBanner: View {
         }
     }
 }
+
+enum RuneIconStore {
+    private static let names: [String: URL] = {
+        var result: [String: URL] = [:]
+        func collect(from root: URL?) {
+            guard let root, let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) else { return }
+            for case let url as URL in enumerator where url.pathExtension.lowercased() == "png" && url.deletingLastPathComponent().lastPathComponent == "RuneIcons" {
+                result[url.deletingPathExtension().lastPathComponent] = url
+            }
+        }
+        collect(from: Bundle.main.resourceURL)
+        collect(from: Bundle.module.resourceURL)
+        return result
+    }()
+
+    static func image(_ rune: String) -> NSImage? {
+        guard let url = names[rune.lowercased() + "rune"] else { return nil }
+        return NSImage(contentsOf: url)
+    }
+}

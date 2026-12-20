@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct ConstructedDeckbuilderView: View {
@@ -76,13 +77,15 @@ struct ConstructedDeckbuilderView: View {
 
     private func runeButton(_ index: Int) -> some View {
         let name = backend.runes[index]
-        let color = name == "Blood" ? Color(hex: 0xaa3548) : (name == "Frost" ? Color(hex: 0x3d8bd8) : Color(hex: 0x5b9b45))
-        let symbol = name == "Blood" ? "drop.fill" : (name == "Frost" ? "snowflake" : "skull.fill")
         return Button { backend.cycleRune(at: index) } label: {
-            ZStack {
-                Circle().fill(LinearGradient(colors: [color.opacity(0.95), color.opacity(0.45)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                Image(systemName: symbol).font(.system(size: 12, weight: .bold)).foregroundStyle(Color.white.opacity(0.9))
-            }.frame(width: 25, height: 25).overlay(Circle().stroke(FS.accent.opacity(0.65), lineWidth: 1))
+            Group {
+                if let art = RuneIconStore.image(name) {
+                    Image(nsImage: art).resizable().interpolation(.high).scaledToFit().frame(width: 30, height: 30)
+                } else {
+                    Text(String(name.prefix(1))).font(FSFont.ui(13, weight: .bold)).foregroundStyle(FS.accent)
+                        .frame(width: 30, height: 30).background(FS.surfaceRaised, in: RoundedRectangle(cornerRadius: 4))
+                }
+            }
         }.buttonStyle(.plain).help("\(name) rune — click to cycle Blood / Frost / Unholy")
     }
 
