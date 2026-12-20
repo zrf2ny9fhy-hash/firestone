@@ -295,7 +295,8 @@ final class LiveOverlay: ObservableObject {
                 rect = CGRect(x:area.midX+area.height*0.495-29,y:area.midY+(slot == 4 ? 27 : -101),width:58,height:70)
             }
             if slot == 6 { rect = CGRect(x:area.minX+w+15,y:area.maxY-470,width:227,height:420) }
-            if slot == 7 { rect = CGRect(x:area.midX-135,y:area.minY+113,width:270,height:170) }
+            // Default battle layout: Counters panel sits to the left of the hero.
+            if slot == 7 { rect = CGRect(x:area.minX + area.width * 0.176 - 135, y:area.minY + area.height * 0.127,width:270,height:170) }
             if slot >= 10 {
                 let i = slot % 10
                 let x = CGFloat(i%4)*66
