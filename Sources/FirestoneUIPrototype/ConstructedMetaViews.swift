@@ -121,8 +121,10 @@ private struct MetaDeckDetailView: View {
     @EnvironmentObject private var store: PrototypeStore
     @State private var detailCard: RefCard?
     @State private var hoveredCard: RefCard?
+    @State private var hoveredKey: String?
     @State private var cardFrames: [String: CGRect] = [:]
     @State private var pinnedCard: RefCard?
+    @State private var pinnedKey: String?
 
     var body: some View {
         FSPageScroll {
@@ -188,8 +190,8 @@ private struct MetaDeckDetailView: View {
             .overlay {
                 if pinnedCard != nil {
                     Color.black.opacity(0.001).contentShape(Rectangle()).onTapGesture {
-                        pinnedCard = nil
-                        hoveredCard = nil
+                        pinnedCard = nil; pinnedKey = nil
+                        hoveredCard = nil; hoveredKey = nil
                     }
                 }
             }
@@ -208,7 +210,9 @@ private struct MetaDeckDetailView: View {
 
     private var metaHoverPreview: some View {
         GeometryReader { geo in
-            if let preview = pinnedCard ?? hoveredCard, let frame = cardFrames[preview.name.lowercased()] {
+            let preview = pinnedCard ?? hoveredCard
+            let previewKey = pinnedKey ?? hoveredKey ?? preview.flatMap { p in cardFrames.keys.first(where: { $0.hasSuffix("#\(p.name)") }) }
+            if let preview, let previewKey, let frame = cardFrames[previewKey] {
                 let itemHeight: CGFloat = 260 * 776 / 512 + 22
                 let fitsRight = frame.maxX + 22 + 260 <= geo.size.width
                 let x = fitsRight ? frame.maxX + 22 : max(8, frame.minX - 22 - 260)
@@ -248,21 +252,22 @@ private struct MetaDeckDetailView: View {
     private func cardColumn(_ title: String, cards: [MetaCardEntry], tint: Color = FS.surfaceRaised) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title).font(FSFont.ui(14)).foregroundStyle(FS.accent.opacity(0.8))
-            ForEach(cards) { card in
+            ForEach(Array(cards.enumerated()), id: \.offset) { index, card in
                 let ref = refLib.card(named: card.name)
+                let stateKey = "\(title)#\(index)#\(card.name)"
                 Button {
                     guard let ref else { return }
-                    if pinnedCard?.id == ref.id { pinnedCard = nil; hoveredCard = nil }
-                    else { pinnedCard = ref; hoveredCard = ref }
+                    if pinnedKey == stateKey { pinnedCard = nil; pinnedKey = nil; hoveredCard = nil; hoveredKey = nil }
+                    else { pinnedCard = ref; pinnedKey = stateKey; hoveredCard = ref; hoveredKey = stateKey }
                 } label: {
-                    FirestoneDeckCardRow(artID: ref?.id, cost: card.cost, name: card.name, count: card.count, isLegendary: card.isLegendary, rarity: ref?.rarity, height: 32, highlighted: pinnedCard?.id == ref?.id, onHoverChange: { inside in
-                        guard pinnedCard == nil else { return }
-                        if inside { hoveredCard = ref }
-                        else if hoveredCard?.id == ref?.id { hoveredCard = nil }
+                    FirestoneDeckCardRow(artID: ref?.id, cost: card.cost, name: card.name, count: card.count, isLegendary: card.isLegendary, rarity: ref?.rarity, height: 32, highlighted: pinnedKey == stateKey, onHoverChange: { inside in
+                        guard pinnedKey == nil else { return }
+                        if inside { hoveredCard = ref; hoveredKey = stateKey }
+                        else if hoveredKey == stateKey { hoveredCard = nil; hoveredKey = nil }
                     })
                 }.buttonStyle(.plain).help("Click to pin \(card.name) card preview")
                 .background(GeometryReader { proxy in
-                    Color.clear.preference(key: MetaCardFrameKey.self, value: [card.name.lowercased(): proxy.frame(in: .named("metaDetail"))])
+                    Color.clear.preference(key: MetaCardFrameKey.self, value: [stateKey: proxy.frame(in: .named("metaDetail"))])
                 })
             }
         }
