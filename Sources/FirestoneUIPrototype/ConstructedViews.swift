@@ -16,17 +16,17 @@ struct ConstructedDecksView: View {
         VStack(alignment: .leading, spacing: 14) {
             filters
             if backend.isLoading {
-                VStack(spacing: 10) { ProgressView(); Text("Loading decks…").foregroundStyle(FS.textDim) }
+                VStack(spacing: 10) { ProgressView(); Text("正在加载套牌…").foregroundStyle(FS.textDim) }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let error = backend.loadError {
                 VStack(spacing: 10) {
                     Text(error).foregroundStyle(FS.loss)
-                    Button("Retry") { Task { await backend.reload() } }.tint(FS.accentDeep)
+                    Button("重试") { Task { await backend.reload() } }.tint(FS.accentDeep)
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if backend.filteredDecks.isEmpty && !backend.decks.isEmpty {
                 VStack(spacing: 10) {
-                    Text("No decks match these filters.").font(.system(size: 20, weight: .semibold)).foregroundStyle(FS.textBright)
-                    Button("Clear filters") { backend.clearFilters() }
+                    Text("没有符合筛选条件的套牌。").font(.system(size: 20, weight: .semibold)).foregroundStyle(FS.textBright)
+                    Button("清除筛选") { backend.clearFilters() }
                         .buttonStyle(.borderedProminent).tint(FS.accentDeep)
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -57,7 +57,7 @@ struct ConstructedDecksView: View {
             filterMenu(selection: $backend.formatFilter, options: backend.formatOptions)
             filterMenu(selection: $backend.timeFilter, options: backend.timeOptions)
             filterMenu(selection: $backend.rankFilter, options: backend.rankOptions)
-            TextField("Search deck...", text: $backend.query)
+            TextField("搜索套牌…", text: $backend.query)
                 .textFieldStyle(.plain)
                 .font(.system(size: 14))
                 .foregroundStyle(FS.textBright)
@@ -65,7 +65,7 @@ struct ConstructedDecksView: View {
                 .background(FS.background.opacity(0.4), in: RoundedRectangle(cornerRadius: 4))
                 .overlay(RoundedRectangle(cornerRadius: 4).stroke(FS.accent.opacity(0.45), lineWidth: 1))
                 .frame(maxWidth: 230)
-            Text("\(backend.filteredDecks.count) decks").font(.system(size: 12)).foregroundStyle(FS.textDim)
+            Text("\(backend.filteredDecks.count) 套").font(.system(size: 12)).foregroundStyle(FS.textDim)
             Spacer()
         }
     }
@@ -107,9 +107,9 @@ private struct DeckSummaryCard: View {
                     .foregroundStyle(FS.textBright.opacity(0.9))
             }
             .padding(.top, 2)
-            Text("\(deck.totalGames) games").font(.system(size: 12)).foregroundStyle(FS.text)
-            Text(deck.winRateLabel + " winrate").font(.system(size: 12)).foregroundStyle(deck.winRate >= 50 ? FS.win : FS.loss)
-            Text("Used: " + deck.usedLabel).font(.system(size: 11)).foregroundStyle(FS.textDim)
+            Text("\(deck.totalGames) 场").font(.system(size: 12)).foregroundStyle(FS.text)
+            Text("胜率 " + deck.winRateLabel).font(.system(size: 12)).foregroundStyle(deck.winRate >= 50 ? FS.win : FS.loss)
+            Text("使用：" + deck.usedLabel).font(.system(size: 11)).foregroundStyle(FS.textDim).lineLimit(1).minimumScaleFactor(0.68)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 12).padding(.horizontal, 8)
@@ -119,30 +119,30 @@ private struct DeckSummaryCard: View {
 
     private func classTint(_ heroClass: String) -> Color {
         switch heroClass {
-        case "Mage": Color(hex: 0x3a6fa8)
-        case "Warlock": Color(hex: 0x69365f)
-        case "Druid": Color(hex: 0x605222)
-        case "Priest": Color(hex: 0x777b8a)
-        case "Death Knight": Color(hex: 0x3a5665)
-        case "Paladin": Color(hex: 0x7f612d)
-        case "Shaman": Color(hex: 0x2c6170)
-        case "Warrior": Color(hex: 0x7a4731)
-        case "Hunter": Color(hex: 0x3c6936)
+        case "法师": Color(hex: 0x3a6fa8)
+        case "术士": Color(hex: 0x69365f)
+        case "德鲁伊": Color(hex: 0x605222)
+        case "牧师": Color(hex: 0x777b8a)
+        case "死亡骑士": Color(hex: 0x3a5665)
+        case "圣骑士": Color(hex: 0x7f612d)
+        case "萨满祭司": Color(hex: 0x2c6170)
+        case "战士": Color(hex: 0x7a4731)
+        case "猎人": Color(hex: 0x3c6936)
         default: Color(hex: 0x624a4a)
         }
     }
 
     private func classSymbol(_ heroClass: String) -> String {
         switch heroClass {
-        case "Mage": "flame.fill"
-        case "Warlock": "eye.fill"
-        case "Druid": "leaf.fill"
-        case "Priest": "cross.fill"
-        case "Death Knight": "snowflake"
-        case "Paladin": "sun.max.fill"
-        case "Shaman": "bolt.fill"
-        case "Warrior": "shield.fill"
-        case "Hunter": "scope"
+        case "法师": "flame.fill"
+        case "术士": "eye.fill"
+        case "德鲁伊": "leaf.fill"
+        case "牧师": "cross.fill"
+        case "死亡骑士": "snowflake"
+        case "圣骑士": "sun.max.fill"
+        case "萨满祭司": "bolt.fill"
+        case "战士": "shield.fill"
+        case "猎人": "scope"
         default: "circle.hexagongrid.fill"
         }
     }
@@ -158,23 +158,23 @@ private struct DeckDetailView: View {
                 HStack(spacing: 10) {
                     Button(action: onBack) {
                         Image(systemName: "chevron.left").font(.system(size: 22, weight: .semibold)).foregroundStyle(FS.accent)
-                    }.buttonStyle(.plain).help("Back to My Decks")
+                    }.buttonStyle(.plain).help("返回我的套牌")
                     Text(deck.deckName).font(.system(size: 25, weight: .semibold)).foregroundStyle(FS.accent)
                     Text(deck.heroClass).font(.system(size: 13)).foregroundStyle(FS.textDim)
                     Spacer()
-                    Text("UI-only mock detail").font(.system(size: 11)).foregroundStyle(FS.textDim)
+                    Text("仅 UI · 模拟详情").font(.system(size: 11)).foregroundStyle(FS.textDim)
                 }
 
                 HStack(spacing: 10) {
-                    smallFilter("All time")
-                    smallFilter("All ranks")
+                    smallFilter("全部时间")
+                    smallFilter("全部段位")
                     Spacer()
                 }
 
                 HStack(spacing: 12) {
-                    statBox("Total time played", "1 hours 50 min")
-                    statBox("Turns to win", "8.1")
-                    statBox("Turns to lose", "7.5")
+                    statBox("总游戏时长", "1 小时 50 分")
+                    statBox("获胜回合数", "8.1")
+                    statBox("落败回合数", "7.5")
                 }
 
                 HStack(alignment: .top, spacing: 18) {
@@ -215,7 +215,7 @@ private struct DeckDetailView: View {
 
     private var classBreakdown: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Opponent class breakdown").font(.system(size: 20, weight: .medium)).foregroundStyle(FS.accent)
+            Text("对手职业分布").font(.system(size: 20, weight: .medium)).foregroundStyle(FS.accent)
             HStack(alignment: .center, spacing: 18) {
                 DonutChart(values: MockData.classRows.compactMap { Double($0.matches.replacingOccurrences(of: ",", with: "")) ?? 0 },
                            colors: [FS.accent, FS.accent.opacity(0.75), FS.accent.opacity(0.55), Color(hex: 0x3c6f94), Color(hex: 0x7e5e3f), Color(hex: 0x6e4c8e), Color(hex: 0x7a3a3a)])
@@ -231,11 +231,11 @@ private struct DeckDetailView: View {
             }
             VStack(spacing: 0) {
                 HStack {
-                    Text("Class").frame(maxWidth: .infinity, alignment: .leading)
-                    Text("Total matches").frame(width: 90, alignment: .trailing)
-                    Text("Win%").frame(width: 62, alignment: .trailing)
-                    Text("Wins").frame(width: 52, alignment: .trailing)
-                    Text("Losses").frame(width: 58, alignment: .trailing)
+                    Text("职业").frame(maxWidth: .infinity, alignment: .leading)
+                    Text("总场次").frame(width: 90, alignment: .trailing)
+                    Text("胜率").frame(width: 62, alignment: .trailing)
+                    Text("胜场").frame(width: 52, alignment: .trailing)
+                    Text("败场").frame(width: 58, alignment: .trailing)
                 }.font(.system(size: 12, weight: .semibold)).foregroundStyle(FS.textDim)
                 ForEach(MockData.classRows.prefix(6)) { row in
                     HStack {
@@ -255,15 +255,15 @@ private struct DeckDetailView: View {
 
     private var overall: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Overall stats").font(.system(size: 16, weight: .medium)).foregroundStyle(FS.accent)
+            Text("总体统计").font(.system(size: 16, weight: .medium)).foregroundStyle(FS.accent)
             HStack(spacing: 18) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(deck.winRateLabel).font(.system(size: 32, weight: .bold)).foregroundStyle(deck.winRate >= 50 ? FS.win : FS.loss)
-                    Text("winrate").font(.system(size: 12)).foregroundStyle(FS.textDim)
+                    Text("胜率").font(.system(size: 12)).foregroundStyle(FS.textDim)
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(deck.totalGames)").font(.system(size: 28, weight: .bold)).foregroundStyle(FS.textBright)
-                    Text("games").font(.system(size: 12)).foregroundStyle(FS.textDim)
+                    Text("场").font(.system(size: 12)).foregroundStyle(FS.textDim)
                 }
                 Spacer()
             }
@@ -276,14 +276,14 @@ private struct DeckDetailView: View {
     private var deckList: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("Deck list").font(.system(size: 16, weight: .medium)).foregroundStyle(FS.accent)
+                Text("套牌列表").font(.system(size: 16, weight: .medium)).foregroundStyle(FS.accent)
                 Spacer()
                 if !deck.cards.isEmpty {
-                    Button("Copy deck code") {}.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(FS.accent)
+                    Button("复制套牌代码") {}.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(FS.accent)
                 }
             }
             if deck.cards.isEmpty {
-                Text("No mock card list has been authored for this deck yet.")
+                Text("这副模拟套牌尚未填充卡牌列表。")
                     .font(.system(size: 13)).foregroundStyle(FS.textDim)
                     .padding(.vertical, 20)
             } else {
@@ -306,17 +306,17 @@ private struct DeckDetailView: View {
     private var replayList: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("Last \(deck.replays.count) replays").font(.system(size: 17, weight: .medium)).foregroundStyle(FS.accent)
+                Text("最近 \(deck.replays.count) 场回放").font(.system(size: 17, weight: .medium)).foregroundStyle(FS.accent)
                 Spacer()
             }
             ForEach(deck.replays.prefix(4)) { replay in
                 HStack(spacing: 10) {
-                    Image(systemName: replay.result == "Win" ? "checkmark.circle.fill" : "xmark.circle.fill")
-                        .foregroundStyle(replay.result == "Win" ? FS.win : FS.loss)
+                    Image(systemName: replay.result == "胜" ? "checkmark.circle.fill" : "xmark.circle.fill")
+                        .foregroundStyle(replay.result == "胜" ? FS.win : FS.loss)
                     Text(replay.opponent).foregroundStyle(FS.textBright)
                     Spacer()
-                    Text(replay.result).foregroundStyle(replay.result == "Win" ? FS.win : FS.loss)
-                    Text("Turn \(replay.turn)").foregroundStyle(FS.textDim)
+                    Text(replay.result).foregroundStyle(replay.result == "胜" ? FS.win : FS.loss)
+                    Text("第 \(replay.turn) 回合").foregroundStyle(FS.textDim)
                     Text(replay.date).foregroundStyle(FS.textDim)
                 }.font(.system(size: 12)).padding(.vertical, 4)
             }

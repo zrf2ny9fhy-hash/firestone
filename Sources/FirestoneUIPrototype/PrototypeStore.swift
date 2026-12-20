@@ -45,7 +45,7 @@ final class PrototypeStore: ObservableObject {
         guard next != section else { return }
         backStack.append(Route(section: section, tab: activeTabID))
         if next == .login {
-            toast = "Account / login is a mock flow in this UI prototype"
+            toast = "账号 / 登录在 UI 原型中仅作模拟。"
             return
         }
         section = next

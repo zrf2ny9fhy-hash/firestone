@@ -6,6 +6,7 @@ struct FirestoneUIPrototypeApp: App {
     @StateObject private var store = PrototypeStore()
     @StateObject private var decks = ConstructedBackend()
     @StateObject private var metaDecks = ConstructedMetaBackend()
+    @StateObject private var stats = ConstructedStatsBackend()
 
     init() {
         if CommandLine.arguments.contains("--backend-self-test") {
@@ -28,14 +29,15 @@ struct FirestoneUIPrototypeApp: App {
                 .environmentObject(store)
                 .environmentObject(decks)
                 .environmentObject(metaDecks)
+                .environmentObject(stats)
                 .frame(minWidth: 980, minHeight: 680)
                 .preferredColorScheme(.dark)
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1280, height: 860)
         .commands {
-            CommandMenu("Navigate") {
-                Button("Back") { store.back() }
+            CommandMenu("导航") {
+                Button("返回") { store.back() }
                     .keyboardShortcut("[", modifiers: .command)
                     .disabled(store.backStack.isEmpty)
                 Divider()

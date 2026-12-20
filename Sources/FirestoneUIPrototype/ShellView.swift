@@ -36,6 +36,8 @@ struct ShellView: View {
             ConstructedDecksView()
         } else if store.section == .constructed && store.activeTabID == "meta-decks" {
             ConstructedMetaDecksView()
+        } else if store.section == .constructed && store.activeTabID == "stats" {
+            ConstructedStatsView()
         } else if store.section == .general {
             SettingsMockView()
         } else {
@@ -137,15 +139,15 @@ private struct TopTabs: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 4) {
-                Button { store.flash("Share / screenshot is a mock action") } label: {
+                Button { store.flash("分享 / 截图是模拟操作") } label: {
                     Image(systemName: "square.and.arrow.up")
                         .font(.system(size: 16, weight: .semibold))
                         .frame(width: 30, height: 30)
                         .foregroundStyle(FS.text)
                 }
                 .buttonStyle(.plain)
-                .help("Share")
-                .accessibilityLabel("Share")
+                .help("分享")
+                .accessibilityLabel("分享")
                 Button { store.select(section: .general) } label: {
                     Image(systemName: "gearshape")
                         .font(.system(size: 18, weight: .semibold))
@@ -153,8 +155,8 @@ private struct TopTabs: View {
                         .foregroundStyle(FS.text)
                 }
                 .buttonStyle(.plain)
-                .help("Settings")
-                .accessibilityLabel("Settings")
+                .help("设置")
+                .accessibilityLabel("设置")
             }
         }
         .padding(.horizontal, 24)
@@ -179,10 +181,10 @@ private struct MatchStatsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 HStack(spacing: 14) {
-                    ModeCard(title: "Ranked", symbol: "shield.lefthalf.filled", winrate: "54.2%", matches: "2457 - 2077", tint: FS.accent, selected: true)
-                    ModeCard(title: "Arena", symbol: "trophy.fill", winrate: "62.8%", matches: "658 - 389", tint: Color(hex: 0xe6ad5d), selected: false)
-                    ModeCard(title: "Battlegrounds", symbol: "crown.fill", winrate: "-", matches: "0 - 0", tint: Color(hex: 0xe6ad5d), foot: "0 Top 1", selected: false)
-                    ModeCard(title: "Duels", symbol: "figure.fencing", winrate: "43.8%", matches: "231 - 296", tint: Color(hex: 0xd98484), selected: false)
+                    ModeCard(title: "排位", symbol: "shield.lefthalf.filled", winrate: "54.2%", matches: "2457 - 2077", tint: FS.accent, selected: true)
+                    ModeCard(title: "竞技场", symbol: "trophy.fill", winrate: "62.8%", matches: "658 - 389", tint: Color(hex: 0xe6ad5d), selected: false)
+                    ModeCard(title: "酒馆战棋", symbol: "crown.fill", winrate: "-", matches: "0 - 0", tint: Color(hex: 0xe6ad5d), foot: "0 次第一", selected: false)
+                    ModeCard(title: "对决模式", symbol: "figure.fencing", winrate: "43.8%", matches: "231 - 296", tint: Color(hex: 0xd98484), selected: false)
                 }
 
                 VStack(spacing: 0) {
@@ -194,7 +196,7 @@ private struct MatchStatsView: View {
                 .background(FS.surface.opacity(0.42), in: RoundedRectangle(cornerRadius: 8))
                 .overlay(RoundedRectangle(cornerRadius: 8).stroke(FS.line.opacity(0.7), lineWidth: 1))
 
-                Text("UI-only prototype · sample data from the Firestone Match stats reference screenshot")
+                Text("仅 UI 原型 · 示例数据来自 Firestone 对局统计参考截图")
                     .font(.system(size: 11))
                     .foregroundStyle(FS.textDim)
             }
@@ -206,11 +208,11 @@ private struct MatchStatsView: View {
 
     private var tableHeader: some View {
         HStack(spacing: 0) {
-            Text("Name").frame(width: 290, alignment: .leading)
-            Text("Winrate").frame(width: 140, alignment: .trailing)
-            Text("Total matches").frame(width: 180, alignment: .trailing)
-            Text("Wins").frame(width: 120, alignment: .trailing)
-            Text("Losses").frame(width: 120, alignment: .trailing)
+            Text("职业").frame(width: 290, alignment: .leading)
+            Text("胜率").frame(width: 140, alignment: .trailing)
+            Text("总场次").frame(width: 180, alignment: .trailing)
+            Text("胜场").frame(width: 120, alignment: .trailing)
+            Text("败场").frame(width: 120, alignment: .trailing)
         }
         .font(.system(size: 15, weight: .medium))
         .foregroundStyle(FS.text)
@@ -257,13 +259,13 @@ private struct ModeCard: View {
                 .frame(height: 70).frame(maxWidth: .infinity)
             HStack(alignment: .top, spacing: 10) {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("Winrate").font(.system(size: 12)).foregroundStyle(FS.textDim)
+                    Text("胜率").font(.system(size: 12)).foregroundStyle(FS.textDim)
                     Text(winrate).font(.system(size: 18, weight: .bold)).monospacedDigit()
                         .foregroundStyle(winrate == "-" ? FS.loss : (winrate.hasPrefix("5") || winrate.hasPrefix("6") ? FS.win : FS.loss))
                 }
                 Spacer(minLength: 0)
                 VStack(alignment: .trailing, spacing: 5) {
-                    Text("Matches").font(.system(size: 12)).foregroundStyle(FS.textDim)
+                    Text("对局").font(.system(size: 12)).foregroundStyle(FS.textDim)
                     Text(matches).font(.system(size: 14, weight: .semibold)).monospacedDigit().foregroundStyle(FS.text)
                     if let foot { Text(foot).font(.system(size: 12, weight: .semibold)).foregroundStyle(FS.win) }
                 }
@@ -279,8 +281,8 @@ private struct XPGraphMockView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                Text("XP Graph").font(.system(size: 30, weight: .bold)).foregroundStyle(FS.textBright)
-                Text("A UI-only placeholder route. The chart shape is mock data.")
+                Text("经验曲线").font(.system(size: 30, weight: .bold)).foregroundStyle(FS.textBright)
+                Text("仅 UI 的占位页面。图表形状为模拟数据。")
                     .foregroundStyle(FS.textDim)
                 HStack(alignment: .bottom, spacing: 12) {
                     ForEach(Array([18.0, 28, 24, 37, 46, 43, 58, 63, 70, 72, 69, 80].enumerated()), id: \.offset) { index, value in
@@ -310,7 +312,7 @@ private struct ModulePlaceholderView: View {
                     Text("/").foregroundStyle(FS.textDim)
                     Text(tab.title).font(.system(size: 20, weight: .medium)).foregroundStyle(FS.accent)
                     Spacer()
-                    Text("UI-only mock route").font(.system(size: 11, weight: .semibold))
+                    Text("仅 UI · 模拟路由").font(.system(size: 11, weight: .semibold))
                         .padding(.horizontal, 9).padding(.vertical, 4)
                         .background(FS.surfaceRaised, in: Capsule()).foregroundStyle(FS.textDim)
                 }
@@ -318,28 +320,28 @@ private struct ModulePlaceholderView: View {
                     .font(.system(size: 14)).foregroundStyle(FS.text).fixedSize(horizontal: false, vertical: true)
 
                 HStack(spacing: 12) {
-                    filterPill("All regions")
-                    filterPill("Last 30 days")
-                    filterPill("All classes")
+                    filterPill("全部地区")
+                    filterPill("最近 30 天")
+                    filterPill("全部职业")
                     Spacer()
                 }
 
                 HStack(spacing: 14) {
-                    Kpi(label: "Samples", value: "1,248")
-                    Kpi(label: "Winrate", value: "54.2%")
-                    Kpi(label: "Last updated", value: "Today")
+                    Kpi(label: "样本", value: "1,248")
+                    Kpi(label: "胜率", value: "54.2%")
+                    Kpi(label: "最后更新", value: "今天")
                 }
 
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Text(tab.title).font(.system(size: 17, weight: .semibold)).foregroundStyle(FS.textBright)
                         Spacer()
-                        Button("Refresh") { }.buttonStyle(.plain).foregroundStyle(FS.accent)
+                        Button("刷新") { }.buttonStyle(.plain).foregroundStyle(FS.accent)
                     }
                     ForEach(0..<4) { i in
                         HStack {
                             Circle().fill(FS.accent.opacity(0.35)).frame(width: 24, height: 24)
-                            Text("\(section.title) · \(tab.title) mock row \(i + 1)")
+                            Text("\(section.title) · \(tab.title) · 模拟行 \(i + 1)")
                                 .foregroundStyle(FS.text)
                             Spacer()
                             Text(["62.4%", "57.1%", "51.8%", "46.3%"][i]).monospacedDigit()
@@ -359,20 +361,20 @@ private struct ModulePlaceholderView: View {
 
     private var placeholderDescription: String {
         switch section {
-        case .constructed: "Deck list, stats and meta tabs from the UI reference. All rows and numbers on this screen are mock state."
-        case .battlegrounds: "Battlegrounds module shell with the 9 tabs shown in the 16.12.8 reference; the source enum's other personal/meta categories stay in the route map."
-        case .arena: "Arena runs, stats, tier list, card stats and high-win runs, with filters."
-        case .duels: "Duels tabs reconstructed from OCR: My runs, My decks, Heroes, Treasures and more."
-        case .tavernBrawl: "Single Meta page from the one Tavern Brawl reference screenshot."
-        case .mercenaries: "Mercenaries progression and team pages."
-        case .replays: "Replay list → match details → replay / stats tabs."
-        case .achievements: "Achievement categories, list and drill-down."
-        case .collection: "Cards, card backs, portraits, coins and packs tabs."
-        case .communities: "No gallery reference; route exists from source menu. No pixel-parity claim."
-        case .streams: "Live streams cards; counts are mock."
-        case .live: "Live overlay entry (UI-only preview)."
-        case .premium: "Premium Duels layout from the gallery; legacy page kept as deprecated."
-        case .login: "Account / login sheet mock."
+        case .constructed: "来自 UI 参考图的套牌列表、统计与环境标签页。此页所有行和数字均为模拟数据。"
+        case .battlegrounds: "酒馆战棋模块：按 16.12.8 参考图提供 9 个顶部标签页；源码枚举的其它个人/环境分类保留在路由表中。"
+        case .arena: "竞技场场次、统计、职业梯队、卡牌统计与高胜场次，带筛选。"
+        case .duels: "对决模式 标签页由 OCR 还原：我的场次、我的套牌、英雄、宝藏等。"
+        case .tavernBrawl: "乱斗模式仅有一张参考截图，因此只提供环境页面。"
+        case .mercenaries: "佣兵战纪进度与队伍页面。"
+        case .replays: "对局回放列表 → 对局详情 → 回放 / 统计标签页。"
+        case .achievements: "成就分类、列表与下钻。"
+        case .collection: "卡牌、卡背、英雄皮肤、幸运币与卡包标签页。"
+        case .communities: "图库没有参考截图；路由来自源码菜单，不声明像素一致。"
+        case .streams: "直播列表卡片；观众数为模拟数据。"
+        case .live: "实时浮层入口（仅 UI 预览）。"
+        case .premium: "会员对决页面来自图库；旧页面标记为已弃用。"
+        case .login: "账号 / 登录面板（模拟）。"
         case .general, .profile: ""
         }
     }
@@ -401,23 +403,23 @@ private struct SettingsMockView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text("Settings").font(.system(size: 32, weight: .bold)).foregroundStyle(FS.textBright)
-                Text("UI-only mock controls. Nothing here changes the system or the game.")
+                Text("设置").font(.system(size: 32, weight: .bold)).foregroundStyle(FS.textBright)
+                Text("仅 UI 的模拟控件，不会修改系统或游戏。")
                     .foregroundStyle(FS.textDim)
                 VStack(alignment: .leading, spacing: 14) {
-                    Toggle("Group by zone", isOn: $grouped)
-                    Toggle("Show unknown cards", isOn: .constant(true))
+                    Toggle("按区域分组", isOn: $grouped)
+                    Toggle("显示未知卡牌", isOn: .constant(true))
                     HStack {
-                        Text("Overlay opacity")
+                        Text("浮层不透明度")
                         Slider(value: $opacity, in: 0.55...1.0).frame(width: 300)
                         Text("\(Int(opacity * 100))%").monospacedDigit().foregroundStyle(FS.accent)
                     }
                     HStack {
-                        Text("Language").foregroundStyle(FS.text)
+                        Text("语言").foregroundStyle(FS.text)
                         Spacer()
-                        Text("English (mock)").foregroundStyle(FS.accent)
+                        Text("简体中文（模拟）").foregroundStyle(FS.accent)
                     }
-                    Button("Reset defaults") { }.buttonStyle(.borderedProminent).tint(FS.accentDeep)
+                    Button("恢复默认") { }.buttonStyle(.borderedProminent).tint(FS.accentDeep)
                 }
                 .padding(20).background(FS.surface.opacity(0.55), in: RoundedRectangle(cornerRadius: 10))
                 .overlay(RoundedRectangle(cornerRadius: 10).stroke(FS.line, lineWidth: 1))

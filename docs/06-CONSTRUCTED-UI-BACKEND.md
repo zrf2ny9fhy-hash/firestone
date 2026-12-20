@@ -46,3 +46,7 @@
 - Fixed a real layout bug found by screenshot: Games and Cards columns collided (“GamesCards”); added 18px spacer and rebalanced column widths.
 - Screenshot hooks: `--meta-id m01`. Screens: `10-constructed-meta-decks.png`, `11-constructed-meta-detail.png`.
 - Backend self-test now also covers: meta reload=6, Warrior=4, Rainbow Mage=1, 3000 games=2, conservative sort ascending.
+
+## Stats slice
+
+See `07-STATS-AND-ZH-LOCALIZATION.md`: Constructed Stats backend + Overview/Matchups views; Chinese UI localization applied to all implemented screens.
