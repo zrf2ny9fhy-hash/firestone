@@ -483,7 +483,7 @@ struct LiveWidget: View {
         if own {
             title = match.displayNames[player] ?? "Player"
         } else if let cls = match.classes[player], !cls.isEmpty {
-            title = "Opponent · \(refClassLabel(cls))"
+            title = refClassLabel(cls)
         } else if let name = match.displayNames[player] {
             title = "Opponent · \(name)"
         } else if let accountID = match.accountIDs[player] {
