@@ -15,7 +15,7 @@ struct ConstructedDecksView: View {
 
     private var decksPage: some View {
         VStack(alignment: .leading, spacing: 14) {
-            filters
+            filters.zIndex(100)
             if backend.isLoading {
                 VStack(spacing: 10) { ProgressView(); Text("Loading decks…").foregroundStyle(FS.textDim) }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -65,7 +65,7 @@ final class ConstructedBackend: ObservableObject {
     }
 
     var filteredDecks: [DeckSummary] {
-        let hasActiveFilter = formatFilter != "All formats" || timeFilter != "All time" || rankFilter != "All ranks"
+        let needsStats = timeFilter != "All time" || rankFilter != "All ranks"
         return decks.filter { deck in
             let formatOK = formatFilter == "All formats" || deck.format == formatFilter
             let rankOK = rankFilter == "All ranks" || deck.rank == rankFilter
@@ -79,9 +79,9 @@ final class ConstructedBackend: ObservableObject {
                 || deck.deckName.localizedCaseInsensitiveContains(query)
                 || deck.archetype.localizedCaseInsensitiveContains(query)
                 || deck.heroClass.localizedCaseInsensitiveContains(query)
-            // With a filter selected, only decks that actually have recorded stats in
-            // that statistics bucket (format/time/rank) are shown.
-            let statsOK = !hasActiveFilter || statTotals(for: deck) != nil
+            // Format is an intrinsic deck property: Standard/Wild/Twist classification
+            // does not require the deck to have recorded games. Time/rank are stats-based.
+            let statsOK = !needsStats || statTotals(for: deck) != nil
             return formatOK && rankOK && timeOK && searchOK && statsOK
         }
     }

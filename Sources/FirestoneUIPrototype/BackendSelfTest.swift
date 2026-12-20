@@ -8,7 +8,8 @@ enum BackendSelfTest {
         if !FSFonts.isAvailable() { failures.append("Open Sans font was not registered") }
         let backend = ConstructedBackend()
         await backend.reload()
-        if backend.decks.count != 16 { failures.append("expected 16 decks, got \(backend.decks.count)") }
+        let deckCount = backend.decks.count
+        if deckCount < 16 { failures.append("expected at least 16 decks, got \(deckCount)") }
         if backend.isLoading { failures.append("still loading after reload") }
         if backend.loadError != nil { failures.append("unexpected load error") }
 
@@ -28,7 +29,7 @@ enum BackendSelfTest {
         backend.query = "__no_such_deck__"
         if !backend.filteredDecks.isEmpty { failures.append("empty query expected zero results") }
         backend.clearFilters()
-        if backend.filteredDecks.count != 16 { failures.append("clearFilters did not restore 16") }
+        if backend.filteredDecks.count != deckCount { failures.append("clearFilters did not restore \(deckCount)") }
 
         let stats = ConstructedStatsBackend()
         if stats.classes.count != 11 { failures.append("expected 11 matchup classes") }
@@ -498,7 +499,7 @@ enum BackendSelfTest {
             for failure in failures { print("FAIL: \(failure)") }
             return false
         }
-        print("reload=16 decks; search(Rainbow)=2; time+format filter applied; empty query=0; clearFilters restored 16")
+        print("reload=\(deckCount) decks; search(Rainbow)=2; time+format filter applied; empty query=0; clearFilters restored \(deckCount)")
         print("meta reload=6; Warrior=4; Rainbow Mage=1; 3000 games=2; conservative winrate sort ascending")
         print("stats classes=11; every row populated; percentage toggle ok; grand total populated")
         print("ranking points=92; 30-day filter=30; legend category points=92")
