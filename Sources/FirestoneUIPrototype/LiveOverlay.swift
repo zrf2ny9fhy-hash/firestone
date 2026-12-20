@@ -157,6 +157,7 @@ final class LiveOverlay: ObservableObject {
                 record = TrackerStatDatabase.shared.finishLive(key:key,deck:deck,won:won,
                     opponent:match.classes[3-me],turns:match.turn,duration:match.duration,first:match.firstPlayer.map { $0 == me },decisions:match.decisions)
                 confirmed = false
+                rates = TrackerStatDatabase.shared.openingRates(deckID:deck.id)
                 updatePreview()
             }
             return
@@ -747,7 +748,9 @@ struct LiveWidget: View {
     @ViewBuilder private var center: some View {
         if match.phase == .mulligan {
             VStack(spacing:4) {
-                Text(slot == 1 ? "Deck mulligan overview" : "Starting Hand · Personal history").foregroundStyle(FS.accent)
+                let samples = model.rates.values.map(\.games).max() ?? 0
+                Text(slot == 1 ? "Deck mulligan overview" : "Starting Hand · Personal history" + (samples > 0 ? " · \(samples) 局" : ""))
+                    .foregroundStyle(FS.accent)
                     .frame(maxWidth:.infinity).contentShape(Rectangle()).gesture(drag)
                 HStack {
                     ForEach(0..<3,id:\.self) { i in
