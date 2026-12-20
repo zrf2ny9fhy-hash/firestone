@@ -14,6 +14,7 @@ struct ReplaysListView: View {
                 Toggle("Use class icons", isOn: $backend.useClassIcons).toggleStyle(.switch).tint(FS.lineStrong).controlSize(.small)
                     .font(FSFont.ui(13)).foregroundStyle(FS.text)
             }
+.zIndex(100)
             if backend.isLoading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
             else {
                 FSPageScroll {

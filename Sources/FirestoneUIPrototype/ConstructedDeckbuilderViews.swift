@@ -82,6 +82,7 @@ struct ConstructedDeckbuilderView: View {
                 .background(FS.background.opacity(0.45), in: RoundedRectangle(cornerRadius: 3))
                 .overlay(RoundedRectangle(cornerRadius: 3).stroke(FS.line, lineWidth: 1))
         }
+.zIndex(100)
         .zIndex(1000)
     }
 
@@ -109,6 +110,7 @@ struct ConstructedDeckbuilderView: View {
             FSFilterMenu(selection: $backend.tribeFilter, options: backend.tribeOptions, width: 112)
             FSFilterMenu(selection: $backend.costFilter, options: backend.costOptions, width: 92)
         }
+.zIndex(100)
         .zIndex(1000)
     }
 

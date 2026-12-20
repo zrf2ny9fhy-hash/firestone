@@ -12,6 +12,7 @@ struct BattlegroundsRatingView: View {
                 Text(backend.peakLabel).font(FSFont.ui(12)).foregroundStyle(FS.textDim)
                 Text(backend.currentLabel).font(FSFont.ui(12, weight: .semibold)).foregroundStyle(FS.accent)
             }
+.zIndex(100)
             Text("MMR / Matches").font(FSFont.ui(12)).foregroundStyle(FS.textDim)
             if backend.isLoading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
             else {

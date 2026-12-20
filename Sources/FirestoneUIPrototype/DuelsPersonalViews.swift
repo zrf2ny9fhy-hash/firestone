@@ -19,6 +19,7 @@ struct DuelsRunsView: View {
                 FSFilterMenu(selection: $backend.runTime, options: backend.timeOptions, width: 135)
                 Spacer()
             }
+.zIndex(100)
             if backend.isLoading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
             else {
                 FSPageScroll {
@@ -124,6 +125,7 @@ struct DuelsDecksView: View {
                 FSFilterMenu(selection: $backend.deckSort, options: backend.deckSortOptions, width: 120)
                 Spacer()
             }
+.zIndex(100)
             if backend.isLoading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
             else {
                 FSPageScroll {
@@ -175,6 +177,7 @@ struct DuelsDeckDetailView: View {
                 FSFilterMenu(selection: $backend.deckTime, options: backend.timeOptions, width: 130)
                 Spacer()
             }
+.zIndex(100)
             HStack(spacing: 18) {
                 deckModeButton("Starter deck")
                 deckModeButton("Final deck")

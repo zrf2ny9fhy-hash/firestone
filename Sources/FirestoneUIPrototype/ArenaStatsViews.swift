@@ -10,6 +10,7 @@ struct ArenaStatsView: View {
                 Spacer()
                 Toggle("Show as %", isOn: $backend.showAsPercent).toggleStyle(.switch).tint(Color(hex: 0x841063)).controlSize(.small)
             }
+.zIndex(100)
             if backend.isLoading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
             else {
                 FSPageScroll {

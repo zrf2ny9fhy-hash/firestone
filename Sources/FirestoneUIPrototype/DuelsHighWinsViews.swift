@@ -26,6 +26,7 @@ struct DuelsHighWinsView: View {
                 FSFilterMenu(selection: $backend.passivesFilter, options: backend.passivesOptions, width: 120)
                 Spacer(minLength: 0)
             }
+.zIndex(100)
             HStack(spacing: 5) {
                 Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(FS.accent)
                 TextField("Search decks...", text: $backend.query).textFieldStyle(.plain).font(FSFont.ui(13)).foregroundStyle(FS.textBright)

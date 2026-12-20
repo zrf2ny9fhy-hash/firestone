@@ -73,6 +73,7 @@ struct ReferenceCardLibraryView: View {
                     .background(Color.white.opacity(0.08)).overlay(Rectangle().stroke(Color(hex: 0x841063), lineWidth: 1))
                 Spacer(minLength: 0)
             }
+.zIndex(100)
             HStack(spacing: 6) {
                 Text("\(backend.cardFormat) Card Library").font(FSFont.ui(20, weight: .medium)).foregroundStyle(FS.accent)
                 Text(verbatim: "\(refNumber(backend.filteredCards.count)) of \(refNumber(backend.cardModeTotal))").font(FSFont.ui(13)).monospacedDigit().foregroundStyle(FS.textDim)
@@ -198,6 +199,7 @@ struct ReferenceHeroLibraryView: View {
                     }.padding(.horizontal, 8).frame(width: 200, height: 30)
                         .background(Color.white.opacity(0.08)).overlay(Rectangle().stroke(Color(hex: 0x841063), lineWidth: 1))
                 }
+.zIndex(100)
                 Text("Filters: battlegroundsHero == true · hero power via tags.HERO_POWER").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
                 FSPageScroll {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 10) {
@@ -264,6 +266,7 @@ struct ReferenceTrinketLibraryView: View {
                     }.padding(.horizontal, 8).frame(width: 200, height: 30)
                         .background(Color.white.opacity(0.08)).overlay(Rectangle().stroke(Color(hex: 0x841063), lineWidth: 1))
                 }
+.zIndex(100)
                 Text("TYPE Battleground_trinket · LESSER_TRINKET 200 / GREATER_TRINKET 220 · current pool isBaconPool 241").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
                 FSPageScroll {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 10) {
@@ -320,6 +323,7 @@ struct ReferenceMinionLibraryView: View {
                     }.padding(.horizontal, 8).frame(width: 180, height: 30)
                         .background(Color.white.opacity(0.08)).overlay(Rectangle().stroke(Color(hex: 0x841063), lineWidth: 1))
                 }
+.zIndex(100)
                 Text("TYPE Minion · techLevel tier 1–7 · current pool isBaconPool 453 · all tiered minions 1913").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
                 FSPageScroll {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 8) {

@@ -116,6 +116,7 @@ struct AchievementsListView: View {
                     }.frame(width: 100, height: 5)
                 }.frame(width: 175)
             }
+.zIndex(100)
             if backend.isLoading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
             else {
                 FSPageScroll {

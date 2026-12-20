@@ -13,6 +13,7 @@ struct BattlegroundsCardsView: View {
                 menu($backend.rank, backend.rankOptions, 100)
                 Spacer()
             }
+.zIndex(100)
             HStack(spacing: 8) {
                 Text("Search card...").font(FSFont.ui(12)).foregroundStyle(FS.textDim)
                 TextField("", text: $backend.query).textFieldStyle(.plain).font(FSFont.ui(13)).foregroundStyle(FS.textBright)

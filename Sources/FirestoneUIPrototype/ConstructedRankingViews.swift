@@ -13,6 +13,7 @@ struct ConstructedRankingView: View {
                 Image(systemName: "questionmark.circle").foregroundStyle(FS.accent.opacity(0.8)).font(.system(size: 17))
                 Spacer()
             }
+.zIndex(100)
             if backend.isLoading {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {

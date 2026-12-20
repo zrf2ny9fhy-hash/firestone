@@ -69,6 +69,7 @@ struct ConstructedDecksView: View {
             Text("\(backend.filteredDecks.count) decks · " + filterSummary).font(FSFont.ui(12)).foregroundStyle(FS.textDim)
             Spacer()
         }
+.zIndex(100)
     }
 
     private var filterSummary: String {
@@ -198,6 +199,7 @@ private struct DeckDetailView: View {
                     Image(systemName: "questionmark.circle").font(.system(size: 15)).foregroundStyle(FS.accent)
                     Spacer()
                 }
+.zIndex(100)
                 HStack(alignment: .top, spacing: 14) {
                     leftColumn
                     rightColumn.frame(width: 300)

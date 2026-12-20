@@ -10,6 +10,7 @@ struct DuelsLeaderboardView: View {
                 FSFilterMenu(selection: $backend.leaderboardRank, options: backend.rankOptions, width: 130)
                 Spacer()
             }
+.zIndex(100)
             if backend.isLoading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
             else {
                 FSPageScroll {
@@ -57,12 +58,14 @@ struct DuelsHeroesView: View {
                 FSFilterMenu(selection: $backend.timeFilter, options: backend.timeOptions, width: 125)
                 Spacer()
             }
+.zIndex(100)
             HStack(spacing: 8) {
                 FSFilterMenu(selection: $backend.winrateMetric, options: backend.metricOptions, width: 150)
                 Spacer()
                 Toggle("Hide low data", isOn: $backend.hideLowData).toggleStyle(.switch).tint(FS.lineStrong).controlSize(.small)
                     .font(FSFont.ui(13)).foregroundStyle(FS.text)
             }
+.zIndex(100)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 0) {
                     Text("Card").frame(width: 360, alignment: .leading)
@@ -129,6 +132,7 @@ struct DuelsTreasuresView: View {
                 FSFilterMenu(selection: $backend.poolFilter, options: backend.poolOptions, width: 140)
                 Spacer()
             }
+.zIndex(100)
             HStack(spacing: 8) {
                 FSFilterMenu(selection: $backend.rankFilter, options: backend.rankOptions, width: 120)
                 FSFilterMenu(selection: $backend.timeFilter, options: backend.timeOptions, width: 125)
@@ -137,6 +141,7 @@ struct DuelsTreasuresView: View {
                 Toggle("Hide low data", isOn: $backend.hideLowData).toggleStyle(.switch).tint(FS.lineStrong).controlSize(.small)
                     .font(FSFont.ui(13)).foregroundStyle(FS.text)
             }
+.zIndex(100)
             HStack(spacing: 0) {
                 Text("Card").frame(width: 360, alignment: .leading)
                 Text("Winrate").frame(width: 160, alignment: .leading)

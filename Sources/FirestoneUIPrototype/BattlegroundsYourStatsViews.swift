@@ -13,6 +13,7 @@ struct BattlegroundsYourStatsView: View {
                 menu($backend.timeFilter, backend.timeOptions, 115)
                 Spacer()
             }
+.zIndex(100)
             if backend.isLoading {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {

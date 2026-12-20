@@ -11,6 +11,7 @@ struct ArenaTierListView: View {
                 Text("Last updated Less than an hour ago - Total games \(backend.totalGames)")
                     .font(FSFont.ui(12)).foregroundStyle(Color(hex: 0xce73b4))
             }
+.zIndex(100)
             if backend.isLoading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
             else { tierList }
         }

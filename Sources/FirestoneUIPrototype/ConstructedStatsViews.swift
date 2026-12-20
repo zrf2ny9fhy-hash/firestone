@@ -15,6 +15,7 @@ struct ConstructedStatsView: View {
                 modeButton(.overview, symbol: "eye.fill", help: "Overview")
                 modeButton(.matchups, symbol: "figure.fencing", help: "Matchups")
             }
+.zIndex(100)
 
             if backend.isLoading {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)

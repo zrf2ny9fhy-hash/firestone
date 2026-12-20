@@ -29,6 +29,7 @@ struct ArenaHighWinsView: View {
                 FSFilterMenu(selection: $backend.winsFilter, options: backend.winsOptions, width: 145)
                 Spacer()
             }
+.zIndex(100)
             if backend.isLoading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
             else {
                 FSPageScroll {

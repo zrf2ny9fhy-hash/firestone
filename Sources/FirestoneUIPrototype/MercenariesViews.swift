@@ -17,6 +17,7 @@ struct MercenariesProgressionView: View {
                 .background(Color.white.opacity(0.08))
                 .overlay(Rectangle().stroke(Color(hex: 0x841063), lineWidth: 1))
             }
+.zIndex(100)
             if backend.isLoading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
             else { progressionTable }
         }

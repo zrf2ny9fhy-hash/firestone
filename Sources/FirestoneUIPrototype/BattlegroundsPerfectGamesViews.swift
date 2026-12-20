@@ -14,6 +14,7 @@ struct BattlegroundsPerfectGamesView: View {
                 menu($backend.tribeFilter, backend.tribeOptions, 110)
                 Spacer()
             }
+.zIndex(100)
             if backend.isLoading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
             else { gameList }
         }

@@ -39,6 +39,7 @@ struct ConstructedMetaDecksView: View {
                     Text("Conservative winrate").font(FSFont.ui(13)).foregroundStyle(FS.textDim)
                 }.toggleStyle(.switch).tint(FS.accentDeep)
             }
+.zIndex(100)
             Text(backend.sourceLabel).font(FSFont.ui(11)).foregroundStyle(FS.textDim)
 
             if let error = backend.loadError {

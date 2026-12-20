@@ -263,37 +263,49 @@ final class LiveOverlay: ObservableObject {
             }
         }
         widgets = result
+        // Keyed by card id (not the localized name) so the subtitle survives zhCN naming.
         let effectSubtitles: [String: String] = [
-            "Prince Renathal": "Deck & Health 40",
-            "Lord Jaraxxus": "Inferno hero power",
-            "Ysera, Emerald Aspect": "Both +5 max Mana",
-            "Deepminer Brann": "Battlecries twice",
-            "Helya": "Endless plagues",
+            "REV_018": "套牌与生命值40",
+            "EX1_323": "地狱火英雄技能",
+            "EDR_000": "双方法力值上限+5",
+            "DEEP_020": "战吼触发两次",
+            "TTN_850": "无尽疫病",
+            "JAIL_430": "初始生命40 · 套牌20+20",
         ]
-        let fallbackNames: [String: String] = ["EX1_323": "Lord Jaraxxus"]
+        let fallbackNames: [String: String] = ["EX1_323": "加拉克苏斯大王"]
         func globalName(_ id: String) -> String { catalog[id]?.name ?? fallbackNames[id] ?? id }
         func globalText(_ c: RefCard?) -> String { refPlainText(c?.text).lowercased() }
-        func isGlobalEffect(_ c: RefCard?, _ name: String) -> Bool {
-            if effectSubtitles[name] != nil { return true }
+        func isGlobalEffect(_ id: String, _ c: RefCard?) -> Bool {
+            if effectSubtitles[id] != nil { return true }
             if let mech = c?.mechanics, mech.contains("START_OF_GAME") || mech.contains("START_OF_GAME_KEYWORD") { return true }
             let text = globalText(c)
             return text.contains("rest of the game") || text.contains("start of game")
                 || text.contains("starting health are 40") || text.contains("plagues they draw this game are unending")
-                || text.contains("battlecries") && text.contains("trigger twice")
+                || (text.contains("battlecries") && text.contains("trigger twice"))
+                || text.contains("在本局对战中") || text.contains("对战开始时")
+                || text.contains("初始生命值为40")
+                || (text.contains("战吼") && text.contains("两次"))
         }
         func global(_ who:Int) -> [TrackerGlobalEffectCardSeed] {
             var ids = m.played[who] ?? []
-            // Start-of-Game counters (Renathal, Ysera) never appear in "played"; take them
-            // from our own queued deck. The opponent's played list is all we can know for them.
+            // Start-of-Game counters never appear in "played" until drawn/cast. Take
+            // them from our queued deck, and — crucially for the opponent — from any
+            // revealed entity carrying START_OF_GAME (Power.log SHOW_ENTITY).
             if who == me, let deck = selected { ids += deck.cards.keys.sorted() }
+            for e in m.entities.values where e.owner == who && e.isCard && !e.card.isEmpty {
+                if let mech = catalog[e.card]?.mechanics,
+                   mech.contains("START_OF_GAME") || mech.contains("START_OF_GAME_KEYWORD") {
+                    ids.append(e.card)
+                }
+            }
             var seen = Set<String>()
             var out = [TrackerGlobalEffectCardSeed]()
             for id in ids where seen.insert(id).inserted {
                 let name = globalName(id)
                 let c = catalog[id]
-                guard isGlobalEffect(c, name) else { continue }
-                out.append(TrackerGlobalEffectCardSeed(id: id, label: name, effect: effectSubtitles[name], cardID: id,
-                                                       tooltip: refPlainText(c?.text) ?? effectSubtitles[name]))
+                guard isGlobalEffect(id, c) else { continue }
+                out.append(TrackerGlobalEffectCardSeed(id: id, label: name, effect: effectSubtitles[id], cardID: id,
+                                                       tooltip: refPlainText(c?.text) ?? effectSubtitles[id]))
             }
             return out.sorted { ($0.label, $0.cardID) < ($1.label, $1.cardID) }
         }
@@ -337,7 +349,10 @@ final class LiveOverlay: ObservableObject {
             }
             if slot == 3 { rect = area }
             if slot == 4 || slot == 5 {
-                rect = CGRect(x:area.midX+area.height*0.495-29,y:area.midY+(slot == 4 ? 27 : -101),width:58,height:70)
+                let delta = area.height * 0.24
+                rect = CGRect(x:area.midX+area.height*0.495-29,
+                              y:area.midY + (slot == 4 ? delta : -delta) - 35,
+                              width:58,height:70)
             }
             if slot == 6 { rect = CGRect(x:area.minX+w+15,y:area.maxY-470,width:227,height:420) }
             // Default battle layout: Counters panel sits to the left of the hero.
@@ -438,7 +453,10 @@ struct LiveWidget: View {
             } else if slot == 3 { markers }
             else if slot == 4 || slot == 5 {
                 if let me = match.me {
-                    TrackerBoardAttackWidget(value:match.attack(slot == 4 ? 3-me : me)).gesture(drag)
+                    TrackerBoardAttackWidget(value:match.attack(slot == 4 ? 3-me : me))
+                        .frame(width:58, height:70)
+                        .contentShape(Rectangle())
+                        .simultaneousGesture(drag)
                 }
             } else if slot == 6 {
                 if let me = match.me, let hero = match.hero(3-me), !hero.isEmpty {
@@ -759,7 +777,8 @@ struct LiveWidget: View {
                 let seconds = max(0,Int(ctx.date.timeIntervalSince(match.started)))
                 if let me = match.me {
                     let active = match.activePlayer
-                    TrackerTimerPanel(timer:.init(turn:match.turn,turnTime:clock(seconds),
+                    TrackerTimerPanel(timer:.init(turn:match.turn,
+                        turnTime:clock((match.elapsed[me] ?? 0) + (match.elapsed[3-me] ?? 0) + seconds),
                         playerName:match.displayNames[me] ?? "Player",
                         opponentName:match.displayNames[3-me] ?? match.accountIDs[3-me] ?? "Opponent",
                         playerTurnTime:active == me ? clock(seconds) : "–",

@@ -14,6 +14,7 @@ struct CollectionCardBacksView: View {
                     Rectangle().fill(FS.accent).frame(width: 110 * Double(backend.cardBackOwned) / Double(backend.cardBackTotal), height: 5)
                 }
             }
+.zIndex(100)
             if backend.isLoading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
             else {
                 FSPageScroll {
@@ -63,6 +64,7 @@ struct CollectionCoinsView: View {
                     Rectangle().fill(FS.accent).frame(width: 120 * Double(backend.coinOwned) / Double(backend.coinTotal), height: 5)
                 }
             }
+.zIndex(100)
             if backend.isLoading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
             else {
                 FSPageScroll {

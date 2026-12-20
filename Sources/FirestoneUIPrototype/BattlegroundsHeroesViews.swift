@@ -24,6 +24,7 @@ struct BattlegroundsHeroesView: View {
                 Spacer()
                 Toggle("True rank", isOn: $backend.trueRank).toggleStyle(.switch).tint(FS.accentDeep).controlSize(.small)
             }
+.zIndex(100)
             if backend.isLoading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
             else { heroList }
         }

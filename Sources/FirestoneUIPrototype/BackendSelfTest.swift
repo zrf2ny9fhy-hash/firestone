@@ -64,16 +64,16 @@ enum BackendSelfTest {
         await builderLib.loadIfNeeded(preferCachedUpdate: false)
         builder.configure(with: builderLib.cards)
         if builder.totalCount != 13 { failures.append("expected initial deckbuilder count 13, got \(builder.totalCount)") }
-        if builder.cardPool.count != 6012 { failures.append("deckbuilder full wild pool expected 6012, got \(builder.cardPool.count)") }
+        if builder.cardPool.count != 6470 { failures.append("deckbuilder full wild pool expected 6470, got \(builder.cardPool.count)") }
         if builder.heroClassOptions.count != 11 { failures.append("deckbuilder should offer 11 hero classes") }
-        if builder.availableCount != 1694 { failures.append("deckbuilder wild Death Knight+Neutral FFB expected 1694, got \(builder.availableCount)") }
+        if builder.availableCount != 1781 { failures.append("deckbuilder wild Death Knight+Neutral FFB expected 1781, got \(builder.availableCount)") }
         builder.format = "Standard"
-        if builder.availableCount != 404 { failures.append("deckbuilder standard DK+Neutral FFB expected 404, got \(builder.availableCount)") }
+        if builder.availableCount != 350 { failures.append("deckbuilder standard DK+Neutral FFB expected 350, got \(builder.availableCount)") }
         builder.selectHeroClass("Mage")
         if builder.totalCount != 0 { failures.append("switching to Mage should start an empty deck") }
-        if builder.availableCount != 432 { failures.append("deckbuilder standard Mage+Neutral expected 432, got \(builder.availableCount)") }
+        if builder.availableCount != 384 { failures.append("deckbuilder standard Mage+Neutral expected 384, got \(builder.availableCount)") }
         builder.format = "Wild"
-        if builder.availableCount != 1987 { failures.append("deckbuilder wild Mage+Neutral expected 2107, got \(builder.availableCount)") }
+        if builder.availableCount != 2098 { failures.append("deckbuilder wild Mage+Neutral expected 2098, got \(builder.availableCount)") }
         builder.selectHeroClass("Death Knight")
         if builder.totalCount != 13 { failures.append("returning to Death Knight did not restore 13 selected cards") }
         if builder.runes != ["Frost", "Frost", "Blood"] { failures.append("DK runes should derive from selected cards FFB") }
@@ -94,7 +94,7 @@ enum BackendSelfTest {
         if builder.totalCount != 0 { failures.append("deckbuilder clear failed") }
         if !builder.runes.isEmpty { failures.append("cleared DK deck must have no rune requirements") }
         if builder.displayRunes != ["", "", ""] { failures.append("cleared DK deck should show 3 empty rune slots") }
-        if builder.availableCount != 1776 { failures.append("empty-rune DK wild pool expected 1776, got \(builder.availableCount)") }
+        if builder.availableCount != 1882 { failures.append("empty-rune DK wild pool expected 1882, got \(builder.availableCount)") }
         builder.query = "叫嚣的中士"
         if builder.filteredCards.count != 1 { failures.append("deckbuilder must dedupe Abusive Sergeant reprints (got \(builder.filteredCards.count))") }
         if builder.filteredCards.first?.isStandard != true { failures.append("dedupe should keep standard/Core Abusive Sergeant") }
@@ -445,21 +445,21 @@ enum BackendSelfTest {
         let refLib = ReferenceLibraryBackend()
         await refLib.loadIfNeeded(preferCachedUpdate: false)
         if let err = refLib.errorMessage { failures.append("reference library: \(err)") }
-        if refLib.cards.count != 6012 { failures.append("reference cards expected 6012, got \(refLib.cards.count)") }
+        if refLib.cards.count != 6470 { failures.append("reference cards expected 6470, got \(refLib.cards.count)") }
         if BGHeroArtStore.heroImage(heroID: "BG22_HERO_007") == nil { failures.append("BG hero portrait art missing (BG22_HERO_007)") }
         if BGHeroArtStore.tribeImage("Beasts") == nil { failures.append("BG tribe art missing (Beasts)") }
         if refLib.supplementCards.count != 141 { failures.append("meta supplement expected 141, got \(refLib.supplementCards.count)") }
         if refLib.card(named: "Low Security Wing")?.id != "JAIL_987" { failures.append("meta supplement lookup missing Low Security Wing") }
         if refLib.card(named: "Static Shock")?.id != "TIME_218" || refLib.card(named: "Tiny Pal")?.id != "JAIL_458t4" { failures.append("meta supplement lookup ids wrong") }
-        if refLib.cards.filter({ $0.isStandard }).count != 1424 { failures.append("reference standard expected 1424") }
-        if refLib.cards.filter({ $0.isArena }).count != 1075 { failures.append("reference arena expected 1075") }
+        if refLib.cards.filter({ $0.isStandard }).count != 1326 { failures.append("reference standard expected 1326") }
+        if refLib.cards.filter({ $0.isArena }).count != 1181 { failures.append("reference arena expected 1181") }
         if refLib.heroes.count != 125 { failures.append("reference heroes expected 125") }
         if refLib.trinkets.count != 420 { failures.append("reference trinkets expected 420") }
         if refLib.minions.count != 1913 { failures.append("reference minions expected 1913") }
         if refLib.filteredMinions.count != 453 { failures.append("reference current minion pool expected 453") }
         if refLib.filteredTrinkets.count != 241 { failures.append("reference current trinket pool expected 241") }
         refLib.cardFormat = "Arena"
-        if refLib.filteredCards.count != 1075 { failures.append("reference Arena filter expected 1075") }
+        if refLib.filteredCards.count != 1181 { failures.append("reference Arena filter expected 1181") }
         refLib.cardFormat = "Wild"; refLib.cardQuery = "Flint Firearm"
         if refLib.filteredCards.count != 1 { failures.append("reference Flint search expected 1") }
         refLib.cardQuery = ""; refLib.cardFormat = "Standard"
@@ -531,8 +531,8 @@ enum BackendSelfTest {
         print("collection set index=44; mini flags; Titans=10; Flint detail; complete flags ok")
         print("collection extras: card backs 138/258; missing=120; coins=20 (14/20) ok")
         print("collection portraits groups=3 items=71; packs=52 groups=3 mainOnly ok")
-        print("reference library: cards 6012 / standard 1424 / arena 1075 / heroes 125 / trinkets 420 (current 241) / minions 1913 (current 453)")
-        print("live meta: 40 rows; Std 20 / Wild 20; deckbuilder pool 6012 (Std 1424); DK+Neutral FFB wild 1694; 11 classes + rune filter")
+        print("reference library: cards 6470 / standard 1326 / arena 1181 / heroes 125 / trinkets 420 (current 241) / minions 1913 (current 453)")
+        print("live meta: 40 rows; Std 20 / Wild 20; deckbuilder pool 6470 (Std 1326); DK+Neutral FFB wild 1781; 11 classes + rune filter")
         return true
     }
 }

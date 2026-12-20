@@ -27,6 +27,7 @@ struct BattlegroundsQuestsView: View {
                     .background(FS.background.opacity(0.35), in: RoundedRectangle(cornerRadius: 3))
                     .overlay(RoundedRectangle(cornerRadius: 3).stroke(FS.accent.opacity(0.5), lineWidth: 1))
             }
+.zIndex(100)
             if backend.mode == .quests { questTable } else { rewardTable }
         }
         .padding(.horizontal, 24).padding(.top, 2)

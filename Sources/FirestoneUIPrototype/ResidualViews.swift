@@ -92,6 +92,7 @@ struct BattlegroundsLeaderboardView: View {
                 Spacer()
                 FSFilterMenu(selection: $region, options: regions, width: 130)
             }
+.zIndex(100)
             Text("No gallery screenshot exists for this tab. Names and ratings are mock.").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
             FSPageScroll {
                 VStack(spacing: 2) {

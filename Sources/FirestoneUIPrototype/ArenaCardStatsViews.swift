@@ -19,6 +19,7 @@ struct ArenaCardStatsView: View {
                 .background(Color.white.opacity(0.08))
                 .overlay(Rectangle().stroke(Color(hex: 0x841063), lineWidth: 1))
             }
+.zIndex(100)
             Text("Last updated Less than an hour ago - Total games 553,255 · Total cards drafted \(backend.totalCardsDrafted)")
                 .font(FSFont.ui(12)).foregroundStyle(Color(hex: 0xce73b4))
                 .frame(maxWidth: .infinity, alignment: .trailing)
