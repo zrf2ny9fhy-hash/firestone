@@ -495,26 +495,25 @@ private struct TrackerSortHeading: View {
     }
 }
 
-struct TrackerMulliganHandCard: View {
+private struct TrackerMulliganHandCard: View {
     let item: TrackerMulliganRowSeed
     let isKept: Bool
     let cardID: String?
     let rarity: String?
-    var hasStats: Bool = true
 
     var body: some View {
         VStack(spacing: 2) {
             HStack(spacing: 0) {
                 VStack(spacing: 0) {
                     Text("Kept%").font(FSFont.ui(10)).foregroundStyle(TrackerColors.blue)
-                    Text(hasStats ? String(format: "%.1f%%", item.kept) : "—").font(FSFont.ui(12, weight: .semibold)).monospacedDigit()
-                        .foregroundStyle(hasStats ? (item.kept >= 50 ? TrackerColors.win : Color(hex: 0xEAD15D)) : TrackerColors.blue)
+                    Text(String(format: "%.1f%%", item.kept)).font(FSFont.ui(12, weight: .semibold)).monospacedDigit()
+                        .foregroundStyle(item.kept >= 50 ? TrackerColors.win : Color(hex: 0xEAD15D))
                 }.frame(maxWidth: .infinity)
                 Rectangle().fill(Color.white.opacity(0.12)).frame(width: 1, height: 26)
                 VStack(spacing: 0) {
                     Text("Impact").font(FSFont.ui(10)).foregroundStyle(TrackerColors.blue)
-                    Text(hasStats ? String(format: "%.2f", item.impact) : "—").font(FSFont.ui(12, weight: .semibold)).monospacedDigit()
-                        .foregroundStyle(hasStats ? (item.impact >= 0 ? TrackerColors.win : TrackerColors.loss) : TrackerColors.blue)
+                    Text(String(format: "%.2f", item.impact)).font(FSFont.ui(12, weight: .semibold)).monospacedDigit()
+                        .foregroundStyle(item.impact >= 0 ? TrackerColors.win : TrackerColors.loss)
                 }.frame(maxWidth: .infinity)
             }
             .padding(.vertical, 3).frame(width: 166)

@@ -285,9 +285,8 @@ final class LiveOverlay: ObservableObject {
             var rect = CGRect(x:slot == 0 ? area.maxX-w-8 : area.minX+8, y:area.midY-h/2, width:w,height:h)
             if slot == 1 && !battle { rect.size.width = min(330,area.width*0.28) }
             if slot == 2 {
-                let mulliganHand = state.match.phase == .mulligan
-                let width = min(area.width-2*w-24, battle ? 300 : (mulliganHand ? 760 : 450))
-                let height: CGFloat = battle ? 105 : (mulliganHand ? 400 : 209)
+                let width = min(area.width-2*w-24, battle ? 300 : 450)
+                let height: CGFloat = battle ? 105 : 209
                 rect = CGRect(x:area.midX-width/2,y:battle ? area.minY+12 : area.maxY-height-32,width:width,height:height)
             }
             if slot == 3 { rect = area }
@@ -404,7 +403,6 @@ struct LiveWidget: View {
                     }.coordinateSpace(name:"liveSecrets").simultaneousGesture(drag)
                 }
             }
-            else if slot == 2 && match.phase == .mulligan { mulliganHandView }
             else if slot == 2 || (slot == 1 && match.phase == .mulligan) { center }
             else if slot < 2 { column.padding(.horizontal, 12) }
         }
@@ -663,23 +661,6 @@ struct LiveWidget: View {
             result.append(.init(id:title,label:title,total:cards.count,cards:rows,shaded:key=="GRAVEYARD",showTotal:true))
         }
         return result
-    }
-
-    @ViewBuilder private var mulliganHandView: some View {
-        let ids = match.opening.sorted { $0.key < $1.key }.map(\.value)
-        HStack(alignment: .top, spacing: 10) {
-            ForEach(Array(ids.enumerated()), id: \.offset) { _, id in
-                let ref = model.catalog[id]
-                let rate = model.rates[id]
-                TrackerMulliganHandCard(
-                    item: TrackerMulliganRowSeed(name: ref?.name ?? id, cost: ref?.cost ?? 0,
-                                                 kept: rate?.kept ?? 0, impact: rate?.impact ?? 0),
-                    isKept: true, cardID: id, rarity: ref?.rarity, hasStats: rate != nil)
-            }
-        }
-        .padding(8)
-        .background(TrackerColors.panel.opacity(0.94))
-        .simultaneousGesture(drag)
     }
 
     @ViewBuilder private var center: some View {
