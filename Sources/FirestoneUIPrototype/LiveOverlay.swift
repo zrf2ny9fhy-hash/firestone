@@ -34,6 +34,7 @@ final class LiveOverlay: ObservableObject {
     @Published var hidden = Set<Int>()
     // NOT @Published: dragging updates this on every mouse move. Publishing caused every
     // LiveWidget (both columns + every circle) to re-evaluate on each move -> visible lag.
+    static let columnGutter: CGFloat = 12
     var positions = [Int:CGPoint]()
     /// The currently dragged panel: present() must not reset its frame while the gesture
     /// is moving the NSWindow directly (otherwise the 0.5s loop fights the drag -> jitter).
@@ -280,7 +281,9 @@ final class LiveOverlay: ObservableObject {
             let w = min(250,max(175,area.width*0.18))
             let h = min(790,area.height*0.79)
             let anchor = positions[slot] ?? .zero
-            var rect = CGRect(x:slot == 0 ? area.maxX-w-8 : area.minX+8, y:area.midY-h/2, width:w,height:h)
+            let gutter: CGFloat = (slot < 2 && !(slot == 1 && state.match.phase == .mulligan)) ? Self.columnGutter : 0
+            var rect = CGRect(x:slot == 0 ? area.maxX-w-8-gutter : area.minX+8-gutter,
+                              y:area.midY-h/2, width:w+gutter*2, height:h)
             if slot == 1 && !battle { rect.size.width = min(330,area.width*0.28) }
             if slot == 2 {
                 let width = min(area.width-2*w-24, battle ? 300 : 450)
@@ -402,7 +405,7 @@ struct LiveWidget: View {
                 }
             }
             else if slot == 2 || (slot == 1 && match.phase == .mulligan) { center }
-            else if slot < 2 { column }
+            else if slot < 2 { column.padding(.horizontal, LiveOverlay.columnGutter) }
         }
         .foregroundStyle(TrackerColors.blue)
         .font(FSFont.ui(12,weight:.semibold))
