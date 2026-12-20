@@ -3,8 +3,26 @@ import SwiftUI
 
 enum TrackerPhase: String {
     case chooseDeck
+    case deckSelect
     case mulligan
     case battle
+}
+
+struct TrackerDeckSelectChoiceSeed: Codable, Identifiable, Hashable {
+    let id: String
+    let name: String
+    let heroClass: String
+    let isSelected: Bool
+}
+
+/// Data for the Hearthstone ladder "选择套牌" screen (Standard / Legend in the fixture).
+struct TrackerDeckSelectSeed: Codable, Hashable {
+    let mode: String
+    let rank: String
+    let rankStars: Int?
+    let seasonWins: Int?
+    let seasonGoal: Int?
+    let choices: [TrackerDeckSelectChoiceSeed]
 }
 
 enum TrackerMarker: String {
@@ -180,6 +198,7 @@ struct TrackerLocalData: Codable, Hashable {
     let source: String
     let mulligan: TrackerMulliganSeed
     let battle: TrackerBattleSeed
+    let deckSelect: TrackerDeckSelectSeed?
 }
 
 /// Local data port. A future live/event-stream source can implement the same `load()` contract.
@@ -243,6 +262,7 @@ final class ConstructedTrackerBackend: ObservableObject {
         if let i = args.firstIndex(of: "--tracker-phase"), args.indices.contains(i + 1) {
             switch args[i + 1] {
             case "select", "choose": phaseArg = .chooseDeck
+            case "deckselect", "deck-select", "preselect": phaseArg = .deckSelect
             case "mulligan", "starting-hand": phaseArg = .mulligan
             case "battle", "match": phaseArg = .battle
             default: break
@@ -312,6 +332,7 @@ final class ConstructedTrackerBackend: ObservableObject {
         }
     }
 
+    func showDeckSelectPreview() { phase = .deckSelect }
     func backToChooseDeck() { phase = .chooseDeck }
     func backToMulligan() { phase = .mulligan }
 }

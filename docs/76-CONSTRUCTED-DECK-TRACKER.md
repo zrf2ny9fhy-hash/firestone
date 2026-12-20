@@ -129,3 +129,12 @@ swift run FirestoneUIPrototype --backend-self-test
 - Secret helper detail is vertically centered dynamically: GeometryReader measures detailHeight (408) → offset y = activeRowMidY − detailHeight/2; x=150. MyDecks store docs at 80.
 
 - MyDecks statistics now dimension-filtered: match_results table (per game, played_at), filteredTotals(mode, days, rank); DeckSummaryCard/Detail use backend.statTotals(for:) instead of deck.totalGames/winRate.
+
+
+## Hearthstone ladder deck-select plugin page (143)
+- New phase `deckSelect` / view `TrackerDeckSelectView.swift`; CLI `--tracker-phase deckselect`.
+- Shows HEARTHSTONE · DECK SELECT · Standard Ladder, RANK · LEGEND, 4 choices (Blood of the Old Gods / Custom Demon Hunter / Custom Rogue selected / Custom Druid 2), selected deck panel, 5 stars Legend, Season wins 966/1000, START button.
+- `TrackerLocalData.deckSelect` fixture added.
+- Visible entry on Choose Your Deck: `Deck Select preview · Standard / Legend · Hearthstone ladder screen` button.
+- `HearthstonePresence.isRunning()` probe: on startup in Tracker (no explicit --tracker-phase) if Hearthstone is running, auto-switch from chooseDeck to deckSelect. First-pass window/process trigger only — screen-content OCR not yet implemented.
+- Cause of prior no-reaction: the 143 build had not been installed (only swift build); install-app.sh now applied.

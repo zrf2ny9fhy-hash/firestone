@@ -661,5 +661,38 @@
     }
    ]
   }
+ },
+ "deckSelect": {
+  "mode": "Standard",
+  "rank": "Legend",
+  "rankStars": 5,
+  "seasonWins": 966,
+  "seasonGoal": 1000,
+  "choices": [
+   {
+    "id": "c1",
+    "name": "Blood of the Old Gods",
+    "heroClass": "Warrior",
+    "isSelected": false
+   },
+   {
+    "id": "c2",
+    "name": "Custom Demon Hunter",
+    "heroClass": "Demon Hunter",
+    "isSelected": false
+   },
+   {
+    "id": "c3",
+    "name": "Custom Rogue",
+    "heroClass": "Rogue",
+    "isSelected": true
+   },
+   {
+    "id": "c4",
+    "name": "Custom Druid 2",
+    "heroClass": "Druid",
+    "isSelected": false
+   }
+  ]
  }
 }

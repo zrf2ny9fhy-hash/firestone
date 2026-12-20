@@ -42,9 +42,17 @@ struct ConstructedTrackerView: View {
         ZStack {
             switch tracker.phase {
             case .chooseDeck:
-                TrackerChooseDeckView(decks: constructed.decks) { deck in
+                TrackerChooseDeckView(decks: constructed.decks, onOpenDeckSelect: { tracker.showDeckSelectPreview() }) { deck in
                     tracker.chooseDeck(deck)
                 }
+            case .deckSelect:
+                if let data = tracker.data, let state = data.deckSelect {
+                    TrackerDeckSelectView(state: state) { choice in
+                        if let d = constructed.decks.first(where: { $0.deckName.localizedCaseInsensitiveContains(choice.name) || $0.heroClass == choice.heroClass }) {
+                            tracker.chooseDeck(d)
+                        }
+                    }
+                } else { trackerLoadingView }
             case .mulligan:
                 if let deck = tracker.selectedDeck, let data = tracker.data {
                     TrackerMulliganView(deck: deck, state: data.mulligan, record: tracker.record) {
@@ -78,6 +86,16 @@ struct ConstructedTrackerView: View {
             await constructed.loadIfNeeded()
             await refLib.loadIfNeeded()
             tracker.boot(decks: constructed.decks)
+            // First-pass Hearthstone presence auto-switch. Do not override an explicit
+            // --tracker-phase CLI navigation.
+            if !CommandLine.arguments.contains("--tracker-phase") {
+                for _ in 0..<15 {
+                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                    if tracker.phase == .chooseDeck, HearthstonePresence.isRunning() {
+                        tracker.showDeckSelectPreview(); break
+                    }
+                }
+            }
         }
     }
 
@@ -93,6 +111,7 @@ struct ConstructedTrackerView: View {
 
 private struct TrackerChooseDeckView: View {
     let decks: [DeckSummary]
+    let onOpenDeckSelect: () -> Void
     let onPick: (DeckSummary) -> Void
     @State private var query: String = {
         let a = CommandLine.arguments
@@ -125,6 +144,13 @@ private struct TrackerChooseDeckView: View {
                 Text("Standard & Wild · Constructed deck tracker")
                     .font(FSFont.ui(13, weight: .medium)).foregroundStyle(FS.text)
                 searchBar
+                Button(action: onOpenDeckSelect) {
+                    Label("Deck Select preview  ·  Standard / Legend  ·  Hearthstone ladder screen", systemImage: "rectangle.on.rectangle")
+                        .font(FSFont.ui(11, weight: .semibold)).foregroundStyle(FS.accent)
+                        .padding(.horizontal, 10).padding(.vertical, 4)
+                        .background(Color(hex: 0x0B0D24).opacity(0.75), in: Capsule())
+                        .overlay(Capsule().stroke(FS.accent.opacity(0.4), lineWidth: 1))
+                }.buttonStyle(.plain)
                 if let primary = filteredDecks.first {
                     HStack(spacing: 10) {
                         Label("Recognized mode: \(primary.format)", systemImage: "square.grid.2x2")
