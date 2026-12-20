@@ -63,7 +63,7 @@ enum BackendSelfTest {
         await builderLib.loadIfNeeded(preferCachedUpdate: false)
         builder.configure(with: builderLib.cards)
         if builder.totalCount != 13 { failures.append("expected initial deckbuilder count 13, got \(builder.totalCount)") }
-        if builder.cardPool.count != 6010 { failures.append("deckbuilder full wild pool expected 6010, got \(builder.cardPool.count)") }
+        if builder.cardPool.count != 6012 { failures.append("deckbuilder full wild pool expected 6012, got \(builder.cardPool.count)") }
         if builder.heroClassOptions.count != 11 { failures.append("deckbuilder should offer 11 hero classes") }
         if builder.availableCount != 1694 { failures.append("deckbuilder wild Death Knight+Neutral FFB expected 1694, got \(builder.availableCount)") }
         builder.format = "Standard"
@@ -444,13 +444,13 @@ enum BackendSelfTest {
         let refLib = ReferenceLibraryBackend()
         await refLib.loadIfNeeded(preferCachedUpdate: false)
         if let err = refLib.errorMessage { failures.append("reference library: \(err)") }
-        if refLib.cards.count != 6010 { failures.append("reference cards expected 6010, got \(refLib.cards.count)") }
+        if refLib.cards.count != 6012 { failures.append("reference cards expected 6012, got \(refLib.cards.count)") }
         if BGHeroArtStore.heroImage(heroID: "BG22_HERO_007") == nil { failures.append("BG hero portrait art missing (BG22_HERO_007)") }
         if BGHeroArtStore.tribeImage("Beasts") == nil { failures.append("BG tribe art missing (Beasts)") }
         if refLib.supplementCards.count != 141 { failures.append("meta supplement expected 141, got \(refLib.supplementCards.count)") }
         if refLib.card(named: "Low Security Wing")?.id != "JAIL_987" { failures.append("meta supplement lookup missing Low Security Wing") }
         if refLib.card(named: "Static Shock")?.id != "TIME_218" || refLib.card(named: "Tiny Pal")?.id != "JAIL_458t4" { failures.append("meta supplement lookup ids wrong") }
-        if refLib.cards.filter({ $0.isStandard }).count != 1422 { failures.append("reference standard expected 1422") }
+        if refLib.cards.filter({ $0.isStandard }).count != 1424 { failures.append("reference standard expected 1424") }
         if refLib.cards.filter({ $0.isArena }).count != 1075 { failures.append("reference arena expected 1075") }
         if refLib.heroes.count != 125 { failures.append("reference heroes expected 125") }
         if refLib.trinkets.count != 420 { failures.append("reference trinkets expected 420") }
@@ -530,8 +530,8 @@ enum BackendSelfTest {
         print("collection set index=44; mini flags; Titans=10; Flint detail; complete flags ok")
         print("collection extras: card backs 138/258; missing=120; coins=20 (14/20) ok")
         print("collection portraits groups=3 items=71; packs=52 groups=3 mainOnly ok")
-        print("reference library: cards 6010 / standard 1422 / arena 1075 / heroes 125 / trinkets 420 (current 241) / minions 1913 (current 453)")
-        print("live meta: 40 rows; Std 20 / Wild 20; deckbuilder pool 6010 (Std 1422); DK+Neutral FFB wild 1694; 11 classes + rune filter")
+        print("reference library: cards 6012 / standard 1424 / arena 1075 / heroes 125 / trinkets 420 (current 241) / minions 1913 (current 453)")
+        print("live meta: 40 rows; Std 20 / Wild 20; deckbuilder pool 6012 (Std 1424); DK+Neutral FFB wild 1694; 11 classes + rune filter")
         return true
     }
 }
