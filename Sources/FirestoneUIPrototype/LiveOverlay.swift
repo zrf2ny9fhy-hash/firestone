@@ -741,13 +741,17 @@ struct LiveWidget: View {
         if let me = match.me {
             GeometryReader { geo in
                 let hand = match.cards(3-me,"HAND")
-                let gap = min(geo.size.height*0.074,geo.size.width*0.38/CGFloat(max(1,hand.count)))
+                // Arrow-calibrated: bottom-left corners of the fan. Spacing scales with the
+                // measured fan width and the y baseline follows the fan's curved lower edge.
+                let gap = geo.size.width * 0.455 / CGFloat(max(1, hand.count))
                 ForEach(Array(hand.enumerated()),id:\.offset) { i,e in
                     let x = CGFloat(i)-CGFloat(hand.count-1)/2
+                    let markerX = geo.size.width * 0.5 + x * gap - gap * 0.5
+                    let markerY = geo.size.height * (0.119 + 0.0111 * x - 0.00495 * x * x)
                     Text(e.entered > 0 ? "\((e.entered+1)/2)" : "–")
                         .frame(width:23,height:23).background(TrackerColors.panel,in:Circle())
                         .overlay(Circle().stroke(TrackerColors.blue,lineWidth:1.5))
-                        .position(x:geo.size.width*0.5+x*gap-geo.size.height*0.074,y:geo.size.height*0.250+x*x*1.4)
+                        .position(x: markerX, y: markerY)
                 }
                 let board = match.cards(3-me,"PLAY").filter { $0.type == "MINION" }
                 ForEach(Array(board.enumerated()),id:\.offset) { i,e in
