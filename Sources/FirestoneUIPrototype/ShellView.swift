@@ -142,7 +142,7 @@ private struct TopTabs: View {
                         Button { store.selectTab(tab) } label: {
                             VStack(spacing: 7) {
                                 Text(tab.title)
-                                    .font(.system(size: 15, weight: selected ? .semibold : .regular))
+                                    .font(FSFont.ui(15, weight: selected ? .semibold : .regular))
                                     .foregroundStyle(selected ? FS.textBright : FS.textDim)
                                     .lineLimit(1)
                                 Rectangle()
@@ -253,7 +253,7 @@ private struct MatchStatsView: View {
             Text(row.wins).foregroundStyle(FS.win).frame(width: 120, alignment: .trailing)
             Text(row.losses).foregroundStyle(FS.loss).frame(width: 120, alignment: .trailing)
         }
-        .font(.system(size: 15).monospacedDigit())
+        .font(FSFont.ui(15).monospacedDigit())
         .padding(.horizontal, 20).frame(height: 45)
         .background(dark ? FS.surface.opacity(0.62) : Color.clear)
     }
