@@ -1274,8 +1274,7 @@ struct TrackerTimerPanel: View {
         VStack(spacing: 4) {
             HStack(spacing: 8) {
                 HStack(spacing: 4) {
-                    Text("Turn \(timer.turn)").font(FSFont.ui(13, weight: .semibold)).foregroundStyle(TrackerColors.blue)
-                    Text("· Round \(timer.roundNumber)").font(FSFont.ui(12, weight: .semibold)).foregroundStyle(TrackerColors.blue)
+                    Text("Turn \(timer.roundNumber)").font(FSFont.ui(13, weight: .semibold)).foregroundStyle(TrackerColors.blue)
                 }
                 Spacer(minLength: 0)
                 Text(timer.turnTime).font(FSFont.ui(13, weight: .semibold)).monospacedDigit().foregroundStyle(.white)
@@ -1285,27 +1284,32 @@ struct TrackerTimerPanel: View {
                 Text(timer.playerName).frame(width: 100, alignment: .leading).foregroundStyle(.white)
                 Text(timer.opponentName).frame(width: 110, alignment: .trailing).foregroundStyle(.white).lineLimit(1)
             }.font(FSFont.ui(12, weight: .medium))
-            HStack {
+            HStack(alignment: .top, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(timer.playerTurnTime).font(FSFont.ui(13, weight: .semibold)).monospacedDigit().foregroundStyle(.white)
-                    GeometryReader { g in
-                        ZStack(alignment: timer.playerIsActive ? .leading : .trailing) {
-                            Capsule().fill(Color.white.opacity(0.2)).frame(height: 2)
-                            Capsule().fill(Color(hex: 0xF7A633)).frame(width: g.size.width * 0.33, height: 2)
-                        }
-                    }.frame(height: 3)
+                    timerProgressLine
                     Text(timer.playerTotalTime).font(FSFont.ui(12, weight: .semibold)).monospacedDigit().foregroundStyle(.white)
-                }
+                }.frame(maxWidth: .infinity, alignment: .leading)
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(timer.opponentTurnTime).font(FSFont.ui(13, weight: .semibold)).monospacedDigit().foregroundStyle(.white)
-                    Spacer().frame(height: 3)
+                    timerProgressLine
                     Text(timer.opponentTotalTime).font(FSFont.ui(12, weight: .semibold)).monospacedDigit().foregroundStyle(.white)
-                }
+                }.frame(maxWidth: .infinity, alignment: .trailing)
             }.frame(width: 212)
         }
         .padding(.horizontal, 12).padding(.vertical, 8).frame(width: 235)
         .background(Color(hex: 0x11142F).opacity(0.95), in: RoundedRectangle(cornerRadius: 9))
         .shadow(color: .black.opacity(0.6), radius: 6)
+    }
+
+    /// Each side has its own line, always drawn left-to-right (33% yellow).
+    private var timerProgressLine: some View {
+        GeometryReader { g in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.white.opacity(0.2)).frame(height: 2)
+                Capsule().fill(Color(hex: 0xF7A633)).frame(width: g.size.width * 0.33, height: 2)
+            }
+        }.frame(height: 3)
     }
 }
 

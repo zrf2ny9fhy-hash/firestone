@@ -718,7 +718,8 @@ struct LiveWidget: View {
                 if let me = match.me {
                     let active = match.activePlayer
                     TrackerTimerPanel(timer:.init(turn:match.turn,turnTime:clock(seconds),
-                        playerName:"Player",opponentName:"Opponent",
+                        playerName:match.displayNames[me] ?? "Player",
+                        opponentName:match.displayNames[3-me] ?? match.accountIDs[3-me] ?? "Opponent",
                         playerTurnTime:active == me ? clock(seconds) : "–",
                         opponentTurnTime:active == 3-me ? clock(seconds) : "–",
                         playerTotalTime:clock((match.elapsed[me] ?? 0)+(active == me ? seconds : 0)),
