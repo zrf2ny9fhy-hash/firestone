@@ -607,6 +607,16 @@ private struct TrackerBattleView: View {
         return TrackerCountersSeed(player: player, opponent: opponent)
     }
 
+    /// Keep the two tracker columns on one shared top baseline: after any column drag both
+    /// column offsets share the uppermost Y, and tiny horizontal drift snaps back to 0.
+    private func alignColumnTops() {
+        let top = min(opponentDrag.height, playerDrag.height)
+        opponentDrag.height = top
+        playerDrag.height = top
+        if abs(opponentDrag.width) < 12 { opponentDrag.width = 0 }
+        if abs(playerDrag.width) < 12 { playerDrag.width = 0 }
+    }
+
     private var highlightedNames: Set<String> {
         guard let activeName else { return [] }
         var names: Set<String> = [activeName.lowercased()]
@@ -631,13 +641,13 @@ private struct TrackerBattleView: View {
                                           topName: data.battle.timer.opponentName, highlightedNames: highlightedNames,
                                           focusRowKey: activeRowKey, onHover: rowHover, onTap: rowTap)
                             .frame(width: 256)
-                            .trackerDraggable(offset: $opponentDrag)
+                            .trackerDraggable(offset: $opponentDrag, onEnd: alignColumnTops)
                         Spacer(minLength: 10)
                         TrackerColumnView(side: data.battle.player, isPlayer: true, deck: deck, record: record,
                                           topName: deck.deckName, highlightedNames: highlightedNames,
                                           focusRowKey: activeRowKey, onHover: rowHover, onTap: rowTap)
                             .frame(width: 256)
-                            .trackerDraggable(offset: $playerDrag)
+                            .trackerDraggable(offset: $playerDrag, onEnd: alignColumnTops)
                     }
                     .padding(.horizontal, 8).padding(.top, 3)
 
@@ -1436,6 +1446,7 @@ private struct TrackerFreeDrag: ViewModifier {
     @Binding var offset: CGSize
     var xRange: ClosedRange<CGFloat> = -700...700
     var yRange: ClosedRange<CGFloat> = -560...560
+    var onEnd: (() -> Void)? = nil
     @State private var startOffset: CGSize?
 
     func body(content: Content) -> some View {
@@ -1450,14 +1461,14 @@ private struct TrackerFreeDrag: ViewModifier {
                         let y = min(max(start.height + value.translation.height, yRange.lowerBound), yRange.upperBound)
                         offset = CGSize(width: x, height: y)
                     }
-                    .onEnded { _ in startOffset = nil }
+                    .onEnded { _ in startOffset = nil; onEnd?() }
             )
     }
 }
 
 private extension View {
-    func trackerDraggable(offset: Binding<CGSize>) -> some View {
-        modifier(TrackerFreeDrag(offset: offset))
+    func trackerDraggable(offset: Binding<CGSize>, onEnd: (() -> Void)? = nil) -> some View {
+        modifier(TrackerFreeDrag(offset: offset, onEnd: onEnd))
     }
 }
 
