@@ -65,7 +65,7 @@ final class LiveOverlay: ObservableObject {
             while !Task.isCancelled {
                 if generation != library.dataGeneration || (catalog.isEmpty && library.data != nil) {
                     generation = library.dataGeneration
-                    catalog = Dictionary((library.data?.cards ?? []).map { ($0.id,$0) }, uniquingKeysWith: { a,_ in a })
+                    catalog = Dictionary(((library.data?.cards ?? []) + (library.data?.tokens ?? [])).map { ($0.id,$0) }, uniquingKeysWith: { a,_ in a })
                     objectWillChange.send()
                 }
                 if enabled, let next = await feed.poll(root: root) {

@@ -16,6 +16,7 @@ struct RefLibrary: Codable {
     let meta: RefMeta
     let setNames: [String: String]
     let cards: [RefCard]
+    var tokens: [RefCard]? = nil
     let heroes: [RefHero]
     let trinkets: [RefTrinket]
     let minions: [RefMinion]
@@ -202,6 +203,7 @@ final class ReferenceLibraryBackend: ObservableObject {
     }
 
     var cards: [RefCard] { data?.cards ?? [] }
+    var tokens: [RefCard] { data?.tokens ?? [] }
     var heroes: [RefHero] { data?.heroes ?? [] }
     var trinkets: [RefTrinket] { data?.trinkets ?? [] }
     var minions: [RefMinion] { data?.minions ?? [] }
@@ -283,6 +285,8 @@ extension ReferenceLibraryBackend {
     func card(named name: String) -> RefCard? {
         if let card = cards.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) { return card }
         if let card = cards.first(where: { $0.nameEN?.caseInsensitiveCompare(name) == .orderedSame }) { return card }
+        if let card = tokens.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) { return card }
+        if let card = tokens.first(where: { $0.nameEN?.caseInsensitiveCompare(name) == .orderedSame }) { return card }
         return supplementByName[name.lowercased()]
     }
 }
