@@ -18,6 +18,7 @@ struct FirestoneUIPrototypeApp: App {
     @StateObject private var arenaRuns = ArenaRunsBackend()
     @StateObject private var arenaStats = ArenaStatsBackend()
     @StateObject private var arenaTier = ArenaTierListBackend()
+    @StateObject private var arenaCards = ArenaCardStatsBackend()
 
     init() {
         FSFonts.registerAll()
@@ -53,6 +54,7 @@ struct FirestoneUIPrototypeApp: App {
                 .environmentObject(arenaRuns)
                 .environmentObject(arenaStats)
                 .environmentObject(arenaTier)
+                .environmentObject(arenaCards)
                 .frame(minWidth: 980, minHeight: 680)
                 .preferredColorScheme(.dark)
         }

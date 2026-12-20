@@ -161,6 +161,15 @@ enum BackendSelfTest {
         if arenaTier.tiers.first?.name != "Tier A" { failures.append("arena tier A missing") }
         if arenaTier.rows.first(where: { $0.heroClass == "Warlock" })?.winrate != 59.1 { failures.append("arena Warlock winrate changed") }
 
+        let arenaCards = ArenaCardStatsBackend()
+        if arenaCards.rows.count != 20 { failures.append("expected 20 arena card stats rows") }
+        if arenaCards.filteredRows.first?.name != "Drilly the Kid" { failures.append("arena card default sort should start with Drilly the Kid") }
+        arenaCards.query = "Rheastrasza"
+        if arenaCards.filteredRows.count != 1 { failures.append("arena card search expected 1") }
+        arenaCards.query = ""
+        arenaCards.sortBy(.pickRate6Plus)
+        if arenaCards.filteredRows.first?.name != "Crusty the Crustacean" { failures.append("arena card pick rate 6+ sort unexpected") }
+
         if !failures.isEmpty {
             for failure in failures { print("FAIL: \(failure)") }
             return false
@@ -179,6 +188,7 @@ enum BackendSelfTest {
         print("arena runs=5; past7=3; Rogue=1; expand toggle ok")
         print("arena stats rows=11; total games=2819; winrate sort first=Death Knight")
         print("arena tier list rows=11; 3 tiers; Tier A first; Warlock 59.1")
+        print("arena card stats rows=20; default first=Drilly; Rheastrasza search=1; 6+ sort ok")
         return true
     }
 }

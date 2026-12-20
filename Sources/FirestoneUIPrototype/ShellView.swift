@@ -61,6 +61,8 @@ struct ShellView: View {
             ArenaStatsView()
         } else if store.section == .arena && store.activeTabID == "class-tier-list" {
             ArenaTierListView()
+        } else if store.section == .arena && store.activeTabID == "card-stats" {
+            ArenaCardStatsView()
         } else if store.section == .general {
             SettingsMockView()
         } else {
@@ -147,7 +149,7 @@ private struct TopTabs: View {
                             VStack(spacing: 7) {
                                 Text(tab.title)
                                     .font(FSFont.ui(15, weight: selected ? .semibold : .regular))
-                                    .foregroundStyle(selected ? FS.textBright : FS.textDim)
+                                    .foregroundStyle(selected ? FS.accent : FS.tabInactive)
                                     .lineLimit(1)
                                 Rectangle()
                                     .fill(selected ? FS.accent : .clear)

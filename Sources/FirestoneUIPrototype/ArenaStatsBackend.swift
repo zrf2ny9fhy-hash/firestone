@@ -41,21 +41,25 @@ final class ArenaStatsBackend: ObservableObject {
 
     var sortedRows: [ArenaClassStats] {
         rows.sorted { a, b in
-            let result: Bool
+            let ascending: Bool
+            let equal: Bool
             switch sort {
-            case .heroClass: result = a.heroClass.localizedCaseInsensitiveCompare(b.heroClass) == .orderedAscending
-            case .runs: result = a.runs < b.runs
-            case .winsPerRun: result = a.winsPerRun < b.winsPerRun
-            case .gamesPlayed: result = a.gamesPlayed < b.gamesPlayed
-            case .winrate: result = a.winrate < b.winrate
-            case .winrateFirst: result = a.winrateFirst < b.winrateFirst
-            case .winrateCoin: result = a.winrateCoin < b.winrateCoin
-            case .timePlayed: result = a.timePlayedMinutes < b.timePlayedMinutes
+            case .heroClass:
+                return sortAscending
+                    ? a.heroClass.localizedCaseInsensitiveCompare(b.heroClass) == .orderedAscending
+                    : a.heroClass.localizedCaseInsensitiveCompare(b.heroClass) == .orderedDescending
+            case .runs: equal = a.runs == b.runs; ascending = a.runs < b.runs
+            case .winsPerRun: equal = a.winsPerRun == b.winsPerRun; ascending = a.winsPerRun < b.winsPerRun
+            case .gamesPlayed: equal = a.gamesPlayed == b.gamesPlayed; ascending = a.gamesPlayed < b.gamesPlayed
+            case .winrate: equal = a.winrate == b.winrate; ascending = a.winrate < b.winrate
+            case .winrateFirst: equal = a.winrateFirst == b.winrateFirst; ascending = a.winrateFirst < b.winrateFirst
+            case .winrateCoin: equal = a.winrateCoin == b.winrateCoin; ascending = a.winrateCoin < b.winrateCoin
+            case .timePlayed: equal = a.timePlayedMinutes == b.timePlayedMinutes; ascending = a.timePlayedMinutes < b.timePlayedMinutes
             }
-            return sortAscending ? result : !result
+            if equal { return a.heroClass.localizedCaseInsensitiveCompare(b.heroClass) == .orderedAscending }
+            return sortAscending ? ascending : !ascending
         }
     }
-
     func sortBy(_ column: ArenaStatsSort) {
         if sort == column { sortAscending.toggle() }
         else { sort = column; sortAscending = column == .heroClass }

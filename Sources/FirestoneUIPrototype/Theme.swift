@@ -12,19 +12,20 @@ extension Color {
 }
 
 enum FS {
-    static let background = Color(hex: 0x201018)
-    static let rail = Color(hex: 0x180A0D)
-    static let surface = Color(hex: 0x352126)
-    static let surfaceRaised = Color(hex: 0x422A2D)
-    static let line = Color(hex: 0x573A3D)
-    static let lineStrong = Color(hex: 0x735053)
-    static let accent = Color(hex: 0xe6ad5d)
+    static let background = Color(hex: 0x21141e)
+    static let rail = Color(hex: 0x1e0116)
+    static let surface = Color(hex: 0x39122e)
+    static let surfaceRaised = Color(hex: 0x5f0b47)
+    static let line = Color(hex: 0x4d2144)
+    static let lineStrong = Color(hex: 0x841063)
+    static let accent = Color(hex: 0xffb948)
     static let accentDeep = Color(hex: 0xd09010)
-    static let text = Color(hex: 0xd3bdaf)
-    static let textBright = Color(hex: 0xf2e4d7)
-    static let textDim = Color(hex: 0xb08d82)
+    static let text = Color(hex: 0xd9c3ab)
+    static let textBright = Color(hex: 0xf3dcc3)
+    static let textDim = Color(hex: 0xaa8da2)
     static let win = Color(hex: 0x8fcc7d)
     static let loss = Color(hex: 0xe47070)
+    static let tabInactive = Color(hex: 0xce73b4)
     static let liveRed = Color(hex: 0xdd4b3f)
 }
 
