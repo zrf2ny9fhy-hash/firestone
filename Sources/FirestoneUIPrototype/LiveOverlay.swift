@@ -424,7 +424,8 @@ struct LiveWidget: View {
         let totals = model.previewTotals
         return VStack(spacing: 0) {
             HStack(spacing: 5) {
-                Text("Deck's winrate").font(FSFont.ui(11, weight: .semibold)).foregroundStyle(TrackerColors.blue).lineLimit(1)
+                Text(deck.name).font(FSFont.ui(11, weight: .semibold)).foregroundStyle(TrackerColors.blue)
+                    .lineLimit(1).minimumScaleFactor(0.7)
                 Spacer(minLength: 0)
                 if let t = totals, t.games > 0 {
                     Text(t.winRateLabel).foregroundStyle(FS.win)
