@@ -52,6 +52,9 @@ struct ConstructedDeckbuilderView: View {
                 pinnedHoverName = CommandLine.arguments[i + 1]
                 leftHoverCard = library.card(named: CommandLine.arguments[i + 1])
             }
+            if let i = CommandLine.arguments.firstIndex(of: "--deckbuilder-query"), CommandLine.arguments.indices.contains(i + 1) {
+                backend.query = CommandLine.arguments[i + 1]
+            }
         }
         .sheet(item: $detailCard) { MetaCardDetailSheet(card: $0) }
     }

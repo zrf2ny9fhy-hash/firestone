@@ -65,14 +65,14 @@ enum BackendSelfTest {
         if builder.totalCount != 13 { failures.append("expected initial deckbuilder count 13, got \(builder.totalCount)") }
         if builder.cardPool.count != 6008 { failures.append("deckbuilder full wild pool expected 6008, got \(builder.cardPool.count)") }
         if builder.heroClassOptions.count != 11 { failures.append("deckbuilder should offer 11 hero classes") }
-        if builder.availableCount != 1797 { failures.append("deckbuilder wild Death Knight+Neutral FFB expected 1797, got \(builder.availableCount)") }
+        if builder.availableCount != 1694 { failures.append("deckbuilder wild Death Knight+Neutral FFB expected 1694, got \(builder.availableCount)") }
         builder.format = "Standard"
         if builder.availableCount != 404 { failures.append("deckbuilder standard DK+Neutral FFB expected 404, got \(builder.availableCount)") }
         builder.selectHeroClass("Mage")
         if builder.totalCount != 0 { failures.append("switching to Mage should start an empty deck") }
         if builder.availableCount != 432 { failures.append("deckbuilder standard Mage+Neutral expected 432, got \(builder.availableCount)") }
         builder.format = "Wild"
-        if builder.availableCount != 2107 { failures.append("deckbuilder wild Mage+Neutral expected 2107, got \(builder.availableCount)") }
+        if builder.availableCount != 1987 { failures.append("deckbuilder wild Mage+Neutral expected 2107, got \(builder.availableCount)") }
         builder.selectHeroClass("Death Knight")
         if builder.totalCount != 13 { failures.append("returning to Death Knight did not restore 13 selected cards") }
         if builder.runes != ["Frost", "Frost", "Blood"] { failures.append("DK runes should derive from selected cards FFB") }
@@ -93,7 +93,11 @@ enum BackendSelfTest {
         if builder.totalCount != 0 { failures.append("deckbuilder clear failed") }
         if !builder.runes.isEmpty { failures.append("cleared DK deck must have no rune requirements") }
         if builder.displayRunes != ["", "", ""] { failures.append("cleared DK deck should show 3 empty rune slots") }
-        if builder.availableCount != 1885 { failures.append("empty-rune DK wild pool expected 1885, got \(builder.availableCount)") }
+        if builder.availableCount != 1776 { failures.append("empty-rune DK wild pool expected 1776, got \(builder.availableCount)") }
+        builder.query = "Abusive Sergeant"
+        if builder.filteredCards.count != 1 { failures.append("deckbuilder must dedupe Abusive Sergeant reprints (got \(builder.filteredCards.count))") }
+        if builder.filteredCards.first?.isStandard != true { failures.append("dedupe should keep standard/Core Abusive Sergeant") }
+        builder.query = ""
         let horn = builder.cardPool.first(where: { $0.name == "Horn of Winter" })!
         builder.add(horn)
         if builder.runes != ["Frost", "Frost"] { failures.append("adding Horn (2 Frost) should auto-update runes to FF, got \(builder.runes)") }
@@ -494,7 +498,7 @@ enum BackendSelfTest {
         print("collection extras: card backs 138/258; missing=120; coins=20 (14/20) ok")
         print("collection portraits groups=3 items=71; packs=52 groups=3 mainOnly ok")
         print("reference library: cards 6008 / standard 1420 / arena 1075 / heroes 125 / trinkets 420 (current 241) / minions 1913 (current 453)")
-        print("live meta: 40 rows; Std 20 / Wild 20; deckbuilder pool 6008 (Std 1420); DK+Neutral FFB wild 1797; 11 classes + rune filter")
+        print("live meta: 40 rows; Std 20 / Wild 20; deckbuilder pool 6008 (Std 1420); DK+Neutral FFB wild 1694; 11 classes + rune filter")
         return true
     }
 }

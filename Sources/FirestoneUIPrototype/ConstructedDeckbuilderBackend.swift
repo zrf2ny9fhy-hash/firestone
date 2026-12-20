@@ -122,7 +122,7 @@ final class ConstructedDeckbuilderBackend: ObservableObject {
         // Calling the computed `runes` from inside this 6008-card closure made the
         // deckbuilder spin at 99% CPU in an endless layout loop.
         let activeRunes = runes
-        return cardPool.filter { card in
+        let matched = cardPool.filter { card in
             let inFormat = format == "Standard" ? card.isStandard : card.isWild
             let classNames = (card.classes ?? []).map(refClassLabel)
             let classOK = classNames.contains(heroClass) || classNames.contains("Neutral")
@@ -138,10 +138,21 @@ final class ConstructedDeckbuilderBackend: ObservableObject {
             let queryOK = trimmed.isEmpty || card.name.lowercased().contains(trimmed) || refPlainText(card.text).lowercased().contains(trimmed)
             let runeOK = heroClass != "Death Knight" || isCardCompatibleWithRunes(card, with: activeRunes)
             return inFormat && classOK && tribeOK && costOK && queryOK && runeOK
-        }.sorted { a, b in
-            let ca = a.cost ?? 0, cb = b.cost ?? 0
-            return ca == cb ? a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending : ca < cb
         }
+        // Wild contains reprints of the same card (e.g. CS2_188 + CORE_CS2_188
+        // "Abusive Sergeant"). Firestone shows one entry per card name; keep the
+        // newest/Core printing (prefer isStandard) and drop other printings.
+        let sorted = matched.sorted { a, b in
+            let ca = a.cost ?? 0, cb = b.cost ?? 0
+            if ca != cb { return ca < cb }
+            let byName = a.name.localizedCaseInsensitiveCompare(b.name)
+            if byName != .orderedSame { return byName == .orderedAscending }
+            if a.isStandard != b.isStandard { return a.isStandard }
+            if (a.set == "Core") != (b.set == "Core") { return a.set == "Core" }
+            return a.id < b.id
+        }
+        var seenNames = Set<String>()
+        return sorted.filter { seenNames.insert($0.name.lowercased()).inserted }
     }
 
     var selectedCards: [(card: RefCard, count: Int)] {
