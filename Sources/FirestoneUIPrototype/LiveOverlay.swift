@@ -73,9 +73,9 @@ final class LiveOverlay: ObservableObject {
                         next.decks.selected != state.decks.selected { manualCode = nil }
                     if next.session != state.session || next.match.serial != state.match.serial { hidden = [] }
                     state = next
-                    updatePreview()
                     refreshWidgets()
-                    capture(next)
+                    capture(next)       // must run before updatePreview so a finished game's W/L is in the DB
+                    updatePreview()
                 }
                 let area = enabled && !state.phase.isEmpty ? Self.gameRect() : nil
                 present(area, library: library)
@@ -116,6 +116,7 @@ final class LiveOverlay: ObservableObject {
                 record = TrackerStatDatabase.shared.finishLive(key:key,deck:deck,won:won,
                     opponent:match.classes[3-me],turns:match.turn,duration:match.duration,first:match.firstPlayer.map { $0 == me },decisions:match.decisions)
                 confirmed = false
+                updatePreview()
             }
             return
         }
