@@ -251,6 +251,18 @@ enum BackendSelfTest {
         sim.reset()
         if sim.repositioned { failures.append("simulator reset failed") }
 
+        let duels = DuelsBackend()
+        if duels.leaderboardRows.count != 15 { failures.append("expected 15 Duels leaderboard rows") }
+        if duels.leaderboardRows.first?.rating != 11216 { failures.append("Duels leaderboard top rating changed") }
+        if duels.heroRows.count != 9 { failures.append("expected 9 Duels hero rows") }
+        if duels.tiers.count != 2 { failures.append("expected Duels Tier A/B") }
+        duels.heroFilter = "Rattlegore"
+        if duels.displayedHeroes.count != 1 { failures.append("Duels hero filter expected 1") }
+        duels.heroFilter = "All Heroes"
+        duels.hideLowData = true
+        if duels.displayedHeroes.count >= 9 || duels.displayedHeroes.contains(where: { $0.runs < 5000 }) { failures.append("Duels hide low data failed") }
+        duels.hideLowData = false
+
         if !failures.isEmpty {
             for failure in failures { print("FAIL: \(failure)") }
             return false
@@ -277,6 +289,7 @@ enum BackendSelfTest {
         print("streams=5; viewers=4022; first=RduLIVE; last title ok")
         print("mercenaries rows=9; search=1; missing=1; fully max=1; team=1")
         print("bg simulator: turn9, boards 7/7, health 7/15, outcome 99.2/0.8/0.0, reset ok")
+        print("duels leaderboard=15; heroes=9; tiers=2; hero filter=1; hide low data ok")
         return true
     }
 }

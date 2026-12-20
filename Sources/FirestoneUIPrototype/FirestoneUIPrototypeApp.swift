@@ -26,6 +26,7 @@ struct FirestoneUIPrototypeApp: App {
     @StateObject private var streams = StreamsBackend()
     @StateObject private var mercenaries = MercenariesBackend()
     @StateObject private var bgSimulator = BattlegroundsSimulatorBackend()
+    @StateObject private var duels = DuelsBackend()
 
     init() {
         FSFonts.registerAll()
@@ -69,6 +70,7 @@ struct FirestoneUIPrototypeApp: App {
                 .environmentObject(streams)
                 .environmentObject(mercenaries)
                 .environmentObject(bgSimulator)
+                .environmentObject(duels)
                 .frame(minWidth: 980, minHeight: 680)
                 .preferredColorScheme(.dark)
         }

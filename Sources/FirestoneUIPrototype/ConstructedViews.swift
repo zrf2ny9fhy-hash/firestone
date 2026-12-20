@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct ConstructedDecksView: View {
@@ -83,14 +84,27 @@ private struct DeckSummaryCard: View {
             Text(deck.deckName)
                 .font(FSFont.ui(15, weight: .semibold)).foregroundStyle(FS.accent)
                 .lineLimit(1).minimumScaleFactor(0.75)
-            ZStack {
-                RoundedRectangle(cornerRadius: 30)
-                    .fill(LinearGradient(colors: [classTint(deck.heroClass), FS.surfaceRaised, FS.background], startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .frame(width: 96, height: 96)
-                    .overlay(RoundedRectangle(cornerRadius: 30).stroke(FS.accent.opacity(0.55), lineWidth: 2))
-                Image(systemName: classSymbol(deck.heroClass))
-                    .font(FSFont.ui(34, weight: .semibold))
-                    .foregroundStyle(FS.textBright.opacity(0.9))
+            Group {
+                if let portrait = HeroPortraitStore.image(deck.heroClass) {
+                    ZStack {
+                        Image(nsImage: portrait).resizable().interpolation(.high).scaledToFill()
+                            .frame(width: 96, height: 96)
+                            .clipShape(UnevenRoundedRectangle(topLeadingRadius: 45, bottomLeadingRadius: 4, bottomTrailingRadius: 4, topTrailingRadius: 45))
+                        if let frame = HeroPortraitStore.frame {
+                            Image(nsImage: frame).resizable().interpolation(.high).frame(width: 96, height: 96)
+                        }
+                    }.frame(width: 96, height: 96)
+                } else {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 30)
+                            .fill(LinearGradient(colors: [classTint(deck.heroClass), FS.surfaceRaised, FS.background], startPoint: .topLeading, endPoint: .bottomTrailing))
+                            .frame(width: 96, height: 96)
+                            .overlay(RoundedRectangle(cornerRadius: 30).stroke(FS.accent.opacity(0.55), lineWidth: 2))
+                        Image(systemName: classSymbol(deck.heroClass))
+                            .font(FSFont.ui(34, weight: .semibold))
+                            .foregroundStyle(FS.textBright.opacity(0.9))
+                    }
+                }
             }
             .padding(.top, 2)
             Text("\(deck.totalGames) games").font(FSFont.ui(12)).foregroundStyle(FS.text)
@@ -335,5 +349,32 @@ private struct DonutChart: View {
                                               width: radius * 1.04, height: radius * 1.04))
             context.fill(hole, with: .color(FS.background))
         }
+    }
+}
+
+
+private enum HeroPortraitStore {
+    private static let index: [String: URL] = {
+        var result: [String: URL] = [:]
+        func collect(from root: URL?) {
+            guard let root, let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) else { return }
+            for case let url as URL in enumerator where url.pathExtension.lowercased() == "png" && url.deletingLastPathComponent().lastPathComponent == "HeroPortraits" {
+                result[url.deletingPathExtension().lastPathComponent.lowercased()] = url
+            }
+        }
+        collect(from: Bundle.main.resourceURL)
+        collect(from: Bundle.module.resourceURL)
+        return result
+    }()
+
+    static let frame: NSImage? = {
+        guard let url = index["hero-frame"] else { return nil }
+        return NSImage(contentsOf: url)
+    }()
+
+    static func image(_ heroClass: String) -> NSImage? {
+        let key = heroClass.lowercased().replacingOccurrences(of: " ", with: "-")
+        guard let url = index[key] else { return nil }
+        return NSImage(contentsOf: url)
     }
 }

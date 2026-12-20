@@ -100,11 +100,11 @@ enum AppSection: String, CaseIterable, Identifiable {
             [PageTab(id: "runs", title: "My runs"), PageTab(id: "decks", title: "My decks"),
              PageTab(id: "heroes", title: "Heroes"), PageTab(id: "treasures", title: "Treasures"),
              PageTab(id: "high-wins", title: "High-wins decks"), PageTab(id: "leaderboard", title: "Leaderboard"),
-             PageTab(id: "buckets", title: "Buckets"), PageTab(id: "deckbuilder", title: "Deckbuilder")]
+             PageTab(id: "deckbuilder", title: "Deck builder"), PageTab(id: "buckets", title: "Buckets")]
         case .tavernBrawl:
             [PageTab(id: "meta", title: "Meta")]
         case .mercenaries:
-            [PageTab(id: "personal-hero-stats", title: "Progression"), PageTab(id: "my-teams", title: "My PVP Teams")]
+            [PageTab(id: "personal-hero-stats", title: "Progression"), PageTab(id: "my-teams", title: "My PvP Teams")]
         case .replays:
             [PageTab(id: "list", title: "Replays"), PageTab(id: "match-details", title: "Match details")]
         case .achievements:

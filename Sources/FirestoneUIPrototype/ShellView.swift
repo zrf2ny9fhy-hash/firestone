@@ -84,6 +84,10 @@ struct ShellView: View {
             MercenariesTeamsView()
         } else if store.section == .battlegrounds && store.activeTabID == "simulator" {
             BattlegroundsSimulatorView()
+        } else if store.section == .duels && store.activeTabID == "leaderboard" {
+            DuelsLeaderboardView()
+        } else if store.section == .duels && store.activeTabID == "heroes" {
+            DuelsHeroesView()
         } else if store.section == .general {
             SettingsMockView()
         } else {
