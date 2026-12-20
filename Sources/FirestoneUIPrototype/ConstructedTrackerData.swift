@@ -75,6 +75,21 @@ struct TrackerCountersSeed: Codable, Hashable {
 
 /// Board-attack widget input. Its displayed value is always computed:
 /// sum(player minion attacks) + sum(opponent minion attacks) + opponent weapon attack.
+/// A long-lasting effect card shown in the restored two-column Counters panel
+/// (start-of-game, hero-power, battlecry or other game-wide effects).
+struct TrackerGlobalEffectCardSeed: Codable, Identifiable, Hashable {
+    let id: String
+    let label: String
+    let effect: String?
+    let cardID: String
+    let tooltip: String?
+}
+
+struct TrackerGlobalEffectsSeed: Codable, Hashable {
+    let player: [TrackerGlobalEffectCardSeed]
+    let opponent: [TrackerGlobalEffectCardSeed]
+}
+
 struct TrackerBoardAttackSeed: Codable, Hashable {
     let playerMinions: [Int]
     let opponentMinions: [Int]
@@ -91,6 +106,7 @@ struct TrackerBattleSeed: Codable, Hashable {
     let timer: TrackerTimerSeed
     let boardAttack: TrackerBoardAttackSeed
     let counters: TrackerCountersSeed
+    let globalEffectCards: TrackerGlobalEffectsSeed
 }
 
 struct TrackerMulliganRowSeed: Codable, Hashable, Identifiable {

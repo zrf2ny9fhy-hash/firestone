@@ -383,6 +383,13 @@ extension TrackerCardSeed: Identifiable {
     var id: String { "\(name)#\(cost)#\(count)#\(marker ?? "")" }
 }
 
+private struct TrackerGlobalEffectsHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
 private struct TrackerActiveRowMidYKey: PreferenceKey {
     static let defaultValue: CGFloat = -1
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
@@ -567,6 +574,9 @@ private struct TrackerBattleView: View {
 
     private var widgetBar: some View {
         HStack(alignment: .bottom, spacing: 14) {
+            if !data.battle.globalEffectCards.player.isEmpty || !data.battle.globalEffectCards.opponent.isEmpty {
+                TrackerGlobalEffectPanel(effects: data.battle.globalEffectCards)
+            }
             if !data.battle.counters.player.isEmpty || !data.battle.counters.opponent.isEmpty {
                 TrackerKnownCountersCluster(counters: data.battle.counters)
             }
@@ -857,6 +867,87 @@ private struct TrackerCardDetailOverlay: View {
 
 // MARK: - Tracker widgets
 
+/// Restored two-column list panel for LONG-LASTING global-effect cards
+/// (start of game / hero power / battlecry lasting for the whole game).
+/// The number widgets live separately as round circles above.
+private struct TrackerGlobalEffectPanel: View {
+    let effects: TrackerGlobalEffectsSeed
+    @State private var expanded = true
+    @State private var expandedHeight: CGFloat = 0
+
+    var body: some View {
+        VStack(spacing: 5) {
+            Button { expanded.toggle() } label: {
+                HStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    Text("Counters").font(FSFont.ui(14)).foregroundStyle(TrackerColors.blue)
+                    Image(systemName: expanded ? "chevron.down" : "chevron.up")
+                        .font(.system(size: 9, weight: .bold)).foregroundStyle(TrackerColors.blue)
+                    Spacer(minLength: 0)
+                }
+            }.buttonStyle(.plain)
+
+            if expanded {
+                HStack(alignment: .top, spacing: 8) {
+                    column(effects.player, isPlayer: true)
+                    column(effects.opponent, isPlayer: false)
+                }
+            }
+        }
+        .padding(.horizontal, 7).padding(.vertical, 6).frame(width: 270)
+        .background(GeometryReader { g in
+            Color.clear.preference(key: TrackerGlobalEffectsHeightKey.self,
+                                   value: expanded ? g.size.height : 0)
+        })
+        .background(Color(hex: 0x07081C).opacity(0.95), in: RoundedRectangle(cornerRadius: 9))
+        .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color(hex: 0x263056), lineWidth: 1))
+        // Bottom-anchored widget bar: reserve the expanded height after collapse and
+        // align the visible panel to the top so the panel collapses UPWARD (top fixed).
+        .frame(height: expandedHeight > 0 ? expandedHeight : nil, alignment: .top)
+        .onPreferenceChange(TrackerGlobalEffectsHeightKey.self) { h in
+            if h > 0 && expanded { expandedHeight = h }
+        }
+        .task {
+            guard CommandLine.arguments.contains("--tracker-globals-collapsed") else { return }
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            expanded = false
+        }
+    }
+
+    @ViewBuilder private func column(_ items: [TrackerGlobalEffectCardSeed], isPlayer: Bool) -> some View {
+        VStack(spacing: 4) {
+            Text(isPlayer ? "Player" : "Opponent")
+                .font(FSFont.ui(13, weight: .semibold))
+                .foregroundStyle(isPlayer ? TrackerColors.win : TrackerColors.loss)
+                .frame(maxWidth: .infinity, alignment: .center)
+            ForEach(items) { e in
+                effectRow(e, isPlayer: isPlayer)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .top)
+    }
+
+    private func effectRow(_ e: TrackerGlobalEffectCardSeed, isPlayer: Bool) -> some View {
+        HStack(spacing: 4) {
+            DeckbuilderTileBanner(cardID: e.cardID)
+                .frame(width: 28, height: 28).clipShape(Circle())
+                .overlay(Circle().stroke(Color(hex: 0xAEB6D2).opacity(0.75), lineWidth: 1))
+            VStack(alignment: .leading, spacing: 0) {
+                Text(e.label).font(FSFont.ui(9.5, weight: .semibold)).foregroundStyle(.white)
+                    .lineLimit(1).minimumScaleFactor(0.52)
+                if let effect = e.effect, !effect.isEmpty {
+                    Text(effect).font(FSFont.ui(8)).foregroundStyle(.white.opacity(0.62))
+                        .lineLimit(1).minimumScaleFactor(0.55)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 3).frame(height: 34)
+        .background(isPlayer ? Color(hex: 0x174B2A) : Color(hex: 0x551A2A), in: RoundedRectangle(cornerRadius: 6))
+        .help(e.tooltip ?? e.label)
+    }
+}
+
 /// All known / triggered counters as independent round widgets (same scale as the
 /// board-attack widget). Only entries present in the local state exist: unknown counters
 /// (not in deck, not revealed, not triggered) are absent from the arrays and thus hidden.
@@ -875,6 +966,7 @@ private struct TrackerKnownCountersCluster: View {
             Text(isPlayer ? "Player" : "Opponent")
                 .font(FSFont.ui(11, weight: .semibold))
                 .foregroundStyle(isPlayer ? TrackerColors.win : TrackerColors.loss)
+                .lineLimit(1).fixedSize(horizontal: true, vertical: false)
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(58), spacing: 6), count: min(4, max(1, items.count))),
                       alignment: .leading, spacing: 6) {
                 ForEach(items) { c in

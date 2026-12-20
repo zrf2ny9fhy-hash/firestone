@@ -533,6 +533,13 @@
      "value": "4",
      "icon": "skull",
      "tooltip": "Corpses: 4 — increases by 1 whenever a friendly minion dies."
+    },
+    {
+     "id": "quest",
+     "label": "Bazaar Burglary",
+     "value": "1/4",
+     "cardID": "ULD_326",
+     "tooltip": "Bazaar Burglary — Quest: Add 4 cards from other classes to your hand (1 / 4)."
     }
    ],
    "opponent": [
@@ -549,6 +556,47 @@
      "value": "6 | 6",
      "cardID": "OG_280",
      "tooltip": "Opponent old C'Thun — current Attack / Health: 6 / 6."
+    }
+   ]
+  },
+  "globalEffectCards": {
+   "player": [
+    {
+     "id": "renathal",
+     "label": "Prince Renathal",
+     "effect": "Deck & Health 40",
+     "cardID": "REV_018",
+     "tooltip": "Prince Renathal — your deck size and starting Health are 40. (3 mana 3/4)"
+    },
+    {
+     "id": "jaraxxus",
+     "label": "Lord Jaraxxus",
+     "effect": "Inferno hero power",
+     "cardID": "EX1_323",
+     "tooltip": "Lord Jaraxxus — changes your hero and replaces your Hero Power with Inferno."
+    },
+    {
+     "id": "ysera",
+     "label": "Ysera, Emerald Aspect",
+     "effect": "Both +5 max Mana",
+     "cardID": "EDR_000",
+     "tooltip": "Ysera, Emerald Aspect — Start of Game: increase both players’ maximum Mana by 5."
+    }
+   ],
+   "opponent": [
+    {
+     "id": "brann",
+     "label": "Deepminer Brann",
+     "effect": "Battlecries twice",
+     "cardID": "DEEP_020",
+     "tooltip": "Deepminer Brann — if your deck started with no duplicates, your Battlecries trigger twice for the rest of the game."
+    },
+    {
+     "id": "helya",
+     "label": "Helya",
+     "effect": "Endless plagues",
+     "cardID": "TTN_850",
+     "tooltip": "Helya — Battlecry: shuffle all three Plagues into your opponent’s deck. Plagues they draw this game are unending."
     }
    ]
   }
