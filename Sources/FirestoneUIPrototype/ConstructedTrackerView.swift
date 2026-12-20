@@ -233,6 +233,19 @@ private struct TrackerMulliganView: View {
     let onContinue: () -> Void
     @State private var kept: [Bool] = []
     @State private var showDeckList = false
+    @State private var mulliganSort: TrackerMulliganSort = {
+        let a = CommandLine.arguments
+        if let i = a.firstIndex(of: "--tracker-mulligan-sort"), a.indices.contains(i + 1),
+           let v = TrackerMulliganSort(rawValue: a[i + 1].lowercased()) { return v }
+        return .kept
+    }()
+    @State private var mulliganSortAscending = false
+    @State private var mulliganSortTouched = false
+    @State private var hoveredMulliganRow: String? = {
+        let a = CommandLine.arguments
+        if let i = a.firstIndex(of: "--tracker-mulligan-hover"), a.indices.contains(i + 1) { return a[i + 1] }
+        return nil
+    }()
     private let rowHeight: CGFloat = 21
 
     private func keptColor(_ v: Double) -> Color { v >= 50 ? TrackerColors.win : (v >= 45 ? Color(hex: 0xEAD15D) : TrackerColors.loss) }
@@ -281,7 +294,10 @@ private struct TrackerMulliganView: View {
                 Spacer(minLength: 0)
             }
         }
-        .onAppear { if kept.count != state.hand.count { kept = Array(repeating: true, count: state.hand.count) } }
+        .onAppear {
+            if kept.count != state.hand.count { kept = Array(repeating: true, count: state.hand.count) }
+            if !mulliganSortTouched { mulliganSortAscending = mulliganSort.defaultAscending }
+        }
         .sheet(isPresented: $showDeckList) {
             TrackerDeckListSheet(deck: deck, record: record)
         }
@@ -316,13 +332,21 @@ private struct TrackerMulliganView: View {
                 Text("\(state.games.formatted(.number.grouping(.automatic))) games").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
             }.padding(.top, 10).padding(.bottom, 7)
             HStack(spacing: 0) {
-                TrackerSortHeading(title: "Kept%", width: 66, alignment: .leading)
-                TrackerSortHeading(title: "Card", width: 240, alignment: .center)
-                TrackerSortHeading(title: "Impact", width: 62, alignment: .trailing)
+                TrackerSortHeading(title: "Kept%", width: 66, alignment: .leading,
+                                   isActive: mulliganSort == .kept, ascending: mulliganSortAscending,
+                                   action: { chooseSort(.kept) })
+                TrackerSortHeading(title: "Card", width: 240, alignment: .center,
+                                   isActive: mulliganSort == .cost, ascending: mulliganSortAscending,
+                                   action: { chooseSort(.cost) })
+                TrackerSortHeading(title: "Impact", width: 62, alignment: .trailing,
+                                   isActive: mulliganSort == .impact, ascending: mulliganSortAscending,
+                                   action: { chooseSort(.impact) })
             }.padding(.horizontal, 6)
+            Text(sortCaption)
+                .font(FSFont.ui(10)).foregroundStyle(FS.textDim).padding(.bottom, 3)
             ScrollView {
                 VStack(spacing: 0) {
-                    ForEach(state.rows) { row in mulliganRow(row) }
+                    ForEach(sortedMulliganRows) { row in mulliganRow(row) }
                 }
             }.scrollIndicators(.hidden)
         }
@@ -331,24 +355,57 @@ private struct TrackerMulliganView: View {
         .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color(hex: 0x232B4A), lineWidth: 1))
     }
 
+    private var sortedMulliganRows: [TrackerMulliganRowSeed] {
+        let ordered = state.rows.enumerated().sorted { lhs, rhs in
+            let a = lhs.element, b = rhs.element
+            let primary: ComparisonResult
+            switch mulliganSort {
+            case .kept: primary = compare(a.kept, b.kept)
+            case .cost: primary = compare(Double(a.cost), Double(b.cost))
+            case .impact: primary = compare(abs(a.impact), abs(b.impact))
+            }
+            if primary != .orderedSame { return mulliganSortAscending ? primary == .orderedAscending : primary == .orderedDescending }
+            return lhs.offset < rhs.offset
+        }
+        return ordered.map(\.element)
+    }
+    private func compare(_ a: Double, _ b: Double) -> ComparisonResult { a < b ? .orderedAscending : (a > b ? .orderedDescending : .orderedSame) }
+    private var sortCaption: String {
+        switch mulliganSort {
+        case .kept: return "Sort: Kept% \(mulliganSortAscending ? "lowest first ↑" : "highest first ↓") · click a header to change"
+        case .cost: return "Sort: cost \(mulliganSortAscending ? "low to high ↑" : "high to low ↓") · click a header to change"
+        case .impact: return "Sort: Impact magnitude \(mulliganSortAscending ? "smallest first ↑" : "biggest first ↓") · click a header to change"
+        }
+    }
+    private func chooseSort(_ key: TrackerMulliganSort) {
+        if mulliganSort == key {
+            mulliganSortAscending.toggle()
+        } else {
+            mulliganSort = key
+            mulliganSortAscending = key.defaultAscending
+        }
+        mulliganSortTouched = true
+    }
+
     private func mulliganRow(_ row: TrackerMulliganRowSeed) -> some View {
         let ref = refLib.card(named: row.name)
+        let focused = hoveredMulliganRow == row.name
         return HStack(spacing: 0) {
             Text(String(format: "%.2f%%", row.kept))
                 .font(FSFont.ui(13, weight: .semibold)).monospacedDigit()
                 .foregroundStyle(keptColor(row.kept))
                 .frame(width: 66, alignment: .leading)
-            HStack(spacing: 4) {
-                Text("\(row.cost)").font(FSFont.ui(13, weight: .bold)).monospacedDigit()
-                    .foregroundStyle(FS.iconTextOnMana(rarity: ref?.rarity))
-                    .frame(width: 22, height: rowHeight)
-                    .background(firestoneManaCostBackground(ref?.rarity))
-                Text(row.name).font(FSFont.ui(11, weight: .semibold)).foregroundStyle(Color(hex: 0xF3DDC0)).lineLimit(1)
-                Spacer(minLength: 0)
-                if (ref?.rarity ?? "").lowercased() == "legendary" { FirestoneLegendaryStar().frame(width: 9, height: 9) }
-            }
-            .frame(width: 240, alignment: .leading)
-            .padding(.leading, 4)
+            FirestoneDeckCardRow(artID: ref?.id, cost: row.cost, name: row.name, count: 1,
+                                 isLegendary: (ref?.rarity ?? "").lowercased() == "legendary",
+                                 rarity: ref?.rarity, height: rowHeight,
+                                 highlighted: focused,
+                                 onHoverChange: { inside in
+                                     if inside { hoveredMulliganRow = row.name }
+                                     else if hoveredMulliganRow == row.name { hoveredMulliganRow = nil }
+                                 },
+                                 forceHover: focused)
+                .frame(width: 240)
+                .zIndex(focused ? 2 : 0)
             Text(String(format: "%.2f", row.impact))
                 .font(FSFont.ui(13, weight: .semibold)).monospacedDigit()
                 .foregroundStyle(impactColor(row.impact))
@@ -356,7 +413,6 @@ private struct TrackerMulliganView: View {
         }
         .frame(height: rowHeight)
         .padding(.horizontal, 6)
-        .background(row.cost == abs(row.impact.hashValue) ? Color.clear : Color.clear)
     }
 
     private var handArea: some View {
@@ -383,15 +439,27 @@ private struct TrackerMulliganView: View {
     }
 }
 
+private enum TrackerMulliganSort: String {
+    case kept, cost, impact
+    var defaultAscending: Bool { self == .cost }
+    var title: String { switch self { case .kept: "Kept%"; case .cost: "cost"; case .impact: "Impact" } }
+}
+
 private struct TrackerSortHeading: View {
     let title: String
     let width: CGFloat
     let alignment: Alignment
+    let isActive: Bool
+    let ascending: Bool
+    let action: () -> Void
     var body: some View {
-        HStack(spacing: 4) {
-            Text(title).font(FSFont.ui(12, weight: .medium)).foregroundStyle(TrackerColors.blue)
-            Image(systemName: "chevron.up.chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(TrackerColors.blue)
-        }
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Text(title).font(FSFont.ui(12, weight: .medium)).foregroundStyle(TrackerColors.blue)
+                Image(systemName: isActive ? (ascending ? "chevron.up" : "chevron.down") : "chevron.up.chevron.down")
+                    .font(.system(size: 8, weight: .bold)).foregroundStyle(TrackerColors.blue)
+            }
+        }.buttonStyle(.plain)
         .frame(width: width, alignment: alignment)
     }
 }
@@ -1134,6 +1202,7 @@ private struct TrackerKnownCounterWidget: View {
             }
         }
         .frame(width: 58, height: 68)
+        .contentShape(TrackerCounterHitShape())
         .help((counter.label.isEmpty ? "" : counter.label + ": ") + (counter.tooltip ?? counter.value))
         .trackerDraggable(offset: $drag)
     }
@@ -1180,6 +1249,28 @@ private struct TrackerTimerPanel: View {
     }
 }
 
+/// Open-circle hit region for the small round counter widgets. The gesture/frame alone is a
+/// 58×68 rectangle whose four transparent corners steal clicks from whatever is underneath.
+/// This union matches exactly the visible main circle plus the top value bubble.
+struct TrackerCounterHitShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.addEllipse(in: CGRect(x: 0, y: 8, width: 58, height: 58))
+        p.addEllipse(in: CGRect(x: 13, y: 0, width: 32, height: 32))
+        return p
+    }
+}
+
+/// Same idea for the per-side board-attack circle (58×58 at y=8 + 30pt dagger badge at top).
+struct TrackerAttackHitShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.addEllipse(in: CGRect(x: 0, y: 8, width: 58, height: 58))
+        p.addEllipse(in: CGRect(x: 14, y: 0, width: 30, height: 30))
+        return p
+    }
+}
+
 private struct TrackerBoardAttackWidget: View {
     let value: Int
 
@@ -1206,6 +1297,7 @@ private struct TrackerBoardAttackWidget: View {
             }
         }
         .frame(width: 58, height: 66)
+        .contentShape(TrackerAttackHitShape())
         .help("Board attack")
     }
 }

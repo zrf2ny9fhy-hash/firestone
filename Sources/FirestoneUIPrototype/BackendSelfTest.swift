@@ -468,6 +468,32 @@ enum BackendSelfTest {
         if refLib.filteredMinions.count != 183 { failures.append("reference Tier 6 all minions expected 183") }
         refLib.minionTier = "All tiers"; refLib.minionPool = "Current pool"
 
+        // Constructed tracker battle-plugin fixture assertions.
+        if let trackerURL = ConstructedTrackerLocalFilePort.bundledURL(),
+           let tracker = try? ConstructedTrackerLocalFilePort(url: trackerURL).load() {
+            let b = tracker.battle
+            if b.timer.turn != 4 || b.timer.roundNumber != 2 { failures.append("tracker round: turn 4 should be Round 2") }
+            if b.boardAttack.playerAttack != 7 || b.boardAttack.opponentAttack != 8 { failures.append("tracker attack pair: expected player 7 / opponent 8, got \(b.boardAttack.playerAttack)/\(b.boardAttack.opponentAttack)") }
+            if b.excavate?.playerTier != 2 || b.excavate?.opponentTier != 1 { failures.append("tracker excavate: expected player 2/4, opponent 1/4") }
+            if TrackerExcavateSeed.tier(for: 4) != 4 || TrackerExcavateSeed.tier(for: 5) != 1 || TrackerExcavateSeed.tier(for: 8) != 4 || TrackerExcavateSeed.tier(for: 9) != 1 { failures.append("tracker excavate cycle formula wrong") }
+            if b.opponentEntryTurns?.hand.map(\.enteredRound) != [1,2,2] || b.opponentEntryTurns?.board.map(\.enteredRound) != [1,2,2] { failures.append("tracker entry-turn rounds expected hand/board [1,2,2]") }
+            if b.globalEffectCards.player.count != 3 || b.globalEffectCards.opponent.count != 2 { failures.append("tracker global effects panels expected 3 player / 2 opponent") }
+            if b.secretHelper?.secretCount != 1 || b.secretHelper?.observations != ["spell_cast_no_trigger"] { failures.append("tracker secret helper fixture unexpected") }
+            if b.opponentClass != "Mage" { failures.append("tracker opponentClass should be Mage") }
+            let cands = SecretHelperEngine.candidates(mode: "Standard", opponentClass: "Mage", observations: b.secretHelper?.observations ?? [], library: refLib)
+            if cands.count < 5 || cands.filter({ $0.isPossible }).count != cands.count - 1 { failures.append("tracker secret candidates expected N -> N-1 possible, actual \(cands.count)/\(cands.filter({ $0.isPossible }).count)") }
+            if cands.first(where: { $0.name == "Counterspell" })?.isPossible != false { failures.append("tracker secret confusion: Counterspell should be ruled out after spell no-trigger") }
+            if b.counters.player.count != 8 || b.counters.opponent.count != 2 { failures.append("tracker counters fixture counts unexpected") }
+            let counterPath = TrackerCounterHitShape().path(in: CGRect(x: 0, y: 0, width: 58, height: 68))
+            let attackPath = TrackerAttackHitShape().path(in: CGRect(x: 0, y: 0, width: 58, height: 66))
+            if counterPath.contains(CGPoint(x: 1, y: 1)) || counterPath.contains(CGPoint(x: 56, y: 66)) { failures.append("tracker counter hit shape still includes empty rectangle corners") }
+            if !counterPath.contains(CGPoint(x: 29, y: 40)) || !counterPath.contains(CGPoint(x: 29, y: 14)) { failures.append("tracker counter hit shape misses circle body/value badge") }
+            if attackPath.contains(CGPoint(x: 1, y: 1)) || !attackPath.contains(CGPoint(x: 29, y: 40)) { failures.append("tracker attack hit shape incorrect") }
+            print("tracker battle plugins: round 2; attack 8/7; excavate 2/4 + 1/4; entry rounds 1,2,2; globals 3/2; secrets N→N-1 possible (Counterspell ruled out) — ok")
+        } else {
+            failures.append("tracker local fixture not found for battle plugin assertions")
+        }
+
         if !failures.isEmpty {
             for failure in failures { print("FAIL: \(failure)") }
             return false
