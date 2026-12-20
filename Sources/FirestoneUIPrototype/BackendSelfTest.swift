@@ -106,6 +106,11 @@ enum BackendSelfTest {
         quests.mode = .rewards
         if quests.rewardTiers.first?.name != "Tier S" { failures.append("BG reward tiers should start at Tier S") }
 
+        let personal = BattlegroundsYourStatsBackend()
+        if personal.heroes.count != 10 { failures.append("expected 10 personal BG hero rows") }
+        if personal.highestMmr != 6006 || personal.matches != 1867 { failures.append("BG personal totals changed") }
+        if personal.heroes.contains(where: { $0.games <= 0 || $0.distribution.count != 8 }) { failures.append("BG personal hero rows malformed") }
+
         if !failures.isEmpty {
             for failure in failures { print("FAIL: \(failure)") }
             return false
@@ -117,6 +122,7 @@ enum BackendSelfTest {
         print("deckbuilder initial=13; add/remove ok; search(Bone)=1; clear ok")
         print("bg heroes=12; tier groups ok; Tier A filter ok; Beasts filter ok")
         print("bg quests=10; rewards=8; tiers ok; Murder search=2; Tier S first")
+        print("bg personal heroes=10; totals=6006/1867; distributions=8")
         return true
     }
 }
