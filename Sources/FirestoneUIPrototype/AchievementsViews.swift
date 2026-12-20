@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct AchievementsCategoriesView: View {
@@ -6,7 +7,10 @@ struct AchievementsCategoriesView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Categories ›").font(FSFont.ui(24, weight: .medium)).foregroundStyle(FS.accent)
+            HStack(spacing: 5) {
+                Text("Categories").font(FSFont.ui(25, weight: .medium)).foregroundStyle(FS.accent)
+                Text(">").font(FSFont.ui(23, weight: .medium)).foregroundStyle(FS.accent.opacity(0.75))
+            }
             if backend.isLoading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
             else {
                 FSPageScroll {
@@ -27,24 +31,52 @@ struct AchievementsCategoriesView: View {
             backend.openCategory(category)
             if let list = store.tabs.first(where: { $0.id == "list" }) { store.selectTab(list) }
         } label: {
-            VStack(spacing: 8) {
-                Text(category.title).font(FSFont.ui(18, weight: .medium)).foregroundStyle(FS.accent).lineLimit(1).minimumScaleFactor(0.75)
-                ZStack {
-                    Circle().fill(FS.surfaceRaised.opacity(0.55)).frame(width: 70, height: 70)
-                    Image(systemName: category.symbol).font(.system(size: 30)).foregroundStyle(FS.accent)
+            VStack(spacing: 10) {
+                Text(category.title).font(FSFont.ui(20, weight: .medium)).foregroundStyle(FS.accent).lineLimit(1).minimumScaleFactor(0.75)
+                Group {
+                    if let art = AchievementArtStore.image(category.id) {
+                        Image(nsImage: art).resizable().interpolation(.high).scaledToFit()
+                            .frame(width: 122, height: 122)
+                    } else {
+                        ZStack {
+                            Circle().fill(FS.surfaceRaised.opacity(0.55)).frame(width: 100, height: 100)
+                            Image(systemName: category.symbol).font(.system(size: 38)).foregroundStyle(FS.accent)
+                        }.frame(width: 122, height: 122)
+                    }
                 }
-                Text(verbatim: "\(category.completed)/\(category.total)").font(FSFont.ui(14)).monospacedDigit().foregroundStyle(FS.textBright)
+                Text(verbatim: "\(category.completed)/\(category.total)").font(FSFont.ui(15)).monospacedDigit().foregroundStyle(FS.textBright)
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
                         Rectangle().fill(FS.line.opacity(0.6))
                         Rectangle().fill(FS.accent).frame(width: geo.size.width * category.progress)
                     }
-                }.frame(height: 4)
+                }.frame(height: 5).padding(.horizontal, 25)
             }
-            .padding(14).frame(maxWidth: .infinity, minHeight: 190)
+            .padding(.top, 16).padding(.bottom, 15).padding(.horizontal, 10)
+            .frame(maxWidth: .infinity, minHeight: 258)
             .background(FS.surface.opacity(0.42), in: RoundedRectangle(cornerRadius: 3))
             .overlay(RoundedRectangle(cornerRadius: 3).stroke(FS.line.opacity(0.7), lineWidth: 1))
         }.buttonStyle(.plain)
+    }
+}
+
+private enum AchievementArtStore {
+    private static let index: [String: URL] = {
+        var result: [String: URL] = [:]
+        func collect(from root: URL?) {
+            guard let root, let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) else { return }
+            for case let url as URL in enumerator where url.pathExtension.lowercased() == "png" && url.deletingLastPathComponent().lastPathComponent == "AchievementCategories" {
+                result[url.deletingPathExtension().lastPathComponent] = url
+            }
+        }
+        collect(from: Bundle.main.resourceURL)
+        collect(from: Bundle.module.resourceURL)
+        return result
+    }()
+
+    static func image(_ name: String) -> NSImage? {
+        guard let url = index[name] else { return nil }
+        return NSImage(contentsOf: url)
     }
 }
 
