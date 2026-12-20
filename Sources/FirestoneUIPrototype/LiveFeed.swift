@@ -8,7 +8,10 @@ struct LiveSnapshot {
     var queuedDeck: LiveDeck? {
         let stamp = decks.selectionStamp
         guard !stamp.isEmpty else { return nil }
-        if scene == "TOURNAMENT" { return stamp > match.startStamp ? decks.selected : nil }
+        // Back at the deck-select screen after a game, Decks.log has no new Finding Game
+        // line until the user queues again. The previously selected deck is still the
+        // highlighted one in Hearthstone, so keep showing it instead of going nil.
+        if scene == "TOURNAMENT" { return decks.selected }
         guard stamp > match.previousStart, stamp <= match.startStamp else { return nil }
         return decks.selected
     }
