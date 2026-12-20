@@ -13,5 +13,11 @@ RB="$BIN/FirestoneUIPrototype_FirestoneUIPrototype.bundle"
 if [ -d "$RB" ]; then
   cp -R "$RB" "$APP/Contents/Resources/"
 fi
-codesign --force --deep --sign - "$APP"
+SIGN_IDENTITY="${FIRESTONE_SIGN_IDENTITY:-$(security find-identity -v -p codesigning 2>/dev/null | awk '/Apple Development/{print $2; exit}')}"
+if [ -n "$SIGN_IDENTITY" ]; then
+  codesign --force --deep --sign "$SIGN_IDENTITY" "$APP"
+  echo "Signed with stable identity: $SIGN_IDENTITY"
+else
+  codesign --force --deep --sign - "$APP"
+fi
 echo "Built $APP"
