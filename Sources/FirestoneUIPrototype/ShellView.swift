@@ -38,6 +38,8 @@ struct ShellView: View {
             ConstructedMetaDecksView()
         } else if store.section == .constructed && store.activeTabID == "stats" {
             ConstructedStatsView()
+        } else if store.section == .constructed && store.activeTabID == "ranking" {
+            ConstructedRankingView()
         } else if store.section == .general {
             SettingsMockView()
         } else {

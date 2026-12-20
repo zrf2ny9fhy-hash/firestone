@@ -59,6 +59,19 @@ enum BackendSelfTest {
         if !stats.cellLabel(firstRecord).contains(" - ") { failures.append("matchup record label format changed") }
         if stats.grandTotal.games == 0 { failures.append("grand total has no games") }
 
+        let ranking = ConstructedRankingBackend()
+        if ranking.leaguePoints.count != 92 { failures.append("expected 92 league ranking points") }
+        if ranking.axisLabels.count != 10 { failures.append("expected 10 ranking axis labels") }
+        ranking.timeRange = "最近 30 天"
+        if ranking.displayedPoints.count != 30 { failures.append("30-day ranking filter expected 30") }
+        ranking.timeRange = "全部时间"
+        ranking.category = "传说"
+        if ranking.displayedPoints.count != 92 { failures.append("legend points should cover 92 days") }
+        ranking.category = "铜–钻石"
+        ranking.grouping = "每场"
+        if ranking.displayedPoints.count != 183 { failures.append("per-match grouping expected 183 points") }
+        ranking.grouping = "按天"
+
         if !failures.isEmpty {
             for failure in failures { print("FAIL: \(failure)") }
             return false
@@ -66,6 +79,7 @@ enum BackendSelfTest {
         print("reload=16 decks; search(Rainbow)=2; time+format filter applied; empty query=0; clearFilters restored 16")
         print("meta reload=6; Warrior=4; Rainbow Mage=1; 3000 games=2; conservative winrate sort ascending")
         print("stats classes=11; every row populated; percentage toggle ok; grand total populated")
+        print("ranking points=92; 30-day filter=30; legend category points=92")
         return true
     }
 }

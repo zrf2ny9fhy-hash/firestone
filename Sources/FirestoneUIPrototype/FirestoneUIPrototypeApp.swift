@@ -7,6 +7,7 @@ struct FirestoneUIPrototypeApp: App {
     @StateObject private var decks = ConstructedBackend()
     @StateObject private var metaDecks = ConstructedMetaBackend()
     @StateObject private var stats = ConstructedStatsBackend()
+    @StateObject private var ranking = ConstructedRankingBackend()
 
     init() {
         if CommandLine.arguments.contains("--backend-self-test") {
@@ -30,6 +31,7 @@ struct FirestoneUIPrototypeApp: App {
                 .environmentObject(decks)
                 .environmentObject(metaDecks)
                 .environmentObject(stats)
+                .environmentObject(ranking)
                 .frame(minWidth: 980, minHeight: 680)
                 .preferredColorScheme(.dark)
         }
