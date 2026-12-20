@@ -202,13 +202,39 @@ final class LiveOverlay: ObservableObject {
             }
         }
         widgets = result
+        let effectSubtitles: [String: String] = [
+            "Prince Renathal": "Deck & Health 40",
+            "Lord Jaraxxus": "Inferno hero power",
+            "Ysera, Emerald Aspect": "Both +5 max Mana",
+            "Deepminer Brann": "Battlecries twice",
+            "Helya": "Endless plagues",
+        ]
+        let fallbackNames: [String: String] = ["EX1_323": "Lord Jaraxxus"]
+        func globalName(_ id: String) -> String { catalog[id]?.name ?? fallbackNames[id] ?? id }
+        func globalText(_ c: RefCard?) -> String { refPlainText(c?.text).lowercased() }
+        func isGlobalEffect(_ c: RefCard?, _ name: String) -> Bool {
+            if effectSubtitles[name] != nil { return true }
+            if let mech = c?.mechanics, mech.contains("START_OF_GAME") || mech.contains("START_OF_GAME_KEYWORD") { return true }
+            let text = globalText(c)
+            return text.contains("rest of the game") || text.contains("start of game")
+                || text.contains("starting health are 40") || text.contains("plagues they draw this game are unending")
+                || text.contains("battlecries") && text.contains("trigger twice")
+        }
         func global(_ who:Int) -> [TrackerGlobalEffectCardSeed] {
+            var ids = m.played[who] ?? []
+            // Start-of-Game counters (Renathal, Ysera) never appear in "played"; take them
+            // from our own queued deck. The opponent's played list is all we can know for them.
+            if who == me, let deck = selected { ids += deck.cards.keys.sorted() }
             var seen = Set<String>()
-            return (m.played[who] ?? []).compactMap { id in
-                guard let c = catalog[id], seen.insert(id).inserted,
-                      let text = c.text, refPlainText(text).lowercased().contains("rest of the game") else { return nil }
-                return TrackerGlobalEffectCardSeed(id:id,label:c.name,effect:nil,cardID:id,tooltip:refPlainText(text))
+            var out = [TrackerGlobalEffectCardSeed]()
+            for id in ids where seen.insert(id).inserted {
+                let name = globalName(id)
+                let c = catalog[id]
+                guard isGlobalEffect(c, name) else { continue }
+                out.append(TrackerGlobalEffectCardSeed(id: id, label: name, effect: effectSubtitles[name], cardID: id,
+                                                       tooltip: refPlainText(c?.text) ?? effectSubtitles[name]))
             }
+            return out.sorted { ($0.label, $0.cardID) < ($1.label, $1.cardID) }
         }
         effects = .init(player:global(me),opponent:global(3-me))
     }
