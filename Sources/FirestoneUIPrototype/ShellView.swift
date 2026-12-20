@@ -59,6 +59,8 @@ struct ShellView: View {
             ArenaRunsView()
         } else if store.section == .arena && store.activeTabID == "arena-stats" {
             ArenaStatsView()
+        } else if store.section == .arena && store.activeTabID == "class-tier-list" {
+            ArenaTierListView()
         } else if store.section == .general {
             SettingsMockView()
         } else {
@@ -198,6 +200,34 @@ private struct ProfileView: View {
 }
 
 private struct MatchStatsView: View {
+    @State private var sortColumn: SortColumn? = nil
+    @State private var sortAscending = true
+
+    private enum SortColumn: String { case name, winrate, totalMatches, wins, losses }
+
+    private var sortedRows: [MatchClassRow] {
+        guard let sortColumn else { return MockData.classRows }
+        let numeric: (String) -> Double = { Double($0.replacingOccurrences(of: "%", with: "")) ?? 0 }
+        let ordered: [MatchClassRow]
+        switch sortColumn {
+        case .name: ordered = MockData.classRows.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        case .winrate: ordered = MockData.classRows.sorted { numeric($0.winrate) < numeric($1.winrate) }
+        case .totalMatches: ordered = MockData.classRows.sorted { numeric($0.matches) < numeric($1.matches) }
+        case .wins: ordered = MockData.classRows.sorted { numeric($0.wins) < numeric($1.wins) }
+        case .losses: ordered = MockData.classRows.sorted { numeric($0.losses) < numeric($1.losses) }
+        }
+        return sortAscending ? ordered : Array(ordered.reversed())
+    }
+
+    private func sortBy(_ column: SortColumn) {
+        if sortColumn == column { sortAscending.toggle() }
+        else { sortColumn = column; sortAscending = true }
+    }
+
+    private func ascendingFor(_ column: SortColumn) -> Bool {
+        sortColumn == column ? sortAscending : true
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
@@ -210,7 +240,7 @@ private struct MatchStatsView: View {
 
                 VStack(spacing: 0) {
                     tableHeader
-                    ForEach(Array(MockData.classRows.enumerated()), id: \.element.id) { index, row in
+                    ForEach(Array(sortedRows.enumerated()), id: \.element.id) { index, row in
                         statsRow(row, dark: index % 2 == 0)
                     }
                 }
@@ -220,23 +250,34 @@ private struct MatchStatsView: View {
                 Text("UI-only prototype · sample data from the Firestone Match stats reference screenshot")
                     .font(FSFont.ui(11))
                     .foregroundStyle(FS.textDim)
-            }
-            .padding(.horizontal, 24)
-            .padding(.top, 4)
-            .padding(.bottom, 28)
         }
+        .padding(.horizontal, 24)
+        .padding(.top, 4)
+        .padding(.bottom, 28)
+        .onAppear {
+            let args = CommandLine.arguments
+            if let i = args.firstIndex(of: "--profile-sort"), args.indices.contains(i + 1),
+               let column = SortColumn(rawValue: args[i + 1]) {
+                sortColumn = column
+                sortAscending = !args.contains("--profile-sort-desc")
+            }
+        }
+    }
     }
 
     private var tableHeader: some View {
         HStack(spacing: 0) {
-            Text("Name").frame(width: 290, alignment: .leading)
-            Text("Winrate").frame(width: 140, alignment: .trailing)
-            Text("Total matches").frame(width: 180, alignment: .trailing)
-            Text("Wins").frame(width: 120, alignment: .trailing)
-            Text("Losses").frame(width: 120, alignment: .trailing)
+            FSSortHeader(title: "Name", ascending: ascendingFor(.name), fontSize: 15) { sortBy(.name) }
+                .frame(width: 290, alignment: .leading)
+            FSSortHeader(title: "Winrate", ascending: ascendingFor(.winrate), fontSize: 15) { sortBy(.winrate) }
+                .frame(width: 140, alignment: .trailing)
+            FSSortHeader(title: "Total matches", ascending: ascendingFor(.totalMatches), fontSize: 15) { sortBy(.totalMatches) }
+                .frame(width: 180, alignment: .trailing)
+            FSSortHeader(title: "Wins", ascending: ascendingFor(.wins), fontSize: 15) { sortBy(.wins) }
+                .frame(width: 120, alignment: .trailing)
+            FSSortHeader(title: "Losses", ascending: ascendingFor(.losses), fontSize: 15) { sortBy(.losses) }
+                .frame(width: 120, alignment: .trailing)
         }
-        .font(FSFont.ui(15, weight: .medium))
-        .foregroundStyle(FS.text)
         .padding(.horizontal, 20).frame(height: 46)
     }
 

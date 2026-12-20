@@ -78,22 +78,24 @@ struct FSFilterMenu: View {
 struct FSSortHeader: View {
     let title: String
     let ascending: Bool
+    var fontSize: CGFloat = 14
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 5) {
-                Text(title).font(FSFont.ui(14)).foregroundStyle(FS.text)
+                Text(title).font(FSFont.ui(fontSize)).foregroundStyle(FS.text)
                 VStack(spacing: 1) {
                     Image(systemName: "triangle.fill").font(.system(size: 5))
                         .rotationEffect(.degrees(0))
-                        .foregroundStyle(ascending ? FS.textBright : FS.textDim.opacity(0.55))
+                        .foregroundStyle(FS.textBright.opacity(0.85))
                     Image(systemName: "triangle.fill").font(.system(size: 5))
                         .rotationEffect(.degrees(180))
-                        .foregroundStyle(ascending ? FS.textDim.opacity(0.55) : FS.textBright)
+                        .foregroundStyle(FS.textBright.opacity(0.85))
                 }
             }
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("\(title) sort \(ascending ? "ascending" : "descending")")
     }
 }
