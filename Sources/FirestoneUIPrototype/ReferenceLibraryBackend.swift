@@ -1,7 +1,7 @@
 import Foundation
 import SwiftUI
 
-struct RefMeta: Decodable, Hashable {
+struct RefMeta: Codable, Hashable {
     let source: String
     let cardsJsonSha256: String?
     let cardsUrl: String?
@@ -12,7 +12,7 @@ struct RefMeta: Decodable, Hashable {
     let arenaSets: [String]?
     let wildSets: [String]?
 }
-struct RefLibrary: Decodable {
+struct RefLibrary: Codable {
     let meta: RefMeta
     let setNames: [String: String]
     let cards: [RefCard]
@@ -20,7 +20,7 @@ struct RefLibrary: Decodable {
     let trinkets: [RefTrinket]
     let minions: [RefMinion]
 }
-struct RefCard: Decodable, Identifiable, Hashable {
+struct RefCard: Codable, Identifiable, Hashable {
     let id: String
     let name: String
     let set: String
@@ -40,12 +40,12 @@ struct RefCard: Decodable, Identifiable, Hashable {
     let isWild: Bool
     let isArena: Bool
 }
-struct RefHeroPower: Decodable, Hashable {
+struct RefHeroPower: Codable, Hashable {
     let name: String?
     let text: String?
     let cost: Int?
 }
-struct RefHero: Decodable, Identifiable, Hashable {
+struct RefHero: Codable, Identifiable, Hashable {
     let id: String
     let name: String
     let health: Int
@@ -53,7 +53,7 @@ struct RefHero: Decodable, Identifiable, Hashable {
     let classes: [String]
     let heroPower: RefHeroPower?
 }
-struct RefTrinket: Decodable, Identifiable, Hashable {
+struct RefTrinket: Codable, Identifiable, Hashable {
     let id: String
     let name: String
     let text: String?
@@ -62,7 +62,7 @@ struct RefTrinket: Decodable, Identifiable, Hashable {
     let isBaconPool: Bool
     let mechanics: [String]?
 }
-struct RefMinion: Decodable, Identifiable, Hashable {
+struct RefMinion: Codable, Identifiable, Hashable {
     let id: String
     let name: String
     let text: String?
@@ -103,6 +103,7 @@ final class ReferenceLibraryBackend: ObservableObject {
     private var supplementByName: [String: RefCard] = [:]
     @Published var isLoading = false
     @Published var isLoaded = false
+    @Published var dataGeneration = 0
     @Published var errorMessage: String? = nil
 
     @Published var cardFormat = "Standard"
@@ -133,23 +134,45 @@ final class ReferenceLibraryBackend: ObservableObject {
     let trinketPools = ["Current pool", "All trinkets"]
     let minionPools = ["Current pool", "All tiered minions"]
 
-    func loadIfNeeded() async {
+    func loadIfNeeded(preferCachedUpdate: Bool = true) async {
         guard !isLoaded, !isLoading else { return }
         isLoading = true
         defer { isLoading = false; isLoaded = true }
-        guard let url = Self.locateLibrary() else { errorMessage = "reference_library.json not found in app resources"; return }
-        do {
-            let decoded = try JSONDecoder().decode(RefLibrary.self, from: try Data(contentsOf: url))
-            data = decoded
-            // Current live meta snapshots contain cards newer than reference-data 3.0.167;
-            // load them from raw cards_enUS only for name lookup (never alters `cards` counts).
-            if let supURL = Self.locateSupplement() {
+        var candidates: [URL] = []
+        if preferCachedUpdate, FileManager.default.fileExists(atPath: ReferenceLibraryCache.libraryURL.path) {
+            candidates.append(ReferenceLibraryCache.libraryURL)
+        }
+        if let bundled = Self.locateLibrary() { candidates.append(bundled) }
+        var decoded: RefLibrary?
+        var lastError: Error?
+        for url in candidates {
+            do { decoded = try JSONDecoder().decode(RefLibrary.self, from: try Data(contentsOf: url)); break }
+            catch { lastError = error }
+        }
+        guard let decoded else {
+            errorMessage = "Could not decode reference library: \(lastError?.localizedDescription ?? "not found")"
+            return
+        }
+        data = decoded
+        dataGeneration += 1
+        // Current live meta snapshots contain cards newer than the bundled reference-data;
+        // load them from raw cards_enUS only for name lookup (never alters `cards` counts).
+        if let supURL = Self.locateSupplement() {
+            do {
                 let supplement = try JSONDecoder().decode([RefCard].self, from: try Data(contentsOf: supURL))
                 supplementCards = supplement
                 supplementByName = Dictionary(uniqueKeysWithValues: supplement.map { ($0.name.lowercased(), $0) })
-            }
-            errorMessage = nil
-        } catch { errorMessage = "Could not decode reference library: \(error.localizedDescription)" }
+            } catch { /* the updated snapshot works without the legacy supplement */ }
+        }
+        errorMessage = nil
+    }
+
+    /// Used by ReferenceLibraryAutoUpdater after rebuilding from the latest remote data.
+    func applyUpdatedLibrary(_ library: RefLibrary) {
+        data = library
+        dataGeneration += 1
+        isLoaded = true
+        errorMessage = nil
     }
 
     private static func locateSupplement() -> URL? {

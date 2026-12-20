@@ -27,9 +27,13 @@ final class ConstructedDeckbuilderBackend: ObservableObject {
         "Acolyte of Death": 1, "Arcanite Ripper": 1, "Chillfallen Baron": 1
     ]
 
-    func configure(with cards: [RefCard]) {
-        guard !didConfigure else { return }
+    func updateCardPool(with cards: [RefCard]) {
         cardPool = cards
+    }
+
+    func configure(with cards: [RefCard]) {
+        cardPool = cards
+        guard !didConfigure else { return }
         var deathKnightSelection: [String: Int] = [:]
         for (name, count) in Self.initialNames {
             if let card = cards.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {

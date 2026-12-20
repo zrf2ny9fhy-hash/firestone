@@ -56,6 +56,9 @@ struct ConstructedDeckbuilderView: View {
                 backend.query = CommandLine.arguments[i + 1]
             }
         }
+        .onChange(of: library.dataGeneration) { _ in
+            backend.updateCardPool(with: library.cards)
+        }
         .sheet(item: $detailCard) { MetaCardDetailSheet(card: $0) }
     }
 
@@ -144,7 +147,7 @@ struct ConstructedDeckbuilderView: View {
             if backend.totalCount >= backend.maxDeckSize {
                 Text("30-card limit reached").font(FSFont.ui(11)).foregroundStyle(FS.accent)
             }
-            Text("Pool: Firestone reference-data 3.0.167 · Standard 1,420 / Wild 6,008 · card faces HearthstoneJSON · row art Firestone tiles")
+            Text("Pool: Firestone \(library.data?.meta.source ?? "@firestone-hs/reference-data") · Standard \(library.data?.meta.counts?["standard"] ?? 0) / Wild \(library.data?.meta.counts?["cards"] ?? 0) · card faces HearthstoneJSON · row art Firestone tiles")
                 .font(FSFont.ui(9)).foregroundStyle(FS.textDim).padding(.top, 3)
         }
     }

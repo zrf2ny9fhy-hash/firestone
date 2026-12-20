@@ -60,7 +60,7 @@ enum BackendSelfTest {
         let builder = ConstructedDeckbuilderBackend()
         if builder.totalCount != 0 { failures.append("deckbuilder should start empty before reference pool configure") }
         let builderLib = ReferenceLibraryBackend()
-        await builderLib.loadIfNeeded()
+        await builderLib.loadIfNeeded(preferCachedUpdate: false)
         builder.configure(with: builderLib.cards)
         if builder.totalCount != 13 { failures.append("expected initial deckbuilder count 13, got \(builder.totalCount)") }
         if builder.cardPool.count != 6008 { failures.append("deckbuilder full wild pool expected 6008, got \(builder.cardPool.count)") }
@@ -437,8 +437,12 @@ enum BackendSelfTest {
         extras2.packOnlyMainPacks = false
         if extras2.packGroups.first?.items.count != 30 { failures.append("collection main packs expected 30") }
 
+        if let layout = try? ReferencePoolBuilder.parseSetLayout("exports.sets = [\n { id: 'core', name: 'Core' },\n { id: 'mini', name: 'Mini', miniSetFor: 'core' }\n];\nconst standardBaseSets = ['core'];\nconst arenaBaseSets = ['core'];") {
+            if layout.standard != ["core", "mini"] || layout.arena != ["core", "mini"] || layout.wild != ["core", "mini"] { failures.append("reference set parser miniSetFor expansion failed") }
+        } else { failures.append("reference set parser failed") }
+
         let refLib = ReferenceLibraryBackend()
-        await refLib.loadIfNeeded()
+        await refLib.loadIfNeeded(preferCachedUpdate: false)
         if let err = refLib.errorMessage { failures.append("reference library: \(err)") }
         if refLib.cards.count != 6008 { failures.append("reference cards expected 6008, got \(refLib.cards.count)") }
         if BGHeroArtStore.heroImage(heroID: "BG22_HERO_007") == nil { failures.append("BG hero portrait art missing (BG22_HERO_007)") }

@@ -46,6 +46,18 @@ struct FirestoneUIPrototypeApp: App {
             }
             return
         }
+        if CommandLine.arguments.contains("--reference-update-cli") {
+            Task { @MainActor in
+                let lib = ReferenceLibraryBackend()
+                await lib.loadIfNeeded()
+                await ReferenceLibraryAutoUpdater.shared.checkNow(library: lib)
+                let u = ReferenceLibraryAutoUpdater.shared
+                let c = lib.data?.meta.counts ?? [:]
+                print("REFERENCE UPDATE CLI: source=\(lib.data?.meta.source ?? "-") cards=\(c["cards"] ?? 0) standard=\(c["standard"] ?? 0) arena=\(c["arena"] ?? 0) heroes=\(c["heroes"] ?? 0) trinkets=\(c["trinkets"] ?? 0) minions=\(c["minions"] ?? 0) error=\(u.lastError ?? "-")")
+                exit(u.lastError == nil ? 0 : 1)
+            }
+            return
+        }
         if let appIcon = FSIconStore.appIconImage() {
             NSApplication.shared.applicationIconImage = appIcon
         }
@@ -89,6 +101,10 @@ struct FirestoneUIPrototypeApp: App {
                 .environmentObject(referenceLibrary)
                 .frame(minWidth: 980, minHeight: 680)
                 .preferredColorScheme(.dark)
+                .task {
+                    await referenceLibrary.loadIfNeeded()
+                    await ReferenceLibraryAutoUpdater.shared.start(library: referenceLibrary)
+                }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1280, height: 860)

@@ -77,7 +77,7 @@ struct ReferenceCardLibraryView: View {
                 Text("\(backend.cardFormat) Card Library").font(FSFont.ui(20, weight: .medium)).foregroundStyle(FS.accent)
                 Text(verbatim: "\(refNumber(backend.filteredCards.count)) of \(refNumber(backend.cardModeTotal))").font(FSFont.ui(13)).monospacedDigit().foregroundStyle(FS.textDim)
                 Spacer()
-                Text("@firestone-hs/reference-data 3.0.167").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
+                Text(backend.data?.meta.source ?? "@firestone-hs/reference-data").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
             }
             FSPageScroll {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 6), spacing: 8) {
@@ -158,7 +158,7 @@ struct ReferenceCardLibraryView: View {
                     detailRow("Card ID", card.id)
                     Rectangle().fill(FS.line).frame(height: 1).padding(.vertical, 4)
                     Text(refPlainText(card.text)).font(FSFont.ui(15)).foregroundStyle(FS.text).frame(maxWidth: 560, alignment: .leading)
-                    Text("Source: Firestone @firestone-hs/reference-data@3.0.167 · cards_enUS").font(FSFont.ui(11)).foregroundStyle(FS.textDim).padding(.top, 8)
+                    Text("Source: Firestone \(backend.data?.meta.source ?? "@firestone-hs/reference-data") · cards_enUS").font(FSFont.ui(11)).foregroundStyle(FS.textDim).padding(.top, 8)
                 }
                 Spacer(minLength: 0)
             }
