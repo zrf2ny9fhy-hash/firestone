@@ -69,6 +69,10 @@ struct ShellView: View {
             ReplaysListView()
         } else if store.section == .replays && store.activeTabID == "match-details" {
             ReplayMatchDetailsView()
+        } else if store.section == .achievements && store.activeTabID == "categories" {
+            AchievementsCategoriesView()
+        } else if store.section == .achievements && store.activeTabID == "list" {
+            AchievementsListView()
         } else if store.section == .general {
             SettingsMockView()
         } else {
