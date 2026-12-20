@@ -122,7 +122,7 @@ private struct MetaDeckDetailView: View {
     @State private var detailCard: RefCard?
     @State private var hoveredCard: RefCard?
     @State private var cardFrames: [String: CGRect] = [:]
-    @State private var pinnedHoverName: String?
+    @State private var pinnedCard: RefCard?
 
     var body: some View {
         FSPageScroll {
@@ -178,13 +178,21 @@ private struct MetaDeckDetailView: View {
                         }
                     }
                 }
-                Text("Source: \(row.heroClass) · Firestone constructed meta decks API (static.zerotoheroes.com). Select a card to see its full artwork and details.")
+                Text("Source: \(row.heroClass) · Firestone constructed meta decks API (static.zerotoheroes.com). Hover a card for details · click to pin · click outside to dismiss.")
                     .font(FSFont.ui(11)).foregroundStyle(FS.textDim)
             }
             .padding(.horizontal, 24).padding(.top, 2).padding(.bottom, 24)
             .coordinateSpace(name: "metaDetail")
             .onPreferenceChange(MetaCardFrameKey.self) { cardFrames = $0 }
             .overlay(alignment: .topLeading) { metaHoverPreview }
+            .overlay {
+                if pinnedCard != nil {
+                    Color.black.opacity(0.001).contentShape(Rectangle()).onTapGesture {
+                        pinnedCard = nil
+                        hoveredCard = nil
+                    }
+                }
+            }
         }
         .sheet(item: $detailCard) { MetaCardDetailSheet(card: $0) }
         .task {
@@ -193,21 +201,20 @@ private struct MetaDeckDetailView: View {
                 detailCard = refLib.card(named: CommandLine.arguments[i + 1])
             }
             if let i = CommandLine.arguments.firstIndex(of: "--meta-hover-card"), CommandLine.arguments.indices.contains(i + 1) {
-                pinnedHoverName = CommandLine.arguments[i + 1]
-                hoveredCard = refLib.card(named: CommandLine.arguments[i + 1])
+                pinnedCard = refLib.card(named: CommandLine.arguments[i + 1])
             }
         }
     }
 
     private var metaHoverPreview: some View {
         GeometryReader { geo in
-            if let hoveredCard, let frame = cardFrames[hoveredCard.name.lowercased()] {
+            if let preview = pinnedCard ?? hoveredCard, let frame = cardFrames[preview.name.lowercased()] {
                 let itemHeight: CGFloat = 260 * 776 / 512 + 22
                 let fitsRight = frame.maxX + 22 + 260 <= geo.size.width
                 let x = fitsRight ? frame.maxX + 22 : max(8, frame.minX - 22 - 260)
                 VStack(spacing: 4) {
-                    HearthstoneCardRender(cardID: hoveredCard.id, size: "512x").frame(width: 260)
-                    Text(hoveredCard.name).font(FSFont.ui(13, weight: .semibold)).foregroundStyle(FS.accent)
+                    HearthstoneCardRender(cardID: preview.id, size: "512x").frame(width: 260)
+                    Text(preview.name).font(FSFont.ui(13, weight: .semibold)).foregroundStyle(FS.accent)
                 }
                 .frame(width: 260)
                 .offset(x: x, y: frame.midY - itemHeight / 2)
@@ -243,13 +250,17 @@ private struct MetaDeckDetailView: View {
             Text(title).font(FSFont.ui(14)).foregroundStyle(FS.accent.opacity(0.8))
             ForEach(cards) { card in
                 let ref = refLib.card(named: card.name)
-                Button { detailCard = ref } label: {
-                    FirestoneDeckCardRow(artID: ref?.id, cost: card.cost, name: card.name, count: card.count, isLegendary: card.isLegendary, rarity: ref?.rarity, height: 32, highlighted: pinnedHoverName?.caseInsensitiveCompare(card.name) == .orderedSame, onHoverChange: { inside in
-                        guard pinnedHoverName == nil else { return }
+                Button {
+                    guard let ref else { return }
+                    if pinnedCard?.id == ref.id { pinnedCard = nil; hoveredCard = nil }
+                    else { pinnedCard = ref; hoveredCard = ref }
+                } label: {
+                    FirestoneDeckCardRow(artID: ref?.id, cost: card.cost, name: card.name, count: card.count, isLegendary: card.isLegendary, rarity: ref?.rarity, height: 32, highlighted: pinnedCard?.id == ref?.id, onHoverChange: { inside in
+                        guard pinnedCard == nil else { return }
                         if inside { hoveredCard = ref }
                         else if hoveredCard?.id == ref?.id { hoveredCard = nil }
                     })
-                }.buttonStyle(.plain).help("Open \(card.name) card details")
+                }.buttonStyle(.plain).help("Click to pin \(card.name) card preview")
                 .background(GeometryReader { proxy in
                     Color.clear.preference(key: MetaCardFrameKey.self, value: [card.name.lowercased(): proxy.frame(in: .named("metaDetail"))])
                 })
