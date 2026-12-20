@@ -1,0 +1,169 @@
+import Foundation
+import SQLite3
+
+struct TrackerStatRecord: Identifiable, Hashable {
+    let deckID: String
+    let deckName: String
+    let mode: String
+    let rank: String
+    let wins: Int
+    let losses: Int
+    let lastRecognized: Date
+
+    var id: String { "\(deckID)|\(mode)|\(rank)" }
+    var games: Int { wins + losses }
+    var winRate: Double { games > 0 ? Double(wins) / Double(games) * 100 : 0 }
+    var winRateLabel: String { String(format: "%.1f%%", winRate) }
+}
+
+/// Local persistence for the recognized deck ↔ mode ↔ rank mapping and its win/loss record.
+/// SQLite file: ~/Library/Application Support/FirestoneUIPrototype/tracker_stats.sqlite
+@MainActor
+final class TrackerStatDatabase {
+    static let shared = TrackerStatDatabase()
+
+    private var db: OpaquePointer?
+    private let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+    let path: String
+
+    init(path: String? = nil) {
+        self.path = path ?? ReferenceLibraryCache.directoryURL.appendingPathComponent("tracker_stats.sqlite").path
+        if sqlite3_open_v2(self.path, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX, nil) != SQLITE_OK {
+            _ = String(cString: sqlite3_errmsg(db))
+            db = nil
+        }
+        exec("""
+        CREATE TABLE IF NOT EXISTS deck_mode_stats (
+            deck_id TEXT NOT NULL,
+            deck_name TEXT NOT NULL,
+            hero_class TEXT NOT NULL,
+            mode TEXT NOT NULL,
+            rank TEXT NOT NULL,
+            wins INTEGER NOT NULL DEFAULT 0,
+            losses INTEGER NOT NULL DEFAULT 0,
+            last_recognized_at REAL NOT NULL,
+            PRIMARY KEY (deck_id, mode, rank)
+        );
+        CREATE TABLE IF NOT EXISTS recognition_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            deck_id TEXT NOT NULL,
+            deck_name TEXT NOT NULL,
+            mode TEXT NOT NULL,
+            rank TEXT NOT NULL,
+            recognized_at REAL NOT NULL
+        );
+        """)
+    }
+
+    deinit { if let db { sqlite3_close(db) } }
+
+    private func exec(_ sql: String) {
+        guard let db else { return }
+        if sqlite3_exec(db, sql, nil, nil, nil) != SQLITE_OK {
+            let message = String(cString: sqlite3_errmsg(db))
+            print("tracker stats sqlite error: \(message)")
+        }
+    }
+
+    private func readRecord(_ stmt: OpaquePointer) -> TrackerStatRecord {
+        let deckID = String(cString: sqlite3_column_text(stmt, 0))
+        let deckName = String(cString: sqlite3_column_text(stmt, 1))
+        let mode = String(cString: sqlite3_column_text(stmt, 2))
+        let rank = String(cString: sqlite3_column_text(stmt, 3))
+        let wins = Int(sqlite3_column_int64(stmt, 4))
+        let losses = Int(sqlite3_column_int64(stmt, 5))
+        let date = Date(timeIntervalSince1970: sqlite3_column_double(stmt, 6))
+        return TrackerStatRecord(deckID: deckID, deckName: deckName, mode: mode, rank: rank,
+                                 wins: wins, losses: losses, lastRecognized: date)
+    }
+
+    func record(deckID: String, mode: String, rank: String) -> TrackerStatRecord? {
+        guard let db else { return nil }
+        let sql = "SELECT deck_id, deck_name, mode, rank, wins, losses, last_recognized_at FROM deck_mode_stats WHERE deck_id=? AND mode=? AND rank=? LIMIT 1"
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return nil }
+        defer { sqlite3_finalize(stmt) }
+        sqlite3_bind_text(stmt, 1, deckID, -1, transient)
+        sqlite3_bind_text(stmt, 2, mode, -1, transient)
+        sqlite3_bind_text(stmt, 3, rank, -1, transient)
+        guard sqlite3_step(stmt) == SQLITE_ROW else { return nil }
+        return readRecord(stmt!)
+    }
+
+    /// Call when a deck is recognized at the deck-select / mulligan boundary, before the match.
+    /// First recognition seeds the row from MyDecks' cumulative win/loss; later recognitions just update time.
+    @discardableResult
+    func recognize(_ deck: DeckSummary) -> TrackerStatRecord? {
+        if let existing = record(deckID: deck.id, mode: deck.format, rank: deck.rank) {
+            exec("UPDATE deck_mode_stats SET last_recognized_at=\(Date().timeIntervalSince1970), deck_name=\(sqlString(deck.deckName)), hero_class=\(sqlString(deck.heroClass)) WHERE deck_id=\(sqlString(deck.id)) AND mode=\(sqlString(deck.format)) AND rank=\(sqlString(deck.rank))")
+            exec("INSERT INTO recognition_log (deck_id, deck_name, mode, rank, recognized_at) VALUES (\(sqlString(deck.id)), \(sqlString(deck.deckName)), \(sqlString(deck.format)), \(sqlString(deck.rank)), \(Date().timeIntervalSince1970))")
+            return record(deckID: deck.id, mode: deck.format, rank: deck.rank) ?? existing
+        }
+        let wins = deck.totalWins
+        let losses = max(0, deck.totalGames - deck.totalWins)
+        exec("INSERT INTO deck_mode_stats (deck_id, deck_name, hero_class, mode, rank, wins, losses, last_recognized_at) VALUES (\(sqlString(deck.id)), \(sqlString(deck.deckName)), \(sqlString(deck.heroClass)), \(sqlString(deck.format)), \(sqlString(deck.rank)), \(wins), \(losses), \(Date().timeIntervalSince1970))")
+        exec("INSERT INTO recognition_log (deck_id, deck_name, mode, rank, recognized_at) VALUES (\(sqlString(deck.id)), \(sqlString(deck.deckName)), \(sqlString(deck.format)), \(sqlString(deck.rank)), \(Date().timeIntervalSince1970))")
+        return record(deckID: deck.id, mode: deck.format, rank: deck.rank)
+    }
+
+    /// Records one completed match result for the recognized deck/mode/rank bucket.
+    @discardableResult
+    func recordResult(_ deck: DeckSummary, won: Bool) -> TrackerStatRecord? {
+        if record(deckID: deck.id, mode: deck.format, rank: deck.rank) == nil { _ = recognize(deck) }
+        guard let db else { return nil }
+        let sql = "UPDATE deck_mode_stats SET wins=wins+?, losses=losses+?, last_recognized_at=? WHERE deck_id=? AND mode=? AND rank=?"
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return nil }
+        defer { sqlite3_finalize(stmt) }
+        sqlite3_bind_int(stmt, 1, won ? 1 : 0)
+        sqlite3_bind_int(stmt, 2, won ? 0 : 1)
+        sqlite3_bind_double(stmt, 3, Date().timeIntervalSince1970)
+        sqlite3_bind_text(stmt, 4, deck.id, -1, transient)
+        sqlite3_bind_text(stmt, 5, deck.format, -1, transient)
+        sqlite3_bind_text(stmt, 6, deck.rank, -1, transient)
+        sqlite3_step(stmt)
+        return record(deckID: deck.id, mode: deck.format, rank: deck.rank)
+    }
+
+    /// Aggregates one deck's wins/losses for a whole mode (all recognized ranks).
+    func modeRecord(deckID: String, mode: String, deckName: String = "", rank: String = "All ranks") -> TrackerStatRecord? {
+        guard let db else { return nil }
+        let sql = "SELECT COALESCE(SUM(wins),0), COALESCE(SUM(losses),0), COALESCE(MAX(last_recognized_at),0) FROM deck_mode_stats WHERE deck_id=? AND mode=?"
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return nil }
+        defer { sqlite3_finalize(stmt) }
+        sqlite3_bind_text(stmt, 1, deckID, -1, transient)
+        sqlite3_bind_text(stmt, 2, mode, -1, transient)
+        guard sqlite3_step(stmt) == SQLITE_ROW else { return nil }
+        let wins = Int(sqlite3_column_int64(stmt, 0))
+        let losses = Int(sqlite3_column_int64(stmt, 1))
+        let date = Date(timeIntervalSince1970: sqlite3_column_double(stmt, 2))
+        guard wins + losses > 0 else { return nil }
+        return TrackerStatRecord(deckID: deckID, deckName: deckName, mode: mode, rank: rank,
+                                 wins: wins, losses: losses, lastRecognized: date)
+    }
+
+    func records(for deck: DeckSummary) -> [TrackerStatRecord] {
+        guard let db else { return [] }
+        let sql = "SELECT deck_id, deck_name, mode, rank, wins, losses, last_recognized_at FROM deck_mode_stats WHERE deck_id=? ORDER BY mode, rank"
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return [] }
+        defer { sqlite3_finalize(stmt) }
+        sqlite3_bind_text(stmt, 1, deck.id, -1, transient)
+        var result: [TrackerStatRecord] = []
+        while sqlite3_step(stmt) == SQLITE_ROW { result.append(readRecord(stmt!)) }
+        return result
+    }
+
+    func recognitionCount() -> Int {
+        guard let db else { return 0 }
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(db, "SELECT COUNT(*) FROM recognition_log", -1, &stmt, nil) == SQLITE_OK else { return 0 }
+        defer { sqlite3_finalize(stmt) }
+        return sqlite3_step(stmt) == SQLITE_ROW ? Int(sqlite3_column_int64(stmt, 0)) : 0
+    }
+
+    private func sqlString(_ value: String) -> String {
+        "'" + value.replacingOccurrences(of: "'", with: "''") + "'"
+    }
+}

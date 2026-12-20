@@ -12,7 +12,7 @@ enum ProfileMode: String, CaseIterable, Identifiable {
 enum MatchStatsModeIconStore {
     private static let index: [String: URL] = {
         var result: [String: URL] = [:]
-        for root in [Bundle.main.resourceURL, Bundle.module.resourceURL].compactMap({ $0 }) {
+        for root in FSResources.roots {
             guard let e = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) else { continue }
             while let url = e.nextObject() as? URL {
                 if url.deletingLastPathComponent().lastPathComponent == "ModeIcons", url.pathExtension.lowercased() == "png" {

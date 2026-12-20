@@ -39,7 +39,7 @@ enum FSIconStore {
             }
         }
         if let resourceRoot = Bundle.main.resourceURL { collect(from: resourceRoot) }
-        if result.isEmpty { collect(from: Bundle.module.resourceURL!) }
+        if result.isEmpty { FSResources.roots.forEach { collect(from: $0) } }
         return result
     }()
 
@@ -60,7 +60,7 @@ enum FSIconStore {
             return nil
         }
         if let root = Bundle.main.resourceURL, let image = findIcon(in: root) { return image }
-        if let root = Bundle.module.resourceURL, let image = findIcon(in: root) { return image }
+        for root in FSResources.roots { if let image = findIcon(in: root) { return image } }
         return nil
     }
 }

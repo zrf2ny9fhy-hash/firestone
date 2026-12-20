@@ -10,7 +10,7 @@ enum BGHeroArtStore {
     private static let tribeIndex: [String: URL] = collect(folder: "BGTribeIcons", ext: "jpg")
     private static let frameURL: URL? = {
         var candidate: URL?
-        for root in [Bundle.main.resourceURL, Bundle.module.resourceURL].compactMap({ $0 }) {
+        for root in FSResources.roots {
             if let e = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) {
                 while let url = e.nextObject() as? URL {
                     if url.lastPathComponent == "_hero_frame.png" { candidate = url; break }
@@ -25,7 +25,7 @@ enum BGHeroArtStore {
 
     private static func collect(folder: String, ext: String) -> [String: URL] {
         var result: [String: URL] = [:]
-        for root in [Bundle.main.resourceURL, Bundle.module.resourceURL].compactMap({ $0 }) {
+        for root in FSResources.roots {
             guard let e = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) else { continue }
             while let url = e.nextObject() as? URL {
                 if url.pathExtension.lowercased() == ext, url.deletingLastPathComponent().lastPathComponent == folder {

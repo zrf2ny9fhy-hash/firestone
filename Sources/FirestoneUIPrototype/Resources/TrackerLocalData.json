@@ -1,0 +1,506 @@
+{
+ "version": 1,
+ "source": "local fixture: 029 mulligan video + 030-031 and overlay screenshots",
+ "mulligan": {
+  "filterLine": "Competitive · vs All classes · Standard",
+  "games": 6352,
+  "rows": [
+   {
+    "name": "Frost Lotus Seedling",
+    "cost": 3,
+    "kept": 61.62,
+    "impact": 3.02
+   },
+   {
+    "name": "Oaken Summons",
+    "cost": 4,
+    "kept": 59.15,
+    "impact": 2.0
+   },
+   {
+    "name": "Malfurion's Gift",
+    "cost": 1,
+    "kept": 56.22,
+    "impact": -0.31
+   },
+   {
+    "name": "Magical Dollhouse",
+    "cost": 1,
+    "kept": 55.49,
+    "impact": -4.61
+   },
+   {
+    "name": "Pendant of Earth",
+    "cost": 3,
+    "kept": 52.16,
+    "impact": -1.72
+   },
+   {
+    "name": "Bottomless Toy Chest",
+    "cost": 2,
+    "kept": 49.35,
+    "impact": -3.98
+   },
+   {
+    "name": "Lifebinder's Gift",
+    "cost": 2,
+    "kept": 48.14,
+    "impact": -0.31
+   },
+   {
+    "name": "Puppetmaster Dorian",
+    "cost": 4,
+    "kept": 32.98,
+    "impact": -4.61
+   },
+   {
+    "name": "Funnel Cake",
+    "cost": 1,
+    "kept": 30.5,
+    "impact": -1.72
+   },
+   {
+    "name": "Innervate",
+    "cost": 0,
+    "kept": 28.93,
+    "impact": -3.98
+   },
+   {
+    "name": "Swipe",
+    "cost": 3,
+    "kept": 27.02,
+    "impact": -1.13
+   },
+   {
+    "name": "Summer Flowerchild",
+    "cost": 5,
+    "kept": 24.84,
+    "impact": -2.95
+   },
+   {
+    "name": "Living Roots",
+    "cost": 1,
+    "kept": 23.24,
+    "impact": -6.12
+   },
+   {
+    "name": "Sparkling Phial",
+    "cost": 3,
+    "kept": 18.14,
+    "impact": -1.86
+   },
+   {
+    "name": "Owlonius",
+    "cost": 7,
+    "kept": 1.29,
+    "impact": -10.3
+   },
+   {
+    "name": "Freya, Keeper of Nature",
+    "cost": 8,
+    "kept": 0.4,
+    "impact": -11.53
+   },
+   {
+    "name": "Eonar, the Life-Binder",
+    "cost": 10,
+    "kept": 0.25,
+    "impact": -11.25
+   }
+  ],
+  "hand": [
+   {
+    "name": "Sparkling Phial",
+    "cost": 3,
+    "kept": 18.1,
+    "impact": -1.86
+   },
+   {
+    "name": "Freya, Keeper of Nature",
+    "cost": 8,
+    "kept": 0.4,
+    "impact": -11.53
+   },
+   {
+    "name": "Sparkling Phial",
+    "cost": 3,
+    "kept": 18.1,
+    "impact": -1.86
+   },
+   {
+    "name": "Lifebinder's Gift",
+    "cost": 2,
+    "kept": 48.1,
+    "impact": -0.31
+   }
+  ]
+ },
+ "battle": {
+  "player": {
+   "handCount": 7,
+   "deckCount": 22,
+   "matchupLabel": "vs Druid",
+   "matchupWinRate": 56.2,
+   "matchupWins": 13,
+   "matchupLosses": 9,
+   "globalEffects": [
+    "Mulch Madness",
+    "Recycling"
+   ],
+   "zones": [
+    {
+     "id": "deck",
+     "label": "In deck",
+     "total": 22,
+     "cards": [
+      {
+       "name": "Arcane Artificer",
+       "cost": 1,
+       "count": 2
+      },
+      {
+       "name": "Arcane Wyrm",
+       "cost": 1,
+       "count": 2
+      },
+      {
+       "name": "Discovery of Magic",
+       "cost": 1,
+       "count": 2
+      },
+      {
+       "name": "Flame Geyser",
+       "cost": 1,
+       "count": 2
+      },
+      {
+       "name": "Cosmic Keyboard",
+       "cost": 2,
+       "count": 2
+      },
+      {
+       "name": "Infinitize the Maxitude",
+       "cost": 2,
+       "count": 1
+      },
+      {
+       "name": "Prismatic Elemental",
+       "cost": 2,
+       "count": 2
+      },
+      {
+       "name": "Void Scripture",
+       "cost": 2,
+       "count": 2
+      },
+      {
+       "name": "Molten Rune",
+       "cost": 3,
+       "count": 2
+      },
+      {
+       "name": "Photographer Fizzle",
+       "cost": 3,
+       "count": 1
+      },
+      {
+       "name": "Reverberations",
+       "cost": 3,
+       "count": 2
+      },
+      {
+       "name": "Rustrot Viper",
+       "cost": 3,
+       "count": 2
+      },
+      {
+       "name": "Cold Case",
+       "cost": 4,
+       "count": 2
+      },
+      {
+       "name": "Wisdom of Norgannon",
+       "cost": 5,
+       "count": 2
+      },
+      {
+       "name": "Sif",
+       "cost": 6,
+       "count": 1
+      },
+      {
+       "name": "Elemental Inspiration",
+       "cost": 7,
+       "count": 2
+      }
+     ],
+     "shaded": false
+    },
+    {
+     "id": "bottom",
+     "label": "Bottom of deck",
+     "total": 2,
+     "cards": [
+      {
+       "name": "Sludge on Wheels",
+       "cost": 3,
+       "count": 2
+      }
+     ],
+     "shaded": false,
+     "showTotal": false
+    },
+    {
+     "id": "hand",
+     "label": "In hand",
+     "total": 7,
+     "cards": [
+      {
+       "name": "Arcane Bolt",
+       "cost": 1,
+       "count": 1
+      },
+      {
+       "name": "Flame Elemental",
+       "cost": 1,
+       "count": 1
+      },
+      {
+       "name": "Cold Case",
+       "cost": 4,
+       "count": 1
+      },
+      {
+       "name": "Inquisitive Creation",
+       "cost": 4,
+       "count": 2
+      },
+      {
+       "name": "Volume Up",
+       "cost": 4,
+       "count": 1
+      },
+      {
+       "name": "Yogg-Saron, Unleashed",
+       "cost": 9,
+       "count": 1
+      }
+     ],
+     "shaded": false
+    },
+    {
+     "id": "other",
+     "label": "Other",
+     "total": 5,
+     "cards": [
+      {
+       "name": "Prismatic Elemental",
+       "cost": 2,
+       "count": 2,
+       "marker": "skull"
+      },
+      {
+       "name": "Arcane Wyrm",
+       "cost": 1,
+       "count": 1,
+       "marker": "skull"
+      },
+      {
+       "name": "The Coin",
+       "cost": 0,
+       "count": 1,
+       "marker": "skull"
+      },
+      {
+       "name": "Flame Geyser",
+       "cost": 1,
+       "count": 1,
+       "marker": "skull"
+      },
+      {
+       "name": "Cannibalize",
+       "cost": 4,
+       "count": 1,
+       "marker": "gift"
+      }
+     ],
+     "shaded": true
+    },
+    {
+     "id": "gifts",
+     "label": "Other (gifts)",
+     "total": 8,
+     "cards": [
+      {
+       "name": "Soulshard Lapidary",
+       "cost": 5,
+       "count": 1,
+       "marker": "gift"
+      },
+      {
+       "name": "Breakdancer",
+       "cost": 1,
+       "count": 1,
+       "marker": "gift"
+      },
+      {
+       "name": "Divine Strength",
+       "cost": 1,
+       "count": 1,
+       "marker": "gift"
+      },
+      {
+       "name": "Nature Studies",
+       "cost": 1,
+       "count": 1,
+       "marker": "gift"
+      },
+      {
+       "name": "Sword and Board",
+       "cost": 1,
+       "count": 1,
+       "marker": "gift"
+      },
+      {
+       "name": "Water Source",
+       "cost": 1,
+       "count": 1,
+       "marker": "gift"
+      },
+      {
+       "name": "Potion Belt",
+       "cost": 2,
+       "count": 1,
+       "marker": "gift"
+      },
+      {
+       "name": "Mixed Concoction",
+       "cost": 3,
+       "count": 1,
+       "marker": "gift"
+      }
+     ],
+     "shaded": true
+    }
+   ]
+  },
+  "opponent": {
+   "handCount": 3,
+   "deckCount": 22,
+   "globalEffects": [],
+   "zones": [
+    {
+     "id": "odeck",
+     "label": "In deck",
+     "total": 22,
+     "cards": [
+      {
+       "name": "Unknown card",
+       "cost": 0,
+       "count": 21
+      }
+     ],
+     "shaded": false
+    },
+    {
+     "id": "ohand",
+     "label": "In hand",
+     "total": 3,
+     "cards": [
+      {
+       "name": "Unknown card",
+       "cost": 0,
+       "count": 3
+      }
+     ],
+     "shaded": false
+    },
+    {
+     "id": "oother",
+     "label": "Other",
+     "total": 6,
+     "cards": [
+      {
+       "name": "Drone Deconstructor",
+       "cost": 1,
+       "count": 1,
+       "marker": "skull"
+      },
+      {
+       "name": "Click-Clocker",
+       "cost": 1,
+       "count": 1,
+       "marker": "skull"
+      },
+      {
+       "name": "Mimiron, the Mastermind",
+       "cost": 3,
+       "count": 1,
+       "marker": "skull"
+      },
+      {
+       "name": "Sparkbot",
+       "cost": 1,
+       "count": 1,
+       "marker": "skull"
+      },
+      {
+       "name": "Pit Stop",
+       "cost": 2,
+       "count": 1,
+       "marker": "skull"
+      },
+      {
+       "name": "Serrated Bone Spike",
+       "cost": 2,
+       "count": 1,
+       "marker": "skull"
+      }
+     ],
+     "shaded": true
+    }
+   ]
+  },
+  "timer": {
+   "turn": 4,
+   "turnTime": "03:21",
+   "playerName": "Daedin",
+   "opponentName": "jmkkajeyl…",
+   "playerTurnTime": "00:15",
+   "opponentTurnTime": "-",
+   "playerTotalTime": "00:55",
+   "opponentTotalTime": "01:37"
+  },
+  "boardAttack": 1,
+  "spellSchools": [
+   "Frost",
+   "Arcane",
+   "Fire",
+   "Shadow"
+  ],
+  "counters": {
+   "player": [
+    {
+     "id": "schools",
+     "glyph": "book.closed.fill",
+     "label": "Spell schools",
+     "value": "2"
+    },
+    {
+     "id": "attack",
+     "glyph": "crossed.swords",
+     "label": "Board attack",
+     "value": "1"
+    }
+   ],
+   "opponent": [
+    {
+     "id": "cthun",
+     "glyph": "flame.fill",
+     "label": "C'Thun",
+     "value": "2"
+    }
+   ]
+  }
+ }
+}

@@ -92,7 +92,8 @@ enum AppSection: String, CaseIterable, Identifiable {
         case .constructed:
             [PageTab(id: "decks", title: "My Decks"), PageTab(id: "meta-decks", title: "Meta Decks"),
              PageTab(id: "meta-archetypes", title: "Meta Archetypes", locked: true), PageTab(id: "stats", title: "Stats"),
-             PageTab(id: "ranking", title: "Ranking"), PageTab(id: "deckbuilder", title: "Deckbuilder")]
+             PageTab(id: "ranking", title: "Ranking"), PageTab(id: "deckbuilder", title: "Deckbuilder"),
+             PageTab(id: "tracker", title: "Tracker")]
         case .battlegrounds:
             [PageTab(id: "personal-heroes", title: "Heroes"), PageTab(id: "hero-library", title: "Hero Library"),
              PageTab(id: "your-stats", title: "Your stats"),

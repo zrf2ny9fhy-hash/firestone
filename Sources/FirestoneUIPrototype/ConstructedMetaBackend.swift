@@ -97,7 +97,7 @@ final class ConstructedMetaBackend: ObservableObject {
     }
 
     private static func locateSnapshot() -> URL? {
-        let roots = [Bundle.main.resourceURL, Bundle.module.resourceURL].compactMap { $0 }
+        let roots = FSResources.roots
         for root in roots {
             if let e = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) {
                 while let url = e.nextObject() as? URL {

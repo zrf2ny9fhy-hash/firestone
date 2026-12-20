@@ -176,7 +176,7 @@ final class ReferenceLibraryBackend: ObservableObject {
     }
 
     private static func locateSupplement() -> URL? {
-        let roots = [Bundle.main.resourceURL, Bundle.module.resourceURL].compactMap { $0 }
+        let roots = FSResources.roots
         for root in roots {
             if let e = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) {
                 while let url = e.nextObject() as? URL {
@@ -188,7 +188,7 @@ final class ReferenceLibraryBackend: ObservableObject {
     }
 
     private static func locateLibrary() -> URL? {
-        let roots = [Bundle.main.resourceURL, Bundle.module.resourceURL].compactMap { $0 }
+        let roots = FSResources.roots
         let fm = FileManager.default
         for root in roots {
             if let e = fm.enumerator(at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) {

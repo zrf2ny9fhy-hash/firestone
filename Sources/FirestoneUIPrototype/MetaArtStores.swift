@@ -11,7 +11,7 @@ enum ClassCrestStore {
             }
         }
         collect(from: Bundle.main.resourceURL)
-        collect(from: Bundle.module.resourceURL)
+        FSResources.roots.forEach { collect(from: $0) }
         return result
     }()
 
@@ -32,7 +32,7 @@ enum MetaCardArtStore {
             }
         }
         collect(from: Bundle.main.resourceURL)
-        collect(from: Bundle.module.resourceURL)
+        FSResources.roots.forEach { collect(from: $0) }
         return result
     }()
     private static var cache: [String: NSImage] = [:]
@@ -159,7 +159,7 @@ enum RuneIconStore {
             }
         }
         collect(from: Bundle.main.resourceURL)
-        collect(from: Bundle.module.resourceURL)
+        FSResources.roots.forEach { collect(from: $0) }
         return result
     }()
 

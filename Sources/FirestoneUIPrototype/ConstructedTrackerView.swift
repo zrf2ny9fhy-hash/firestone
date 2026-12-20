@@ -1,0 +1,983 @@
+import AppKit
+import SwiftUI
+
+enum TrackerColors {
+    static let blue = Color(hex: 0x9FB6D7)
+    static let panel = Color(hex: 0x07081F)
+    static let panelAlt = Color(hex: 0x101530)
+    static let win = Color(hex: 0x61FF47)
+    static let loss = Color(hex: 0xFF4747)
+    static let gold = Color(hex: 0xFFB948)
+}
+
+@MainActor
+enum TrackerArt {
+    static let boardImage: NSImage? = {
+        let wanted = "replay_board_091.png"
+        for root in FSResources.roots {
+            guard let e = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) else { continue }
+            while let u = e.nextObject() as? URL {
+                if u.lastPathComponent == wanted { return NSImage(contentsOf: u) }
+            }
+        }
+        return nil
+    }()
+
+    static let relatedTokens: [String: [String]] = [
+        "Cosmic Keyboard": ["ETC_521t"],
+        "Sif": ["TTN_480t"]
+    ]
+    static let relatedNames: [String: [String]] = [
+        "Cosmic Keyboard": ["Elemental Inspiration", "Cosmic Creation"],
+        "Sif": ["Elemental Inspiration"]
+    ]
+}
+
+struct ConstructedTrackerView: View {
+    @EnvironmentObject private var constructed: ConstructedBackend
+    @EnvironmentObject private var refLib: ReferenceLibraryBackend
+    @StateObject private var tracker = ConstructedTrackerBackend()
+
+    var body: some View {
+        ZStack {
+            switch tracker.phase {
+            case .chooseDeck:
+                TrackerChooseDeckView(decks: constructed.decks) { deck in
+                    tracker.chooseDeck(deck)
+                }
+            case .mulligan:
+                if let deck = tracker.selectedDeck, let data = tracker.data {
+                    TrackerMulliganView(deck: deck, state: data.mulligan, record: tracker.record) {
+                        tracker.backToChooseDeck()
+                    } onContinue: {
+                        tracker.continueToBattle()
+                    }
+                } else {
+                    trackerLoadingView
+                }
+            case .battle:
+                if let deck = tracker.selectedDeck, let data = tracker.data {
+                    TrackerBattleView(deck: deck, data: data, record: tracker.record, onBack: { tracker.backToChooseDeck() }, onMulligan: { tracker.backToMulligan() })
+                } else {
+                    trackerLoadingView
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .clipped()
+        .task {
+            await constructed.loadIfNeeded()
+            await refLib.loadIfNeeded()
+            tracker.boot(decks: constructed.decks)
+        }
+    }
+
+    private var trackerLoadingView: some View {
+        VStack(spacing: 10) {
+            ProgressView()
+            Text(tracker.loadError ?? "Loading local tracker data…").foregroundStyle(FS.textDim)
+        }.frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+// MARK: - Choose Your Deck
+
+private struct TrackerChooseDeckView: View {
+    let decks: [DeckSummary]
+    let onPick: (DeckSummary) -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                Spacer(minLength: 8)
+                HStack(spacing: 12) {
+                    Rectangle().fill(Color(hex: 0x7A2B28)).frame(height: 2)
+                    Text("Choose Your Deck")
+                        .font(FSFont.ui(28, weight: .bold)).foregroundStyle(FS.accent)
+                        .shadow(color: .black.opacity(0.8), radius: 1, x: 0, y: 2)
+                    Rectangle().fill(Color(hex: 0x7A2B28)).frame(height: 2)
+                }.padding(.horizontal, 80)
+                Text("Standard & Wild · Constructed deck tracker")
+                    .font(FSFont.ui(13, weight: .medium)).foregroundStyle(FS.text)
+                if let primary = decks.first {
+                    HStack(spacing: 10) {
+                        Label("Recognized mode: \(primary.format)", systemImage: "square.grid.2x2")
+                        Label("My rank: \(primary.rank)", systemImage: "medal.fill")
+                    }
+                    .font(FSFont.ui(12, weight: .semibold)).foregroundStyle(TrackerColors.blue)
+                    .padding(.horizontal, 14).padding(.vertical, 5)
+                    .background(Color(hex: 0x0B0D24).opacity(0.75), in: Capsule())
+                    .overlay(Capsule().stroke(TrackerColors.blue.opacity(0.3), lineWidth: 1))
+                }
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 22), GridItem(.flexible(), spacing: 22), GridItem(.flexible(), spacing: 22)], spacing: 18) {
+                    ForEach(decks.prefix(6)) { deck in
+                        Button { onPick(deck) } label: { TrackerDeckChoiceTile(deck: deck) }
+                            .buttonStyle(.plain)
+                    }
+                }.padding(.horizontal, 28).padding(.top, 6)
+                if decks.isEmpty { Text("No saved decks yet.").foregroundStyle(FS.textDim).padding(.top, 30) }
+                Text("Pick a deck to load its local tracker fixture and its Standard / Wild card pool.")
+                    .font(FSFont.ui(11)).foregroundStyle(FS.textDim)
+                Spacer(minLength: 10)
+            }
+            .frame(maxWidth: 1150)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+        }
+        .background(
+            ZStack {
+                Color(hex: 0x200C10)
+                LinearGradient(colors: [Color(hex: 0x3B1115).opacity(0.6), Color.clear, Color(hex: 0x16070A).opacity(0.8)], startPoint: .top, endPoint: .bottom)
+            }.ignoresSafeArea()
+        )
+    }
+}
+
+private struct TrackerDeckChoiceTile: View {
+    let deck: DeckSummary
+    @State private var hovering = false
+
+    var body: some View {
+        VStack(spacing: 6) {
+            ZStack(alignment: .bottomLeading) {
+                Group {
+                    if let img = HeroPortraitStore.image(deck.heroClass) {
+                        Image(nsImage: img).resizable().interpolation(.high).scaledToFill()
+                    } else {
+                        LinearGradient(colors: [FS.surfaceRaised, FS.surface], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    }
+                }
+                .frame(height: 105).frame(maxWidth: .infinity).clipped()
+                LinearGradient(colors: [.black.opacity(0.1), .black.opacity(0.8)], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 105)
+                Text(deck.deckName).font(FSFont.ui(18, weight: .heavy)).foregroundStyle(.white)
+                    .lineLimit(1).minimumScaleFactor(0.65)
+                    .shadow(color: .black.opacity(0.95), radius: 3, x: 0, y: 2)
+                    .padding(.horizontal, 12).padding(.bottom, 10)
+            }
+            .frame(height: 105)
+            .clipShape(RoundedRectangle(cornerRadius: 4))
+            .overlay(RoundedRectangle(cornerRadius: 4).stroke(FS.accent, lineWidth: 2))
+            .shadow(color: hovering ? FS.accent.opacity(0.6) : .black.opacity(0.6), radius: hovering ? 7 : 2, x: 0, y: 2)
+
+            HStack(spacing: 8) {
+                if let crest = ClassCrestStore.image(deck.heroClass) {
+                    Image(nsImage: crest).resizable().interpolation(.high).scaledToFit().frame(width: 48, height: 48)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(deck.heroClass).font(FSFont.ui(12, weight: .semibold)).foregroundStyle(FS.textBright)
+                    Text("\(deck.format) · \(deck.rank) · \(deck.winRateLabel) · \(deck.totalGames) games")
+                        .font(FSFont.ui(10)).foregroundStyle(FS.textDim)
+                }
+                Spacer(minLength: 0)
+            }
+        }
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .scaleEffect(hovering ? 1.035 : 1)
+        .animation(.easeOut(duration: 0.12), value: hovering)
+    }
+}
+
+// MARK: - Mulligan / Starting Hand
+
+private struct TrackerMulliganView: View {
+    @EnvironmentObject private var refLib: ReferenceLibraryBackend
+    let deck: DeckSummary
+    let state: TrackerMulliganSeed
+    let record: TrackerStatRecord?
+    let onBack: () -> Void
+    let onContinue: () -> Void
+    @State private var kept: [Bool] = []
+    private let rowHeight: CGFloat = 21
+
+    private func keptColor(_ v: Double) -> Color { v >= 50 ? TrackerColors.win : (v >= 45 ? Color(hex: 0xEAD15D) : TrackerColors.loss) }
+    private func impactColor(_ v: Double) -> Color { v >= 0 ? TrackerColors.win : TrackerColors.loss }
+
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: [Color(hex: 0x080C22), Color(hex: 0x0D1A38), Color(hex: 0x071022)], startPoint: .top, endPoint: .bottom)
+                .ignoresSafeArea()
+            VStack(spacing: 8) {
+                HStack(spacing: 12) {
+                    Button("‹ Choose Your Deck", action: onBack).buttonStyle(.plain)
+                        .font(FSFont.ui(13, weight: .medium)).foregroundStyle(FS.accent)
+                    Spacer()
+                    Text("\(deck.deckName) · \(deck.format) · \(deck.rank) · Starting Hand")
+                        .font(FSFont.ui(13, weight: .semibold)).foregroundStyle(FS.text)
+                    Spacer()
+                    Button(action: onContinue) {
+                        Text("Continue to Match →").font(FSFont.ui(13, weight: .semibold)).foregroundStyle(FS.accent)
+                    }.buttonStyle(.plain)
+                }.padding(.horizontal, 20).padding(.top, 2)
+
+                startingHandBanner
+                if let record {
+                    HStack(spacing: 8) {
+                        Image(systemName: "externaldrive.fill.badge.checkmark").foregroundStyle(TrackerColors.blue)
+                        Text("Local DB · \(record.mode) · \(record.rank)").font(FSFont.ui(12, weight: .semibold)).foregroundStyle(TrackerColors.blue)
+                        Spacer()
+                        Text("\(record.winRateLabel) winrate · \(record.wins) / \(record.losses)").font(FSFont.ui(12, weight: .semibold)).monospacedDigit().foregroundStyle(FS.textBright)
+                    }.padding(.horizontal, 6)
+                }
+                HStack(alignment: .top, spacing: 14) {
+                    overview.frame(width: 400)
+                    handArea
+                }
+                Spacer(minLength: 0)
+            }
+        }
+        .onAppear { if kept.count != state.hand.count { kept = Array(repeating: true, count: state.hand.count) } }
+    }
+
+    private var startingHandBanner: some View {
+        VStack(spacing: 0) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 3)
+                    .fill(LinearGradient(colors: [Color(hex: 0xC9B269), Color(hex: 0xE1C976), Color(hex: 0xAE8E45)], startPoint: .top, endPoint: .bottom))
+                    .frame(width: 420, height: 48)
+                    .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color(hex: 0x4A340C), lineWidth: 2))
+                    .shadow(color: Color(hex: 0x5B7CFF).opacity(0.9), radius: 12)
+                Text("Starting Hand").font(FSFont.ui(30, weight: .heavy)).foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.9), radius: 1, x: 0, y: 2)
+            }
+            Text("Keep or Replace Cards").font(FSFont.ui(15, weight: .bold)).foregroundStyle(Color(hex: 0xFFE15A))
+                .shadow(color: .black.opacity(0.9), radius: 2)
+        }.padding(.top, 2)
+    }
+
+    private var overview: some View {
+        VStack(spacing: 0) {
+            VStack(spacing: 3) {
+                Text("Deck mulligan overview").font(FSFont.ui(17, weight: .semibold)).foregroundStyle(FS.accent)
+                Text(state.filterLine).font(FSFont.ui(12)).foregroundStyle(Color(hex: 0xD9C3AB).opacity(0.9))
+                Text("\(state.games.formatted(.number.grouping(.automatic))) games").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
+            }.padding(.top, 10).padding(.bottom, 7)
+            HStack(spacing: 0) {
+                TrackerSortHeading(title: "Kept%", width: 66, alignment: .leading)
+                TrackerSortHeading(title: "Card", width: 240, alignment: .center)
+                TrackerSortHeading(title: "Impact", width: 62, alignment: .trailing)
+            }.padding(.horizontal, 6)
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(state.rows) { row in mulliganRow(row) }
+                }
+            }.scrollIndicators(.hidden)
+        }
+        .frame(maxHeight: 545)
+        .background(Color(hex: 0x090B1B).opacity(0.86), in: RoundedRectangle(cornerRadius: 4))
+        .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color(hex: 0x232B4A), lineWidth: 1))
+    }
+
+    private func mulliganRow(_ row: TrackerMulliganRowSeed) -> some View {
+        let ref = refLib.card(named: row.name)
+        return HStack(spacing: 0) {
+            Text(String(format: "%.2f%%", row.kept))
+                .font(FSFont.ui(13, weight: .semibold)).monospacedDigit()
+                .foregroundStyle(keptColor(row.kept))
+                .frame(width: 66, alignment: .leading)
+            HStack(spacing: 4) {
+                Text("\(row.cost)").font(FSFont.ui(13, weight: .bold)).monospacedDigit()
+                    .foregroundStyle(FS.iconTextOnMana(rarity: ref?.rarity))
+                    .frame(width: 22, height: rowHeight)
+                    .background(firestoneManaCostBackground(ref?.rarity))
+                Text(row.name).font(FSFont.ui(11, weight: .semibold)).foregroundStyle(Color(hex: 0xF3DDC0)).lineLimit(1)
+                Spacer(minLength: 0)
+                if (ref?.rarity ?? "").lowercased() == "legendary" { FirestoneLegendaryStar().frame(width: 9, height: 9) }
+            }
+            .frame(width: 240, alignment: .leading)
+            .padding(.leading, 4)
+            Text(String(format: "%.2f", row.impact))
+                .font(FSFont.ui(13, weight: .semibold)).monospacedDigit()
+                .foregroundStyle(impactColor(row.impact))
+                .frame(width: 62, alignment: .trailing)
+        }
+        .frame(height: rowHeight)
+        .padding(.horizontal, 6)
+        .background(row.cost == abs(row.impact.hashValue) ? Color.clear : Color.clear)
+    }
+
+    private var handArea: some View {
+        VStack(spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
+                ForEach(Array(state.hand.enumerated()), id: \.offset) { index, item in
+                    TrackerMulliganHandCard(item: item, isKept: kept.indices.contains(index) ? kept[index] : true,
+                                            cardID: refLib.card(named: item.name)?.id, rarity: refLib.card(named: item.name)?.rarity)
+                        .onTapGesture {
+                            guard kept.indices.contains(index) else { return }
+                            kept[index].toggle()
+                        }
+                }
+            }
+            HStack(spacing: 10) {
+                Text("Click a card to keep / replace · green border = kept")
+                    .font(FSFont.ui(11)).foregroundStyle(FS.textDim)
+                Spacer()
+                Text("\(kept.filter { $0 }.count) kept").font(FSFont.ui(11, weight: .semibold)).foregroundStyle(FS.win)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.top, 4)
+    }
+}
+
+private struct TrackerSortHeading: View {
+    let title: String
+    let width: CGFloat
+    let alignment: Alignment
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(title).font(FSFont.ui(12, weight: .medium)).foregroundStyle(TrackerColors.blue)
+            Image(systemName: "chevron.up.chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(TrackerColors.blue)
+        }
+        .frame(width: width, alignment: alignment)
+    }
+}
+
+private struct TrackerMulliganHandCard: View {
+    let item: TrackerMulliganRowSeed
+    let isKept: Bool
+    let cardID: String?
+    let rarity: String?
+
+    var body: some View {
+        VStack(spacing: 2) {
+            HStack(spacing: 0) {
+                VStack(spacing: 0) {
+                    Text("Kept%").font(FSFont.ui(10)).foregroundStyle(TrackerColors.blue)
+                    Text(String(format: "%.1f%%", item.kept)).font(FSFont.ui(12, weight: .semibold)).monospacedDigit()
+                        .foregroundStyle(item.kept >= 50 ? TrackerColors.win : Color(hex: 0xEAD15D))
+                }.frame(maxWidth: .infinity)
+                Rectangle().fill(Color.white.opacity(0.12)).frame(width: 1, height: 26)
+                VStack(spacing: 0) {
+                    Text("Impact").font(FSFont.ui(10)).foregroundStyle(TrackerColors.blue)
+                    Text(String(format: "%.2f", item.impact)).font(FSFont.ui(12, weight: .semibold)).monospacedDigit()
+                        .foregroundStyle(item.impact >= 0 ? TrackerColors.win : TrackerColors.loss)
+                }.frame(maxWidth: .infinity)
+            }
+            .padding(.vertical, 3).frame(width: 166)
+            .background(Color(hex: 0x10142F), in: RoundedRectangle(cornerRadius: 4))
+
+            Group {
+                if let cardID {
+                    HearthstoneCardRender(cardID: cardID, size: "512x").frame(width: 166)
+                } else {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 8).fill(Color(hex: 0x1C2140))
+                        Text(item.name).font(FSFont.ui(12, weight: .semibold)).foregroundStyle(FS.textBright)
+                    }.frame(width: 166, height: 250)
+                }
+            }
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(isKept ? Color(hex: 0x41FA86) : Color(hex: 0x777777), lineWidth: 3))
+            .shadow(color: isKept ? Color(hex: 0x35FF83).opacity(0.8) : .clear, radius: 5)
+            .opacity(isKept ? 1 : 0.55)
+        }
+    }
+}
+
+extension FS {
+    static func iconTextOnMana(rarity: String?) -> Color { firestoneManaCostForeground(rarity) }
+}
+
+extension TrackerCardSeed: Identifiable {
+    var id: String { "\(name)#\(cost)#\(count)#\(marker ?? "")" }
+}
+
+private struct TrackerActiveRowMidYKey: PreferenceKey {
+    static let defaultValue: CGFloat = -1
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        let next = nextValue()
+        if next > 0 { value = next }
+    }
+}
+
+// MARK: - Battle deck tracker
+
+private struct TrackerBattleView: View {
+    @EnvironmentObject private var refLib: ReferenceLibraryBackend
+    let deck: DeckSummary
+    let data: TrackerLocalData
+    let record: TrackerStatRecord?
+    let onBack: () -> Void
+    let onMulligan: () -> Void
+
+    @State private var hoveredName: String?
+    @State private var pinnedName: String?
+    @State private var hoveredRowKey: String?
+    @State private var pinnedRowKey: String?
+    @State private var didApplyCLI = false
+    @State private var cliPinned = false
+    @State private var detailsOpen = true
+    @State private var opponentDrag: CGSize = .zero
+    @State private var playerDrag: CGSize = .zero
+    @State private var countersDrag: CGSize = .zero
+    @State private var timerDrag: CGSize = .zero
+    @State private var schoolsDrag: CGSize = .zero
+    @State private var attackDrag: CGSize = .zero
+    @State private var activeRowMidY: CGFloat?
+
+    private var activeName: String? { pinnedName ?? hoveredName }
+    private var activeRowKey: String? { pinnedRowKey ?? hoveredRowKey }
+
+    private var highlightedNames: Set<String> {
+        guard let activeName else { return [] }
+        var names: Set<String> = [activeName.lowercased()]
+        for n in TrackerArt.relatedNames[activeName] ?? [] { names.insert(n.lowercased()) }
+        return names
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            battleBody(width: geo.size.width, height: geo.size.height)
+        }
+        .onAppear(perform: applyCLI)
+    }
+
+    @ViewBuilder private func battleBody(width: CGFloat, height: CGFloat) -> some View {
+        ZStack {
+            battleBackground
+            ScrollView {
+                VStack(spacing: 8) {
+                    HStack(alignment: .top, spacing: 0) {
+                        TrackerColumnView(side: data.battle.opponent, isPlayer: false, deck: nil, record: nil,
+                                          topName: data.battle.timer.opponentName, highlightedNames: highlightedNames,
+                                          focusRowKey: activeRowKey, onHover: rowHover, onTap: rowTap)
+                            .frame(width: 256)
+                            .trackerDraggable(offset: $opponentDrag)
+                        Spacer(minLength: 10)
+                        TrackerColumnView(side: data.battle.player, isPlayer: true, deck: deck, record: record,
+                                          topName: deck.deckName, highlightedNames: highlightedNames,
+                                          focusRowKey: activeRowKey, onHover: rowHover, onTap: rowTap)
+                            .frame(width: 256)
+                            .trackerDraggable(offset: $playerDrag)
+                    }
+                    .padding(.horizontal, 8).padding(.top, 3)
+
+                }
+                .frame(width: width, alignment: .topLeading)
+            }.scrollIndicators(.hidden)
+            .frame(width: width, height: height)
+
+            VStack {
+                Spacer()
+                widgetBar
+                    .padding(.bottom, 10)
+            }
+            .frame(width: width, height: height)
+
+        }
+        .overlay(alignment: .topTrailing) {
+            if let active = activeName, detailsOpen,
+               let card = refLib.card(named: active) {
+                TrackerCardDetailOverlay(name: active, cardID: card.id, tokenIDs: TrackerArt.relatedTokens[active] ?? [])
+                    .padding(.trailing, 272)
+                    .offset(y: (activeRowMidY ?? height / 2) - 204)
+                    .allowsHitTesting(false)
+                    .zIndex(20)
+            }
+        }
+        .overlay(alignment: .top) {
+            HStack(spacing: 8) {
+                Text("\(deck.format) · \(deck.rank)").foregroundStyle(TrackerColors.blue)
+                Text("·").foregroundStyle(FS.textDim)
+                Button("‹ Change deck", action: onBack).buttonStyle(.plain)
+                Text("·").foregroundStyle(FS.textDim)
+                Button("Starting hand", action: onMulligan).buttonStyle(.plain)
+            }
+            .font(FSFont.ui(11, weight: .semibold)).foregroundStyle(FS.accent.opacity(0.85))
+            .padding(.horizontal, 10).padding(.vertical, 3)
+            .background(Color.black.opacity(0.34), in: Capsule())
+            .padding(.top, 2)
+        }
+        .overlay {
+            if pinnedName != nil && !cliPinned {
+                Color.black.opacity(0.001).contentShape(Rectangle()).onTapGesture {
+                    pinnedName = nil
+                    hoveredName = nil
+                    pinnedRowKey = nil
+                    hoveredRowKey = nil
+                }
+            }
+        }
+        .frame(width: width, height: height, alignment: .topLeading)
+        .coordinateSpace(name: "trackerBattle")
+        .onPreferenceChange(TrackerActiveRowMidYKey.self) { y in
+            if y > 0 { activeRowMidY = y }
+        }
+        .clipped()
+    }
+
+    private func rowHover(_ key: String, _ name: String, _ inside: Bool) {
+        guard pinnedRowKey == nil else { return }
+        if inside {
+            hoveredRowKey = key
+            hoveredName = name
+        } else if hoveredRowKey == key {
+            hoveredRowKey = nil
+            hoveredName = nil
+        }
+    }
+
+    private func rowTap(_ key: String, _ name: String) {
+        if pinnedRowKey == key {
+            pinnedRowKey = nil
+            pinnedName = nil
+            hoveredRowKey = nil
+            hoveredName = nil
+        } else {
+            pinnedRowKey = key
+            pinnedName = name
+            hoveredRowKey = key
+            hoveredName = name
+        }
+    }
+
+    /// Every concrete tracker row occurrence, keyed by zone + card (same-name cards in
+    /// different zones are distinct occurrences and must focus independently).
+    private var allTrackerRows: [(key: String, name: String)] {
+        var rows: [(key: String, name: String)] = []
+        for side in [data.battle.player, data.battle.opponent] {
+            for zone in side.zones {
+                for card in zone.cards {
+                    rows.append(("\(zone.id)|\(card.id)", card.name))
+                }
+            }
+        }
+        return rows
+    }
+
+    private func applyCLI() {
+        guard !didApplyCLI else { return }
+        didApplyCLI = true
+        let args = CommandLine.arguments
+        if let i = args.firstIndex(of: "--tracker-hover-key"), args.indices.contains(i + 1) {
+            let key = args[i + 1]
+            if let hit = allTrackerRows.first(where: { $0.key == key }) {
+                pinnedRowKey = hit.key
+                pinnedName = hit.name
+                cliPinned = true
+            }
+        } else if let i = args.firstIndex(of: "--tracker-hover"), args.indices.contains(i + 1) {
+            let wanted = args[i + 1]
+            if let hit = allTrackerRows.first(where: { $0.name.caseInsensitiveCompare(wanted) == .orderedSame }) {
+                pinnedRowKey = hit.key
+                pinnedName = hit.name
+                cliPinned = true
+            }
+        }
+    }
+
+    private var widgetBar: some View {
+        HStack(alignment: .bottom, spacing: 14) {
+            TrackerCountersPanel(counters: data.battle.counters)
+                .trackerDraggable(offset: $countersDrag)
+            TrackerTimerPanel(timer: data.battle.timer)
+                .trackerDraggable(offset: $timerDrag)
+            VStack(spacing: 8) {
+                TrackerCircleWidget(glyph: "book.closed.fill", value: data.battle.spellSchools.count,
+                                    tint: Color(hex: 0xE2B04A), help: "You have played " + data.battle.spellSchools.joined(separator: ", ") + " spell schools")
+                    .trackerDraggable(offset: $schoolsDrag)
+                TrackerCircleWidget(glyph: "crossed.swords", value: data.battle.boardAttack,
+                                    tint: Color(hex: 0xACB7E5), help: "Board attack")
+                    .trackerDraggable(offset: $attackDrag)
+            }
+        }
+    }
+
+    private var battleBackground: some View {
+        GeometryReader { g in
+            ZStack {
+                if let img = TrackerArt.boardImage {
+                    Image(nsImage: img).resizable().interpolation(.high).scaledToFill()
+                        .frame(width: g.size.width, height: g.size.height).clipped().opacity(0.86)
+                } else {
+                    LinearGradient(colors: [Color(hex: 0x0B1636), Color(hex: 0x1D2745)], startPoint: .top, endPoint: .bottom)
+                }
+                Color(hex: 0x040821).opacity(0.40)
+            }
+            .frame(width: g.size.width, height: g.size.height)
+        }
+    }
+}
+
+private struct TrackerColumnView: View {
+    @EnvironmentObject private var refLib: ReferenceLibraryBackend
+    let side: TrackerSideSeed
+    let isPlayer: Bool
+    let deck: DeckSummary?
+    let record: TrackerStatRecord?
+    let topName: String
+    let highlightedNames: Set<String>
+    let focusRowKey: String?
+    let onHover: (String, String, Bool) -> Void
+    let onTap: (String, String) -> Void
+
+    var body: some View {
+        VStack(spacing: 2) {
+            TrackerWindowBar()
+            trackerIdentityRow
+            if isPlayer { playerStatRows }
+            if let record, isPlayer { localDatabaseRow(record) }
+            if !side.globalEffects.isEmpty {
+                TrackerGlobalEffectsBlock(effects: side.globalEffects)
+            }
+            ForEach(side.zones) { zone in
+                TrackerZoneBlock(zone: zone, highlightedNames: highlightedNames, focusRowKey: focusRowKey, onHover: onHover, onTap: onTap)
+            }
+        }
+        .background(Color(hex: 0x0A0B22).opacity(0.86))
+    }
+
+    private var trackerIdentityRow: some View {
+        HStack(spacing: 4) {
+            Text(topName).font(FSFont.ui(12, weight: .semibold)).foregroundStyle(TrackerColors.blue)
+                .lineLimit(1).minimumScaleFactor(0.75)
+            Button {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(topName, forType: .string)
+            } label: {
+                Image(systemName: "doc.on.doc").font(.system(size: 11, weight: .semibold)).foregroundStyle(TrackerColors.blue)
+            }.buttonStyle(.plain)
+            Spacer(minLength: 0)
+            HStack(spacing: 3) {
+                Image(systemName: "rectangle.stack.fill").font(.system(size: 11)).foregroundStyle(TrackerColors.blue)
+                Text("\(side.handCount)").font(FSFont.ui(12, weight: .bold)).monospacedDigit().foregroundStyle(.white)
+            }.frame(width: 37)
+            HStack(spacing: 3) {
+                Image(systemName: "square.stack.3d.up.fill").font(.system(size: 11)).foregroundStyle(TrackerColors.blue)
+                Text("\(side.deckCount)").font(FSFont.ui(12, weight: .bold)).monospacedDigit().foregroundStyle(.white)
+            }.frame(width: 42)
+        }
+        .padding(.horizontal, 4).frame(height: 27)
+        .background(Color(hex: 0x1A2140).opacity(0.95))
+        .overlay(Rectangle().stroke(Color(hex: 0x46537E), lineWidth: 1))
+    }
+
+    private func localDatabaseRow(_ record: TrackerStatRecord) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: "externaldrive.fill.badge.checkmark").font(.system(size: 10)).foregroundStyle(TrackerColors.blue)
+            Text("Local DB · \(record.mode) · \(record.rank)").font(FSFont.ui(11)).foregroundStyle(TrackerColors.blue)
+            Spacer(minLength: 0)
+            Text("\(record.winRateLabel) · \(record.wins) / \(record.losses)").font(FSFont.ui(11, weight: .semibold)).monospacedDigit().foregroundStyle(.white)
+        }
+        .padding(.horizontal, 5).frame(height: 21).background(Color(hex: 0x13183A))
+    }
+
+    @ViewBuilder private var playerStatRows: some View {
+        if let deck {
+            HStack(spacing: 4) {
+                Text("Deck's winrate").font(FSFont.ui(11)).foregroundStyle(TrackerColors.blue)
+                Spacer(minLength: 0)
+                Text(String(format: "%.1f%%", deck.winRate)).font(FSFont.ui(12, weight: .semibold)).monospacedDigit().foregroundStyle(.white)
+                HStack(spacing: 0) {
+                    Text("\(deck.totalWins)").foregroundStyle(TrackerColors.win)
+                    Text(" / ").foregroundStyle(TrackerColors.blue)
+                    Text("\(max(0, deck.totalGames - deck.totalWins))").foregroundStyle(TrackerColors.loss)
+                }.font(FSFont.ui(11, weight: .semibold)).monospacedDigit().frame(minWidth: 42, alignment: .trailing)
+            }
+            .padding(.horizontal, 5).frame(height: 23).background(Color(hex: 0x121733))
+            if let label = side.matchupLabel, let rate = side.matchupWinRate {
+                HStack(spacing: 4) {
+                    Text(label).font(FSFont.ui(11)).foregroundStyle(TrackerColors.blue)
+                    Spacer(minLength: 0)
+                    Text(String(format: "%.1f%%", rate)).font(FSFont.ui(12, weight: .semibold)).monospacedDigit().foregroundStyle(.white)
+                    HStack(spacing: 0) {
+                        Text("\(side.matchupWins ?? 0)").foregroundStyle(TrackerColors.win)
+                        Text(" / ").foregroundStyle(TrackerColors.blue)
+                        Text("\(side.matchupLosses ?? 0)").foregroundStyle(TrackerColors.loss)
+                    }.font(FSFont.ui(11, weight: .semibold)).monospacedDigit().frame(minWidth: 42, alignment: .trailing)
+                }
+                .padding(.horizontal, 5).frame(height: 21).background(Color(hex: 0x0E122B))
+            }
+        }
+    }
+}
+
+private struct TrackerWindowBar: View {
+    var body: some View {
+        HStack(spacing: 5) {
+            if let logo = FSIconStore.image("firestone_logo_no_text") {
+                Image(nsImage: logo).resizable().interpolation(.high).scaledToFit().frame(width: 15, height: 17)
+            } else {
+                Image(systemName: "flame.fill").font(.system(size: 12)).foregroundStyle(TrackerColors.blue)
+            }
+            Text("Firestone").font(FSFont.ui(12, weight: .medium)).foregroundStyle(TrackerColors.blue)
+            Spacer(minLength: 0)
+            Image(systemName: "ladybug.fill").font(.system(size: 11))
+            Image(systemName: "gearshape.fill").font(.system(size: 11))
+            Image(systemName: "minus").font(.system(size: 13, weight: .bold))
+            Image(systemName: "xmark").font(.system(size: 11, weight: .semibold))
+        }
+        .foregroundStyle(TrackerColors.blue)
+        .padding(.horizontal, 5).frame(height: 24).background(Color(hex: 0x11162E))
+    }
+}
+
+private struct TrackerGlobalEffectsBlock: View {
+    let effects: [String]
+    @State private var open = true
+    var body: some View {
+        VStack(spacing: 1) {
+            Button { open.toggle() } label: {
+                ZStack {
+                    Text("Global effects (\(effects.count))").font(FSFont.ui(13)).foregroundStyle(TrackerColors.blue)
+                    HStack { Spacer(); Image(systemName: open ? "chevron.down" : "chevron.up").font(.system(size: 9, weight: .bold)).foregroundStyle(TrackerColors.blue) }
+                }.frame(height: 26).background(TrackerColors.panel)
+            }.buttonStyle(.plain)
+            if open {
+                ForEach(Array(effects.enumerated()), id: \.offset) { i, effect in
+                    Text(effect).font(FSFont.ui(12, weight: .medium)).foregroundStyle(Color(hex: 0xF4E8C1))
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 9).frame(height: 22)
+                        .background(i % 2 == 0 ? Color(hex: 0x6C7B33).opacity(0.7) : Color(hex: 0x207D93).opacity(0.55))
+                }
+            }
+        }
+    }
+}
+
+private struct TrackerZoneBlock: View {
+    @EnvironmentObject private var refLib: ReferenceLibraryBackend
+    let zone: TrackerZoneSeed
+    let highlightedNames: Set<String>
+    let focusRowKey: String?
+    let onHover: (String, String, Bool) -> Void
+    let onTap: (String, String) -> Void
+    @State private var open = true
+
+    var body: some View {
+        VStack(spacing: 2) {
+            Button { open.toggle() } label: {
+                ZStack {
+                    Text(zone.showsTotal ? "\(zone.label) (\(zone.total))" : zone.label)
+                        .font(FSFont.ui(14)).foregroundStyle(TrackerColors.blue)
+                    HStack { Spacer(); Image(systemName: open ? "chevron.down" : "chevron.up").font(.system(size: 9, weight: .bold)).foregroundStyle(TrackerColors.blue) }
+                }.frame(height: 27).background(TrackerColors.panel)
+            }.buttonStyle(.plain)
+            if open {
+                ForEach(zone.cards) { card in
+                    let rowKey = "\(zone.id)|\(card.id)"
+                    let focused = focusRowKey == rowKey
+                    let isHighlighted = highlightedNames.contains(card.name.lowercased())
+                    TrackerCardRowView(card: card, ref: refLib.card(named: card.name), rowKey: rowKey,
+                                      highlighted: isHighlighted, focused: focused,
+                                      shaded: zone.shaded, onHover: onHover, onTap: onTap)
+                        .background {
+                            if focused {
+                                GeometryReader { geo in
+                                    Color.clear.preference(key: TrackerActiveRowMidYKey.self,
+                                                           value: geo.frame(in: .named("trackerBattle")).midY)
+                                }
+                            }
+                        }
+                        .zIndex(isHighlighted ? 2 : 0)
+                }
+            }
+        }
+    }
+}
+
+private struct TrackerCardRowView: View {
+    let card: TrackerCardSeed
+    let ref: RefCard?
+    let rowKey: String
+    let highlighted: Bool
+    let focused: Bool
+    let shaded: Bool
+    let onHover: (String, String, Bool) -> Void
+    let onTap: (String, String) -> Void
+
+    private var isLegendary: Bool { (ref?.rarity ?? "").lowercased() == "legendary" }
+    private var badgeOffset: CGFloat { isLegendary || card.count > 1 ? 26 : 4 }
+
+    var body: some View {
+        ZStack(alignment: .trailing) {
+            if card.name == "Unknown card" {
+                unknownRow
+            } else {
+                FirestoneDeckCardRow(artID: ref?.id, cost: card.cost, name: card.name, count: card.count,
+                                     isLegendary: isLegendary, rarity: ref?.rarity, height: 26,
+                                     highlighted: highlighted, onHoverChange: { inside in onHover(rowKey, card.name, inside) },
+                                     forceHover: focused)
+            }
+            if let mark = card.mark {
+                Image(systemName: mark == .skull ? "skull.fill" : "gift.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(mark == .skull ? Color(hex: 0xD7D8E8) : FS.accent)
+                    .shadow(color: .black.opacity(0.7), radius: 1)
+                    .frame(width: 20, height: 20)
+                    .padding(.trailing, badgeOffset)
+                    .allowsHitTesting(false)
+            }
+        }
+        .opacity(shaded ? 0.56 : 1)
+        .contentShape(Rectangle())
+        .onTapGesture { onTap(rowKey, card.name) }
+    }
+
+    private var unknownRow: some View {
+        HStack(spacing: 0) {
+            Text("?").font(FSFont.ui(15, weight: .bold)).foregroundStyle(TrackerColors.blue)
+                .frame(width: 30, height: 26).background(Color(hex: 0x303352))
+            Text(card.name).font(FSFont.ui(13, weight: .medium)).foregroundStyle(FS.accent)
+                .padding(.leading, 10)
+            Spacer()
+            if card.count > 1 {
+                FirestoneDeckBadge { Text("\(card.count)").font(FSFont.ui(15, weight: .bold)).foregroundStyle(TrackerColors.blue) }
+            }
+        }
+        .frame(height: 26).background(Color(hex: 0x141931))
+    }
+}
+
+private struct TrackerCardDetailOverlay: View {
+    let name: String
+    let cardID: String
+    let tokenIDs: [String]
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 4) {
+            if !tokenIDs.isEmpty {
+                // Related / derived cards: slightly smaller, right next to the main card,
+                // with only a small soft gradient shadow around them (no framed panel).
+                HStack(alignment: .top, spacing: 6) {
+                    ForEach(tokenIDs, id: \.self) { id in
+                        HearthstoneCardRender(cardID: id, size: "512x").frame(width: 158)
+                            .shadow(color: .black.opacity(0.55), radius: 3, x: 0, y: 1)
+                            .shadow(color: .black.opacity(0.28), radius: 6, x: 0, y: 2)
+                    }
+                }
+            }
+            HearthstoneCardRender(cardID: cardID, size: "512x")
+                .frame(width: 264)
+                .shadow(color: .black.opacity(0.62), radius: 6, x: 0, y: 2)
+                .shadow(color: FS.accent.opacity(0.12), radius: 3)
+        }
+        .padding(4)
+    }
+}
+
+// MARK: - Tracker widgets
+
+private struct TrackerCountersPanel: View {
+    let counters: TrackerCountersSeed
+
+    var body: some View {
+        VStack(spacing: 5) {
+            HStack { Spacer(); Text("Counters").font(FSFont.ui(14)).foregroundStyle(TrackerColors.blue); Spacer()
+                Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(TrackerColors.blue) }
+            HStack(alignment: .top, spacing: 8) {
+                VStack(spacing: 3) { Text("Player").font(FSFont.ui(13, weight: .semibold)).foregroundStyle(TrackerColors.win)
+                    ForEach(counters.player) { c in counterBlock(c, positive: true) }
+                }
+                VStack(spacing: 3) { Text("Opponent").font(FSFont.ui(13, weight: .semibold)).foregroundStyle(TrackerColors.loss)
+                    ForEach(counters.opponent) { c in counterBlock(c, positive: false) }
+                }
+            }
+        }
+        .padding(.horizontal, 7).padding(.vertical, 6).frame(width: 235)
+        .background(Color(hex: 0x07081C).opacity(0.95), in: RoundedRectangle(cornerRadius: 9))
+        .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color(hex: 0x263056), lineWidth: 1))
+    }
+
+    private func counterBlock(_ c: TrackerCounterSeed, positive: Bool) -> some View {
+        HStack(spacing: 4) {
+            ZStack {
+                Circle().fill(positive ? Color(hex: 0x1D4B2A) : Color(hex: 0x681B2A)).frame(width: 24, height: 24)
+                Image(systemName: c.glyph).font(.system(size: 11, weight: .bold)).foregroundStyle(positive ? Color(hex: 0x84D77B) : Color(hex: 0xF58D92))
+            }
+            Text(c.value).font(FSFont.ui(14, weight: .semibold)).monospacedDigit().foregroundStyle(.white)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 4).frame(height: 29)
+        .background(positive ? Color(hex: 0x174B2A) : Color(hex: 0x551A2A), in: RoundedRectangle(cornerRadius: 6))
+    }
+}
+
+private struct TrackerTimerPanel: View {
+    let timer: TrackerTimerSeed
+    var body: some View {
+        VStack(spacing: 4) {
+            HStack(spacing: 16) {
+                Text("Turn \(timer.turn)").font(FSFont.ui(13, weight: .semibold)).foregroundStyle(TrackerColors.blue)
+                Text(timer.turnTime).font(FSFont.ui(13, weight: .semibold)).monospacedDigit().foregroundStyle(.white)
+            }
+            HStack {
+                Text(timer.playerName).frame(width: 100, alignment: .leading).foregroundStyle(.white)
+                Text(timer.opponentName).frame(width: 110, alignment: .trailing).foregroundStyle(.white).lineLimit(1)
+            }.font(FSFont.ui(12, weight: .medium))
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(timer.playerTurnTime).font(FSFont.ui(13, weight: .semibold)).monospacedDigit().foregroundStyle(.white)
+                    GeometryReader { g in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Color.white.opacity(0.2)).frame(height: 2)
+                            Capsule().fill(Color(hex: 0xF7A633)).frame(width: g.size.width * 0.33, height: 2)
+                        }
+                    }.frame(height: 3)
+                    Text(timer.playerTotalTime).font(FSFont.ui(12, weight: .semibold)).monospacedDigit().foregroundStyle(.white)
+                }
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(timer.opponentTurnTime).font(FSFont.ui(13, weight: .semibold)).monospacedDigit().foregroundStyle(.white)
+                    Spacer().frame(height: 3)
+                    Text(timer.opponentTotalTime).font(FSFont.ui(12, weight: .semibold)).monospacedDigit().foregroundStyle(.white)
+                }
+            }.frame(width: 212)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 8).frame(width: 235)
+        .background(Color(hex: 0x11142F).opacity(0.95), in: RoundedRectangle(cornerRadius: 9))
+        .shadow(color: .black.opacity(0.6), radius: 6)
+    }
+}
+
+private struct TrackerCircleWidget: View {
+    let glyph: String
+    let value: Int
+    let tint: Color
+    let help: String
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            Circle().fill(Color(hex: 0x2A2750)).frame(width: 56, height: 56)
+                .overlay(Circle().stroke(Color(hex: 0xA5B1D6), lineWidth: 2))
+            Image(systemName: glyph).font(.system(size: 22, weight: .semibold)).foregroundStyle(tint)
+                .frame(width: 50, height: 50).offset(y: 5)
+            Text("\(value)").font(FSFont.ui(13, weight: .bold)).foregroundStyle(.white)
+                .frame(width: 22, height: 22).background(Color(hex: 0xB8C5DF), in: Circle())
+                .foregroundStyle(Color(hex: 0x11142F)).offset(y: -8)
+        }
+        .frame(width: 58, height: 62)
+        .help(help)
+    }
+}
+
+
+// MARK: - Freely draggable overlay widgets (both axes)
+
+private struct TrackerFreeDrag: ViewModifier {
+    @Binding var offset: CGSize
+    var xRange: ClosedRange<CGFloat> = -700...700
+    var yRange: ClosedRange<CGFloat> = -560...560
+    @State private var startOffset: CGSize?
+
+    func body(content: Content) -> some View {
+        content
+            .offset(offset)
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 4)
+                    .onChanged { value in
+                        if startOffset == nil { startOffset = offset }
+                        let start = startOffset ?? offset
+                        let x = min(max(start.width + value.translation.width, xRange.lowerBound), xRange.upperBound)
+                        let y = min(max(start.height + value.translation.height, yRange.lowerBound), yRange.upperBound)
+                        offset = CGSize(width: x, height: y)
+                    }
+                    .onEnded { _ in startOffset = nil }
+            )
+    }
+}
+
+private extension View {
+    func trackerDraggable(offset: Binding<CGSize>) -> some View {
+        modifier(TrackerFreeDrag(offset: offset))
+    }
+}

@@ -8,7 +8,7 @@ enum FSFonts {
     static func registerAll() {
         guard !registered else { return }
         registered = true
-        let root = Bundle.main.resourceURL ?? Bundle.module.resourceURL
+        let root = FSResources.roots.first
         guard let root, let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) else { return }
         for case let url as URL in enumerator where url.pathExtension.lowercased() == "ttf" && url.lastPathComponent.hasPrefix("OpenSans-") {
             CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)

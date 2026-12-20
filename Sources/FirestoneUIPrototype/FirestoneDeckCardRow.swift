@@ -84,7 +84,10 @@ struct FirestoneDeckCardRow: View {
     var height: CGFloat = 30
     var highlighted: Bool = false
     var onHoverChange: (Bool) -> Void = { _ in }
+    var forceHover: Bool = false
     @State private var hovering = false
+
+    private var emphasized: Bool { hovering || forceHover }
 
     var body: some View {
         ZStack(alignment: .leading) {
@@ -127,23 +130,23 @@ struct FirestoneDeckCardRow: View {
         .clipped()
         .overlay(
             LinearGradient(colors: [
-                Color.white.opacity(highlighted || hovering ? 0.20 : 0),
+                Color.white.opacity(highlighted || emphasized ? 0.20 : 0),
                 Color.clear,
-                Color.black.opacity(highlighted || hovering ? 0.22 : 0)
+                Color.black.opacity(highlighted || emphasized ? 0.22 : 0)
             ], startPoint: .top, endPoint: .bottom).allowsHitTesting(false)
         )
         .overlay(
             Rectangle().stroke(
                 LinearGradient(colors: [Color.white.opacity(0.65), FS.accent, Color.black.opacity(0.55)], startPoint: .topLeading, endPoint: .bottomTrailing),
-                lineWidth: highlighted || hovering ? 2 : 0
+                lineWidth: highlighted || emphasized ? 2 : 0
             ).allowsHitTesting(false)
         )
-        .shadow(color: .black.opacity(hovering ? 0.8 : 0), radius: hovering ? 6 : 0, x: 0, y: hovering ? 4 : 0)
-        .shadow(color: FS.accent.opacity(hovering ? 0.45 : 0), radius: hovering ? 6 : 0)
-        .scaleEffect(hovering ? 1.06 : 1.0)
-        .offset(y: hovering ? -2 : 0)
-        .animation(.easeOut(duration: 0.12), value: hovering)
-        .zIndex(hovering ? 9 : 0)
+        .shadow(color: .black.opacity(emphasized ? 0.8 : 0), radius: emphasized ? 6 : 0, x: 0, y: emphasized ? 4 : 0)
+        .shadow(color: FS.accent.opacity(emphasized ? 0.45 : 0), radius: emphasized ? 6 : 0)
+        .scaleEffect(emphasized ? 1.10 : 1.0)
+        .offset(y: emphasized ? -2 : 0)
+        .animation(.easeOut(duration: 0.12), value: emphasized)
+        .zIndex(emphasized ? 9 : 0)
         .onHover { inside in
             hovering = inside
             onHoverChange(inside)
