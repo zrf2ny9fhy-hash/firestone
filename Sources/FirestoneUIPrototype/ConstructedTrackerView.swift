@@ -874,6 +874,7 @@ private struct TrackerGlobalEffectPanel: View {
     let effects: TrackerGlobalEffectsSeed
     @State private var expanded = true
     @State private var expandedHeight: CGFloat = 0
+    @State private var drag = CGSize.zero
 
     var body: some View {
         VStack(spacing: 5) {
@@ -912,6 +913,7 @@ private struct TrackerGlobalEffectPanel: View {
             try? await Task.sleep(nanoseconds: 1_500_000_000)
             expanded = false
         }
+        .trackerDraggable(offset: $drag)
     }
 
     @ViewBuilder private func column(_ items: [TrackerGlobalEffectCardSeed], isPlayer: Bool) -> some View {
