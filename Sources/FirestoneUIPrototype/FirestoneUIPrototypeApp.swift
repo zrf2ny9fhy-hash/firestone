@@ -25,6 +25,7 @@ struct FirestoneUIPrototypeApp: App {
     @StateObject private var tavernBrawl = TavernBrawlMetaBackend()
     @StateObject private var streams = StreamsBackend()
     @StateObject private var mercenaries = MercenariesBackend()
+    @StateObject private var bgSimulator = BattlegroundsSimulatorBackend()
 
     init() {
         FSFonts.registerAll()
@@ -67,6 +68,7 @@ struct FirestoneUIPrototypeApp: App {
                 .environmentObject(tavernBrawl)
                 .environmentObject(streams)
                 .environmentObject(mercenaries)
+                .environmentObject(bgSimulator)
                 .frame(minWidth: 980, minHeight: 680)
                 .preferredColorScheme(.dark)
         }

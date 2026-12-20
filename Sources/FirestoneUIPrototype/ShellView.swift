@@ -82,6 +82,8 @@ struct ShellView: View {
             MercenariesProgressionView()
         } else if store.section == .mercenaries && store.activeTabID == "my-teams" {
             MercenariesTeamsView()
+        } else if store.section == .battlegrounds && store.activeTabID == "simulator" {
+            BattlegroundsSimulatorView()
         } else if store.section == .general {
             SettingsMockView()
         } else {

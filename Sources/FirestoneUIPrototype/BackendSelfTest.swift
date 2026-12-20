@@ -241,6 +241,16 @@ enum BackendSelfTest {
         mercs.teamRegion = "Americas"
         if !mercs.filteredTeams.isEmpty { failures.append("mercenary team region filter failed") }
 
+        let sim = BattlegroundsSimulatorBackend()
+        if sim.turn != 9 { failures.append("simulator default turn changed") }
+        if sim.topBoard.count != 7 || sim.bottomBoard.count != 7 { failures.append("simulator boards must have 7 minions each") }
+        if sim.topHealth != 7 || sim.bottomHealth != 15 { failures.append("simulator hero health changed") }
+        if sim.winRate != 99.2 || sim.tieRate != 0.8 || sim.lossRate != 0.0 { failures.append("simulator outcome percentages changed") }
+        sim.repositioned = true
+        if sim.displayedBottomBoard.first?.id != "b7" { failures.append("simulator reposition failed") }
+        sim.reset()
+        if sim.repositioned { failures.append("simulator reset failed") }
+
         if !failures.isEmpty {
             for failure in failures { print("FAIL: \(failure)") }
             return false
@@ -266,6 +276,7 @@ enum BackendSelfTest {
         print("tavern brawl entries=11; top=58.6; games=31000; deck codes ok")
         print("streams=5; viewers=4022; first=RduLIVE; last title ok")
         print("mercenaries rows=9; search=1; missing=1; fully max=1; team=1")
+        print("bg simulator: turn9, boards 7/7, health 7/15, outcome 99.2/0.8/0.0, reset ok")
         return true
     }
 }
