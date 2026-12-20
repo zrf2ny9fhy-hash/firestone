@@ -211,6 +211,12 @@ enum BackendSelfTest {
         achievements.openCategory(achievements.categories[4])
         if achievements.selectedCategory.title != "Deckbuilding" { failures.append("achievement category selection failed") }
 
+        let tavern = TavernBrawlMetaBackend()
+        if tavern.entries.count != 11 { failures.append("expected 11 Tavern Brawl classes") }
+        if tavern.entries.first?.winrate != 58.6 { failures.append("Tavern Brawl top winrate changed") }
+        if tavern.entries.reduce(0, { $0 + $1.games }) != 31000 { failures.append("Tavern Brawl games total changed") }
+        if tavern.entries.contains(where: { $0.deckCode.isEmpty }) { failures.append("Tavern Brawl deck code missing") }
+
         if !failures.isEmpty {
             for failure in failures { print("FAIL: \(failure)") }
             return false
@@ -233,6 +239,7 @@ enum BackendSelfTest {
         print("arena high-win runs=12; 12+=6; Mage=1; deck=30; detail toggle ok")
         print("replays=12; groups=2; Arena=5; Americas=2; selected Zochi; timeline ok")
         print("achievements categories=13; rows=6; completed=1; pin toggle ok")
+        print("tavern brawl entries=11; top=58.6; games=31000; deck codes ok")
         return true
     }
 }
