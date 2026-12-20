@@ -35,6 +35,9 @@ final class LiveOverlay: ObservableObject {
     // NOT @Published: dragging updates this on every mouse move. Publishing caused every
     // LiveWidget (both columns + every circle) to re-evaluate on each move -> visible lag.
     var positions = [Int:CGPoint]()
+    /// The currently dragged panel: present() must not reset its frame while the gesture
+    /// is moving the NSWindow directly (otherwise the 0.5s loop fights the drag -> jitter).
+    var draggingSlot: Int?
     private var detail: NSPanel?
     private var detailSlot: Int?
     private var panels = [Int:NSPanel]()
@@ -314,7 +317,7 @@ final class LiveOverlay: ObservableObject {
                 panels[slot] = window
             }
             window.ignoresMouseEvents = locked || slot == 3
-            if window.frame != rect.integral { window.setFrame(rect.integral,display:true) }
+            if draggingSlot != slot, window.frame != rect.integral { window.setFrame(rect.integral,display:true) }
             if !window.isVisible { window.orderFrontRegardless() }
         }
     }
@@ -416,12 +419,15 @@ struct LiveWidget: View {
         DragGesture(minimumDistance: 3, coordinateSpace: .global)
             .onChanged { event in
                 let start = dragStart ?? model.positions[slot] ?? .zero
-                if dragStart == nil { dragStart = start }
+                if dragStart == nil { dragStart = start; model.draggingSlot = slot }
                 let old = model.positions[slot] ?? .zero
                 let next = CGPoint(x:start.x+event.translation.width,y:start.y-event.translation.height)
                 model.positions[slot] = next
                 model.movePanelBy(slot: slot, dx: next.x-old.x, dy: next.y-old.y)
-            }.onEnded { _ in dragStart = nil }
+            }.onEnded { _ in
+                dragStart = nil
+                model.draggingSlot = nil
+            }
     }
 
     @ViewBuilder private var column: some View {
