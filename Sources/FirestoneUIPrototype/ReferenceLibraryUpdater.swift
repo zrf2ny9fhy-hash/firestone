@@ -4,6 +4,11 @@ import SwiftUI
 
 enum ReferenceLibraryCache {
     static let directoryURL: URL = {
+        if CommandLine.arguments.contains("--backend-self-test") || CommandLine.arguments.contains("--integration-check") {
+            let temp = FileManager.default.temporaryDirectory.appendingPathComponent("Firestone-check-"+UUID().uuidString)
+            try? FileManager.default.createDirectory(at:temp,withIntermediateDirectories:true)
+            return temp
+        }
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
         let dir = base.appendingPathComponent("FirestoneUIPrototype", isDirectory: true)

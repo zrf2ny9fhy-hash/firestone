@@ -39,6 +39,34 @@ struct FirestoneUIPrototypeApp: App {
 
     init() {
         FSFonts.registerAll()
+        if CommandLine.arguments.contains("--integration-check") {
+            Task { @MainActor in
+                await LiveChecks.integration()
+                exit(0)
+            }
+            return
+        }
+        if let index = CommandLine.arguments.firstIndex(of:"--import-constructed") {
+            do {
+                try LiveChecks.journal(Array(CommandLine.arguments.dropFirst(index+1)),database:.shared,importing:true)
+                exit(0)
+            } catch { print(error.localizedDescription); exit(1) }
+        }
+        if let index = CommandLine.arguments.firstIndex(of:"--journal-check") {
+            let db = TrackerStatDatabase(path:":memory:")
+            do {
+                try LiveChecks.journal(Array(CommandLine.arguments.dropFirst(index+1)),database:db)
+                exit(0)
+            } catch { print(error.localizedDescription); exit(1) }
+        }
+        if let index = CommandLine.arguments.firstIndex(of:"--ladder-check") {
+            for path in CommandLine.arguments.dropFirst(index+1) {
+                guard let cg = NSImage(contentsOfFile:path)?.cgImage(forProposedRect:nil,context:nil,hints:nil),
+                      let reading = LobbyVision.read(cg) else { print("Unrecognized"); exit(1) }
+                print(reading.text)
+            }
+            exit(0)
+        }
         if let index = CommandLine.arguments.firstIndex(of:"--live-check") {
             do {
                 try LiveChecks.run(CommandLine.arguments.dropFirst(index+1).first)

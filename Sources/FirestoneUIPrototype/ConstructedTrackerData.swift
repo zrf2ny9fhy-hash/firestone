@@ -249,6 +249,7 @@ final class ConstructedTrackerBackend: ObservableObject {
     @Published var loadError: String?
     @Published var uploadStatus: String = "Local upload: not sent yet"
 
+    private let previewDB = TrackerStatDatabase(path:":memory:")
     private var didBoot = false
 
     func boot(decks: [DeckSummary]) {
@@ -286,11 +287,11 @@ final class ConstructedTrackerBackend: ObservableObject {
         }
         if phase == .battle && selectedDeck == nil { selectedDeck = decks.first { $0.id == "d01" } ?? decks.first }
         if let selectedDeck {
-            record = TrackerStatDatabase.shared.recognize(selectedDeck)
+            record = previewDB.recognize(selectedDeck)
             if let i = args.firstIndex(of: "--tracker-result"), args.indices.contains(i + 1) {
                 let won = args[i + 1].lowercased().hasPrefix("w")
                 let timer = data?.battle.timer
-                record = TrackerStatDatabase.shared.recordResult(
+                record = previewDB.recordResult(
                     selectedDeck, won: won,
                     opponentClass: data?.battle.opponentClass,
                     turns: timer?.turn,
@@ -305,7 +306,7 @@ final class ConstructedTrackerBackend: ObservableObject {
 
     func chooseDeck(_ deck: DeckSummary) {
         selectedDeck = deck
-        record = TrackerStatDatabase.shared.recognize(deck)
+        record = previewDB.recognize(deck)
         sendUpload(deck: deck, lastResult: nil)
         phase = .mulligan
     }
@@ -314,7 +315,7 @@ final class ConstructedTrackerBackend: ObservableObject {
         guard let selectedDeck else { return }
         // Explicit pre-battle recognition: re-sync the selected deck's mode + rank +
         // full decklist snapshot before leaving the mulligan screen.
-        record = TrackerStatDatabase.shared.recognize(selectedDeck)
+        record = previewDB.recognize(selectedDeck)
         sendUpload(deck: selectedDeck, lastResult: nil)
         phase = .battle
     }
@@ -322,7 +323,7 @@ final class ConstructedTrackerBackend: ObservableObject {
     /// Record a completed game and push the result + winrate + deck details to the local client.
     func reportResult(won: Bool) {
         guard let selectedDeck else { return }
-        record = TrackerStatDatabase.shared.recordResult(selectedDeck, won: won)
+        record = previewDB.recordResult(selectedDeck, won: won)
         sendUpload(deck: selectedDeck, lastResult: won ? "win" : "loss")
     }
 
@@ -333,10 +334,7 @@ final class ConstructedTrackerBackend: ObservableObject {
     }
 
     private func sendUpload(deck: DeckSummary, lastResult: String?) {
-        guard let record else { return }
-        Task { @MainActor in
-            uploadStatus = await TrackerLocalUploadClient.upload(deck: deck, record: record, lastResult: lastResult)
-        }
+        uploadStatus = "演示数据不计入战绩"
     }
 
     func showDeckSelectPreview() { phase = .deckSelect }

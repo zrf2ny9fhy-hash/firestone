@@ -22,8 +22,21 @@ final class LiveOverlay: ObservableObject {
     private var lastDeckOCR = Date.distantPast
     private var liveDeck: DeckSummary?
     var liveSummary: DeckSummary? { liveDeck }
-    private var confirmed = false
-    @Published var enabled = true
+    @Published private(set) var ladder: LadderReading?
+    @Published private(set) var writeFailed = false
+    private var epoch = UUID()
+    private var scanning = false
+    private var candidate: LadderReading?
+    private var stableSince = Date.distantPast
+    private var ocrCode: String?
+    private var pending = [String:LocalGame]()
+    private var postKey: String?
+    private var seenLiveKey: String?
+    private var lastValidScan = Date.distantPast
+    private var lobbyEntered = Date.distantPast
+    @Published var enabled = true {
+        didSet { epoch = UUID(); candidate = nil; ladder = nil; ocrCode = nil; manualCode = nil }
+    }
     @Published var locked = false
     @Published var dismissID = 0
     private var outside: Any?
@@ -33,7 +46,7 @@ final class LiveOverlay: ObservableObject {
     private func syncRecognizedDecksToMyDecks() {
         let sources = state.decks.decks.values.filter { !$0.cards.isEmpty }
         guard !sources.isEmpty else { return }
-        let signature = sources.map(\.code).sorted().joined(separator: "|") + "|\(catalog.count)"
+        let signature = sources.map { $0.code + $0.name }.sorted().joined(separator: "|") + "|\(catalog.count)"
         guard signature != syncedMyDecksSignature else { return }
         syncedMyDecksSignature = signature
         var all = MyDecksStore.shared.loadOrSeed()
@@ -63,13 +76,13 @@ final class LiveOverlay: ObservableObject {
                 }
             } else { all.insert(summary, at: 0); changed = true }
         }
-        if changed { MyDecksStore.shared.save(all) }
+        if changed && !MyDecksStore.shared.save(all) { syncedMyDecksSignature = "" }
     }
 
     @Published var manualCode: String? { didSet { updatePreview() } }
     private func updatePreview() {
         guard state.scene == "TOURNAMENT", let deck = selected else { previewTotals = nil; return }
-        previewTotals = TrackerStatDatabase.shared.modeTotals(deckID:"live-"+deck.code,mode:deck.format)
+        previewTotals = TrackerStatDatabase.shared.modeTotals(deckID:"live-"+deck.code,mode:ladder?.format ?? deck.format)
     }
     @Published var hidden = Set<Int>()
     // NOT @Published: dragging updates this on every mouse move. Publishing caused every
@@ -85,7 +98,7 @@ final class LiveOverlay: ObservableObject {
     private let feed = LiveFeed()
     private(set) var catalog = [String:RefCard]()
     var selected: LiveDeck? {
-        if state.scene == "TOURNAMENT", let code = manualCode {
+        if state.scene == "TOURNAMENT", let code = manualCode ?? ocrCode {
             return state.decks.decks.values.first { $0.code == code }
         }
         return state.queuedDeck
@@ -112,26 +125,35 @@ final class LiveOverlay: ObservableObject {
                     if next.session != state.session || next.scene != state.scene ||
                         next.decks.selected != state.decks.selected { manualCode = nil }
                     if next.session != state.session || next.match.serial != state.match.serial { hidden = [] }
+                    if next.scene != state.scene || next.gameKey != state.gameKey {
+                        epoch = UUID()
+                        candidate = nil
+                        ladder = nil
+                        ocrCode = nil
+                        lobbyEntered = Date()
+                    }
                     state = next
                     refreshWidgets()
-                    capture(next)       // must run before updatePreview so a finished game's W/L is in the DB
+                    capture(next)
                     updatePreview()
                     syncRecognizedDecksToMyDecks()
                 }
                 let area = enabled && !state.phase.isEmpty ? Self.gameRect() : nil
                 present(area, library: library)
-                if enabled, state.scene == "TOURNAMENT" { DeckSelectOCR.requestPermissionIfNeeded() }
-                if enabled, state.scene == "TOURNAMENT", Date().timeIntervalSince(lastDeckOCR) >= 1.0 {
+                if !pending.isEmpty { flushGames() }
+                if enabled, state.scene == "TOURNAMENT", area != nil, !scanning,
+                   Date().timeIntervalSince(lastDeckOCR) >= (ladder?.rank == nil || postKey != nil ? 0.65 : 1.6) {
+                    DeckSelectOCR.requestPermissionIfNeeded()
+                    scanning = true
                     lastDeckOCR = Date()
-                    DeckSelectOCR.debugLog("state scene=\(state.scene) selected=\(state.decks.selected?.name ?? "nil") decks=\(state.decks.decks.count) stamp=\(state.decks.selectionStamp)")
+                    let token = epoch
                     let known = state.decks.decks.values.map(\.name)
                     Task { @MainActor [weak self] in
-                        guard let self, let name = await DeckSelectOCR.selectedDeckName(known: known),
-                              let deck = self.state.decks.decks.values.first(where: { $0.name == name }),
-                              self.state.decks.selected?.code != deck.code else { return }
-                        var snap = self.state
-                        snap.decks.selected = deck
-                        self.state = snap
+                        guard let self else { return }
+                        defer { self.scanning = false }
+                        let scan = await DeckSelectOCR.scan(known:known)
+                        guard token == self.epoch, self.enabled, Self.gameRect() != nil else { return }
+                        self.receive(scan)
                     }
                 }
                 try? await Task.sleep(nanoseconds: 500_000_000)
@@ -139,44 +161,91 @@ final class LiveOverlay: ObservableObject {
         }
     }
 
-    // Arm writes only after this process has witnessed a live game with a matching opening list.
+    private func receive(_ scan:DeckSelectOCR.Scan?) {
+        if let name = scan?.name {
+            let matches = state.decks.decks.values.filter { $0.name == name }
+            if matches.count == 1 { ocrCode = matches[0].code }
+        }
+        updatePreview()
+        guard let reading = scan?.reading else {
+            candidate = nil
+            if Date().timeIntervalSince(lastValidScan) > 6 { ladder = nil }
+            return
+        }
+        lastValidScan = Date()
+        if candidate != reading { candidate = reading; stableSince = Date(); return }
+        let history = LocalHistory.shared
+        let last = history.selection
+        let deckCode = ocrCode
+        let now = Date()
+        if now.timeIntervalSince(lobbyEntered) > 90 { postKey = nil }
+        let settling = postKey == state.gameKey && now.timeIntervalSince(lobbyEntered) >= 2 &&
+            now.timeIntervalSince(stableSince) >= 1 && reading.rank != nil
+        guard ladder != reading || last?.deckCode != deckCode || settling ||
+            now.timeIntervalSince(last?.observed ?? .distantPast) > 60 else { return }
+        let sample = LobbySample(reading:reading,deckCode:deckCode,afterKey:state.gameKey,observed:now)
+        let previous = settling ? history.games.first(where:{ $0.id == postKey }) : nil
+        guard TrackerStatDatabase.shared.saveLobby(sample,settling:previous) else { writeFailed = true; return }
+        if settling { postKey = nil }
+        writeFailed = !pending.isEmpty
+        ladder = reading
+        history.reload()
+        updatePreview()
+    }
+
+    private func flushGames() {
+        let db = TrackerStatDatabase.shared
+        var changed = false
+        for game in pending.values.sorted(by:{ $0.started < $1.started }) where db.persist(game) {
+            pending[game.id] = nil
+            changed = true
+            if game.id == state.gameKey, game.type == "GT_RANKED",
+               seenLiveKey == game.id || Date().timeIntervalSince(game.ended) < 90 {
+                postKey = game.id
+            }
+        }
+        writeFailed = !pending.isEmpty
+        if changed { LocalHistory.shared.reload(); updatePreview() }
+    }
+
+    func summary(_ m:LiveMatch, _ deck:LiveDeck?, session:String, sample:LobbySample?) -> DeckSummary {
+        let before = sample?.before(m,session:session)
+        let cards = (deck?.cards ?? [:]).map { id,count in
+            let c = catalog[id]
+            return DeckCard(id:id,name:c?.name ?? id,cost:c?.cost ?? 0,count:count,rarity:c?.rarity ?? "",isLegendary:c?.rarity?.uppercased() == "LEGENDARY")
+        }.sorted { ($0.cost,$0.id) < ($1.cost,$1.id) }
+        let hero = refClassLabel(m.classes[m.me ?? 0] ?? "Unknown")
+        return DeckSummary(id:"live-"+(deck?.code ?? "unassigned-"+hero),deckName:deck?.name ?? "Unassigned · "+hero,archetype:"",heroClass:hero,
+            format:m.format.isEmpty ? (before?.format ?? deck?.format ?? "Unknown") : m.format,
+            rank:m.type == "GT_RANKED" ? before?.rank ?? "Unknown" : "Unranked",
+            totalGames:0,totalWins:0,daysAgo:0,usedLabel:"Live",cards:cards,replays:[])
+    }
+
     private func capture(_ next:LiveSnapshot) {
         let match = next.match
-        let key = URL(fileURLWithPath:next.session).lastPathComponent + "-" + match.startStamp
-        if activeKey != key {
-            activeKey = key
+        let db = TrackerStatDatabase.shared
+        for game in next.completed {
+            let deck = summary(game.match,game.deck,session:next.session,sample:db.lastSample)
+            pending[game.key] = LocalGame(game,deck:deck)
+        }
+        if activeKey != next.gameKey {
+            activeKey = next.gameKey
             liveDeck = nil
             record = nil
             rates = [:]
             matchup = nil
-            confirmed = false
+            postKey = nil
         }
-        guard match.constructed, let me = match.me else { return }
-        if match.phase == .ended {
-            if confirmed, let deck = liveDeck,let won = match.outcome {
-                record = TrackerStatDatabase.shared.finishLive(key:key,deck:deck,won:won,
-                    opponent:match.classes[3-me],turns:match.turn,duration:match.duration,first:match.firstPlayer.map { $0 == me },decisions:match.decisions)
-                confirmed = false
-                rates = TrackerStatDatabase.shared.openingRates(deckID:deck.id)
-                updatePreview()
-            }
-            return
+        if match.constructed, next.scene == "GAMEPLAY", match.phase != .ended { seenLiveKey = next.gameKey }
+        guard match.constructed, let me = match.me, next.scene == "GAMEPLAY",
+              match.phase == .mulligan || match.phase == .battle, let deck = next.queuedDeck else { return }
+        let summary = summary(match,deck,session:next.session,sample:db.lastSample)
+        if liveDeck?.id != summary.id || liveDeck?.rank != summary.rank || liveDeck?.format != summary.format {
+            liveDeck = summary
+            record = db.recognize(summary)
+            rates = db.openingRates(deckID:summary.id)
         }
-        guard !confirmed, next.scene == "GAMEPLAY", match.phase == .mulligan || match.phase == .battle,
-              match.turn <= 2, let deck = next.queuedDeck, match.remaining(deck) != nil,
-              match.cards(me,"DECK").count > 0, !catalog.isEmpty else { return }
-        let cards = deck.cards.map { id,count in
-            let c = catalog[id]
-            return DeckCard(id:id,name:c?.name ?? id,cost:c?.cost ?? 0,count:count,rarity:c?.rarity ?? "",isLegendary:c?.rarity?.uppercased() == "LEGENDARY")
-        }
-        let summary = DeckSummary(id:"live-"+deck.code,deckName:deck.name,archetype:"",heroClass:match.classes[me] ?? "",
-            format:match.format.isEmpty ? deck.format : match.format,rank:match.type == "GT_RANKED" ? "Unknown" : "Unranked",
-            totalGames:0,totalWins:0,daysAgo:0,usedLabel:"Live",cards:cards,replays:[])
-        liveDeck = summary
-        confirmed = true
-        record = TrackerStatDatabase.shared.recognize(summary)
-        rates = TrackerStatDatabase.shared.openingRates(deckID:summary.id)
-        if let opponent = match.classes[3-me] { matchup = TrackerStatDatabase.shared.liveMatchup(deckID:summary.id,opponent:opponent) }
+        if let opponent = match.classes[3-me] { matchup = db.liveMatchup(deckID:summary.id,opponent:refClassLabel(opponent)) }
     }
 
     static func gameRect() -> CGRect? {
@@ -306,7 +375,7 @@ final class LiveOverlay: ObservableObject {
                 let c = catalog[id]
                 guard isGlobalEffect(id, c) else { continue }
                 out.append(TrackerGlobalEffectCardSeed(id: id, label: name, effect: effectSubtitles[id], cardID: id,
-                                                       tooltip: refPlainText(c?.text) ?? effectSubtitles[id]))
+                                                       tooltip: refPlainText(c?.text).isEmpty ? effectSubtitles[id] : refPlainText(c?.text)))
             }
             return out.sorted { ($0.label, $0.cardID) < ($1.label, $1.cardID) }
         }
@@ -514,7 +583,10 @@ struct LiveWidget: View {
             let winText = "\(totals?.wins ?? 0)"
             let lossText = "\(totals?.losses ?? 0)"
             HStack(spacing: 0) {
-                Text(deck.name).font(FSFont.ui(11, weight: .semibold)).foregroundStyle(TrackerColors.blue)
+                VStack(alignment:.leading,spacing:0) {
+                    Text(deck.name).font(FSFont.ui(11, weight: .semibold)).foregroundStyle(TrackerColors.blue)
+                    Text(model.ladder?.text ?? "识别中…").font(FSFont.ui(10)).foregroundStyle(TrackerColors.gold)
+                }
                     .lineLimit(1).minimumScaleFactor(0.62)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 5)
                 Rectangle().fill(TrackerColors.blue.opacity(0.45)).frame(width: 1)
@@ -606,8 +678,8 @@ struct LiveWidget: View {
                     }.padding(.horizontal,5)
                 }
                 HStack {
-                    Text(lobby ? (model.selected?.format ?? "Waiting for queue") :
-                         own ? model.selected?.name ?? match.format : match.format)
+                    Text(lobby ? (model.ladder?.text ?? model.selected?.format ?? "Waiting for queue") :
+                         own ? [model.selected?.name,model.liveSummary?.rank].compactMap { $0 }.joined(separator:" · ") : match.format)
                         .lineLimit(1).foregroundStyle(FS.accent)
                     Spacer()
                     if !lobby, let player {

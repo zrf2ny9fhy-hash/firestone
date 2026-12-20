@@ -2,8 +2,8 @@ import Foundation
 import SwiftUI
 
 enum ReplayOutcome: String, Hashable {
-    case win, loss
-    var color: Color { self == .win ? FS.win : FS.loss }
+    case win, loss, tie
+    var color: Color { self == .win ? FS.win : (self == .tie ? FS.textDim : FS.loss) }
 }
 
 struct ReplayTimelinePoint: Identifiable, Hashable {
@@ -37,9 +37,12 @@ final class ReplaysBackend: ObservableObject {
     @Published var selectedReplayID = "r1"
     @Published var isLoading = false
 
-    let regionOptions = ["All regions", "Europe", "Americas", "Asia", "China"]
-    let gameModeOptions = ["All game modes", "Ranked", "Arena", "Battlegrounds"]
-    let records: [ReplayRecord] = MockReplaysData.records
+    let regionOptions = ["All regions", "Local"]
+    let gameModeOptions = ["All game modes", "Ranked", "Casual", "Friendly"]
+    @Published var records = [ReplayRecord]()
+    init() {
+        LocalHistory.shared.$games.map { $0.map(\.record) }.assign(to:&$records)
+    }
 
     var filteredRecords: [ReplayRecord] {
         records.filter { record in
@@ -61,7 +64,7 @@ final class ReplaysBackend: ObservableObject {
     }
 
     var selectedReplay: ReplayRecord {
-        records.first { $0.id == selectedReplayID } ?? records[0]
+        records.first { $0.id == selectedReplayID } ?? records.first ?? ReplayRecord.empty
     }
 
     func watch(_ record: ReplayRecord) { selectedReplayID = record.id }
@@ -79,31 +82,23 @@ final class ReplaysBackend: ObservableObject {
     }
 }
 
-enum MockReplaysData {
-    private static func timeline(_ opponentClass: String, _ opponent: String, wins: Bool) -> [ReplayTimelinePoint] {
-        [
-            .init(id: 0, turn: "Mulligan", text: "Both players finish the mulligan."),
-            .init(id: 1, turn: "Turn 1", text: "You draw a card and take the first turn."),
-            .init(id: 2, turn: "Turn 2", text: "\(opponent) plays a \(opponentClass) card."),
-            .init(id: 3, turn: "Turn 3", text: "You answer with a minion and pass."),
-            .init(id: 4, turn: "Turn 4", text: "\(opponent) trades into your board."),
-            .init(id: 5, turn: "Turn 6", text: wins ? "You clear the board and take the lead." : "You fall behind on board."),
-            .init(id: 6, turn: "Final", text: wins ? "Victory — the opponent concedes." : "Defeat — the opponent finishes the game.")
-        ]
-    }
+extension ReplayRecord {
+    static let empty = ReplayRecord(id:"",dateGroup:"—",outcome:.tie,gameMode:"—",region:"Local",playerClass:"—",
+        opponentClass:"—",opponent:"—",duration:"—",rankText:"—",placement:nil,timeline:[.init(id:0,turn:"—",text:"暂无本地对局")])
+}
 
-    static let records: [ReplayRecord] = [
-        .init(id: "r1", dateGroup: "Nov 10, 2023", outcome: .win, gameMode: "Ranked", region: "Europe", playerClass: "Death Knight", opponentClass: "Mage", opponent: "Sinah", duration: "9:04 min", rankText: "9", placement: nil, timeline: timeline("Mage", "Sinah", wins: true)),
-        .init(id: "r2", dateGroup: "Nov 10, 2023", outcome: .win, gameMode: "Ranked", region: "Europe", playerClass: "Demon Hunter", opponentClass: "Shaman", opponent: "Zochi", duration: "11:57 min", rankText: "9", placement: nil, timeline: timeline("Shaman", "Zochi", wins: true)),
-        .init(id: "r3", dateGroup: "Nov 10, 2023", outcome: .loss, gameMode: "Ranked", region: "Americas", playerClass: "Druid", opponentClass: "Warrior", opponent: "RenieHouR", duration: "6:03 min", rankText: "10", placement: nil, timeline: timeline("Warrior", "RenieHouR", wins: false)),
-        .init(id: "r4", dateGroup: "Nov 10, 2023", outcome: .loss, gameMode: "Ranked", region: "Europe", playerClass: "Death Knight", opponentClass: "Priest", opponent: "Sinah", duration: "11:36 min", rankText: "10", placement: nil, timeline: timeline("Priest", "Sinah", wins: false)),
-        .init(id: "r5", dateGroup: "Nov 10, 2023", outcome: .win, gameMode: "Ranked", region: "Asia", playerClass: "Warlock", opponentClass: "Mage", opponent: "Sinah", duration: "14:29 min", rankText: "10", placement: nil, timeline: timeline("Mage", "Sinah", wins: true)),
-        .init(id: "r6", dateGroup: "Nov 10, 2023", outcome: .loss, gameMode: "Ranked", region: "Europe", playerClass: "Death Knight", opponentClass: "Rogue", opponent: "NaivePatron", duration: "8:24 min", rankText: "10", placement: nil, timeline: timeline("Rogue", "NaivePatron", wins: false)),
-        .init(id: "r7", dateGroup: "Nov 09, 2023", outcome: .win, gameMode: "Arena", region: "Europe", playerClass: "Mage", opponentClass: "Mage", opponent: "MurlocRawr", duration: "0:08 min", rankText: "0-0", placement: nil, timeline: timeline("Mage", "MurlocRawr", wins: true)),
-        .init(id: "r8", dateGroup: "Nov 09, 2023", outcome: .loss, gameMode: "Arena", region: "Europe", playerClass: "Mage", opponentClass: "Death Knight", opponent: "ObuszeK", duration: "13:14 min", rankText: "2-1", placement: nil, timeline: timeline("Death Knight", "ObuszeK", wins: false)),
-        .init(id: "r9", dateGroup: "Nov 09, 2023", outcome: .loss, gameMode: "Arena", region: "Americas", playerClass: "Mage", opponentClass: "Shaman", opponent: "LuckyMole", duration: "13:25 min", rankText: "2-0", placement: nil, timeline: timeline("Shaman", "LuckyMole", wins: false)),
-        .init(id: "r10", dateGroup: "Nov 09, 2023", outcome: .win, gameMode: "Arena", region: "Europe", playerClass: "Mage", opponentClass: "Rogue", opponent: "katkarapu", duration: "11:44 min", rankText: "1-0", placement: nil, timeline: timeline("Rogue", "katkarapu", wins: true)),
-        .init(id: "r11", dateGroup: "Nov 09, 2023", outcome: .win, gameMode: "Arena", region: "Europe", playerClass: "Mage", opponentClass: "Priest", opponent: "Aron", duration: "9:28 min", rankText: "0-0", placement: nil, timeline: timeline("Priest", "Aron", wins: true)),
-        .init(id: "r12", dateGroup: "Nov 09, 2023", outcome: .win, gameMode: "Battlegrounds", region: "Europe", playerClass: "Shaman", opponentClass: "Lobby", opponent: "Lobby", duration: "22:51 min", rankText: "2842", placement: "3rd", timeline: timeline("Lobby", "the lobby", wins: true))
-    ]
+extension LocalGame {
+    var record:ReplayRecord {
+        let time = duration.map { String(format:"%d:%02d",$0/60,$0%60) } ?? "—"
+        let mode = type == "GT_RANKED" ? "Ranked" : type == "GT_CASUAL" ? "Casual" : "Friendly"
+        var timeline = [ReplayTimelinePoint(id:0,turn:"0",text:deck.deckName+" · "+deck.format+" · "+progression)]
+        for event in events {
+            timeline.append(.init(id:timeline.count,turn:String(event.turn),
+                text:(event.player == me ? "我方 " : "对方 ")+event.action+" "+event.card))
+        }
+        timeline.append(.init(id:timeline.count,turn:String(turns),text:result))
+        return ReplayRecord(id:id,dateGroup:ended.formatted(date:.numeric,time:.omitted),
+            outcome:won.map { $0 ? .win : .loss } ?? .tie,gameMode:mode,region:"Local",playerClass:deck.heroClass,
+            opponentClass:opponent,opponent:opponent,duration:time,rankText:deck.format+" · "+progression,placement:nil,timeline:timeline)
+    }
 }

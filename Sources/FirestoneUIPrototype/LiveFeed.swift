@@ -9,11 +9,10 @@ struct LiveSnapshot {
         // In the deck-select lobby Decks.log has no line when the user switches decks;
         // selected is also updated by DeckSelectOCR from the highlighted screen tile.
         if scene == "TOURNAMENT" { return decks.selected }
-        let stamp = decks.selectionStamp
-        guard !stamp.isEmpty else { return nil }
-        guard stamp > match.previousStart, stamp <= match.startStamp else { return nil }
-        return decks.selected
+        return decks.queued(for:match)
     }
+    var gameKey: String { URL(fileURLWithPath:session).lastPathComponent + "-" + match.startStamp }
+    var completed: [FinishedMatch] = []
     var phase: String {
         if scene == "TOURNAMENT" { return "Choose Your Deck" }
         guard scene == "GAMEPLAY", match.constructed else { return "" }
@@ -55,15 +54,23 @@ struct LogTail {
 actor LiveFeed {
     private var state = LiveSnapshot()
     private var tails = [String:LogTail]()
+    static func date(_ dir: URL) -> Date? {
+        let f = DateFormatter()
+        f.locale = Locale(identifier:"en_US_POSIX")
+        f.dateFormat = "'Hearthstone_'yyyy_MM_dd_HH_mm_ss"
+        return f.date(from:dir.lastPathComponent)
+    }
     func poll(root: URL) -> LiveSnapshot? {
         do {
             let dirs = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
             guard let dir = dirs.filter({ $0.lastPathComponent.hasPrefix("Hearthstone_") })
                 .max(by: { $0.lastPathComponent < $1.lastPathComponent }) else { throw CocoaError(.fileNoSuchFile) }
+            state.completed.removeAll()
             var changed = false
             if state.session != dir.path {
                 tails.removeAll()
                 state = LiveSnapshot(session: dir.path)
+                state.match.sessionDate = Self.date(dir)
                 changed = true
             }
             for file in ["LoadingScreen","Decks","Power"] {
@@ -77,7 +84,12 @@ actor LiveFeed {
                             state.scene = String(line[r.upperBound...].prefix { !$0.isWhitespace })
                         }
                     case "Decks": state.decks.consume(line)
-                    default: state.match.consume(line)
+                    default:
+                        let wasDone = state.match.resolved
+                        state.match.consume(line)
+                        if !wasDone, state.match.resolved {
+                            state.completed.append(.init(key:state.gameKey, match:state.match, deck:state.decks.queued(for:state.match)))
+                        }
                     }
                 }
             }
@@ -88,4 +100,14 @@ actor LiveFeed {
             return state
         }
     }
+}
+
+struct FinishedMatch {
+    let key: String
+    let match: LiveMatch
+    let deck: LiveDeck?
+}
+
+extension LiveMatch {
+    var resolved: Bool { constructed && phase == .ended && me != nil && (outcome != nil || tied) }
 }

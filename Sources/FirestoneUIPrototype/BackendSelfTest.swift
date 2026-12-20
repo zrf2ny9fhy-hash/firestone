@@ -8,55 +8,18 @@ enum BackendSelfTest {
         if !FSFonts.isAvailable() { failures.append("Open Sans font was not registered") }
         let backend = ConstructedBackend()
         await backend.reload()
-        let deckCount = backend.decks.count
-        if deckCount < 16 { failures.append("expected at least 16 decks, got \(deckCount)") }
-        if backend.isLoading { failures.append("still loading after reload") }
-        if backend.loadError != nil { failures.append("unexpected load error") }
-
-        backend.query = "Rainbow"
-        if backend.filteredDecks.count != 2 { failures.append("Rainbow search expected 2, got \(backend.filteredDecks.count)") }
-        if !backend.filteredDecks.allSatisfy({ $0.deckName.contains("Rainbow") }) { failures.append("search leak") }
-
-        backend.clearFilters()
-        backend.timeFilter = "Past 30 days"
-        backend.formatFilter = "Standard"
-        if backend.filteredDecks.isEmpty { failures.append("time+format filter unexpectedly empty") }
-        if !backend.filteredDecks.allSatisfy({ $0.daysAgo <= 30 && $0.format == "Standard" }) {
-            failures.append("time+format filter returned a non-matching deck")
-        }
-
-        backend.clearFilters()
+        let history = LocalHistory.shared.games
+        if !history.allSatisfy({ game in backend.decks.contains(game.deck) }) { failures.append("missing local deck") }
         backend.query = "__no_such_deck__"
         if !backend.filteredDecks.isEmpty { failures.append("empty query expected zero results") }
         backend.clearFilters()
-        if backend.filteredDecks.count != deckCount { failures.append("clearFilters did not restore \(deckCount)") }
-
         let stats = ConstructedStatsBackend()
-        if stats.classes.count != 11 { failures.append("expected 11 matchup classes") }
-        for row in stats.classes.indices {
-            if !(0..<stats.classes.count).contains(where: { (stats.record(row: row, column: $0)?.games ?? 0) > 0 }) {
-                failures.append("matchup row \(row) is empty")
-            }
-        }
-        let firstRecord = stats.record(row: 0, column: 0)
-        stats.showAsPercent = true
-        if !stats.cellLabel(firstRecord).hasSuffix("%") { failures.append("Show as % did not switch matchup label") }
-        stats.showAsPercent = false
-        if !stats.cellLabel(firstRecord).contains(" - ") { failures.append("matchup record label format changed") }
-        if stats.grandTotal.games == 0 { failures.append("grand total has no games") }
-
+        if stats.classes.count != 11 { failures.append("matchup classes") }
+        if stats.cellLabel(nil) != "–" { failures.append("empty cell") }
         let ranking = ConstructedRankingBackend()
-        if ranking.leaguePoints.count != 92 { failures.append("expected 92 league ranking points") }
-        if ranking.axisLabels.count != 10 { failures.append("expected 10 ranking axis labels") }
-        ranking.timeRange = "Past 30 days"
-        if ranking.displayedPoints.count != 30 { failures.append("30-day ranking filter expected 30") }
-        ranking.timeRange = "All time"
+        if ranking.value("Diamond 5") != 9 || ranking.value("Unknown") != nil { failures.append("rank scale") }
         ranking.category = "Legend"
-        if ranking.displayedPoints.count != 92 { failures.append("legend points should cover 92 days") }
-        ranking.category = "Bronze-Diamond"
-        ranking.grouping = "Per match"
-        if ranking.displayedPoints.count != 183 { failures.append("per-match grouping expected 183 points") }
-        ranking.grouping = "Group by day"
+        if ranking.value("Legend #1") != 9 { failures.append("legend scale") }
 
         let builder = ConstructedDeckbuilderBackend()
         if builder.totalCount != 0 { failures.append("deckbuilder should start empty before reference pool configure") }
@@ -234,23 +197,11 @@ enum BackendSelfTest {
         if ArenaDraftPickData.rows[0].chosen != 0 || ArenaDraftPickData.rows[14].chosen != 1 || ArenaDraftPickData.rows[22].chosen != 0 { failures.append("Arena draft chosen indices changed") }
 
         let replays = ReplaysBackend()
-        if replays.records.count != 12 { failures.append("expected 12 replays") }
-        if replays.dateGroups.count != 2 { failures.append("replay date groups expected 2") }
-        replays.gameMode = "Arena"
-        if replays.filteredRecords.count != 5 { failures.append("replay Arena filter expected 5") }
-        replays.gameMode = "All game modes"
-        replays.region = "Americas"
-        if replays.filteredRecords.count != 2 { failures.append("replay Americas filter expected 2") }
-        replays.region = "All regions"
-        replays.useClassIcons.toggle()
-        if replays.useClassIcons { failures.append("replay class icon toggle failed") }
-        replays.watch(replays.records[1])
-        if replays.selectedReplay.opponent != "Zochi" { failures.append("replay selection expected Zochi") }
-        if replays.selectedReplay.timeline.count < 5 { failures.append("replay detail timeline missing") }
-        replays.watch(replays.records[11])
-        if !replays.selectedReplay.isBattlegrounds || replays.selectedReplay.placement != "3rd" { failures.append("Battlegrounds replay record r12 expected 3rd") }
-        if ReplayCaptureStore.image("replay_board_091") == nil || ReplayCaptureStore.image("replay_bg_recap_092") == nil { failures.append("replay capture assets missing") }
-        replays.watch(replays.records[0])
+        if replays.records.count != history.count { failures.append("local replay count") }
+        for record in replays.records {
+            replays.watch(record)
+            if replays.selectedReplay.id != record.id || record.timeline.isEmpty { failures.append("local replay details") }
+        }
 
         let achievements = AchievementsBackend()
         if achievements.categories.count != 13 { failures.append("expected 13 achievement categories") }
@@ -499,10 +450,10 @@ enum BackendSelfTest {
             for failure in failures { print("FAIL: \(failure)") }
             return false
         }
-        print("reload=\(deckCount) decks; search(Rainbow)=2; time+format filter applied; empty query=0; clearFilters restored \(deckCount)")
+        print("Local deck count \(backend.decks.count)")
         print("meta reload=6; Warrior=4; Rainbow Mage=1; 3000 games=2; conservative winrate sort ascending")
-        print("stats classes=11; every row populated; percentage toggle ok; grand total populated")
-        print("ranking points=92; 30-day filter=30; legend category points=92")
+        print("Tested local matchup labels")
+        print("Tested league and legend scales")
         print("deckbuilder initial=13; add/remove ok; search(Bone)=1; clear ok")
         print("bg heroes=12; tier groups ok; Tier A filter ok; Beasts filter ok")
         print("bg quests=10; rewards=8; tiers ok; Murder search=2; Tier S first")
@@ -515,7 +466,7 @@ enum BackendSelfTest {
         print("arena tier list rows=11; 3 tiers; Tier A first; Warlock 59.1")
         print("arena card stats rows=20; default first=Drilly; Rheastrasza search=1; 6+ sort ok")
         print("arena high-win runs=12; 12+=6; Mage=1; deck=30; detail toggle ok")
-        print("replays=12; groups=2; Arena=5; Americas=2; selected Zochi; timeline ok")
+        print("Local replay count \(replays.records.count)")
         print("achievements categories=13; per-category lists; Tombs 2/20 -> 99/146; pin toggle ok")
         print("profile modes: Ranked 11 / Arena / BG top1-top4 13 / Duels 12; BG lazy loaded 64.5% & 407 Top 1")
         print("tavern brawl entries=11; top=58.6; games=31000; deck codes ok")

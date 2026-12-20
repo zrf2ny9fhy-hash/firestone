@@ -37,8 +37,20 @@ struct ConstructedTrackerView: View {
     @EnvironmentObject private var constructed: ConstructedBackend
     @EnvironmentObject private var refLib: ReferenceLibraryBackend
     @StateObject private var tracker = ConstructedTrackerBackend()
+    @State private var preview = CommandLine.arguments.contains("--tracker-phase") || CommandLine.arguments.contains("--tracker-deck")
 
     var body: some View {
+        VStack(alignment:.leading,spacing:8) {
+            HStack {
+                Text(preview ? "构筑演示" : "构筑实战").font(FSFont.ui(19,weight:.semibold)).foregroundStyle(FS.accent)
+                Spacer()
+                Button(preview ? "返回实战" : "界面演示") { preview.toggle() }
+            }.padding(.horizontal,20)
+            if preview { previewBody } else { ConstructedLivePanel() }
+        }
+    }
+
+    private var previewBody: some View {
         ZStack {
             switch tracker.phase {
             case .chooseDeck:

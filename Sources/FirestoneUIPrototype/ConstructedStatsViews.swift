@@ -8,8 +8,8 @@ struct ConstructedStatsView: View {
             HStack(spacing: 8) {
                 filterMenu($backend.format, ["All formats", "Standard", "Wild", "Twist"], 100)
                 filterMenu($backend.time, ["All time", "Past 7 days", "Past 30 days"], 115)
-                filterMenu($backend.rank, ["All ranks", "Diamond", "Legend"], 105)
-                filterMenu($backend.deck, ["All decks", "Rainbow Mage", "Enrage Warrior"], 100)
+                filterMenu($backend.rank, LocalGame.ranks, 105)
+                filterMenu($backend.deck, backend.deckOptions, 100)
                 Image(systemName: "questionmark.circle").foregroundStyle(FS.accent.opacity(0.8)).font(.system(size: 17))
                 Spacer()
                 modeButton(.overview, symbol: "eye.fill", help: "Overview")

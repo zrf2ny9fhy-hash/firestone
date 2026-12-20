@@ -2,6 +2,108 @@ import AppKit
 
 @MainActor
 enum LiveChecks {
+    static func journal(_ paths:[String], database:TrackerStatDatabase, importing:Bool = false) throws {
+        let overlay = LiveOverlay()
+        var count = 0
+        let decks = importing ? MyDecksStore.shared.load() ?? [] : []
+        for path in paths {
+            let dir = URL(fileURLWithPath:path)
+            var state = LiveSnapshot(session:path)
+            state.match.sessionDate = LiveFeed.date(dir)
+            for line in try String(contentsOf:dir.appendingPathComponent("Decks.log"),encoding:.utf8).components(separatedBy:.newlines) {
+                state.decks.consume(line)
+            }
+            for line in try String(contentsOf:dir.appendingPathComponent("Power.log"),encoding:.utf8).components(separatedBy:.newlines) {
+                let old = state.match.resolved
+                state.match.consume(line)
+                let m = state.match
+                if !old && m.resolved {
+                    let deck = state.decks.queued(for:m)
+                    var summary = overlay.summary(m,deck,session:path,sample:database.lastSample)
+                    if let existing = decks.first(where:{ $0.id == summary.id }) {
+                        summary = DeckSummary(id:summary.id,deckName:summary.deckName,archetype:summary.archetype,
+                            heroClass:summary.heroClass,format:summary.format,rank:summary.rank,totalGames:0,totalWins:0,
+                            daysAgo:0,usedLabel:"Live",cards:existing.cards,replays:[])
+                    }
+                    let game = LocalGame(.init(key:state.gameKey,match:m,deck:deck),deck:summary)
+                    let success = database.persist(game)
+                    guard success else { throw CocoaError(.fileWriteUnknown) }
+                    if importing { count += 1; continue }
+                    let again = database.persist(game)
+                    precondition(success && again)
+                    print("game",m.serial,game.deck.format,game.deck.heroClass,game.opponent,game.result,game.turns,game.duration ?? -1,game.first as Any,"cards",summary.cards.reduce(0){ $0+$1.count },"events",game.events.count,"opening",game.opening.count)
+                    count += 1
+                }
+            }
+            print("parsed",state.match.serial,"starts")
+        }
+        let history = database.history()
+        print("completed",count,"unique",history.count,"W/L",database.filteredMatchSummary(mode:nil,days:nil,rank:nil,deckID:nil)?.games ?? 0)
+        if !importing { precondition(history.count >= count) }
+    }
+
+    static func integration() async {
+        let db = TrackerStatDatabase.shared
+        let model = LiveOverlay()
+        let session = "/fixture/Hearthstone_2026_11_10_23_00_00"
+        let key = URL(fileURLWithPath:session).lastPathComponent+"-"
+        let t = Date().addingTimeInterval(-540)
+        let before = LobbySample(reading:.init(format:"Standard",rank:"Diamond 5"),deckCode:"test",afterKey:key,observed:t)
+        let saved = db.saveLobby(before,settling:nil)
+        precondition(saved && db.lastSample?.reading == before.reading)
+        var m = LiveMatch()
+        m.startStamp = "00:00:02.0000000"
+        m.startDate = t.addingTimeInterval(10)
+        m.duration = 100
+        m.me = 1
+        m.type = "GT_RANKED"
+        m.format = "Standard"
+        m.classes = [1:"DEMONHUNTER",2:"DEATHKNIGHT"]
+        m.turn = 8
+        m.firstPlayer = 2
+        m.outcome = true
+        m.phase = .ended
+        m.decisions = ["A":true]
+        m.events = [.init(turn:1,player:1,action:"Play",card:"A")]
+        let deck = LiveDeck(name:"A's test",code:"test",cards:["A":2],format:"Standard")
+        var log = LiveDeckLog()
+        log.queues = [("23:59:55.0000000",deck)]
+        precondition(log.queued(for:m) == deck)
+        let d = model.summary(m,deck,session:session,sample:db.lastSample)
+        precondition(d.rank == "Diamond 5")
+        let game = LocalGame(.init(key:key+m.startStamp,match:m,deck:deck),deck:d)
+        let ok = db.persist(game) && db.persist(game)
+        precondition(ok && db.history().count == 1)
+        let bad = LobbySample(reading:.init(format:"Wild",rank:"Gold 3"),deckCode:nil,afterKey:game.id,observed:Date())
+        let badSaved = db.saveLobby(bad,settling:game)
+        precondition(badSaved && db.history().first?.after == nil)
+        let after = LobbySample(reading:.init(format:"Standard",rank:"Diamond 4"),deckCode:"test",afterKey:game.id,observed:Date())
+        let afterSaved = db.saveLobby(after,settling:game)
+        precondition(afterSaved && db.history().first?.rank == "Diamond 4" && db.history().first?.deck.rank == "Diamond 5")
+        let stale = before.before(m,session:"/other")
+        precondition(stale == nil)
+        m.format = "Wild"
+        precondition(before.before(m,session:session) == nil)
+        m.type = "GT_CASUAL"
+        precondition(model.summary(m,deck,session:session,sample:before).rank == "Unranked")
+        let stats = ConstructedStatsBackend(), ranking = ConstructedRankingBackend(), replay = ReplaysBackend()
+        let library = ConstructedBackend()
+        LocalHistory.shared.reload()
+        await library.reload()
+        library.rankFilter = "Diamond"
+        precondition(library.filteredDecks.count == 1 && library.filteredTotals?.wins == 1)
+        precondition(library.filteredDecks.first?.rank == "Diamond 4")
+        stats.rank = "Diamond"
+        precondition(stats.totalGames == 1 && stats.grandTotal.wins == 1 && stats.winrateCoin == 100)
+        stats.goingFirstOnly = true
+        precondition(stats.grandTotal.games == 0)
+        stats.coinOnly = true
+        precondition(stats.grandTotal.games == 1)
+        precondition(ranking.displayedPoints.first?.value == 9.25)
+        precondition(replay.records.count == 1 && replay.selectedReplay.timeline.count == 3)
+        print("PASS: lobby, midnight, duplicate, format conflict, post-game, SQLite, deck filters, coin, chart and replay")
+    }
+
     static func run(_ path:String?) throws {
         precondition(LiveDeck.ids.count > 1000 && LiveOverlay.related.count > 1000)
         var match = LiveMatch()

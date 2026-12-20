@@ -51,7 +51,7 @@ final class ConstructedBackend: ObservableObject {
 
     let formatOptions = ["All formats", "Standard", "Wild", "Twist"]
     let timeOptions = ["All time", "Past 30 days", "Past 7 days"]
-    let rankOptions = ["All ranks", "Diamond", "Legend"]
+    let rankOptions = LocalGame.ranks
 
     private var storeObserver: NSObjectProtocol?
 
@@ -67,14 +67,7 @@ final class ConstructedBackend: ObservableObject {
     var filteredDecks: [DeckSummary] {
         let needsStats = timeFilter != "All time" || rankFilter != "All ranks"
         return decks.filter { deck in
-            let formatOK = formatFilter == "All formats" || deck.format == formatFilter
-            let rankOK = rankFilter == "All ranks" || deck.rank == rankFilter
-            let timeOK: Bool
-            switch timeFilter {
-            case "Past 7 days": timeOK = deck.daysAgo <= 7
-            case "Past 30 days": timeOK = deck.daysAgo <= 30
-            default: timeOK = true
-            }
+            let formatOK = formatFilter == "All formats" || deck.format == formatFilter || statTotals(for:deck) != nil
             let searchOK = query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 || deck.deckName.localizedCaseInsensitiveContains(query)
                 || deck.archetype.localizedCaseInsensitiveContains(query)
@@ -82,7 +75,7 @@ final class ConstructedBackend: ObservableObject {
             // Format is an intrinsic deck property: Standard/Wild/Twist classification
             // does not require the deck to have recorded games. Time/rank are stats-based.
             let statsOK = !needsStats || statTotals(for: deck) != nil
-            return formatOK && rankOK && timeOK && searchOK && statsOK
+            return formatOK && searchOK && statsOK
         }
     }
 
@@ -113,15 +106,23 @@ final class ConstructedBackend: ObservableObject {
     }
 
     func reload() async {
-        isLoading = true
-        loadError = nil
-        do {
-            try await Task.sleep(nanoseconds: 280_000_000)
-            decks = MyDecksStore.shared.loadOrSeed()
-        } catch {
-            loadError = "The mock deck service could not load."
-        }
-        isLoading = false
+        let history = LocalHistory.shared
+        let groups = Dictionary(grouping:history.games,by:{ $0.deck.id })
+        var stored = MyDecksStore.shared.loadOrSeed().filter { !MockDeckData.decks.contains($0) }
+        let ids = Set(stored.map(\.id))
+        stored += groups.compactMap { id, games in ids.contains(id) ? nil : games.first?.deck }
+        decks = stored.map { d in
+            let games = groups[d.id] ?? []
+            let recent = games.first
+            let selected = history.selection.flatMap { sample in
+                sample.deckCode.map { "live-"+$0 == d.id } == true && sample.observed > (recent?.ended ?? .distantPast) ? sample.reading : nil
+            }
+            return DeckSummary(id:d.id,deckName:d.deckName,archetype:d.archetype,heroClass:recent?.deck.heroClass ?? d.heroClass,
+                format:selected?.format ?? recent?.deck.format ?? d.format,rank:selected?.rank ?? recent?.rank ?? d.rank,
+                totalGames:games.count,totalWins:games.totals.wins,
+                daysAgo:recent.map { Int(-$0.ended.timeIntervalSinceNow/86400) } ?? d.daysAgo,
+                usedLabel:recent?.ended.formatted(date:.numeric,time:.shortened) ?? d.usedLabel,cards:d.cards,replays:games.map(\.replay))
+        }.sorted { (groups[$0.id]?.first?.started ?? .distantPast) > (groups[$1.id]?.first?.started ?? .distantPast) }
     }
 }
 

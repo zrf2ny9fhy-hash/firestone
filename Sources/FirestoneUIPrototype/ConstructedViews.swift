@@ -7,7 +7,7 @@ struct ConstructedDecksView: View {
 
     var body: some View {
         if let selectedDeck {
-            DeckDetailView(deck: selectedDeck) { self.selectedDeck = nil }
+            DeckDetailView(deck: backend.decks.first(where:{ $0.id == selectedDeck.id }) ?? selectedDeck) { self.selectedDeck = nil }
         } else {
             decksPage
         }
@@ -111,6 +111,7 @@ private struct DeckSummaryCard: View {
             let stats = backend.statTotals(for: deck)
             Text(stats == nil ? "no games in this filter" : "\(stats!.games) games").font(FSFont.ui(12)).foregroundStyle(FS.text)
             Text(stats == nil ? "— winrate" : stats!.winRateLabel + " winrate").font(FSFont.ui(12)).foregroundStyle((stats?.winRate ?? 0) >= 50 ? FS.win : FS.loss)
+            Text(deck.format+" · "+deck.rank).font(FSFont.ui(11)).foregroundStyle(FS.text)
             Text("Used: " + deck.usedLabel).font(FSFont.ui(11)).foregroundStyle(FS.textDim)
         }
         .frame(maxWidth: .infinity)
@@ -159,20 +160,6 @@ private struct DeckMatchupSample: Identifiable {
     var id: String { name }
 }
 
-private let deckMatchupSamples: [DeckMatchupSample] = [
-    .init(name: "Death Knight", total: 1, win: "100%", play: "-", coin: "100%"),
-    .init(name: "Druid", total: 0, win: "-", play: "-", coin: "-"),
-    .init(name: "Hunter", total: 1, win: "0%", play: "-", coin: "0%"),
-    .init(name: "Mage", total: 0, win: "-", play: "-", coin: "-"),
-    .init(name: "Paladin", total: 3, win: "33%", play: "50%", coin: "0%"),
-    .init(name: "Priest", total: 3, win: "67%", play: "0%", coin: "100%"),
-    .init(name: "Rogue", total: 2, win: "100%", play: "100%", coin: "-"),
-    .init(name: "Shaman", total: 0, win: "-", play: "-", coin: "-"),
-    .init(name: "Warlock", total: 2, win: "100%", play: "100%", coin: "100%"),
-    .init(name: "Warrior", total: 1, win: "0%", play: "-", coin: "0%"),
-    .init(name: "Demon Hunter", total: 1, win: "0%", play: "0%", coin: "-")
-]
-
 private struct DeckDetailView: View {
     @EnvironmentObject private var backend: ConstructedBackend
     let deck: DeckSummary
@@ -186,8 +173,32 @@ private struct DeckDetailView: View {
     @State private var hoveredCard: RefCard?
     @State private var pinnedCard: RefCard?
 
+    @ObservedObject private var history = LocalHistory.shared
+    @State private var openReplay: DeckReplay?
+    private var games:[LocalGame] {
+        history.games.filter { $0.matches(format:backend.formatFilter,time:timeFilter,rank:rankFilter,deckID:deck.id) }
+    }
+    private var deckMatchupSamples:[DeckMatchupSample] {
+        func percent(_ rows:[LocalGame]) -> String {
+            let t = rows.totals
+            return t.games == 0 ? "–" : String(format:"%.0f%%",t.winRate)
+        }
+        return Dictionary(grouping:games,by:{$0.opponent}).map { name, group in
+            DeckMatchupSample(name:name,total:group.count,win:percent(group),play:percent(group.filter { $0.first == true }),
+                              coin:percent(group.filter { $0.first == false }))
+        }.sorted { $0.name < $1.name }
+    }
+    private var best:[String] {
+        deckMatchupSamples.filter { $0.win != "–" }.sorted {
+            (Int($0.win.dropLast()) ?? 0) > (Int($1.win.dropLast()) ?? 0)
+        }.prefix(3).map(\.name)
+    }
     private var breakdownRows: [DeckMatchupSample] { deckMatchupSamples.filter { $0.total > 0 } }
-    private let manaCurve = [0, 8, 5, 4, 5, 4, 2, 2]
+    private var manaCurve:[Int] {
+        var bins = Array(repeating:0,count:8)
+        for c in deck.cards { bins[min(7,max(0,c.cost))] += c.count }
+        return bins
+    }
 
     var body: some View {
         FSPageScroll {
@@ -195,7 +206,7 @@ private struct DeckDetailView: View {
                 header
                 HStack(spacing: 8) {
                     FSFilterMenu(selection: $timeFilter, options: ["All time", "Past 7 days", "Past 30 days"], width: 124)
-                    FSFilterMenu(selection: $rankFilter, options: ["All ranks", "Legend", "Diamond"], width: 124)
+                    FSFilterMenu(selection: $rankFilter, options: LocalGame.ranks, width: 124)
                     Image(systemName: "questionmark.circle").font(.system(size: 15)).foregroundStyle(FS.accent)
                     Spacer()
                 }
@@ -231,7 +242,7 @@ private struct DeckDetailView: View {
                 Image(systemName: "chevron.left").font(.system(size: 22, weight: .semibold)).foregroundStyle(FS.accent)
             }.buttonStyle(.plain).help("Back to My Decks")
             Text(deck.deckName).font(FSFont.ui(27, weight: .semibold)).foregroundStyle(FS.accent)
-            Text(deck.heroClass).font(FSFont.ui(13)).foregroundStyle(FS.textDim)
+            Text(deck.heroClass + " · " + deck.format + " · " + deck.rank).font(FSFont.ui(13)).foregroundStyle(FS.textDim)
             Spacer()
         }
     }
@@ -239,9 +250,9 @@ private struct DeckDetailView: View {
     private var leftColumn: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
-                statBox("Total time played", "1 hours 50 min")
-                statBox("Turns to win", "8.1")
-                statBox("Turns to lose", "7.5")
+                statBox("Total time played", "\(games.reduce(0){ $0+($1.duration ?? 0) } / 60) min")
+                statBox("Turns to win", games.averageTurns(true))
+                statBox("Turns to lose", games.averageTurns(false))
             }
             HStack(alignment: .top, spacing: 12) {
                 opponentBreakdown.frame(width: 252)
@@ -330,7 +341,7 @@ private struct DeckDetailView: View {
             ForEach(Array(deckMatchupSamples.enumerated()), id: \.element.id) { index, row in
                 HStack(spacing: 0) {
                     classCrest(row.name, size: 21).frame(width: 28, alignment: .leading)
-                    Text("\(row.total)").frame(maxWidth: .infinity, alignment: .trailing)
+                    Text(showAsPercent ? String(format:"%.0f%%",Double(row.total)*100/Double(max(1,games.count))) : String(row.total)).frame(maxWidth: .infinity, alignment: .trailing)
                     Text(row.win).foregroundStyle(percentColor(row.win)).frame(width: 42, alignment: .trailing)
                     Text(row.play).foregroundStyle(percentColor(row.play)).frame(width: 56, alignment: .trailing)
                     Text(row.coin).foregroundStyle(percentColor(row.coin)).frame(width: 58, alignment: .trailing)
@@ -356,7 +367,10 @@ private struct DeckDetailView: View {
             HStack {
                 Spacer()
                 Button {
-                    store.flash("Deck code copied to the mock clipboard")
+                    guard deck.id.hasPrefix("live-"), !deck.id.hasPrefix("live-unassigned-") else { store.flash("暂无套牌代码"); return }
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(String(deck.id.dropFirst(5)),forType:.string)
+                    store.flash("已复制套牌代码")
                 } label: {
                     HStack(spacing: 4) {
                         Image(systemName: "doc.on.doc")
@@ -365,7 +379,7 @@ private struct DeckDetailView: View {
                 }.buttonStyle(.plain)
             }.frame(height: 20)
             if deck.cards.isEmpty {
-                Text("No card list recorded for this mock deck.")
+                Text("No card list recorded.")
                     .font(FSFont.ui(13)).foregroundStyle(FS.textDim)
                     .padding(.vertical, 20)
             } else {
@@ -434,19 +448,19 @@ private struct DeckDetailView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Best against").font(FSFont.ui(11)).foregroundStyle(FS.accent)
                     HStack(spacing: 3) {
-                        ForEach(["Warlock", "Druid", "Paladin"], id: \.self) { name in classCrest(name, size: 22) }
+                        ForEach(best, id: \.self) { name in classCrest(name, size: 22) }
                     }
                 }
             }
             HStack(alignment: .bottom, spacing: 16) {
                 VStack(spacing: 2) {
                     Image(systemName: "crown.fill").foregroundStyle(FS.accent)
-                    Text(String(format: "%.1f%%", backend.statTotals(for: deck)?.winRate ?? 0)).font(FSFont.ui(22, weight: .bold)).monospacedDigit().foregroundStyle(FS.textBright)
+                    Text(String(format: "%.1f%%", games.totals.winRate)).font(FSFont.ui(22, weight: .bold)).monospacedDigit().foregroundStyle(FS.textBright)
                     Text("winrate").font(FSFont.ui(10)).foregroundStyle(FS.textDim)
                 }
                 VStack(spacing: 2) {
                     Image(systemName: "star.fill").foregroundStyle(FS.accent)
-                    Text("\(backend.statTotals(for: deck)?.games ?? 0)").font(FSFont.ui(22, weight: .bold)).monospacedDigit().foregroundStyle(FS.textBright)
+                    Text("\(games.count)").font(FSFont.ui(22, weight: .bold)).monospacedDigit().foregroundStyle(FS.textBright)
                     Text("games").font(FSFont.ui(10)).foregroundStyle(FS.textDim)
                 }
                 manaCurveChart.frame(maxWidth: .infinity)
@@ -474,7 +488,7 @@ private struct DeckDetailView: View {
     private var replaysPanel: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text("Last \(deck.totalGames) replays").font(FSFont.ui(14, weight: .medium)).foregroundStyle(FS.accent)
+                Text("\(games.count) replays").font(FSFont.ui(14, weight: .medium)).foregroundStyle(FS.accent)
                 Spacer()
                 Text("Use class icons").font(FSFont.ui(11)).foregroundStyle(FS.text)
                 Toggle("", isOn: $useClassIcons).labelsHidden().toggleStyle(.switch).controlSize(.mini)
@@ -482,8 +496,8 @@ private struct DeckDetailView: View {
             HStack(spacing: 3) {
                 ScrollView {
                     VStack(spacing: 0) {
-                        ForEach(Array(deck.replays.prefix(8).enumerated()), id: \.element.id) { index, replay in
-                            replayRow(replay, index: index)
+                        ForEach(Array(games.map(\.replay).enumerated()), id: \.element.id) { index, replay in
+                            Button { openReplay = replay } label: { replayRow(replay, index:index) }.buttonStyle(.plain)
                         }
                     }
                 }
@@ -492,10 +506,18 @@ private struct DeckDetailView: View {
                 FirestoneScrollLane(thumbFraction: 0.30)
             }.frame(height: 228)
         }
+        .sheet(item:$openReplay) { replay in
+            if let game = history.games.first(where:{ $0.id == replay.id }) {
+                VStack(alignment:.leading) {
+                    HStack { Text(game.deck.deckName + " · " + replay.date); Spacer(); Button("关闭") { openReplay = nil } }
+                    ScrollView { LocalReplayView(game:game) }
+                }.padding().frame(width:620,height:540).background(FS.background)
+            }
+        }
     }
 
     private func replayRow(_ replay: DeckReplay, index: Int) -> some View {
-        let opp = MockData.classRows[(index + 3) % MockData.classRows.count].name
+        let opp = replay.opponent
         let won = replay.result == "Win"
         return HStack(spacing: 5) {
             Rectangle().fill(won ? FS.win : FS.loss).frame(width: 2, height: 29)
@@ -529,11 +551,11 @@ private struct DeckDetailView: View {
                 Text("Show as %").font(FSFont.ui(12)).foregroundStyle(FS.text)
                 Toggle("", isOn: $showAsPercent).labelsHidden().toggleStyle(.switch).controlSize(.mini)
             }
-            Button("Reset stats") { store.flash("Reset stats is a mock action in this UI prototype") }
+            Button("Reset filters") { timeFilter = "All time"; rankFilter = "All ranks" }
                 .buttonStyle(.plain).font(FSFont.ui(12)).foregroundStyle(FS.textBright)
                 .padding(.horizontal, 20).frame(height: 30)
                 .background(FS.surface.opacity(0.35)).overlay(Rectangle().stroke(FS.line.opacity(0.8), lineWidth: 1))
-            Button("Delete deck") { store.flash("Delete deck is disabled in this UI-only prototype") }
+            Button("Back to decks") { onBack() }
                 .buttonStyle(.plain).font(FSFont.ui(12)).foregroundStyle(FS.loss)
                 .padding(.horizontal, 20).frame(height: 30)
                 .background(FS.surface.opacity(0.35)).overlay(Rectangle().stroke(FS.loss.opacity(0.8), lineWidth: 1))

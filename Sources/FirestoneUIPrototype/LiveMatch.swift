@@ -47,6 +47,21 @@ struct LiveDeck: Equatable {
 struct LiveDeckLog {
     var decks = [String:LiveDeck]()
     var selectionStamp = ""
+    var queues = [(String,LiveDeck)]()
+    func queued(for match:LiveMatch) -> LiveDeck? {
+        func seconds(_ s:String) -> Double? {
+            let t = s.split(separator:":").compactMap { Double($0) }
+            guard t.count == 3 else { return nil }
+            return t[0]*3600+t[1]*60+t[2]
+        }
+        guard let start = seconds(match.startStamp) else { return nil }
+        let previous = seconds(match.previousStart)
+        func age(_ t:Double) -> Double { t <= start ? start-t : start-t+86400 }
+        return queues.reversed().first { q in
+            guard let time = seconds(q.0) else { return false }
+            return age(time) <= 1200 && age(time) < (previous.map(age) ?? 86400)
+        }?.1
+    }
     var selected: LiveDeck?
     private var finding = false
     private var name = ""
@@ -63,7 +78,7 @@ struct LiveDeckLog {
         else if body.hasPrefix("# Deck ID: ") { key = String(body.dropFirst(11)) }
         else if !name.isEmpty, let deck = LiveDeck.decode(body, name: name) {
             decks[key.isEmpty ? name : key] = deck
-            if finding { selected = deck }
+            if finding { selected = deck; queues.append((selectionStamp,deck)) }
             finding = false
             name = ""
         }
@@ -100,6 +115,9 @@ struct LiveMatch {
     var opening = [Int:String]()
     var decisions = [String:Bool]()
     var outcome: Bool?
+    var tied = false
+    var events = [MatchEvent]()
+    var sessionDate: Date?
     var previousStart = ""
     var startStamp = ""
     var duration: Int?
@@ -125,7 +143,8 @@ struct LiveMatch {
     }
     private func logDate(_ line:String) -> Date {
         let fields = line.dropFirst(2).prefix(8).split(separator:":").compactMap { Int($0) }
-        guard fields.count == 3,let time = Calendar.current.date(bySettingHour:fields[0],minute:fields[1],second:fields[2],of:Date()) else { return Date() }
+        guard fields.count == 3,let time = Calendar.current.date(bySettingHour:fields[0],minute:fields[1],second:fields[2],of:sessionDate ?? Date()) else { return Date() }
+        if let base = sessionDate { return time < base ? time.addingTimeInterval(86400) : time }
         return time.timeIntervalSinceNow > 60 ? time.addingTimeInterval(-86400) : time
     }
     private mutating func completePlay() {
@@ -133,6 +152,7 @@ struct LiveMatch {
         guard let id = playID, let e = entities[id], e.owner > 0, !e.card.isEmpty, !e.concealed,
               e.zone != "HAND", e.zone != "DECK", e.zone != "SECRET" || e.owner == me || e.goal > 0 else { return }
         played[e.owner,default:[]].append(e.card)
+        events.append(.init(turn:turn, player:e.owner, action:"Play", card:e.card))
         if e.owner == me && !secretTriggered && !secretsAtPlay.isEmpty && secretsAtPlay == secretIDs() {
             if e.type == "SPELL" { observations.append("spell_cast_no_trigger") }
             if e.type == "MINION" { observations.append("minion_played_no_trigger") }
@@ -197,14 +217,16 @@ struct LiveMatch {
         if s == "CREATE_GAME" {
             let next = serial + 1
             let previous = startStamp
+            let base = sessionDate
             self = LiveMatch()
+            sessionDate = base
             previousStart = previous
             serial = next
             startStamp = String(line.dropFirst(2).prefix(16))
             startDate = logDate(line)
             return
         }
-        guard serial > 0, phase != .ended else { return }
+        guard serial > 0, phase != .ended || s.contains("tag=PLAYSTATE ") else { return }
         if !s.hasPrefix("tag=") { focus = nil }
         if s.hasPrefix("BLOCK_START") {
             if s.hasPrefix("BLOCK_START BlockType=PLAY ") && blockDepth == 0 {
@@ -277,10 +299,13 @@ struct LiveMatch {
             return
         }
         if tag == "FIRST_PLAYER" && value == "1", let id = focus ?? entity(s) { firstPlayer = players[id] }
-        if tag == "PLAYSTATE", ["WON","LOST"].contains(value), let me,
+        if tag == "PLAYSTATE", ["WON","LOST","TIED"].contains(value), let me,
            let start = s.range(of:"Entity="), start.upperBound <= t.lowerBound {
             let alias = String(s[start.upperBound..<t.lowerBound]).trimmingCharacters(in:.whitespaces)
-            if aliases[alias] == me || players[entity(s) ?? -1] == me { outcome = value == "WON" }
+            if aliases[alias] == me || players[entity(s) ?? -1] == me {
+                tied = value == "TIED"
+                outcome = tied ? nil : value == "WON"
+            }
         }
         if ["CORPSES","FATIGUE","NUM_TIMES_EXCAVATED","RESOURCES"].contains(tag), let count = Int(value) {
             let alias = s.range(of:"Entity=").map { String(s[$0.upperBound..<t.lowerBound]).trimmingCharacters(in:.whitespaces) }
@@ -305,6 +330,9 @@ struct LiveMatch {
                 if value == "HAND" && phase == .waiting && !e.card.isEmpty && [1,2].contains(e.owner) {
                     localCandidates.insert(e.owner)
                 }
+            }
+            if e.zone == "DECK", value == "HAND", e.owner == me, !e.card.isEmpty, !e.concealed, phase == .battle {
+                events.append(.init(turn:turn,player:e.owner,action:"Draw",card:e.card))
             }
             e.zone = value
         case "CONTROLLER": e.owner = Int(value) ?? 0

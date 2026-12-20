@@ -30,7 +30,7 @@ struct TrackerStatRecord: Identifiable, Hashable {
 final class TrackerStatDatabase {
     static let shared = TrackerStatDatabase()
 
-    private var db: OpaquePointer?
+    fileprivate(set) var db: OpaquePointer?
     private let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
     let path: String
 
@@ -80,6 +80,12 @@ final class TrackerStatDatabase {
             recognized_at REAL NOT NULL
         );
         """)
+        sqlite3_busy_timeout(db, 1500)
+        exec("""
+        CREATE TABLE IF NOT EXISTS constructed_games(game_key TEXT PRIMARY KEY, result_id INTEGER UNIQUE, payload TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS ladder_lobby(slot INTEGER PRIMARY KEY, payload TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS live_receipts(game_key TEXT PRIMARY KEY);
+        """)
         ensureMatchResultColumns()
         migrateLegacyAggregatesToMatchResultsIfNeeded()
     }
@@ -114,9 +120,9 @@ final class TrackerStatDatabase {
     /// One aggregate query for the Constructed Stats Overview, with the same dimension filters.
     func filteredMatchSummary(mode: String?, days: Int?, rank: String?, deckID: String?) -> TrackerMatchSummary? {
         guard let db else { return nil }
-        var w = ["1=1"]
+        var w = ["deck_id NOT GLOB 'd[0-9][0-9]'"]
         if let mode, !mode.isEmpty { w.append("mode=\(sqlString(mode))") }
-        if let rank, !rank.isEmpty { w.append("rank=\(sqlString(rank))") }
+        if let rank, !rank.isEmpty { w.append("(rank=\(sqlString(rank)) OR instr(rank,\(sqlString(rank + " ")))=1)") }
         if let deckID, !deckID.isEmpty { w.append("deck_id=\(sqlString(deckID))") }
         if let days { w.append("played_at >= \(Date().timeIntervalSince1970 - Double(days) * 86400)") }
         let sql = """
@@ -148,9 +154,9 @@ final class TrackerStatDatabase {
 
     func filteredDeckGameCounts(mode: String?, days: Int?, rank: String?) -> [String: Int] {
         guard let db else { return [:] }
-        var w = ["1=1"]
+        var w = ["deck_id NOT GLOB 'd[0-9][0-9]'"]
         if let mode, !mode.isEmpty { w.append("mode=\(sqlString(mode))") }
-        if let rank, !rank.isEmpty { w.append("rank=\(sqlString(rank))") }
+        if let rank, !rank.isEmpty { w.append("(rank=\(sqlString(rank)) OR instr(rank,\(sqlString(rank + " ")))=1)") }
         if let days { w.append("played_at >= \(Date().timeIntervalSince1970 - Double(days) * 86400)") }
         let sql = "SELECT deck_id, COUNT(*) FROM match_results WHERE " + w.joined(separator: " AND ") + " GROUP BY deck_id"
         var st: OpaquePointer?; guard sqlite3_prepare_v2(db, sql, -1, &st, nil) == SQLITE_OK else { return [:] }
@@ -160,9 +166,9 @@ final class TrackerStatDatabase {
 
     func filteredOpponentClassCounts(mode: String?, days: Int?, rank: String?, deckID: String?) -> [String: Int] {
         guard let db else { return [:] }
-        var w = ["1=1"]
+        var w = ["deck_id NOT GLOB 'd[0-9][0-9]'"]
         if let mode, !mode.isEmpty { w.append("mode=\(sqlString(mode))") }
-        if let rank, !rank.isEmpty { w.append("rank=\(sqlString(rank))") }
+        if let rank, !rank.isEmpty { w.append("(rank=\(sqlString(rank)) OR instr(rank,\(sqlString(rank + " ")))=1)") }
         if let deckID, !deckID.isEmpty { w.append("deck_id=\(sqlString(deckID))") }
         if let days { w.append("played_at >= \(Date().timeIntervalSince1970 - Double(days) * 86400)") }
         let sql = "SELECT COALESCE(NULLIF(opponent_class,''),'Unknown'), COUNT(*) FROM match_results WHERE " + w.joined(separator: " AND ") + " GROUP BY 1"
@@ -277,7 +283,7 @@ final class TrackerStatDatabase {
     /// Records one completed match result for the recognized deck/mode/rank bucket.
     @discardableResult
     func recordResult(_ deck: DeckSummary, won: Bool, opponentClass: String? = nil, turns: Int? = nil,
-                      durationSeconds: Int? = nil, wentFirst: Bool? = nil) -> TrackerStatRecord? {
+                      durationSeconds: Int? = nil, wentFirst: Bool? = nil, playedAt: Date = Date()) -> TrackerStatRecord? {
         if record(deckID: deck.id, mode: deck.format, rank: deck.rank) == nil { _ = recognize(deck) }
         guard let db else { return nil }
         let sql = "UPDATE deck_mode_stats SET wins=wins+?, losses=losses+?, last_recognized_at=? WHERE deck_id=? AND mode=? AND rank=?"
@@ -296,7 +302,7 @@ final class TrackerStatDatabase {
         if sqlite3_prepare_v2(db, msql, -1, &mi, nil) == SQLITE_OK {
             sqlite3_bind_text(mi, 1, deck.id, -1, transient); sqlite3_bind_text(mi, 2, deck.format, -1, transient)
             sqlite3_bind_text(mi, 3, deck.rank, -1, transient); sqlite3_bind_int(mi, 4, won ? 1 : 0)
-            sqlite3_bind_double(mi, 5, Date().timeIntervalSince1970)
+            sqlite3_bind_double(mi, 5, playedAt.timeIntervalSince1970)
             if let opponentClass { sqlite3_bind_text(mi, 6, opponentClass, -1, transient) } else { sqlite3_bind_null(mi, 6) }
             if let turns { sqlite3_bind_int(mi, 7, Int32(turns)) } else { sqlite3_bind_null(mi, 7) }
             if let durationSeconds { sqlite3_bind_int(mi, 8, Int32(durationSeconds)) } else { sqlite3_bind_null(mi, 8) }
@@ -343,7 +349,7 @@ final class TrackerStatDatabase {
         return rates
     }
 
-    func finishLive(key:String,deck:DeckSummary,won:Bool,opponent:String?,turns:Int,duration:Int?,first:Bool?,decisions:[String:Bool] = [:]) -> TrackerStatRecord? {
+    func finishLive(key:String,deck:DeckSummary,won:Bool,opponent:String?,turns:Int,duration:Int?,first:Bool?,decisions:[String:Bool] = [:], game:LocalGame? = nil) -> TrackerStatRecord? {
         guard let db,sqlite3_exec(db,"BEGIN IMMEDIATE",nil,nil,nil) == SQLITE_OK else { return nil }
         var committed = false
         defer { if !committed { exec("ROLLBACK") } }
@@ -357,9 +363,10 @@ final class TrackerStatDatabase {
         }
         let before = record(deckID:deck.id,mode:deck.format,rank:deck.rank)
         let previous = filteredMatchSummary(mode:nil,days:nil,rank:nil,deckID:deck.id)?.games ?? 0
-        guard let updated = recordResult(deck,won:won,opponentClass:opponent,turns:turns,durationSeconds:duration,wentFirst:first),
+        guard let updated = recordResult(deck,won:won,opponentClass:opponent,turns:turns,durationSeconds:duration,wentFirst:first,playedAt:game?.ended ?? Date()),
               updated.wins+updated.losses == (before?.wins ?? 0)+(before?.losses ?? 0)+1,
               filteredMatchSummary(mode:nil,days:nil,rank:nil,deckID:deck.id)?.games == previous+1,
+              game.map({ storeGame($0,resultID:sqlite3_last_insert_rowid(db)) }) ?? true,
               sqlite3_exec(db,"COMMIT",nil,nil,nil) == SQLITE_OK else { return nil }
         committed = true
         return updated
@@ -369,7 +376,7 @@ final class TrackerStatDatabase {
         guard let db else { return nil }
         var whereParts = ["deck_id=\(sqlString(deckID))"]
         if let mode, !mode.isEmpty { whereParts.append("mode=\(sqlString(mode))") }
-        if let rank, !rank.isEmpty { whereParts.append("rank=\(sqlString(rank))") }
+        if let rank, !rank.isEmpty { whereParts.append("(rank=\(sqlString(rank)) OR instr(rank,\(sqlString(rank + " ")))=1)") }
         if let days { whereParts.append("played_at >= \(Date().timeIntervalSince1970 - Double(days) * 86400)") }
         let sql = "SELECT COALESCE(SUM(won),0), COUNT(*) FROM match_results WHERE " + whereParts.joined(separator: " AND ")
         var stmt: OpaquePointer?
@@ -384,9 +391,9 @@ final class TrackerStatDatabase {
     /// Like filteredTotals but across all decks (optional deck filter).
     func filteredOverallTotals(mode: String?, days: Int?, rank: String?, deckID: String?) -> TrackerStatTotals? {
         guard let db else { return nil }
-        var w = ["1=1"]
+        var w = ["deck_id NOT GLOB 'd[0-9][0-9]'"]
         if let mode, !mode.isEmpty { w.append("mode=\(sqlString(mode))") }
-        if let rank, !rank.isEmpty { w.append("rank=\(sqlString(rank))") }
+        if let rank, !rank.isEmpty { w.append("(rank=\(sqlString(rank)) OR instr(rank,\(sqlString(rank + " ")))=1)") }
         if let deckID, !deckID.isEmpty { w.append("deck_id=\(sqlString(deckID))") }
         if let days { w.append("played_at >= \(Date().timeIntervalSince1970 - Double(days) * 86400)") }
         let sql = "SELECT COALESCE(SUM(won),0), COUNT(*) FROM match_results WHERE " + w.joined(separator: " AND ")
@@ -453,7 +460,7 @@ final class TrackerStatDatabase {
         return sqlite3_step(stmt) == SQLITE_ROW ? Int(sqlite3_column_int64(stmt, 0)) : 0
     }
 
-    private func sqlString(_ value: String) -> String {
+    func sqlString(_ value: String) -> String {
         "'" + value.replacingOccurrences(of: "'", with: "''") + "'"
     }
 }

@@ -28,11 +28,25 @@ final class ConstructedStatsBackend: ObservableObject {
     @Published var rank = "All ranks"
     @Published var deck = "All decks"
     @Published var showAsPercent = false
-    @Published var goingFirstOnly = false
-    @Published var coinOnly = false
+    @Published var goingFirstOnly = false { didSet { if goingFirstOnly { coinOnly = false } } }
+    @Published var coinOnly = false { didSet { if coinOnly { goingFirstOnly = false } } }
     @Published var isLoading = false
 
+    @Published var games = [LocalGame]() { didSet { last = nil } }
+    private var deckIDs:[String:String] {
+        var labels = [String:String]()
+        var seen = Set<String>()
+        for game in games where seen.insert(game.deck.id).inserted {
+            let name = game.deck.deckName
+            var label = name, index = 1
+            while labels[label] != nil { index += 1; label = name+" (v"+String(index)+")" }
+            labels[label] = game.deck.id
+        }
+        return labels
+    }
+    var deckOptions:[String] { ["All decks"] + deckIDs.keys.sorted() }
     init() {
+        LocalHistory.shared.$games.assign(to:&$games)
         if CommandLine.arguments.contains("--stats-matchups") { mode = .matchups }
         if CommandLine.arguments.contains("--stats-percent") { showAsPercent = true }
     }
@@ -40,7 +54,7 @@ final class ConstructedStatsBackend: ObservableObject {
     private var statDays: Int? { time == "Past 7 days" ? 7 : (time == "Past 30 days" ? 30 : nil) }
     private var statDeckID: String? {
         guard deck != "All decks" else { return nil }
-        return MyDecksStore.shared.loadOrSeed().first(where: { $0.deckName == deck })?.id
+        return deckIDs[deck] ?? "missing"
     }
     private var matchSummary: TrackerStatDatabase.TrackerMatchSummary? {
         TrackerStatDatabase.shared.filteredMatchSummary(
@@ -66,18 +80,18 @@ final class ConstructedStatsBackend: ObservableObject {
     ]
     private func colorHex(_ label: String) -> UInt32 { Self.classColorMap[label] ?? 0x888888 }
 
-    var playerBreakdown: [ClassBreakdownSlice] {
-        let counts = TrackerStatDatabase.shared.filteredDeckGameCounts(mode: format == "All formats" ? nil : format, days: statDays, rank: rank == "All ranks" ? nil : rank)
-        let decks = MyDecksStore.shared.loadOrSeed()
-        var byClass: [String: Int] = [:]
-        for (id, n) in counts { let cls = decks.first(where: { $0.id == id })?.heroClass ?? "Unknown"; byClass[cls, default: 0] += n }
-        return byClass.sorted { $0.value > $1.value }.map { .init(id: "p-" + $0.key, label: $0.key, value: Double($0.value), colorHex: colorHex($0.key)) }
+    private var selectedGames:[LocalGame] {
+        let id = statDeckID
+        return games.filter { $0.won != nil && $0.matches(format:format,time:time,rank:rank,deckID:id) }
     }
 
-    var opponentBreakdown: [ClassBreakdownSlice] {
-        let counts = TrackerStatDatabase.shared.filteredOpponentClassCounts(mode: format == "All formats" ? nil : format, days: statDays, rank: rank == "All ranks" ? nil : rank, deckID: statDeckID)
-        return counts.sorted { $0.value > $1.value }.map { .init(id: "o-" + $0.key, label: $0.key, value: Double($0.value), colorHex: colorHex($0.key)) }
+    private func slices(_ key: (LocalGame) -> String) -> [ClassBreakdownSlice] {
+        Dictionary(grouping:selectedGames,by:key).map { label, games in
+            ClassBreakdownSlice(id:label,label:label,value:Double(games.count),colorHex:colorHex(label))
+        }.sorted { $0.value > $1.value }
     }
+    var playerBreakdown:[ClassBreakdownSlice] { slices { $0.deck.heroClass } }
+    var opponentBreakdown:[ClassBreakdownSlice] { slices { $0.opponent } }
 
     let classes: [ClassBreakdownSlice] = [
         .init(id: "c1", label: "Death Knight", value: 0, colorHex: 0x6ec5c1),
@@ -93,25 +107,25 @@ final class ConstructedStatsBackend: ObservableObject {
         .init(id: "c11", label: "Demon Hunter", value: 0, colorHex: 0x5c4c77)
     ]
 
-    private lazy var rawMatrix: [String: MatchupRecord] = {
-        var result: [String: MatchupRecord] = [:]
-        for i in classes.indices {
-            for j in classes.indices {
-                let total = (i * 7 + j * 3 + 2) % 5
-                guard total > 0 else { continue }
-                let wins = (i * 2 + j * 3 + 1) % (total + 1)
-                result["\(i):\(j)"] = MatchupRecord(wins: wins, losses: total - wins)
+    private struct Selection:Equatable {
+        let format, time, rank, deck: String
+        let first, coin: Bool
+    }
+    private var last:Selection?
+    private var matrix = [String:MatchupRecord]()
+    func record(row:Int,column:Int) -> MatchupRecord? {
+        let selection = Selection(format:format,time:time,rank:rank,deck:deck,first:goingFirstOnly,coin:coinOnly)
+        if selection != last {
+            last = selection
+            let filtered = selectedGames.filter {
+                (!goingFirstOnly || $0.first == true) && (!coinOnly || $0.first == false)
+            }
+            matrix = Dictionary(grouping:filtered,by:{ $0.deck.heroClass+"|"+$0.opponent }).mapValues {
+                let totals = $0.totals
+                return MatchupRecord(wins:totals.wins,losses:totals.losses)
             }
         }
-        return result
-    }()
-
-    func record(row: Int, column: Int) -> MatchupRecord? {
-        guard let base = rawMatrix["\(row):\(column)"] else { return nil }
-        var wins = Double(base.wins), losses = Double(base.losses)
-        if goingFirstOnly { wins *= 0.62; losses *= 0.39 }
-        if coinOnly { wins *= 0.38; losses *= 0.61 }
-        return MatchupRecord(wins: Int(wins.rounded()), losses: Int(losses.rounded()))
+        return matrix[classes[row].label+"|"+classes[column].label]
     }
 
     func cellLabel(_ record: MatchupRecord?) -> String {

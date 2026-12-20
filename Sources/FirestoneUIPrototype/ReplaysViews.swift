@@ -92,6 +92,7 @@ struct ReplayMatchDetailsView: View {
     @State private var isPlaying = false
     @State private var speed = 1.0
 
+    @ObservedObject private var history = LocalHistory.shared
     private var record: ReplayRecord { backend.selectedReplay }
 
     var body: some View {
@@ -106,7 +107,9 @@ struct ReplayMatchDetailsView: View {
                     Text("Match details").font(FSFont.ui(15)).foregroundStyle(FS.textDim)
                 }
                 if !record.isBattlegrounds { replayHeader }
-                viewer
+                if let game = history.games.first(where:{ $0.id == record.id }) { LocalReplayView(game:game) }
+                else if record.id.isEmpty { Text("暂无本地对局") }
+                else { viewer }
             }
             .padding(.horizontal, 24).padding(.top, 2).padding(.bottom, 24)
         }
@@ -138,7 +141,7 @@ struct ReplayMatchDetailsView: View {
             Text(record.opponentClass).font(FSFont.ui(12)).foregroundStyle(FS.textDim)
             Spacer()
             Text(record.duration).font(FSFont.ui(13)).monospacedDigit().foregroundStyle(FS.text)
-            Button("Watch") { store.flash("Replay playback is a mock timeline in this UI prototype") }.buttonStyle(.bordered).controlSize(.small)
+            Text(record.rankText).foregroundStyle(FS.accent)
         }
         .padding(.horizontal, 14).frame(height: 44)
         .background(FS.surface.opacity(0.45))
@@ -244,5 +247,35 @@ enum ReplayCaptureStore {
     static func image(_ name: String) -> NSImage? {
         guard let url = index[name] else { return nil }
         return NSImage(contentsOf: url)
+    }
+}
+
+struct LocalReplayView:View {
+    let game:LocalGame
+    private var details:String {
+        let seat = game.first.map { $0 ? "先手" : "后手" } ?? "—"
+        return [game.started.formatted(),game.result,"vs "+game.opponent,seat].joined(separator:"   ")
+    }
+    private func name(_ id:String) -> String {
+        LiveOverlay.shared.catalog[id]?.name ?? game.deck.cards.first(where:{ $0.id == id })?.name ?? id
+    }
+    var body:some View {
+        VStack(alignment:.leading,spacing:10) {
+            Text(game.deck.deckName+" · "+game.deck.format+" · "+game.progression).foregroundStyle(FS.accent)
+            Text(details)
+            Text("起手   " + game.opening.sorted(by: { $0.key < $1.key }).map { name($0.value) }.joined(separator:" · "))
+            Text("留牌   " + game.kept.filter { $0.value }.keys.sorted().map(name).joined(separator:" · "))
+            Divider()
+            ForEach(Array(game.events.enumerated()),id:\.offset) { _, event in
+                HStack {
+                    Text("T\(event.turn)").monospacedDigit().frame(width:45)
+                    Text(event.player == game.me ? "我方" : "对方").foregroundStyle(event.player == game.me ? FS.win : FS.loss)
+                    Text(event.action == "Draw" ? "抽牌" : "打出").foregroundStyle(FS.textDim)
+                    Text(name(event.card))
+                }
+            }
+            Text("T\(game.turns)   "+game.result).foregroundStyle(FS.accent)
+        }.font(FSFont.ui(14)).foregroundStyle(FS.textBright).padding(14).frame(maxWidth:.infinity,alignment:.leading)
+        .background(FS.surface.opacity(0.4))
     }
 }

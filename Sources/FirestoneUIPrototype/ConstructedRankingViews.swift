@@ -25,7 +25,7 @@ struct ConstructedRankingView: View {
                             .padding(8)
                             .background(FS.surface.opacity(0.18), in: RoundedRectangle(cornerRadius: 4))
                             .overlay(RoundedRectangle(cornerRadius: 4).stroke(FS.line.opacity(0.5), lineWidth: 1))
-                        Text("Ranked progression grouped by day · UI-only mock data")
+                        Text("本机天梯对局 · 优先使用赛后段位，缺失时显示开局段位")
                             .font(FSFont.ui(11)).foregroundStyle(FS.textDim)
                     }
                     .padding(.bottom, 16)
@@ -47,7 +47,7 @@ struct RankChartView: View {
 
     var body: some View {
         Canvas { context, size in
-            guard points.count > 1 else { return }
+            guard !points.isEmpty else { return }
             let left: CGFloat = 80, right: CGFloat = 18, top: CGFloat = 16, bottom: CGFloat = 44
             let plot = CGRect(x: left, y: top, width: max(10, size.width - left - right), height: max(10, size.height - top - bottom))
             let lineColor = Color(hex: 0xc56abb)
@@ -67,14 +67,14 @@ struct RankChartView: View {
             // X labels: one per week
             let step = max(1, (points.count - 1) / 13)
             for i in stride(from: 0, to: points.count, by: step) {
-                let x = plot.minX + CGFloat(i) / CGFloat(points.count - 1) * plot.width
+                let x = plot.minX + CGFloat(i) / CGFloat(max(1,points.count - 1)) * plot.width
                 var xLabel = context.resolve(Text(points[i].label).font(FSFont.ui(10)))
                 xLabel.shading = .color(FS.textBright)
                 context.draw(xLabel, at: CGPoint(x: x, y: plot.maxY + 8), anchor: .top)
             }
 
             func pointAt(_ i: Int) -> CGPoint {
-                let x = plot.minX + CGFloat(i) / CGFloat(points.count - 1) * plot.width
+                let x = plot.minX + CGFloat(i) / CGFloat(max(1,points.count - 1)) * plot.width
                 let norm = min(1, max(0, points[i].value / Double(axisLabels.count - 1)))
                 return CGPoint(x: x, y: plot.maxY - CGFloat(norm) * plot.height)
             }

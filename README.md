@@ -1,4 +1,10 @@
-# Firestone UI-only Prototype
+# Firestone for macOS
+
+v0.3.0 connects the Constructed tracker, deck details, match history, statistics and rank chart through a local SQLite database. See the [usage, data model and checks](docs/82-CONSTRUCTED-LOCAL.md). Other sections still include prototype content.
+
+Build with `./build-app.sh` and open `dist/Firestone.app`. The live tracker reads Hearthstone logs. Lobby recognition also needs Screen Recording permission for the game window.
+
+## Earlier prototype notes
 
 Plan changed on 2026-12-20: stop extending the HDTracker functional rebuild; build a **Firestone UI/UX interaction prototype from scratch**.
 
