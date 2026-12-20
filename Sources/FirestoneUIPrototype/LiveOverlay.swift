@@ -288,7 +288,10 @@ final class LiveOverlay: ObservableObject {
             if slot == 2 {
                 let width = min(area.width-2*w-24, battle ? 300 : 450)
                 let height: CGFloat = battle ? 105 : 209
-                rect = CGRect(x:area.midX-width/2,y:battle ? area.minY+12 : area.maxY-height-32,width:width,height:height)
+                // Default battle layout: the Turn/Round timer sits to the right of the hero.
+                let x = battle ? area.minX + area.width * 0.818 - width / 2 : area.midX - width / 2
+                let y = battle ? area.minY + area.height * 0.183 : area.maxY - height - 32
+                rect = CGRect(x:x,y:y,width:width,height:height)
             }
             if slot == 3 { rect = area }
             if slot == 4 || slot == 5 {
