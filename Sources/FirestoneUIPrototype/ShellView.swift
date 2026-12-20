@@ -57,6 +57,8 @@ struct ShellView: View {
             BattlegroundsPerfectGamesView()
         } else if store.section == .arena && store.activeTabID == "arena-runs" {
             ArenaRunsView()
+        } else if store.section == .arena && store.activeTabID == "arena-stats" {
+            ArenaStatsView()
         } else if store.section == .general {
             SettingsMockView()
         } else {

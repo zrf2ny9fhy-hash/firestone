@@ -16,6 +16,7 @@ struct FirestoneUIPrototypeApp: App {
     @StateObject private var bgCards = BattlegroundsCardsBackend()
     @StateObject private var bgPerfect = BattlegroundsPerfectGamesBackend()
     @StateObject private var arenaRuns = ArenaRunsBackend()
+    @StateObject private var arenaStats = ArenaStatsBackend()
 
     init() {
         FSFonts.registerAll()
@@ -49,6 +50,7 @@ struct FirestoneUIPrototypeApp: App {
                 .environmentObject(bgCards)
                 .environmentObject(bgPerfect)
                 .environmentObject(arenaRuns)
+                .environmentObject(arenaStats)
                 .frame(minWidth: 980, minHeight: 680)
                 .preferredColorScheme(.dark)
         }

@@ -147,6 +147,14 @@ enum BackendSelfTest {
         arena.toggleExpanded("a01")
         if !arena.expandedIDs.contains("a01") { failures.append("arena expand toggle failed") }
 
+        let arenaStats = ArenaStatsBackend()
+        if arenaStats.rows.count != 11 { failures.append("expected 11 arena class stat rows") }
+        if arenaStats.total.gamesPlayed != 2819 { failures.append("arena stats total games changed") }
+        arenaStats.sortBy(.winrate)
+        if arenaStats.sortedRows.first?.heroClass != "Death Knight" { failures.append("arena winrate sort first should be Death Knight") }
+        arenaStats.sortBy(.heroClass)
+        if arenaStats.sortedRows.first?.heroClass != "Death Knight" { failures.append("arena class sort first should be Death Knight") }
+
         if !failures.isEmpty {
             for failure in failures { print("FAIL: \(failure)") }
             return false
@@ -163,6 +171,7 @@ enum BackendSelfTest {
         print("bg cards=17; tier groups=17; Molten search=1; sort ok")
         print("bg perfect games=9; one date group; hero filter ok")
         print("arena runs=5; past7=3; Rogue=1; expand toggle ok")
+        print("arena stats rows=11; total games=2819; winrate sort first=Death Knight")
         return true
     }
 }
