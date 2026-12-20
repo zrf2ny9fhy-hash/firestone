@@ -492,6 +492,11 @@ private struct TrackerBattleView: View {
             }
             .frame(width: width, height: height)
 
+            if let entryTurns = data.battle.opponentEntryTurns {
+                TrackerOpponentEntryMarkers(entries: entryTurns, boardSize: CGSize(width: width, height: height))
+                    .zIndex(13)
+            }
+
             TrackerAttackPair(opponentAttack: data.battle.boardAttack.opponentAttack,
                               playerAttack: data.battle.boardAttack.playerAttack,
                               opponentDrag: $opponentAttackDrag, playerDrag: $playerAttackDrag)
@@ -520,17 +525,21 @@ private struct TrackerBattleView: View {
             }
         }
         .overlay(alignment: .top) {
-            HStack(spacing: 8) {
-                Text("\(deck.format) · \(deck.rank)").foregroundStyle(TrackerColors.blue)
-                Text("·").foregroundStyle(FS.textDim)
-                Button("‹ Change deck", action: onBack).buttonStyle(.plain)
-                Text("·").foregroundStyle(FS.textDim)
-                Button("Starting hand", action: onMulligan).buttonStyle(.plain)
+            // The top caption would collide with the opponent hand entry-turn badges
+            // (their anchors are the top-left corners of the hand cards).
+            if data.battle.opponentEntryTurns == nil {
+                HStack(spacing: 8) {
+                    Text("\(deck.format) · \(deck.rank)").foregroundStyle(TrackerColors.blue)
+                    Text("·").foregroundStyle(FS.textDim)
+                    Button("‹ Change deck", action: onBack).buttonStyle(.plain)
+                    Text("·").foregroundStyle(FS.textDim)
+                    Button("Starting hand", action: onMulligan).buttonStyle(.plain)
+                }
+                .font(FSFont.ui(11, weight: .semibold)).foregroundStyle(FS.accent.opacity(0.85))
+                .padding(.horizontal, 10).padding(.vertical, 3)
+                .background(Color.black.opacity(0.34), in: Capsule())
+                .padding(.top, 2)
             }
-            .font(FSFont.ui(11, weight: .semibold)).foregroundStyle(FS.accent.opacity(0.85))
-            .padding(.horizontal, 10).padding(.vertical, 3)
-            .background(Color.black.opacity(0.34), in: Capsule())
-            .padding(.top, 2)
         }
         .overlay {
             if (pinnedName != nil && !cliPinned) || secretPinnedId != nil {

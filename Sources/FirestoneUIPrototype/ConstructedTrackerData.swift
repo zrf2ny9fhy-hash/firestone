@@ -128,6 +128,24 @@ struct TrackerSecretHelperSeed: Codable, Hashable {
     let observations: [String]
 }
 
+struct TrackerOpponentEntryMarkerSeed: Codable, Identifiable, Hashable {
+    let id: String
+    /// Personal-turn number at which this card entered the opponent's hand.
+    let enteredTurn: Int
+    /// Anchor normalized to the 1315×700 replay board image (0…1).
+    let x: Double
+    let y: Double
+    let label: String?
+
+    /// Display value: one round = first player turn + second player turn.
+    var enteredRound: Int { max(1, (enteredTurn + 1) / 2) }
+}
+
+struct TrackerOpponentEntryTurnsSeed: Codable, Hashable {
+    let hand: [TrackerOpponentEntryMarkerSeed]
+    let board: [TrackerOpponentEntryMarkerSeed]
+}
+
 struct TrackerBattleSeed: Codable, Hashable {
     let player: TrackerSideSeed
     let opponent: TrackerSideSeed
@@ -138,6 +156,7 @@ struct TrackerBattleSeed: Codable, Hashable {
     let opponentClass: String?
     let secretHelper: TrackerSecretHelperSeed?
     let excavate: TrackerExcavateSeed?
+    let opponentEntryTurns: TrackerOpponentEntryTurnsSeed?
 }
 
 struct TrackerMulliganRowSeed: Codable, Hashable, Identifiable {
