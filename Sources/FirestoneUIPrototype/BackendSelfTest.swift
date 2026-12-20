@@ -96,6 +96,16 @@ enum BackendSelfTest {
         bg.tribeFilter = "Beasts"
         if bg.filteredHeroes.isEmpty || !bg.filteredHeroes.allSatisfy({ $0.bestTribes.contains("Beasts") }) { failures.append("BG tribe filter failed") }
 
+        let quests = BattlegroundsQuestsBackend()
+        if quests.quests.count != 10 { failures.append("expected 10 BG quests, got \(quests.quests.count)") }
+        if quests.rewards.count != 8 { failures.append("expected 8 BG rewards") }
+        if quests.questTiers.reduce(0, { $0 + $1.quests.count }) != 10 { failures.append("BG quest tier grouping lost rows") }
+        quests.query = "Murder"
+        if quests.filteredQuests.count != 2 { failures.append("BG quest search expected 2, got \(quests.filteredQuests.count)") }
+        quests.query = ""
+        quests.mode = .rewards
+        if quests.rewardTiers.first?.name != "Tier S" { failures.append("BG reward tiers should start at Tier S") }
+
         if !failures.isEmpty {
             for failure in failures { print("FAIL: \(failure)") }
             return false
@@ -106,6 +116,7 @@ enum BackendSelfTest {
         print("ranking points=92; 30-day filter=30; legend category points=92")
         print("deckbuilder initial=13; add/remove ok; search(Bone)=1; clear ok")
         print("bg heroes=12; tier groups ok; Tier A filter ok; Beasts filter ok")
+        print("bg quests=10; rewards=8; tiers ok; Murder search=2; Tier S first")
         return true
     }
 }
