@@ -303,6 +303,16 @@ enum BackendSelfTest {
         if duelHigh.selectedDeck?.score != "12-2" { failures.append("Duels high-win detail selection failed") }
         duelHigh.closeDeck()
 
+        let duelBuckets = DuelsBucketsBackend()
+        if duelBuckets.buckets.count != 8 { failures.append("expected 8 Duels buckets") }
+        if duelBuckets.buckets.reduce(0, { $0 + $1.cards.count }) != 64 { failures.append("expected 64 Duels bucket cards") }
+        if duelBuckets.buckets.first?.cards.first?.name != "Costumed Singer" { failures.append("Duels bucket first card changed") }
+        duelBuckets.query = "Brain Freeze"
+        if duelBuckets.filteredBuckets.count != 1 { failures.append("Duels bucket Brain Freeze search expected 1") }
+        duelBuckets.query = ""
+        duelBuckets.selectedClass = "Warrior"
+        if !duelBuckets.filteredBuckets.isEmpty { failures.append("Duels bucket Warrior filter should be empty") }
+
         if !failures.isEmpty {
             for failure in failures { print("FAIL: \(failure)") }
             return false
@@ -333,6 +343,7 @@ enum BackendSelfTest {
         print("duels runs=7, groups=4, Paladin=3; decks=20, Warrior=2; detail cards=18")
         print("duels treasures=8; tiers=2; first Shadowcasting 101; hide low data ok")
         print("duels high-wins=13; matches=14; cards=15; dust40=3; detail select ok")
+        print("duels buckets=8; cards=64; Brain Freeze search=1; class filter ok")
         return true
     }
 }

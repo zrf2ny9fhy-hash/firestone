@@ -30,6 +30,7 @@ struct FirestoneUIPrototypeApp: App {
     @StateObject private var duelPersonal = DuelsPersonalBackend()
     @StateObject private var duelTreasures = DuelsTreasuresBackend()
     @StateObject private var duelHighWins = DuelsHighWinsBackend()
+    @StateObject private var duelBuckets = DuelsBucketsBackend()
 
     init() {
         FSFonts.registerAll()
@@ -77,6 +78,7 @@ struct FirestoneUIPrototypeApp: App {
                 .environmentObject(duelPersonal)
                 .environmentObject(duelTreasures)
                 .environmentObject(duelHighWins)
+                .environmentObject(duelBuckets)
                 .frame(minWidth: 980, minHeight: 680)
                 .preferredColorScheme(.dark)
         }

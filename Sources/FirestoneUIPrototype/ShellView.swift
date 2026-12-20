@@ -96,6 +96,8 @@ struct ShellView: View {
             DuelsTreasuresView()
         } else if store.section == .duels && store.activeTabID == "high-wins" {
             DuelsHighWinsView()
+        } else if store.section == .duels && store.activeTabID == "buckets" {
+            DuelsBucketsView()
         } else if store.section == .general {
             SettingsMockView()
         } else {

@@ -26,7 +26,7 @@ enum AppSection: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 
     static let rail: [AppSection] = [
-        .constructed, .battlegrounds, .arena, .duels, .tavernBrawl, .mercenaries,
+        .constructed, .battlegrounds, .duels, .arena, .tavernBrawl, .mercenaries,
         .replays, .achievements, .collection, .profile, .streams,
         .premium, .login
     ]
