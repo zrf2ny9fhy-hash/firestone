@@ -184,13 +184,45 @@ struct HearthstoneCardRender: View {
     }
 }
 
+@MainActor
+final class DeckbuilderTileImageCache {
+    static let shared = DeckbuilderTileImageCache()
+    private let images = NSCache<NSString, NSImage>()
+    private var loading = [String: Task<NSImage?, Never>]()
+
+    func cached(cardID: String) -> NSImage? { images.object(forKey: cardID as NSString) }
+
+    func load(cardID: String) async -> NSImage? {
+        if let hit = images.object(forKey: cardID as NSString) { return hit }
+        if let running = loading[cardID] { return await running.value }
+        guard let url = URL(string: "https://static.zerotoheroes.com/hearthstone/cardart/tiles/\(cardID).png") else { return nil }
+        let task = Task { () -> NSImage? in
+            var request = URLRequest(url: url); request.timeoutInterval = 20
+            guard let (data, response) = try? await URLSession.shared.data(for: request),
+                  let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+                  let image = NSImage(data: data) else { return nil }
+            return image
+        }
+        loading[cardID] = task
+        let image = await task.value
+        loading[cardID] = nil
+        if let image { images.setObject(image, forKey: cardID as NSString) }
+        return image
+    }
+}
+
 struct DeckbuilderTileBanner: View {
     let cardID: String
+    @State private var image: NSImage?
 
     var body: some View {
-        AsyncImage(url: URL(string: "https://static.zerotoheroes.com/hearthstone/cardart/tiles/\(cardID).png")) { phase in
-            if let image = phase.image { image.resizable().interpolation(.high).scaledToFill() }
+        Group {
+            if let image { Image(nsImage: image).resizable().interpolation(.high).scaledToFill() }
             else { Color.clear }
+        }
+        .task(id: cardID) {
+            if let hit = DeckbuilderTileImageCache.shared.cached(cardID: cardID) { image = hit; return }
+            image = await DeckbuilderTileImageCache.shared.load(cardID: cardID)
         }
     }
 }
