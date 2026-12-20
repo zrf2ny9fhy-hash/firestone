@@ -103,3 +103,68 @@ enum MockDuelsData {
         .init(id: "h9", name: "Drek'Thar", winrate: "56.12", secondary: nil, runs: 2323, runsSuffix: nil, tier: "Tier B", histogram: [6,7,7,8,7,6,6,5,4,4,3,2,2])
     ]
 }
+
+struct DuelsTreasureStatRow: Identifiable, Hashable {
+    let id: String
+    let name: String
+    let winrate: String
+    let runs: Int
+    let tier: String
+    let histogram: [Double]
+    let symbol: String
+}
+
+@MainActor
+final class DuelsTreasuresBackend: ObservableObject {
+    @Published var heroFilter = "All Heroes"
+    @Published var powerFilter = "All Hero Powers"
+    @Published var signatureFilter = "All Signature Treasures"
+    @Published var modeFilter = "All modes"
+    @Published var poolFilter = "Passives Pool 2"
+    @Published var rankFilter = "All ranks"
+    @Published var timeFilter = "Past 30 days"
+    @Published var winrateMetric = "Global winrate"
+    @Published var hideLowData = false
+    @Published var isLoading = false
+
+    let heroOptions = ["All Heroes", "Druid", "Mage", "Warrior", "Rogue", "Priest"]
+    let powerOptions = ["All Hero Powers", "Nature's Guise", "Frostburn", "Fireblast"]
+    let signatureOptions = ["All Signature Treasures", "Wish", "Stargazing", "Harvest"]
+    let modeOptions = ["All modes", "Heroic", "Casual"]
+    let poolOptions = ["Passives Pool 2", "Passives Pool 1", "All passives"]
+    let rankOptions = ["All ranks", "Top 100", "Top 500"]
+    let timeOptions = ["Past 30 days", "Past 7 days", "All time"]
+    let metricOptions = ["Global winrate", "Recent winrate"]
+    let rows: [DuelsTreasureStatRow] = MockDuelsTreasureData.rows
+
+    var filteredRows: [DuelsTreasureStatRow] {
+        rows.filter { !hideLowData || $0.runs >= 5000 }
+    }
+
+    var tiers: [(name: String, rows: [DuelsTreasureStatRow])] {
+        ["Tier S", "Tier A"].compactMap { tier in
+            let rows = filteredRows.filter { $0.tier == tier }
+            return rows.isEmpty ? nil : (tier, rows)
+        }
+    }
+
+    func loadIfNeeded() async {
+        guard !isLoading else { return }
+        isLoading = true
+        try? await Task.sleep(nanoseconds: 70_000_000)
+        isLoading = false
+    }
+}
+
+enum MockDuelsTreasureData {
+    static let rows: [DuelsTreasureStatRow] = [
+        .init(id: "tr1", name: "Shadowcasting 101", winrate: "66.99", runs: 445, tier: "Tier S", histogram: [5,6,7,7,8,8,7,6,5,3,2,1,1], symbol: "sparkles"),
+        .init(id: "tr2", name: "Double Time", winrate: "66.77", runs: 358, tier: "Tier S", histogram: [4,5,6,7,8,8,7,6,5,3,2,1,2], symbol: "hourglass"),
+        .init(id: "tr3", name: "Unlocked Potential", winrate: "66.22", runs: 7129, tier: "Tier S", histogram: [5,6,7,7,8,7,6,4,3,2,1,1,1], symbol: "lock.open.fill"),
+        .init(id: "tr4", name: "Captured Flag", winrate: "64.19", runs: 274, tier: "Tier A", histogram: [2,3,5,6,7,8,7,6,4,3,2,1,1], symbol: "flag.fill"),
+        .init(id: "tr5", name: "Special Delivery", winrate: "64.07", runs: 101, tier: "Tier A", histogram: [3,4,5,6,6,7,6,5,4,2,2,1,1], symbol: "shippingbox.fill"),
+        .init(id: "tr6", name: "Khadgar's Scrying Orb", winrate: "63.25", runs: 4949, tier: "Tier A", histogram: [4,5,6,7,7,7,6,5,4,3,2,1,1], symbol: "circle.hexagongrid.fill"),
+        .init(id: "tr7", name: "Cloak of Emerald Dreams", winrate: "62.92", runs: 2928, tier: "Tier A", histogram: [6,7,8,7,6,6,5,4,3,2,1,1,1], symbol: "wind"),
+        .init(id: "tr8", name: "Robe of the Magi", winrate: "62.37", runs: 159, tier: "Tier A", histogram: [7,7,8,6,5,5,4,3,3,2,1,1,1], symbol: "flame.fill")
+    ]
+}

@@ -280,6 +280,14 @@ enum BackendSelfTest {
         duelPersonal.deckHeroFilter = "All Heroes"
         if duelPersonal.deckCards.count != 18 { failures.append("Duels deck detail expected 18 cards") }
 
+        let duelTreasures = DuelsTreasuresBackend()
+        if duelTreasures.rows.count != 8 { failures.append("expected 8 Duels treasures") }
+        if duelTreasures.tiers.count != 2 { failures.append("expected Duels treasure Tier S/A") }
+        if duelTreasures.tiers.first?.rows.first?.name != "Shadowcasting 101" { failures.append("Duels treasure first row changed") }
+        duelTreasures.hideLowData = true
+        if duelTreasures.filteredRows.contains(where: { $0.runs < 5000 }) { failures.append("Duels treasure hide low data failed") }
+        duelTreasures.hideLowData = false
+
         if !failures.isEmpty {
             for failure in failures { print("FAIL: \(failure)") }
             return false
@@ -308,6 +316,7 @@ enum BackendSelfTest {
         print("bg simulator: turn9, boards 7/7, health 7/15, outcome 99.2/0.8/0.0, reset ok")
         print("duels leaderboard=15; heroes=9; tiers=2; hero filter=1; hide low data ok")
         print("duels runs=7, groups=4, Paladin=3; decks=20, Warrior=2; detail cards=18")
+        print("duels treasures=8; tiers=2; first Shadowcasting 101; hide low data ok")
         return true
     }
 }
