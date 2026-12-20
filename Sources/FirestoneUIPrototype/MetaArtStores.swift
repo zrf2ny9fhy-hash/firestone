@@ -121,20 +121,66 @@ struct MetaCardDetailSheet: View {
     }
 }
 
+@MainActor
+final class HearthstoneCardImageCache {
+    static let shared = HearthstoneCardImageCache()
+    private let images = NSCache<NSString, NSImage>()
+    private var loading = [String: Task<NSImage?, Never>]()
+
+    func cached(cardID: String, size: String) -> NSImage? {
+        images.object(forKey: "\(size)|\(cardID)" as NSString)
+    }
+
+    func load(cardID: String, size: String) async -> NSImage? {
+        let key = "\(size)|\(cardID)"
+        if let hit = images.object(forKey: key as NSString) { return hit }
+        if let running = loading[key] { return await running.value }
+        guard let url = URL(string: "https://art.hearthstonejson.com/v1/render/latest/enUS/\(size)/\(cardID).png") else { return nil }
+        let task = Task { () -> NSImage? in
+            var request = URLRequest(url: url)
+            request.timeoutInterval = 20
+            guard let (data, response) = try? await URLSession.shared.data(for: request),
+                  let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+                  let image = NSImage(data: data) else { return nil }
+            return image
+        }
+        loading[key] = task
+        let image = await task.value
+        loading[key] = nil
+        if let image { images.setObject(image, forKey: key as NSString) }
+        return image
+    }
+}
+
+/// Shared, cached card art used by the card detail and related-card panels.
+/// Replaces AsyncImage so switching hover / pin does not refetch and briefly show an empty purple panel.
 struct HearthstoneCardRender: View {
     let cardID: String
     var size = "256x"
+    @State private var image: NSImage?
+    @State private var failed = false
 
     var body: some View {
-        AsyncImage(url: URL(string: "https://art.hearthstonejson.com/v1/render/latest/enUS/\(size)/\(cardID).png")) { phase in
-            if let image = phase.image {
-                image.resizable().interpolation(.high).scaledToFit()
-            } else if phase.error != nil {
+        Group {
+            if let image {
+                Image(nsImage: image).resizable().interpolation(.high).scaledToFit()
+            } else if failed {
                 ZStack { FS.surface; Image(systemName: "photo").font(.system(size: 30)).foregroundStyle(FS.accent.opacity(0.65)) }
             } else {
                 ZStack { FS.surface; ProgressView().controlSize(.small) }
             }
-        }.aspectRatio(512.0 / 776.0, contentMode: .fit)
+        }
+        .aspectRatio(512.0 / 776.0, contentMode: .fit)
+        .task(id: "\(size)|\(cardID)") {
+            if let hit = HearthstoneCardImageCache.shared.cached(cardID: cardID, size: size) {
+                image = hit; failed = false; return
+            }
+            failed = false
+            let loaded = await HearthstoneCardImageCache.shared.load(cardID: cardID, size: size)
+            if Task.isCancelled { return }
+            image = loaded
+            failed = loaded == nil
+        }
     }
 }
 
