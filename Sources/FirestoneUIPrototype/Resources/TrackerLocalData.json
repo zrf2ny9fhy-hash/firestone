@@ -469,7 +469,8 @@
    "playerTurnTime": "00:15",
    "opponentTurnTime": "-",
    "playerTotalTime": "00:55",
-   "opponentTotalTime": "01:37"
+   "opponentTotalTime": "01:37",
+   "playerWentFirst": true
   },
   "boardAttack": {
    "playerMinions": [

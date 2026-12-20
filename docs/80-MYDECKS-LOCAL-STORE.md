@@ -33,3 +33,12 @@
 ## Constructed Stats filters (Overview) now DB-backed
 - ConstructedStatsBackend totalGames/winrate now call filteredOverallTotals(mode, days, rank, deckID) against match_results; default Past30 days + All ranks gives 18 games. time/rank/deck filters change the numbers.
 - fields not recorded yet (Total time played, turns to win/lose, first/coin winrate) show placeholders instead of old mock constants.
+
+## Constructed Stats context fields + full DB-backed metrics
+- match_results gained columns: opponent_class, turns, duration_seconds, went_first (ALTER TABLE guarded via PRAGMA table_info).
+- --tracker-result (boot) now passes context from tracker fixture: opponentClass, timer.turn, timer.turnTime parsed to seconds, timer.playerWentFirst (new optional field; fixture true).
+- ConstructedStatsBackend now uses filteredMatchSummary(mode, days, rank, deckID):
+  - totalGames / winrate, totalTime from SUM(duration_seconds), turnsToWin/Lose AVG(turns), winrateFirst/Coin from went_first.
+  - playerBreakdown: filteredDeckGameCounts → deck heroClass.
+  - opponentBreakdown: filteredOpponentClassCounts → opponent_class (legacy untagged rows → Unknown).
+- Verified latest row: d01|Standard|Legend|1|Mage|4|201|1 → totals 19 games, totalSeconds 201, d01 10-6.

@@ -80,7 +80,95 @@ final class TrackerStatDatabase {
             recognized_at REAL NOT NULL
         );
         """)
+        ensureMatchResultColumns()
         migrateLegacyAggregatesToMatchResultsIfNeeded()
+    }
+
+    private func ensureMatchResultColumns() {
+        guard let db else { return }
+        let columns: [(String, String)] = [("opponent_class", "TEXT"), ("turns", "INTEGER"), ("duration_seconds", "INTEGER"), ("went_first", "INTEGER")]
+        for (name, type) in columns {
+            var has = false
+            var st: OpaquePointer?
+            if sqlite3_prepare_v2(db, "PRAGMA table_info(match_results)", -1, &st, nil) == SQLITE_OK {
+                while sqlite3_step(st) == SQLITE_ROW {
+                    if let c = sqlite3_column_text(st, 1), String(cString: c) == name { has = true; break }
+                }
+            }
+            sqlite3_finalize(st)
+            if !has { exec("ALTER TABLE match_results ADD COLUMN \(name) \(type)") }
+        }
+    }
+
+    struct TrackerMatchSummary {
+        let games: Int; let wins: Int
+        let totalSeconds: Int
+        let turnsToWin: Double; let turnsToLose: Double
+        let firstWins: Int; let firstGames: Int
+        let coinWins: Int; let coinGames: Int
+        var winrate: Double { games > 0 ? Double(wins) / Double(games) * 100 : 0 }
+        var winrateFirst: Double { firstGames > 0 ? Double(firstWins) / Double(firstGames) * 100 : 0 }
+        var winrateCoin: Double { coinGames > 0 ? Double(coinWins) / Double(coinGames) * 100 : 0 }
+    }
+
+    /// One aggregate query for the Constructed Stats Overview, with the same dimension filters.
+    func filteredMatchSummary(mode: String?, days: Int?, rank: String?, deckID: String?) -> TrackerMatchSummary? {
+        guard let db else { return nil }
+        var w = ["1=1"]
+        if let mode, !mode.isEmpty { w.append("mode=\(sqlString(mode))") }
+        if let rank, !rank.isEmpty { w.append("rank=\(sqlString(rank))") }
+        if let deckID, !deckID.isEmpty { w.append("deck_id=\(sqlString(deckID))") }
+        if let days { w.append("played_at >= \(Date().timeIntervalSince1970 - Double(days) * 86400)") }
+        let sql = """
+        SELECT COUNT(*), COALESCE(SUM(won),0), COALESCE(SUM(duration_seconds),0),
+               COALESCE(SUM(CASE WHEN won=1 AND turns IS NOT NULL THEN turns ELSE 0 END),0),
+               COALESCE(SUM(CASE WHEN won=1 AND turns IS NOT NULL THEN 1 ELSE 0 END),0),
+               COALESCE(SUM(CASE WHEN won=0 AND turns IS NOT NULL THEN turns ELSE 0 END),0),
+               COALESCE(SUM(CASE WHEN won=0 AND turns IS NOT NULL THEN 1 ELSE 0 END),0),
+               COALESCE(SUM(CASE WHEN went_first=1 THEN 1 ELSE 0 END),0),
+               COALESCE(SUM(CASE WHEN went_first=1 AND won=1 THEN 1 ELSE 0 END),0),
+               COALESCE(SUM(CASE WHEN went_first=0 THEN 1 ELSE 0 END),0),
+               COALESCE(SUM(CASE WHEN went_first=0 AND won=1 THEN 1 ELSE 0 END),0)
+        FROM match_results WHERE \(w.joined(separator: " AND "))
+        """
+        var st: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &st, nil) == SQLITE_OK else { return nil }
+        defer { sqlite3_finalize(st) }
+        guard sqlite3_step(st) == SQLITE_ROW else { return nil }
+        let games = Int(sqlite3_column_int64(st, 0)); guard games > 0 else { return nil }
+        let wins = Int(sqlite3_column_int64(st, 1)); let secs = Int(sqlite3_column_int64(st, 2))
+        let tws = Int(sqlite3_column_int64(st, 3)); let twn = Int(sqlite3_column_int64(st, 4))
+        let tls = Int(sqlite3_column_int64(st, 5)); let tln = Int(sqlite3_column_int64(st, 6))
+        return TrackerMatchSummary(games: games, wins: wins, totalSeconds: secs,
+                                   turnsToWin: twn > 0 ? Double(tws) / Double(twn) : 0,
+                                   turnsToLose: tln > 0 ? Double(tls) / Double(tln) : 0,
+                                   firstWins: Int(sqlite3_column_int64(st, 8)), firstGames: Int(sqlite3_column_int64(st, 7)),
+                                   coinWins: Int(sqlite3_column_int64(st, 10)), coinGames: Int(sqlite3_column_int64(st, 9)))
+    }
+
+    func filteredDeckGameCounts(mode: String?, days: Int?, rank: String?) -> [String: Int] {
+        guard let db else { return [:] }
+        var w = ["1=1"]
+        if let mode, !mode.isEmpty { w.append("mode=\(sqlString(mode))") }
+        if let rank, !rank.isEmpty { w.append("rank=\(sqlString(rank))") }
+        if let days { w.append("played_at >= \(Date().timeIntervalSince1970 - Double(days) * 86400)") }
+        let sql = "SELECT deck_id, COUNT(*) FROM match_results WHERE " + w.joined(separator: " AND ") + " GROUP BY deck_id"
+        var st: OpaquePointer?; guard sqlite3_prepare_v2(db, sql, -1, &st, nil) == SQLITE_OK else { return [:] }
+        var m: [String: Int] = [:]; while sqlite3_step(st) == SQLITE_ROW { m[String(cString: sqlite3_column_text(st, 0))] = Int(sqlite3_column_int64(st, 1)) }
+        sqlite3_finalize(st); return m
+    }
+
+    func filteredOpponentClassCounts(mode: String?, days: Int?, rank: String?, deckID: String?) -> [String: Int] {
+        guard let db else { return [:] }
+        var w = ["1=1"]
+        if let mode, !mode.isEmpty { w.append("mode=\(sqlString(mode))") }
+        if let rank, !rank.isEmpty { w.append("rank=\(sqlString(rank))") }
+        if let deckID, !deckID.isEmpty { w.append("deck_id=\(sqlString(deckID))") }
+        if let days { w.append("played_at >= \(Date().timeIntervalSince1970 - Double(days) * 86400)") }
+        let sql = "SELECT COALESCE(NULLIF(opponent_class,''),'Unknown'), COUNT(*) FROM match_results WHERE " + w.joined(separator: " AND ") + " GROUP BY 1"
+        var st: OpaquePointer?; guard sqlite3_prepare_v2(db, sql, -1, &st, nil) == SQLITE_OK else { return [:] }
+        var m: [String: Int] = [:]; while sqlite3_step(st) == SQLITE_ROW { m[String(cString: sqlite3_column_text(st, 0))] = Int(sqlite3_column_int64(st, 1)) }
+        sqlite3_finalize(st); return m
     }
 
     /// The old deck_mode_stats table only had aggregate counts and a last recognition time.
@@ -188,7 +276,8 @@ final class TrackerStatDatabase {
 
     /// Records one completed match result for the recognized deck/mode/rank bucket.
     @discardableResult
-    func recordResult(_ deck: DeckSummary, won: Bool) -> TrackerStatRecord? {
+    func recordResult(_ deck: DeckSummary, won: Bool, opponentClass: String? = nil, turns: Int? = nil,
+                      durationSeconds: Int? = nil, wentFirst: Bool? = nil) -> TrackerStatRecord? {
         if record(deckID: deck.id, mode: deck.format, rank: deck.rank) == nil { _ = recognize(deck) }
         guard let db else { return nil }
         let sql = "UPDATE deck_mode_stats SET wins=wins+?, losses=losses+?, last_recognized_at=? WHERE deck_id=? AND mode=? AND rank=?"
@@ -202,6 +291,18 @@ final class TrackerStatDatabase {
         sqlite3_bind_text(stmt, 5, deck.format, -1, transient)
         sqlite3_bind_text(stmt, 6, deck.rank, -1, transient)
         sqlite3_step(stmt)
+        var mi: OpaquePointer?
+        let msql = "INSERT INTO match_results (deck_id, mode, rank, won, played_at, opponent_class, turns, duration_seconds, went_first) VALUES (?,?,?,?,?,?,?,?,?)"
+        if sqlite3_prepare_v2(db, msql, -1, &mi, nil) == SQLITE_OK {
+            sqlite3_bind_text(mi, 1, deck.id, -1, transient); sqlite3_bind_text(mi, 2, deck.format, -1, transient)
+            sqlite3_bind_text(mi, 3, deck.rank, -1, transient); sqlite3_bind_int(mi, 4, won ? 1 : 0)
+            sqlite3_bind_double(mi, 5, Date().timeIntervalSince1970)
+            if let opponentClass { sqlite3_bind_text(mi, 6, opponentClass, -1, transient) } else { sqlite3_bind_null(mi, 6) }
+            if let turns { sqlite3_bind_int(mi, 7, Int32(turns)) } else { sqlite3_bind_null(mi, 7) }
+            if let durationSeconds { sqlite3_bind_int(mi, 8, Int32(durationSeconds)) } else { sqlite3_bind_null(mi, 8) }
+            if let wentFirst { sqlite3_bind_int(mi, 9, wentFirst ? 1 : 0) } else { sqlite3_bind_null(mi, 9) }
+            sqlite3_step(mi); sqlite3_finalize(mi)
+        }
         return record(deckID: deck.id, mode: deck.format, rank: deck.rank)
     }
 

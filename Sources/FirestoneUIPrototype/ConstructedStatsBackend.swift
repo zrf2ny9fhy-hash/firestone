@@ -42,43 +42,42 @@ final class ConstructedStatsBackend: ObservableObject {
         guard deck != "All decks" else { return nil }
         return MyDecksStore.shared.loadOrSeed().first(where: { $0.deckName == deck })?.id
     }
-    private var statTotals: TrackerStatTotals? {
-        TrackerStatDatabase.shared.filteredOverallTotals(
-            mode: format == "All formats" ? nil : format,
-            days: statDays,
-            rank: rank == "All ranks" ? nil : rank,
-            deckID: statDeckID)
+    private var matchSummary: TrackerStatDatabase.TrackerMatchSummary? {
+        TrackerStatDatabase.shared.filteredMatchSummary(
+            mode: format == "All formats" ? nil : format, days: statDays,
+            rank: rank == "All ranks" ? nil : rank, deckID: statDeckID)
     }
-    /// Filtered against actual match_results using the visible Format/Time/Rank/Deck selectors.
-    var totalGames: Int { statTotals?.games ?? 0 }
-    var winrate: Double { statTotals?.winRate ?? 0 }
-    // No duration / turn / first-player fields have been recorded yet, so don't show fake numbers.
-    var totalTime: String { "—" }
-    var turnsToWin: Double { 0 }
-    var turnsToLose: Double { 0 }
-    var winrateFirst: Double { 0 }
-    var winrateCoin: Double { 0 }
+    var totalGames: Int { matchSummary?.games ?? 0 }
+    var winrate: Double { matchSummary?.winrate ?? 0 }
+    var totalTime: String {
+        let sec = matchSummary?.totalSeconds ?? 0
+        guard sec > 0 else { return "—" }
+        return "\(sec / 3600) hours \((sec % 3600) / 60) min"
+    }
+    var turnsToWin: Double { matchSummary?.turnsToWin ?? 0 }
+    var turnsToLose: Double { matchSummary?.turnsToLose ?? 0 }
+    var winrateFirst: Double { matchSummary?.winrateFirst ?? 0 }
+    var winrateCoin: Double { matchSummary?.winrateCoin ?? 0 }
 
-    let playerBreakdown: [ClassBreakdownSlice] = [
-        .init(id: "p-dk", label: "Death Knight", value: 20, colorHex: 0x6ec5c1),
-        .init(id: "p-druid", label: "Druid", value: 10, colorHex: 0x6b4428),
-        .init(id: "p-paladin", label: "Paladin", value: 40, colorHex: 0xd08c22),
-        .init(id: "p-shaman", label: "Shaman", value: 5, colorHex: 0x244679),
-        .init(id: "p-mage", label: "Mage", value: 25, colorHex: 0x2487c7)
+    private static let classColorMap: [String: UInt32] = [
+        "Death Knight": 0x6ec5c1, "Druid": 0x6b4428, "Hunter": 0x487a25, "Mage": 0x1c85c0,
+        "Paladin": 0xd08c22, "Priest": 0x9fb0c7, "Rogue": 0x403d42, "Shaman": 0x264073,
+        "Warlock": 0x7e2e83, "Warrior": 0xc84127, "Demon Hunter": 0x5c4c77, "Unknown": 0x777777
     ]
+    private func colorHex(_ label: String) -> UInt32 { Self.classColorMap[label] ?? 0x888888 }
 
-    let opponentBreakdown: [ClassBreakdownSlice] = [
-        .init(id: "o-dk", label: "Death Knight", value: 8, colorHex: 0x6ec5c1),
-        .init(id: "o-rogue", label: "Rogue", value: 92, colorHex: 0x403d42),
-        .init(id: "o-druid", label: "Druid", value: 36, colorHex: 0x543420),
-        .init(id: "o-hunter", label: "Hunter", value: 107, colorHex: 0x487a25),
-        .init(id: "o-paladin", label: "Paladin", value: 58, colorHex: 0xd08c22),
-        .init(id: "o-warrior", label: "Warrior", value: 46, colorHex: 0xc84127),
-        .init(id: "o-warlock", label: "Warlock", value: 54, colorHex: 0x7e2e83),
-        .init(id: "o-shaman", label: "Shaman", value: 36, colorHex: 0x264073),
-        .init(id: "o-mage", label: "Mage", value: 82, colorHex: 0x1c85c0),
-        .init(id: "o-priest", label: "Priest", value: 30, colorHex: 0x9fb0c7)
-    ]
+    var playerBreakdown: [ClassBreakdownSlice] {
+        let counts = TrackerStatDatabase.shared.filteredDeckGameCounts(mode: format == "All formats" ? nil : format, days: statDays, rank: rank == "All ranks" ? nil : rank)
+        let decks = MyDecksStore.shared.loadOrSeed()
+        var byClass: [String: Int] = [:]
+        for (id, n) in counts { let cls = decks.first(where: { $0.id == id })?.heroClass ?? "Unknown"; byClass[cls, default: 0] += n }
+        return byClass.sorted { $0.value > $1.value }.map { .init(id: "p-" + $0.key, label: $0.key, value: Double($0.value), colorHex: colorHex($0.key)) }
+    }
+
+    var opponentBreakdown: [ClassBreakdownSlice] {
+        let counts = TrackerStatDatabase.shared.filteredOpponentClassCounts(mode: format == "All formats" ? nil : format, days: statDays, rank: rank == "All ranks" ? nil : rank, deckID: statDeckID)
+        return counts.sorted { $0.value > $1.value }.map { .init(id: "o-" + $0.key, label: $0.key, value: Double($0.value), colorHex: colorHex($0.key)) }
+    }
 
     let classes: [ClassBreakdownSlice] = [
         .init(id: "c1", label: "Death Knight", value: 0, colorHex: 0x6ec5c1),

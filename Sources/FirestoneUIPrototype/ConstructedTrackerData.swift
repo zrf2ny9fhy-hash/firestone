@@ -52,6 +52,7 @@ struct TrackerTimerSeed: Codable, Hashable {
     let opponentTurnTime: String
     let playerTotalTime: String
     let opponentTotalTime: String
+    let playerWentFirst: Bool?
 
     /// One round = the first player's personal turn + the second player's personal turn.
     /// `turn` counts individual personal turns, so current round = ceil(turn / 2).
@@ -261,7 +262,13 @@ final class ConstructedTrackerBackend: ObservableObject {
             record = TrackerStatDatabase.shared.recognize(selectedDeck)
             if let i = args.firstIndex(of: "--tracker-result"), args.indices.contains(i + 1) {
                 let won = args[i + 1].lowercased().hasPrefix("w")
-                record = TrackerStatDatabase.shared.recordResult(selectedDeck, won: won)
+                let timer = data?.battle.timer
+                record = TrackerStatDatabase.shared.recordResult(
+                    selectedDeck, won: won,
+                    opponentClass: data?.battle.opponentClass,
+                    turns: timer?.turn,
+                    durationSeconds: timer.flatMap { Self.parseDuration($0.turnTime) },
+                    wentFirst: timer?.playerWentFirst)
                 sendUpload(deck: selectedDeck, lastResult: won ? "win" : "loss")
             } else {
                 sendUpload(deck: selectedDeck, lastResult: nil)
@@ -290,6 +297,12 @@ final class ConstructedTrackerBackend: ObservableObject {
         guard let selectedDeck else { return }
         record = TrackerStatDatabase.shared.recordResult(selectedDeck, won: won)
         sendUpload(deck: selectedDeck, lastResult: won ? "win" : "loss")
+    }
+
+    private static func parseDuration(_ s: String) -> Int? {
+        let parts = s.split(separator: ":").compactMap { Int($0) }
+        guard parts.count == 2 else { return nil }
+        return parts[0] * 60 + parts[1]
     }
 
     private func sendUpload(deck: DeckSummary, lastResult: String?) {
