@@ -139,7 +139,7 @@
   "player": {
    "handCount": 7,
    "deckCount": 22,
-   "matchupLabel": "vs Druid",
+   "matchupLabel": "vs Mage",
    "matchupWinRate": 56.2,
    "matchupWins": 13,
    "matchupLosses": 9,
@@ -481,7 +481,8 @@
     1,
     3
    ],
-   "opponentWeapon": 1
+   "opponentWeapon": 1,
+   "playerWeapon": 0
   },
   "counters": {
    "player": [
@@ -599,6 +600,17 @@
      "tooltip": "Helya — Battlecry: shuffle all three Plagues into your opponent’s deck. Plagues they draw this game are unending."
     }
    ]
+  },
+  "opponentClass": "Mage",
+  "secretHelper": {
+   "secretCount": 1,
+   "observations": [
+    "spell_cast_no_trigger"
+   ]
+  },
+  "excavate": {
+   "player": 2,
+   "opponent": 1
   }
  }
 }

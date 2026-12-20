@@ -418,11 +418,33 @@ private struct TrackerBattleView: View {
     @State private var opponentDrag: CGSize = .zero
     @State private var playerDrag: CGSize = .zero
     @State private var timerDrag: CGSize = .zero
-    @State private var attackDrag: CGSize = .zero
+    @State private var opponentAttackDrag: CGSize = .zero
+    @State private var playerAttackDrag: CGSize = .zero
     @State private var activeRowMidY: CGFloat?
+    @State private var secretHoveredId: String?
+    @State private var secretPinnedId: String?
+    @State private var secretHelperDrag: CGSize = .zero
 
     private var activeName: String? { pinnedName ?? hoveredName }
     private var activeRowKey: String? { pinnedRowKey ?? hoveredRowKey }
+
+    private var displayCounters: TrackerCountersSeed {
+        var player = data.battle.counters.player
+        var opponent = data.battle.counters.opponent
+        if let ex = data.battle.excavate {
+            if ex.player > 0 {
+                player.append(TrackerCounterSeed(id: "excavate", label: "Excavate", value: "\(ex.playerTier)/4",
+                                                 cardID: "WW_417", icon: nil,
+                                                 tooltip: "Excavate ×\(ex.player) — current treasure tier \(ex.playerTier)/4 (1/4→4/4 then cycles back to 1/4). Only advances when an Excavate keyword is used."))
+            }
+            if ex.opponent > 0 {
+                opponent.append(TrackerCounterSeed(id: "excavate", label: "Excavate", value: "\(ex.opponentTier)/4",
+                                                   cardID: "WW_417", icon: nil,
+                                                   tooltip: "Opponent Excavate ×\(ex.opponent) — current treasure tier \(ex.opponentTier)/4."))
+            }
+        }
+        return TrackerCountersSeed(player: player, opponent: opponent)
+    }
 
     private var highlightedNames: Set<String> {
         guard let activeName else { return [] }
@@ -470,6 +492,22 @@ private struct TrackerBattleView: View {
             }
             .frame(width: width, height: height)
 
+            TrackerAttackPair(opponentAttack: data.battle.boardAttack.opponentAttack,
+                              playerAttack: data.battle.boardAttack.playerAttack,
+                              opponentDrag: $opponentAttackDrag, playerDrag: $playerAttackDrag)
+                .position(x: width / 2, y: height * 0.50)
+                .zIndex(14)
+
+            if let helper = data.battle.secretHelper, helper.secretCount > 0,
+               let opponentClass = data.battle.opponentClass, !opponentClass.isEmpty {
+                SecretHelperOverlay(mode: deck.format, opponentClass: opponentClass, state: helper,
+                                    hoveredId: $secretHoveredId, pinnedId: $secretPinnedId)
+                    .trackerDraggable(offset: $secretHelperDrag)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .offset(x: 264, y: 24)
+                    .zIndex(15)
+            }
+
         }
         .overlay(alignment: .topTrailing) {
             if let active = activeName, detailsOpen,
@@ -495,12 +533,15 @@ private struct TrackerBattleView: View {
             .padding(.top, 2)
         }
         .overlay {
-            if pinnedName != nil && !cliPinned {
+            if (pinnedName != nil && !cliPinned) || secretPinnedId != nil {
                 Color.black.opacity(0.001).contentShape(Rectangle()).onTapGesture {
-                    pinnedName = nil
-                    hoveredName = nil
-                    pinnedRowKey = nil
-                    hoveredRowKey = nil
+                    if !cliPinned {
+                        pinnedName = nil
+                        hoveredName = nil
+                        pinnedRowKey = nil
+                        hoveredRowKey = nil
+                    }
+                    if secretPinnedId != nil { secretPinnedId = nil; secretHoveredId = nil }
                 }
             }
         }
@@ -562,6 +603,15 @@ private struct TrackerBattleView: View {
                 pinnedName = hit.name
                 cliPinned = true
             }
+        } else if let i = args.firstIndex(of: "--tracker-secret-hover"), args.indices.contains(i + 1) {
+            let wanted = args[i + 1]
+            let mode = deck.format
+            let cls = data.battle.opponentClass ?? "Mage"
+            let observations = data.battle.secretHelper?.observations ?? []
+            if let hit = SecretHelperEngine.candidates(mode: mode, opponentClass: cls, observations: observations, library: refLib)
+                .first(where: { $0.name.caseInsensitiveCompare(wanted) == .orderedSame }) {
+                secretHoveredId = hit.id
+            }
         } else if let i = args.firstIndex(of: "--tracker-hover"), args.indices.contains(i + 1) {
             let wanted = args[i + 1]
             if let hit = allTrackerRows.first(where: { $0.name.caseInsensitiveCompare(wanted) == .orderedSame }) {
@@ -577,15 +627,11 @@ private struct TrackerBattleView: View {
             if !data.battle.globalEffectCards.player.isEmpty || !data.battle.globalEffectCards.opponent.isEmpty {
                 TrackerGlobalEffectPanel(effects: data.battle.globalEffectCards)
             }
-            if !data.battle.counters.player.isEmpty || !data.battle.counters.opponent.isEmpty {
-                TrackerKnownCountersCluster(counters: data.battle.counters)
+            if !displayCounters.player.isEmpty || !displayCounters.opponent.isEmpty {
+                TrackerKnownCountersCluster(counters: displayCounters)
             }
             TrackerTimerPanel(timer: data.battle.timer)
                 .trackerDraggable(offset: $timerDrag)
-            // Only the board-attack circle is a persistent widget of this type.
-            // Spell-school data stays in the local port but is not permanently docked.
-            TrackerBoardAttackWidget(value: data.battle.boardAttack.total)
-                .trackerDraggable(offset: $attackDrag)
         }
     }
 
@@ -838,7 +884,7 @@ private struct TrackerCardRowView: View {
     }
 }
 
-private struct TrackerCardDetailOverlay: View {
+struct TrackerCardDetailOverlay: View {
     let name: String
     let cardID: String
     let tokenIDs: [String]
@@ -969,7 +1015,7 @@ private struct TrackerKnownCountersCluster: View {
                 .font(FSFont.ui(11, weight: .semibold))
                 .foregroundStyle(isPlayer ? TrackerColors.win : TrackerColors.loss)
                 .lineLimit(1).fixedSize(horizontal: true, vertical: false)
-            LazyVGrid(columns: Array(repeating: GridItem(.fixed(58), spacing: 6), count: min(4, max(1, items.count))),
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(58), spacing: 6), count: min(5, max(1, items.count))),
                       alignment: .leading, spacing: 6) {
                 ForEach(items) { c in
                     TrackerKnownCounterWidget(counter: c, isPlayer: isPlayer)
@@ -1028,10 +1074,15 @@ private struct TrackerTimerPanel: View {
     let timer: TrackerTimerSeed
     var body: some View {
         VStack(spacing: 4) {
-            HStack(spacing: 16) {
-                Text("Turn \(timer.turn)").font(FSFont.ui(13, weight: .semibold)).foregroundStyle(TrackerColors.blue)
+            HStack(spacing: 8) {
+                HStack(spacing: 4) {
+                    Text("Turn \(timer.turn)").font(FSFont.ui(13, weight: .semibold)).foregroundStyle(TrackerColors.blue)
+                    Text("· Round \(timer.roundNumber)").font(FSFont.ui(12, weight: .semibold)).foregroundStyle(TrackerColors.blue)
+                }
+                Spacer(minLength: 0)
                 Text(timer.turnTime).font(FSFont.ui(13, weight: .semibold)).monospacedDigit().foregroundStyle(.white)
             }
+            .help("One round = first player's personal turn + second player's personal turn. Individual turn \(timer.turn) is in round \(timer.roundNumber).")
             HStack {
                 Text(timer.playerName).frame(width: 100, alignment: .leading).foregroundStyle(.white)
                 Text(timer.opponentName).frame(width: 110, alignment: .trailing).foregroundStyle(.white).lineLimit(1)
@@ -1087,6 +1138,32 @@ private struct TrackerBoardAttackWidget: View {
         }
         .frame(width: 58, height: 66)
         .help("Board attack")
+    }
+}
+
+/// Two per-side board-attack circles placed symmetrically around the End Turn area.
+private struct TrackerAttackPair: View {
+    let opponentAttack: Int
+    let playerAttack: Int
+    @Binding var opponentDrag: CGSize
+    @Binding var playerDrag: CGSize
+
+    var body: some View {
+        VStack(spacing: 6) {
+            TrackerBoardAttackWidget(value: opponentAttack)
+                .trackerDraggable(offset: $opponentDrag)
+                .help("Opponent board attack: minion attack sum + equipped weapon attack")
+            Text("End Turn")
+                .font(FSFont.ui(11, weight: .bold))
+                .foregroundStyle(Color(hex: 0xF7D87A))
+                .frame(width: 84, height: 24)
+                .background(Color(hex: 0x171326).opacity(0.75), in: RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(hex: 0xC5A252).opacity(0.6), lineWidth: 1))
+            TrackerBoardAttackWidget(value: playerAttack)
+                .trackerDraggable(offset: $playerDrag)
+                .help("Your board attack: minion attack sum + your equipped weapon attack")
+        }
+        .frame(width: 92)
     }
 }
 

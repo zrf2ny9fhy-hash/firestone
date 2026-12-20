@@ -52,6 +52,10 @@ struct TrackerTimerSeed: Codable, Hashable {
     let opponentTurnTime: String
     let playerTotalTime: String
     let opponentTotalTime: String
+
+    /// One round = the first player's personal turn + the second player's personal turn.
+    /// `turn` counts individual personal turns, so current round = ceil(turn / 2).
+    var roundNumber: Int { max(1, (turn + 1) / 2) }
 }
 
 /// One known / triggered counter instance. An entry is present only when the tracker
@@ -93,11 +97,35 @@ struct TrackerGlobalEffectsSeed: Codable, Hashable {
 struct TrackerBoardAttackSeed: Codable, Hashable {
     let playerMinions: [Int]
     let opponentMinions: [Int]
+    let playerWeapon: Int
     let opponentWeapon: Int
 
-    var total: Int {
-        playerMinions.reduce(0, +) + opponentMinions.reduce(0, +) + opponentWeapon
+    /// Per-side board attack: own minion attack sum + own equipped weapon attack.
+    var playerAttack: Int { playerMinions.reduce(0, +) + playerWeapon }
+    var opponentAttack: Int { opponentMinions.reduce(0, +) + opponentWeapon }
+}
+
+/// Excavate is a four-tier cycle: raw count 1→1/4, 2→2/4, 3→3/4, 4→4/4,
+/// 5→1/4 ... i.e. always ((count - 1) % 4) + 1. Raw count 0 means not triggered yet.
+struct TrackerExcavateSeed: Codable, Hashable {
+    let player: Int
+    let opponent: Int
+
+    static func tier(for count: Int) -> Int { count <= 0 ? 0 : ((count - 1) % 4) + 1 }
+    var playerTier: Int { Self.tier(for: player) }
+    var opponentTier: Int { Self.tier(for: opponent) }
+
+    /// Excavate counters only advance for cards whose text has the Excavate keyword.
+    static func triggers(for card: RefCard) -> Bool {
+        (card.text ?? "").lowercased().contains("<b>excavate</b>") || (card.text ?? "").lowercased().contains("excavate")
     }
+}
+
+struct TrackerSecretHelperSeed: Codable, Hashable {
+    let secretCount: Int
+    /// Observations of actions the secret could have reacted to but did not.
+    /// Each observation invalidates the secrets whose trigger condition would have fired.
+    let observations: [String]
 }
 
 struct TrackerBattleSeed: Codable, Hashable {
@@ -107,6 +135,9 @@ struct TrackerBattleSeed: Codable, Hashable {
     let boardAttack: TrackerBoardAttackSeed
     let counters: TrackerCountersSeed
     let globalEffectCards: TrackerGlobalEffectsSeed
+    let opponentClass: String?
+    let secretHelper: TrackerSecretHelperSeed?
+    let excavate: TrackerExcavateSeed?
 }
 
 struct TrackerMulliganRowSeed: Codable, Hashable, Identifiable {
