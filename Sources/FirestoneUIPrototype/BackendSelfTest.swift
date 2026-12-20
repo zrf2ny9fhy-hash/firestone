@@ -127,6 +127,12 @@ enum BackendSelfTest {
         bgCards.sortAscending = true
         if let first = bgCards.filteredCards.first, let last = bgCards.filteredCards.last, first.impact > last.impact { failures.append("BG card sort failed") }
 
+        let perfect = BattlegroundsPerfectGamesBackend()
+        if perfect.games.count != 9 { failures.append("expected 9 BG perfect games") }
+        if perfect.dateGroups.count != 1 { failures.append("perfect games date grouping changed") }
+        perfect.heroFilter = "Shudderwock"
+        if perfect.filteredGames.isEmpty || !perfect.filteredGames.allSatisfy({ $0.heroName == "Shudderwock" }) { failures.append("perfect games hero filter failed") }
+
         if !failures.isEmpty {
             for failure in failures { print("FAIL: \(failure)") }
             return false
@@ -141,6 +147,7 @@ enum BackendSelfTest {
         print("bg personal heroes=10; totals=6006/1867; distributions=8")
         print("bg rating points=92; peak>=4500; 7-day filter=28")
         print("bg cards=17; tier groups=17; Molten search=1; sort ok")
+        print("bg perfect games=9; one date group; hero filter ok")
         return true
     }
 }

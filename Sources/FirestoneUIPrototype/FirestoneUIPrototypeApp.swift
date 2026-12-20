@@ -14,6 +14,7 @@ struct FirestoneUIPrototypeApp: App {
     @StateObject private var bgYourStats = BattlegroundsYourStatsBackend()
     @StateObject private var bgRating = BattlegroundsRatingBackend()
     @StateObject private var bgCards = BattlegroundsCardsBackend()
+    @StateObject private var bgPerfect = BattlegroundsPerfectGamesBackend()
 
     init() {
         if CommandLine.arguments.contains("--backend-self-test") {
@@ -44,6 +45,7 @@ struct FirestoneUIPrototypeApp: App {
                 .environmentObject(bgYourStats)
                 .environmentObject(bgRating)
                 .environmentObject(bgCards)
+                .environmentObject(bgPerfect)
                 .frame(minWidth: 980, minHeight: 680)
                 .preferredColorScheme(.dark)
         }

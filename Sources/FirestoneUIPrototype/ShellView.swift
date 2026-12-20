@@ -52,6 +52,8 @@ struct ShellView: View {
             BattlegroundsRatingView()
         } else if store.section == .battlegrounds && store.activeTabID == "meta-cards" {
             BattlegroundsCardsView()
+        } else if store.section == .battlegrounds && store.activeTabID == "perfect-games" {
+            BattlegroundsPerfectGamesView()
         } else if store.section == .general {
             SettingsMockView()
         } else {
