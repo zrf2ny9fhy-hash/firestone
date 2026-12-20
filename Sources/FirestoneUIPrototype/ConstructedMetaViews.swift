@@ -168,17 +168,24 @@ private struct MetaDeckDetailView: View {
                 if !hasCardData {
                     Text("This meta deck has no card list in the Firestone snapshot.").foregroundStyle(FS.textDim).padding(.vertical, 30)
                 } else {
-                    HStack(alignment: .top, spacing: 22) {
+                    // Firestone constructed-meta-deck-details-cards.component.scss:
+                    // .constructed-meta-deck-details-cards { justify-content: space-around }
+                    // .container { flex-basis: 23% } → 1232 * 23% ≈ 283.4pt, same narrow look as deckbuilder.
+                    HStack(alignment: .top, spacing: 95) {
                         if !row.detail.coreCards.isEmpty {
                             cardColumn("Archetype core cards (\(row.detail.coreCards.reduce(0) { $0 + $1.count }) cards)", cards: row.detail.coreCards)
+                                .frame(width: 284, alignment: .topLeading)
                         }
                         if !row.detail.removedCards.isEmpty {
                             cardColumn("Removed cards (\(row.detail.removedCards.reduce(0) { $0 + $1.count }) cards)", cards: row.detail.removedCards, tint: Color(hex: 0x6e4c8e))
+                                .frame(width: 284, alignment: .topLeading)
                         }
                         if !row.detail.addedCards.isEmpty {
                             cardColumn("Added cards (\(row.detail.addedCards.reduce(0) { $0 + $1.count }) cards)", cards: row.detail.addedCards, tint: FS.accent)
+                                .frame(width: 284, alignment: .topLeading)
                         }
                     }
+                    .frame(maxWidth: .infinity, alignment: .center)
                 }
                 Text("Source: \(row.heroClass) · Firestone constructed meta decks API (static.zerotoheroes.com). Hover a card for details · click to pin · click outside to dismiss.")
                     .font(FSFont.ui(11)).foregroundStyle(FS.textDim)
