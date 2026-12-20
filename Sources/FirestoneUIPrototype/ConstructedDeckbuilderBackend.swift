@@ -196,8 +196,24 @@ final class ConstructedDeckbuilderBackend: ObservableObject {
     }
 
     func save() {
+        let cleanName = deckName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanName.isEmpty, !selected.isEmpty else { savedMessage = "Deck is empty — add cards first"; return }
+        let cards: [DeckCard] = selected.compactMap { id, count in
+            guard let c = cardPool.first(where: { $0.id == id }) else { return nil }
+            return DeckCard(id: c.id, name: c.name, cost: c.cost ?? 0, count: count,
+                            rarity: (c.rarity ?? "Common").capitalized,
+                            isLegendary: (c.rarity ?? "").lowercased() == "legendary")
+        }.sorted { ($0.cost, $0.name) < ($1.cost, $1.name) }
+        let existing = MyDecksStore.shared.load()?.first(where: { $0.deckName == cleanName && $0.heroClass == heroClass && $0.format == format })
+        let df = DateFormatter(); df.dateFormat = "MMM dd, yyyy"
+        let deck = DeckSummary(id: existing?.id ?? "my-\(UUID().uuidString.prefix(8))", deckName: cleanName,
+                               archetype: cleanName, heroClass: heroClass, format: format,
+                               rank: existing?.rank ?? "Unranked", totalGames: existing?.totalGames ?? 0,
+                               totalWins: existing?.totalWins ?? 0, daysAgo: 0, usedLabel: df.string(from: Date()),
+                               cards: cards, replays: existing?.replays ?? [])
+        _ = MyDecksStore.shared.upsert(deck)
         savedMessage = totalCount == maxDeckSize
-            ? "Saved \"\(deckName)\" — UI prototype only"
-            : "Saved draft \"\(deckName)\" (\(totalCount) / \(maxDeckSize)) — UI prototype only"
+            ? "Saved \"\(cleanName)\" to My Decks · \(cards.count) types / \(totalCount) cards"
+            : "Saved draft \"\(cleanName)\" to My Decks · \(totalCount) / \(maxDeckSize) cards"
     }
 }

@@ -1,7 +1,7 @@
 import Foundation
 import SwiftUI
 
-struct DeckCard: Identifiable, Hashable {
+struct DeckCard: Identifiable, Hashable, Codable {
     let id: String
     let name: String
     let cost: Int
@@ -10,7 +10,7 @@ struct DeckCard: Identifiable, Hashable {
     let isLegendary: Bool
 }
 
-struct DeckReplay: Identifiable, Hashable {
+struct DeckReplay: Identifiable, Hashable, Codable {
     let id: String
     let opponent: String
     let result: String
@@ -18,7 +18,7 @@ struct DeckReplay: Identifiable, Hashable {
     let date: String
 }
 
-struct DeckSummary: Identifiable, Hashable {
+struct DeckSummary: Identifiable, Hashable, Codable {
     let id: String
     let deckName: String
     let archetype: String
@@ -53,10 +53,15 @@ final class ConstructedBackend: ObservableObject {
     let timeOptions = ["All time", "Past 30 days", "Past 7 days"]
     let rankOptions = ["All ranks", "Diamond", "Legend"]
 
+    private var storeObserver: NSObjectProtocol?
+
     init() {
         let args = CommandLine.arguments
         if let i = args.firstIndex(of: "--deck-query"), args.indices.contains(i + 1) { query = args[i + 1] }
         if args.contains("--empty-decks") { query = "__no_such_deck__" }
+        storeObserver = NotificationCenter.default.addObserver(forName: .myDecksDidChange, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in await self?.reload() }
+        }
     }
 
     var filteredDecks: [DeckSummary] {
@@ -91,12 +96,7 @@ final class ConstructedBackend: ObservableObject {
         loadError = nil
         do {
             try await Task.sleep(nanoseconds: 280_000_000)
-            decks = MockDeckData.decks.map { d in
-                guard d.cards.isEmpty, let cards = MockDeckData.lookupCards[d.id] else { return d }
-                return DeckSummary(id: d.id, deckName: d.deckName, archetype: d.archetype, heroClass: d.heroClass,
-                                   format: d.format, rank: d.rank, totalGames: d.totalGames, totalWins: d.totalWins,
-                                   daysAgo: d.daysAgo, usedLabel: d.usedLabel, cards: cards, replays: d.replays)
-            }
+            decks = MyDecksStore.shared.loadOrSeed()
         } catch {
             loadError = "The mock deck service could not load."
         }

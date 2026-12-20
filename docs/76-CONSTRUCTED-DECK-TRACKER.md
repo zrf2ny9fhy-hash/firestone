@@ -120,3 +120,7 @@ swift run FirestoneUIPrototype --backend-self-test
 - Opponent entry-turn badges use red rings; our-side entry-turn markers were removed at user request.
 
 - 2026-12-20: opponent entry-turn badges reverted to previous gray style (#07081F fill, #9FB6D7 border/text) at user request. Player-side markers remain removed.
+
+## MyDecks local store (docs/80)
+- `MyDecksStore` JSON channel at App Support/FirestoneUIPrototype/my_decks.json; ConstructedBackend.reload reads loadOrSeed(); deckbuilder Save really upserts DeckSummary and posts myDecksDidChange → reload → MyDecks display.
+- Secret helper detail height measured via GeometryReader (`detailHeight`), offset y = rowMidY − detailHeight/2; x=150.

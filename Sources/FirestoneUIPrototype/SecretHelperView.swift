@@ -124,6 +124,11 @@ enum SecretHelperEngine {
     }
 }
 
+private struct SecretDetailHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
 private struct SecretActiveRowMidYKey: PreferenceKey {
     static let defaultValue: CGFloat = -1
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
@@ -142,6 +147,7 @@ struct SecretHelperOverlay: View {
 
     @State private var collapsed = false
     @State private var activeRowMidY: CGFloat?
+    @State private var detailHeight: CGFloat = 408
 
     private var candidates: [SecretCandidate] {
         SecretHelperEngine.candidates(mode: mode, opponentClass: opponentClass,
@@ -177,7 +183,11 @@ struct SecretHelperOverlay: View {
         .overlay(alignment: .topLeading) {
             if let active {
                 TrackerCardDetailOverlay(name: active.name, cardID: active.id, tokenIDs: [])
-                    .offset(x: 150, y: (activeRowMidY ?? 90) - 204)
+                    .background(GeometryReader { g in
+                        Color.clear.preference(key: SecretDetailHeightKey.self, value: g.size.height)
+                    })
+                    .onPreferenceChange(SecretDetailHeightKey.self) { h in if h > 0 { detailHeight = h } }
+                    .offset(x: 150, y: (activeRowMidY ?? 90) - detailHeight / 2)
                     .allowsHitTesting(false)
                     .zIndex(30)
             }

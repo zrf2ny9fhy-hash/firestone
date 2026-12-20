@@ -1,0 +1,15 @@
+# My Decks local persistence (replace static mock data)
+
+- `MyDecksStore` (MainActor, new `MyDecksStore.swift`) is the storage channel:
+  - JSON file `~/Library/Application Support/FirestoneUIPrototype/my_decks.json`
+  - `load()`, `save(_:)`, `upsert(_:)`, `delete(deckID:)`, `loadOrSeed()`
+  - `DeckCard`, `DeckReplay`, `DeckSummary` are now Codable.
+- `ConstructedBackend.reload()` now loads **from `MyDecksStore.shared.loadOrSeed()`** instead of `MockDeckData.decks`.
+  - first run (missing/empty file) seeds from existing MyDecks catalogue once and writes the JSON; afterward UI reads stored data only.
+  - `MyDecksStore.save` posts `.myDecksDidChange`; `ConstructedBackend` listens and `reload()`s so the My Decks page updates live.
+- Deckbuilder Save is real: `ConstructedDeckbuilderBackend.save()` converts selected card pool counts into `DeckCard`s, builds/updates a `DeckSummary` (new `my-<uuid>` id, name/class/format/rank/cards, 0-0 stats on new), `MyDecksStore.upsert`, notification → MyDecks list shows it.
+  - 30-card full save message: `Saved "Name" to My Decks · N types / 30 cards`; shorter drafts saved too.
+- Verified: selftest PASS; `my_decks.json` exists (16 decks seeded once, e.g. d01 Rainbow Mage 18 types/32 cards). UI path unchanged: ConstructedBackend.decks → ConstructedDecksView/DeckDetailView.
+
+## Note (same commit)
+- Secret helper detail now measured with GeometryReader (`SecretDetailHeightKey`) and vertically centered exactly: `offset y = activeRowMidY − detailHeight/2` (no hard-coded 204). x=150.
