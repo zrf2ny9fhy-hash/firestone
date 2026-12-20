@@ -467,7 +467,7 @@ struct LiveWidget: View {
             }
             .scrollClipDisabledIfAvailable()
         }
-        .background(TrackerColors.panel.opacity(0.93), in: RoundedRectangle(cornerRadius: 7))
+        .background(TrackerColors.panel.opacity(0.93))
         .frame(maxHeight: .infinity, alignment: .top)
         .simultaneousGesture(drag)
     }
