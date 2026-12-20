@@ -659,6 +659,54 @@
      "label": "Opponent board minion 3"
     }
    ]
+  },
+  "playerEntryTurns": {
+   "hand": [
+    {
+     "id": "ph1",
+     "enteredTurn": 1,
+     "x": 0.442,
+     "y": 0.985,
+     "label": "My hand card 1"
+    },
+    {
+     "id": "ph2",
+     "enteredTurn": 2,
+     "x": 0.478,
+     "y": 0.985,
+     "label": "My hand card 2"
+    },
+    {
+     "id": "ph3",
+     "enteredTurn": 4,
+     "x": 0.516,
+     "y": 0.985,
+     "label": "My hand card 3"
+    },
+    {
+     "id": "ph4",
+     "enteredTurn": 4,
+     "x": 0.557,
+     "y": 0.985,
+     "label": "My hand card 4"
+    }
+   ],
+   "board": [
+    {
+     "id": "pb1",
+     "enteredTurn": 1,
+     "x": 0.474,
+     "y": 0.51,
+     "label": "My board minion 1"
+    },
+    {
+     "id": "pb2",
+     "enteredTurn": 2,
+     "x": 0.557,
+     "y": 0.51,
+     "label": "My board minion 2"
+    }
+   ]
   }
  }
 }

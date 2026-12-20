@@ -184,6 +184,13 @@ private struct TrackerDeckChoiceTile: View {
     let deck: DeckSummary
     @State private var hovering = false
 
+    private var tileStatsLine: String {
+        if let totals = TrackerStatDatabase.shared.modeTotals(deckID: deck.id, mode: deck.format) {
+            return "\(deck.format) · \(deck.rank) · \(totals.winRateLabel) · \(totals.games) recorded games"
+        }
+        return "\(deck.format) · \(deck.rank) · no recorded games"
+    }
+
     var body: some View {
         VStack(spacing: 6) {
             ZStack(alignment: .bottomLeading) {
@@ -213,8 +220,7 @@ private struct TrackerDeckChoiceTile: View {
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(deck.heroClass).font(FSFont.ui(12, weight: .semibold)).foregroundStyle(FS.textBright)
-                    Text("\(deck.format) · \(deck.rank) · \(deck.winRateLabel) · \(deck.totalGames) games")
-                        .font(FSFont.ui(10)).foregroundStyle(FS.textDim)
+                    Text(tileStatsLine).font(FSFont.ui(10)).foregroundStyle(FS.textDim)
                 }
                 Spacer(minLength: 0)
             }
@@ -632,7 +638,8 @@ private struct TrackerBattleView: View {
             .frame(width: width, height: height)
 
             if let entryTurns = data.battle.opponentEntryTurns {
-                TrackerOpponentEntryMarkers(entries: entryTurns, boardSize: CGSize(width: width, height: height))
+                TrackerOpponentEntryMarkers(entries: entryTurns, playerEntries: data.battle.playerEntryTurns,
+                                            boardSize: CGSize(width: width, height: height))
                     .zIndex(13)
             }
 
@@ -865,26 +872,24 @@ private struct TrackerColumnView: View {
             HStack(spacing: 4) {
                 Text("Deck's winrate").font(FSFont.ui(11)).foregroundStyle(TrackerColors.blue)
                 Spacer(minLength: 0)
-                Text(String(format: "%.1f%%", deck.winRate)).font(FSFont.ui(12, weight: .semibold)).monospacedDigit().foregroundStyle(.white)
-                HStack(spacing: 0) {
-                    Text("\(deck.totalWins)").foregroundStyle(TrackerColors.win)
-                    Text(" / ").foregroundStyle(TrackerColors.blue)
-                    Text("\(max(0, deck.totalGames - deck.totalWins))").foregroundStyle(TrackerColors.loss)
-                }.font(FSFont.ui(11, weight: .semibold)).monospacedDigit().frame(minWidth: 42, alignment: .trailing)
+                if let record {
+                    Text(record.winRateLabel).font(FSFont.ui(12, weight: .semibold)).monospacedDigit().foregroundStyle(.white)
+                    HStack(spacing: 0) {
+                        Text("\(record.wins)").foregroundStyle(TrackerColors.win)
+                        Text(" / ").foregroundStyle(TrackerColors.blue)
+                        Text("\(record.losses)").foregroundStyle(TrackerColors.loss)
+                    }.font(FSFont.ui(11, weight: .semibold)).monospacedDigit().frame(minWidth: 42, alignment: .trailing)
+                } else {
+                    Text("no recorded games").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
+                }
             }
             .padding(.horizontal, 5).frame(height: 23).background(Color(hex: 0x121733))
-            if let label = side.matchupLabel, let rate = side.matchupWinRate {
+            if let record {
                 HStack(spacing: 4) {
-                    Text(label).font(FSFont.ui(11)).foregroundStyle(TrackerColors.blue)
+                    Text("Recognized rank").font(FSFont.ui(11)).foregroundStyle(TrackerColors.blue)
                     Spacer(minLength: 0)
-                    Text(String(format: "%.1f%%", rate)).font(FSFont.ui(12, weight: .semibold)).monospacedDigit().foregroundStyle(.white)
-                    HStack(spacing: 0) {
-                        Text("\(side.matchupWins ?? 0)").foregroundStyle(TrackerColors.win)
-                        Text(" / ").foregroundStyle(TrackerColors.blue)
-                        Text("\(side.matchupLosses ?? 0)").foregroundStyle(TrackerColors.loss)
-                    }.font(FSFont.ui(11, weight: .semibold)).monospacedDigit().frame(minWidth: 42, alignment: .trailing)
-                }
-                .padding(.horizontal, 5).frame(height: 21).background(Color(hex: 0x0E122B))
+                    Text(record.rank).font(FSFont.ui(11, weight: .semibold)).foregroundStyle(TrackerColors.blue)
+                }.padding(.horizontal, 5).frame(height: 21).background(Color(hex: 0x0E122B))
             }
         }
     }

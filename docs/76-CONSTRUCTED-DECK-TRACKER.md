@@ -111,3 +111,10 @@ swift run FirestoneUIPrototype --backend-self-test
 - `TrackerLocalUploadClient` POSTs JSON {deck cards, format, rank, wins, losses, games, winRate, lastResult} to local endpoint `--tracker-upload-url` → `TRACKER_LOCAL_UPLOAD_URL` → default http://127.0.0.1:47810/tracker/upload.
 - Fires from boot / chooseDeck / continueToBattle (after recognize) and `--tracker-result win|loss` (after recordResult). `reportResult(won:)` helper available; status shown bottom-right.
 - Receiver: `python3 tools/tracker_local_client.py --port 47810` → local_client_inbox.jsonl. Verified payload d01, 18 types/32 cards, stats wins 9 / losses 6 / winRate 60 / lastResult win; SQLite 9-6.
+
+
+## Real stats (replace mock) — 2026-12-20
+- Choose tiles: `modeTotals` from SQLite (`deck_mode_stats` summed by deck+mode) replaces deck.winRate/totalGames. No record → `no recorded games`; otherwise e.g. `60.0% · 9 recorded games`.
+- Battle: `Deck's winrate` uses the recognized `TrackerStatRecord` (60.0% · 9 / 6); fake `vs Mage 56.2% 13/9` row removed and replaced by `Recognized rank · Legend` + Local DB row.
+- New recognition buckets seed at 0-0 instead of copying mock totals; existing buckets keep accumulated records (gradual replacement).
+- `playerEntryTurns` added: my hand 4 green badges at bottom-left in lower half, my two minions top-centre green; opponent entries red in upper half.

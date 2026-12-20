@@ -6,6 +6,7 @@ import SwiftUI
 /// the same scaledToFill math the board background uses, so they stay attached.
 struct TrackerOpponentEntryMarkers: View {
     let entries: TrackerOpponentEntryTurnsSeed
+    let playerEntries: TrackerOpponentEntryTurnsSeed?
     let boardSize: CGSize
 
     private static let sourceSize = CGSize(width: 1315, height: 700)
@@ -13,12 +14,22 @@ struct TrackerOpponentEntryMarkers: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             ForEach(entries.hand) { e in
-                marker(e, kind: "hand")
+                marker(e, kind: "hand", isPlayer: false)
                     .position(screenPoint(e))
             }
             ForEach(entries.board) { e in
-                marker(e, kind: "board")
+                marker(e, kind: "board", isPlayer: false)
                     .position(screenPoint(e))
+            }
+            if let playerEntries {
+                ForEach(playerEntries.hand) { e in
+                    marker(e, kind: "hand", isPlayer: true)
+                        .position(screenPoint(e))
+                }
+                ForEach(playerEntries.board) { e in
+                    marker(e, kind: "board", isPlayer: true)
+                        .position(screenPoint(e))
+                }
             }
         }
         .frame(width: boardSize.width, height: boardSize.height, alignment: .topLeading)
@@ -32,13 +43,14 @@ struct TrackerOpponentEntryMarkers: View {
                        y: CGFloat(e.y) * Self.sourceSize.height * scale + offsetY)
     }
 
-    private func marker(_ e: TrackerOpponentEntryMarkerSeed, kind: String) -> some View {
-        ZStack {
+    private func marker(_ e: TrackerOpponentEntryMarkerSeed, kind: String, isPlayer: Bool) -> some View {
+        let ring = isPlayer ? Color(hex: 0x8CE89B) : Color(hex: 0xFF8B8B)
+        return ZStack {
             Circle().fill(Color(hex: 0x07081F))
-            Circle().stroke(Color(hex: 0x9FB6D7), lineWidth: 2)
+            Circle().stroke(ring, lineWidth: 2)
             Text("\(e.enteredRound)")
                 .font(FSFont.ui(14, weight: .bold)).monospacedDigit()
-                .foregroundStyle(Color(hex: 0x9FB6D7))
+                .foregroundStyle(ring)
                 .minimumScaleFactor(0.7)
         }
         .frame(width: 25, height: 25)

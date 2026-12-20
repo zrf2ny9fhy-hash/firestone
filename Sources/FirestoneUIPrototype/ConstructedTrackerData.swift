@@ -157,6 +157,7 @@ struct TrackerBattleSeed: Codable, Hashable {
     let secretHelper: TrackerSecretHelperSeed?
     let excavate: TrackerExcavateSeed?
     let opponentEntryTurns: TrackerOpponentEntryTurnsSeed?
+    let playerEntryTurns: TrackerOpponentEntryTurnsSeed?
 }
 
 struct TrackerMulliganRowSeed: Codable, Hashable, Identifiable {

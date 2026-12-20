@@ -1,6 +1,14 @@
 import Foundation
 import SQLite3
 
+struct TrackerStatTotals: Hashable {
+    let wins: Int
+    let losses: Int
+    var games: Int { wins + losses }
+    var winRate: Double { games > 0 ? Double(wins) / Double(games) * 100 : 0 }
+    var winRateLabel: String { String(format: "%.1f%%", winRate) }
+}
+
 struct TrackerStatRecord: Identifiable, Hashable {
     let deckID: String
     let deckName: String
@@ -111,8 +119,10 @@ final class TrackerStatDatabase {
             exec("INSERT INTO recognition_log (deck_id, deck_name, mode, rank, recognized_at) VALUES (\(sqlString(deck.id)), \(sqlString(deck.deckName)), \(sqlString(deck.format)), \(sqlString(deck.rank)), \(Date().timeIntervalSince1970))")
             return record(deckID: deck.id, mode: deck.format, rank: deck.rank) ?? existing
         }
-        let wins = deck.totalWins
-        let losses = max(0, deck.totalGames - deck.totalWins)
+        // New recognition buckets start empty: only actually recorded results count.
+        // (Existing rows may retain their legacy seed until new results accumulate.)
+        let wins = 0
+        let losses = 0
         exec("INSERT INTO deck_mode_stats (deck_id, deck_name, hero_class, mode, rank, wins, losses, last_recognized_at) VALUES (\(sqlString(deck.id)), \(sqlString(deck.deckName)), \(sqlString(deck.heroClass)), \(sqlString(deck.format)), \(sqlString(deck.rank)), \(wins), \(losses), \(Date().timeIntervalSince1970))")
         exec("INSERT INTO recognition_log (deck_id, deck_name, mode, rank, recognized_at) VALUES (\(sqlString(deck.id)), \(sqlString(deck.deckName)), \(sqlString(deck.format)), \(sqlString(deck.rank)), \(Date().timeIntervalSince1970))")
         return record(deckID: deck.id, mode: deck.format, rank: deck.rank)
@@ -152,6 +162,22 @@ final class TrackerStatDatabase {
         sqlite3_bind_text(stmt, 6, deck.rank, -1, transient)
         sqlite3_step(stmt)
         return record(deckID: deck.id, mode: deck.format, rank: deck.rank)
+    }
+
+    /// Sum of recorded results for one deck + mode across all recognized ranks.
+    func modeTotals(deckID: String, mode: String) -> TrackerStatTotals? {
+        guard let db else { return nil }
+        let sql = "SELECT COALESCE(SUM(wins),0), COALESCE(SUM(losses),0), COUNT(*) FROM deck_mode_stats WHERE deck_id=? AND mode=?"
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return nil }
+        defer { sqlite3_finalize(stmt) }
+        sqlite3_bind_text(stmt, 1, deckID, -1, transient)
+        sqlite3_bind_text(stmt, 2, mode, -1, transient)
+        guard sqlite3_step(stmt) == SQLITE_ROW else { return nil }
+        let rows = Int(sqlite3_column_int64(stmt, 2))
+        let wins = Int(sqlite3_column_int64(stmt, 0)); let losses = Int(sqlite3_column_int64(stmt, 1))
+        guard rows > 0, wins + losses > 0 else { return nil }
+        return TrackerStatTotals(wins: wins, losses: losses)
     }
 
     /// Aggregates one deck's wins/losses for a whole mode (all recognized ranks).
