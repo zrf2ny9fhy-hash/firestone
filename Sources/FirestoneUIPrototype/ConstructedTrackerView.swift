@@ -638,8 +638,7 @@ private struct TrackerBattleView: View {
             .frame(width: width, height: height)
 
             if let entryTurns = data.battle.opponentEntryTurns {
-                TrackerOpponentEntryMarkers(entries: entryTurns, playerEntries: data.battle.playerEntryTurns,
-                                            boardSize: CGSize(width: width, height: height))
+                TrackerOpponentEntryMarkers(entries: entryTurns, boardSize: CGSize(width: width, height: height))
                     .zIndex(13)
             }
 

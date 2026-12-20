@@ -117,4 +117,4 @@ swift run FirestoneUIPrototype --backend-self-test
 - Choose tiles: `modeTotals` from SQLite (`deck_mode_stats` summed by deck+mode) replaces deck.winRate/totalGames. No record → `no recorded games`; otherwise e.g. `60.0% · 9 recorded games`.
 - Battle: `Deck's winrate` uses the recognized `TrackerStatRecord` (60.0% · 9 / 6); fake `vs Mage 56.2% 13/9` row removed and replaced by `Recognized rank · Legend` + Local DB row.
 - New recognition buckets seed at 0-0 instead of copying mock totals; existing buckets keep accumulated records (gradual replacement).
-- `playerEntryTurns` added: my hand 4 green badges at bottom-left in lower half, my two minions top-centre green; opponent entries red in upper half.
+- Opponent entry-turn badges use red rings; our-side entry-turn markers were removed at user request.
