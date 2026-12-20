@@ -996,7 +996,7 @@ struct TrackerZoneBlock: View {
                                 }
                             }
                         }
-                        .zIndex(isHighlighted ? 2 : 0)
+                        .zIndex(focused || isHighlighted ? 2 : 0)
                 }
             }
         }
