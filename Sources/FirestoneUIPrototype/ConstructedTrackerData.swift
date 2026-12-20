@@ -54,11 +54,18 @@ struct TrackerTimerSeed: Codable, Hashable {
     let opponentTotalTime: String
 }
 
+/// One known / triggered counter instance. An entry is present only when the tracker
+/// has learned about it (e.g. the deck contains C'Thun from game start, or an opponent
+/// has revealed spell schools). Absent entries are unknown and must not be displayed.
 struct TrackerCounterSeed: Codable, Identifiable, Hashable {
     let id: String
-    let glyph: String
     let label: String
     let value: String
+    /// Card whose artwork is shown in the round counter slot.
+    let cardID: String?
+    /// Fixed-icon overrides (currently only "fatigue" -> FATIGUE.jpg).
+    let icon: String?
+    let tooltip: String?
 }
 
 struct TrackerCountersSeed: Codable, Hashable {
@@ -66,12 +73,23 @@ struct TrackerCountersSeed: Codable, Hashable {
     let opponent: [TrackerCounterSeed]
 }
 
+/// Board-attack widget input. Its displayed value is always computed:
+/// sum(player minion attacks) + sum(opponent minion attacks) + opponent weapon attack.
+struct TrackerBoardAttackSeed: Codable, Hashable {
+    let playerMinions: [Int]
+    let opponentMinions: [Int]
+    let opponentWeapon: Int
+
+    var total: Int {
+        playerMinions.reduce(0, +) + opponentMinions.reduce(0, +) + opponentWeapon
+    }
+}
+
 struct TrackerBattleSeed: Codable, Hashable {
     let player: TrackerSideSeed
     let opponent: TrackerSideSeed
     let timer: TrackerTimerSeed
-    let boardAttack: Int
-    let spellSchools: [String]
+    let boardAttack: TrackerBoardAttackSeed
     let counters: TrackerCountersSeed
 }
 

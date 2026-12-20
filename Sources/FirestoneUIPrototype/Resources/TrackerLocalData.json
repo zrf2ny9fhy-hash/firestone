@@ -471,34 +471,84 @@
    "playerTotalTime": "00:55",
    "opponentTotalTime": "01:37"
   },
-  "boardAttack": 1,
-  "spellSchools": [
-   "Frost",
-   "Arcane",
-   "Fire",
-   "Shadow"
-  ],
+  "boardAttack": {
+   "playerMinions": [
+    2,
+    5
+   ],
+   "opponentMinions": [
+    3,
+    1,
+    3
+   ],
+   "opponentWeapon": 1
+  },
   "counters": {
    "player": [
     {
-     "id": "schools",
-     "glyph": "book.closed.fill",
-     "label": "Spell schools",
-     "value": "2"
+     "id": "cthun",
+     "label": "C'Thun",
+     "value": "6 | 6",
+     "cardID": "OG_280",
+     "tooltip": "Old C'Thun — current Attack / Health (grows when C'Thun buff cards are played)."
     },
     {
-     "id": "attack",
-     "glyph": "crossed.swords",
-     "label": "Board attack",
-     "value": "1"
+     "id": "cthun-eye",
+     "label": "C'Thun, Eye of the Empire",
+     "value": "2 / 4",
+     "cardID": "BE_013",
+     "tooltip": "New C'Thun — 2 of 4 C'Thun abilities triggered this game."
+    },
+    {
+     "id": "nzoth",
+     "label": "N'Zoth, Dream's End",
+     "value": "8",
+     "cardID": "BE_017",
+     "tooltip": "N'Zoth, Dream's End — current cost after discount (15 - 7). Costs (1) less for each Deathrattle minion summoned this game."
+    },
+    {
+     "id": "ceaseless",
+     "label": "The Ceaseless Expanse",
+     "value": "77",
+     "cardID": "GDB_142",
+     "tooltip": "The Ceaseless Expanse — current cost after discount (100 - 23). Costs (1) less for each time a card was drawn, played or destroyed."
+    },
+    {
+     "id": "multicaster",
+     "label": "Multi-school spells",
+     "value": "4",
+     "cardID": "TTN_476",
+     "tooltip": "You have played Frost, Arcane, Fire, Shadow spell schools."
+    },
+    {
+     "id": "fatigue",
+     "label": "Fatigue",
+     "value": "1",
+     "icon": "fatigue",
+     "tooltip": "Next fatigue damage: 1."
+    },
+    {
+     "id": "corpses",
+     "label": "Corpses",
+     "value": "4",
+     "icon": "skull",
+     "tooltip": "Corpses: 4 — increases by 1 whenever a friendly minion dies."
     }
    ],
    "opponent": [
     {
+     "id": "multicaster",
+     "label": "Multi-school spells",
+     "value": "2",
+     "cardID": "TTN_476",
+     "tooltip": "Opponent has played 2 spell schools: Arcane, Fire."
+    },
+    {
      "id": "cthun",
-     "glyph": "flame.fill",
      "label": "C'Thun",
-     "value": "2"
+     "value": "6 | 6",
+     "cardID": "OG_280",
+     "tooltip": "Opponent old C'Thun — current Attack / Health: 6 / 6."
     }
    ]
   }

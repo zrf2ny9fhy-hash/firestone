@@ -410,7 +410,6 @@ private struct TrackerBattleView: View {
     @State private var detailsOpen = true
     @State private var opponentDrag: CGSize = .zero
     @State private var playerDrag: CGSize = .zero
-    @State private var countersDrag: CGSize = .zero
     @State private var timerDrag: CGSize = .zero
     @State private var attackDrag: CGSize = .zero
     @State private var activeRowMidY: CGFloat?
@@ -568,13 +567,14 @@ private struct TrackerBattleView: View {
 
     private var widgetBar: some View {
         HStack(alignment: .bottom, spacing: 14) {
-            TrackerCountersPanel(counters: data.battle.counters)
-                .trackerDraggable(offset: $countersDrag)
+            if !data.battle.counters.player.isEmpty || !data.battle.counters.opponent.isEmpty {
+                TrackerKnownCountersCluster(counters: data.battle.counters)
+            }
             TrackerTimerPanel(timer: data.battle.timer)
                 .trackerDraggable(offset: $timerDrag)
             // Only the board-attack circle is a persistent widget of this type.
             // Spell-school data stays in the local port but is not permanently docked.
-            TrackerBoardAttackWidget(value: data.battle.boardAttack)
+            TrackerBoardAttackWidget(value: data.battle.boardAttack.total)
                 .trackerDraggable(offset: $attackDrag)
         }
     }
@@ -795,13 +795,17 @@ private struct TrackerCardRowView: View {
                                      forceHover: focused)
             }
             if let mark = card.mark {
-                Image(systemName: mark == .skull ? "skull.fill" : "gift.fill")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(mark == .skull ? Color(hex: 0xD7D8E8) : FS.accent)
-                    .shadow(color: .black.opacity(0.7), radius: 1)
-                    .frame(width: 20, height: 20)
-                    .padding(.trailing, badgeOffset)
-                    .allowsHitTesting(false)
+                FirestoneDeckBadge {
+                    if mark == .skull {
+                        TrackerSkullGlyph().frame(width: 14, height: 14)
+                    } else {
+                        Image(systemName: "gift.fill")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(FS.accent)
+                    }
+                }
+                .padding(.trailing, badgeOffset)
+                .allowsHitTesting(false)
             }
         }
         .opacity(shaded ? 0.56 : 1)
@@ -853,38 +857,76 @@ private struct TrackerCardDetailOverlay: View {
 
 // MARK: - Tracker widgets
 
-private struct TrackerCountersPanel: View {
+/// All known / triggered counters as independent round widgets (same scale as the
+/// board-attack widget). Only entries present in the local state exist: unknown counters
+/// (not in deck, not revealed, not triggered) are absent from the arrays and thus hidden.
+private struct TrackerKnownCountersCluster: View {
     let counters: TrackerCountersSeed
 
     var body: some View {
-        VStack(spacing: 5) {
-            HStack { Spacer(); Text("Counters").font(FSFont.ui(14)).foregroundStyle(TrackerColors.blue); Spacer()
-                Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(TrackerColors.blue) }
-            HStack(alignment: .top, spacing: 8) {
-                VStack(spacing: 3) { Text("Player").font(FSFont.ui(13, weight: .semibold)).foregroundStyle(TrackerColors.win)
-                    ForEach(counters.player) { c in counterBlock(c, positive: true) }
-                }
-                VStack(spacing: 3) { Text("Opponent").font(FSFont.ui(13, weight: .semibold)).foregroundStyle(TrackerColors.loss)
-                    ForEach(counters.opponent) { c in counterBlock(c, positive: false) }
-                }
-            }
+        HStack(alignment: .top, spacing: 14) {
+            if !counters.player.isEmpty { side(counters.player, isPlayer: true) }
+            if !counters.opponent.isEmpty { side(counters.opponent, isPlayer: false) }
         }
-        .padding(.horizontal, 7).padding(.vertical, 6).frame(width: 235)
-        .background(Color(hex: 0x07081C).opacity(0.95), in: RoundedRectangle(cornerRadius: 9))
-        .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color(hex: 0x263056), lineWidth: 1))
     }
 
-    private func counterBlock(_ c: TrackerCounterSeed, positive: Bool) -> some View {
-        HStack(spacing: 4) {
-            ZStack {
-                Circle().fill(positive ? Color(hex: 0x1D4B2A) : Color(hex: 0x681B2A)).frame(width: 24, height: 24)
-                Image(systemName: c.glyph).font(.system(size: 11, weight: .bold)).foregroundStyle(positive ? Color(hex: 0x84D77B) : Color(hex: 0xF58D92))
+    @ViewBuilder private func side(_ items: [TrackerCounterSeed], isPlayer: Bool) -> some View {
+        VStack(spacing: 4) {
+            Text(isPlayer ? "Player" : "Opponent")
+                .font(FSFont.ui(11, weight: .semibold))
+                .foregroundStyle(isPlayer ? TrackerColors.win : TrackerColors.loss)
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(58), spacing: 6), count: min(4, max(1, items.count))),
+                      alignment: .leading, spacing: 6) {
+                ForEach(items) { c in
+                    TrackerKnownCounterWidget(counter: c, isPlayer: isPlayer)
+                }
             }
-            Text(c.value).font(FSFont.ui(14, weight: .semibold)).monospacedDigit().foregroundStyle(.white)
-            Spacer(minLength: 0)
         }
-        .padding(.horizontal, 4).frame(height: 29)
-        .background(positive ? Color(hex: 0x174B2A) : Color(hex: 0x551A2A), in: RoundedRectangle(cornerRadius: 6))
+    }
+}
+
+/// One independently draggable round counter widget:
+/// big circle = card art (or fixed icon for fatigue / gold skull for corpses),
+/// top small bubble = current value.
+private struct TrackerKnownCounterWidget: View {
+    let counter: TrackerCounterSeed
+    let isPlayer: Bool
+    @State private var drag = CGSize.zero
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            Group {
+                if counter.icon == "fatigue", let image = TrackerFixedIcons.fatigue {
+                    Image(nsImage: image).resizable().interpolation(.high).scaledToFill()
+                        .frame(width: 58, height: 58)
+                } else if counter.icon == "skull" {
+                    Circle().fill(Color(hex: 0x2A2544))
+                        .frame(width: 58, height: 58)
+                        .overlay(TrackerSkullGlyph().frame(width: 36, height: 36))
+                } else if let cardID = counter.cardID {
+                    DeckbuilderTileBanner(cardID: cardID).frame(width: 58, height: 58)
+                } else {
+                    Circle().fill(Color(hex: 0x2A2750)).frame(width: 58, height: 58)
+                        .overlay(Image(systemName: "questionmark").foregroundStyle(TrackerColors.blue))
+                }
+            }
+            .frame(width: 58, height: 58)
+            .clipShape(Circle())
+            .overlay(Circle().stroke(isPlayer ? Color(hex: 0x8CE89B) : Color(hex: 0xFF8B8B), lineWidth: 2))
+            .padding(.top, 8)
+
+            ZStack {
+                Circle().fill(Color(hex: 0xAEB6D2)).frame(width: 32, height: 32)
+                Text(counter.value)
+                    .font(FSFont.ui(13, weight: .semibold)).monospacedDigit()
+                    .foregroundStyle(Color(hex: 0x1B1E2D))
+                    .lineLimit(1).minimumScaleFactor(0.5)
+                    .frame(width: 27)
+            }
+        }
+        .frame(width: 58, height: 68)
+        .help((counter.label.isEmpty ? "" : counter.label + ": ") + (counter.tooltip ?? counter.value))
+        .trackerDraggable(offset: $drag)
     }
 }
 
@@ -942,7 +984,11 @@ private struct TrackerBoardAttackWidget: View {
             // ...and the little light badge on top carries the dagger.
             ZStack {
                 Circle().fill(Color(hex: 0xAEB6D2)).frame(width: 30, height: 30)
-                DaggerGlyph().frame(width: 18, height: 18)
+                if let attackImage = TrackerFixedIcons.attack {
+                    Image(nsImage: attackImage).resizable().interpolation(.high).frame(width: 18, height: 18)
+                } else {
+                    DaggerGlyph().frame(width: 18, height: 18)
+                }
             }
         }
         .frame(width: 58, height: 66)
@@ -966,6 +1012,55 @@ private struct DaggerGlyph: View {
             Circle().fill(ink).frame(width: 2.6, height: 2.6).offset(x: -4.5, y: 4.4)
         }.frame(width: 18, height: 18)
     }
+}
+
+struct TrackerSkullGlyph: View {
+    var body: some View {
+        ZStack {
+            // skull crown
+            Ellipse().fill(FS.accent).frame(width: 14, height: 12.5).offset(y: -1.5)
+            // jaw
+            RoundedRectangle(cornerRadius: 2.4).fill(FS.accent).frame(width: 8.5, height: 6.5).offset(y: 4.1)
+            // eye sockets
+            HStack(spacing: 3.4) {
+                Ellipse().fill(Color(hex: 0x131010)).frame(width: 3.4, height: 4.4)
+                Ellipse().fill(Color(hex: 0x131010)).frame(width: 3.4, height: 4.4)
+            }.offset(y: -1.2)
+            // nose
+            Path { p in
+                p.move(to: CGPoint(x: 0, y: 0))
+                p.addLine(to: CGPoint(x: 2.5, y: 3.2))
+                p.addLine(to: CGPoint(x: -2.5, y: 3.2))
+                p.closeSubpath()
+            }.fill(Color(hex: 0x131010)).frame(width: 5, height: 3.5).offset(y: 2.1)
+            // teeth gaps
+            HStack(spacing: 1.5) {
+                ForEach(0..<3, id: \.self) { _ in
+                    RoundedRectangle(cornerRadius: 0.5).fill(Color(hex: 0x131010)).frame(width: 1.0, height: 3.6)
+                }
+            }.offset(y: 5.1)
+        }
+        .frame(width: 18, height: 18)
+    }
+}
+
+/// Fixed assets from Firestone: attack.svg (board attack badge) and FATIGUE.jpg.
+@MainActor
+private enum TrackerFixedIcons {
+    private static let images: [String: NSImage] = {
+        var result: [String: NSImage] = [:]
+        let fm = FileManager.default
+        for root in FSResources.roots {
+            guard let e = fm.enumerator(at: root, includingPropertiesForKeys: nil) else { continue }
+            for case let url as URL in e where url.deletingLastPathComponent().lastPathComponent == "TrackerIcons" {
+                if let image = NSImage(contentsOf: url) { result[url.lastPathComponent.lowercased()] = image }
+            }
+        }
+        return result
+    }()
+
+    static var attack: NSImage? { images["attack.svg"] }
+    static var fatigue: NSImage? { images["fatigue.jpg"] }
 }
 
 
