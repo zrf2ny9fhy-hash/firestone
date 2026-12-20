@@ -36,7 +36,7 @@ struct ConstructedDeckbuilderView: View {
                                     Text(leftHoverCard.name).font(FSFont.ui(14, weight: .semibold)).foregroundStyle(FS.accent)
                                 }
                                 Spacer()
-                            }.padding(.leading, 90).padding(.top, leftHoverPreviewTop).allowsHitTesting(false).transition(.opacity).shadow(radius: 20)
+                            }.padding(.leading, 4).padding(.top, leftHoverPreviewTop).allowsHitTesting(false).transition(.opacity).shadow(radius: 20)
                         }
                     }
                 }

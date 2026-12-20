@@ -384,7 +384,7 @@ private struct DeckDetailView: View {
                     Spacer()
                 }
                 .padding(.leading, 0).padding(.top, deckPreviewTop(for: hoveredCard))
-                .offset(x: -292)
+                .offset(x: -280)
                 .allowsHitTesting(false)
                 .transition(.opacity)
                 .shadow(radius: 20)

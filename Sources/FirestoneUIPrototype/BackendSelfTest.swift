@@ -228,6 +228,10 @@ enum BackendSelfTest {
         replays.watch(replays.records[1])
         if replays.selectedReplay.opponent != "Zochi" { failures.append("replay selection expected Zochi") }
         if replays.selectedReplay.timeline.count < 5 { failures.append("replay detail timeline missing") }
+        replays.watch(replays.records[11])
+        if !replays.selectedReplay.isBattlegrounds || replays.selectedReplay.placement != "3rd" { failures.append("Battlegrounds replay record r12 expected 3rd") }
+        if ReplayCaptureStore.image("replay_board_091") == nil || ReplayCaptureStore.image("replay_bg_recap_092") == nil { failures.append("replay capture assets missing") }
+        replays.watch(replays.records[0])
 
         let achievements = AchievementsBackend()
         if achievements.categories.count != 13 { failures.append("expected 13 achievement categories") }

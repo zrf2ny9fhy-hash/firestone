@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct ReplaysListView: View {
@@ -93,21 +94,24 @@ struct ReplayMatchDetailsView: View {
     private var record: ReplayRecord { backend.selectedReplay }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Button { backToList() } label: {
-                    HStack(spacing: 6) { Image(systemName: "chevron.left"); Text(record.dateGroup) }
-                        .font(FSFont.ui(17)).foregroundStyle(FS.accent)
-                }.buttonStyle(.plain)
-                Spacer()
-                Text("Match details").font(FSFont.ui(15)).foregroundStyle(FS.textDim)
+        FSPageScroll {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Button { backToList() } label: {
+                        HStack(spacing: 6) { Image(systemName: "chevron.left"); Text(record.dateGroup) }
+                            .font(FSFont.ui(17)).foregroundStyle(FS.accent)
+                    }.buttonStyle(.plain)
+                    Spacer()
+                    Text("Match details").font(FSFont.ui(15)).foregroundStyle(FS.textDim)
+                }
+                if !record.isBattlegrounds { replayHeader }
+                viewer
             }
-            replayHeader
-            viewer
-            Spacer(minLength: 0)
+            .padding(.horizontal, 24).padding(.top, 2).padding(.bottom, 24)
         }
-        .padding(.horizontal, 24).padding(.top, 2)
+        .id(record.id)
         .onAppear { turnIndex = 0 }
+        .task { await backend.loadIfNeeded() }
         .task(id: "\(isPlaying)-\(speed)") {
             guard isPlaying else { return }
             while isPlaying {
@@ -141,21 +145,39 @@ struct ReplayMatchDetailsView: View {
     }
 
     private var viewer: some View {
+        Group {
+            if record.isBattlegrounds { battlegroundsViewer } else { constructedViewer }
+        }
+    }
+
+    private var constructedViewer: some View {
         VStack(spacing: 0) {
-            ZStack {
-                LinearGradient(colors: [Color(hex: 0x261a2e), Color(hex: 0x37243b)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                VStack(spacing: 10) {
-                    Text("REPLAY PREVIEW").font(FSFont.ui(11, weight: .semibold)).foregroundStyle(FS.accent.opacity(0.8))
-                    Text(record.timeline[turnIndex].turn).font(FSFont.ui(30, weight: .bold)).foregroundStyle(FS.accent)
-                    Text(record.timeline[turnIndex].text).font(FSFont.ui(15)).foregroundStyle(FS.textBright).multilineTextAlignment(.center)
-                    Text("\(turnIndex + 1) / \(record.timeline.count)").font(FSFont.ui(12)).monospacedDigit().foregroundStyle(FS.textDim)
-                }.padding(.horizontal, 40)
-            }.frame(height: 280)
+            if let board = ReplayCaptureStore.image("replay_board_091") {
+                Image(nsImage: board).resizable().interpolation(.high).scaledToFit()
+                    .frame(maxWidth: .infinity)
+            } else {
+                Text("Replay board capture is not available.").font(FSFont.ui(15)).foregroundStyle(FS.textDim)
+                    .frame(maxWidth: .infinity).frame(height: 300).background(FS.surface)
+            }
+            Text(record.timeline[turnIndex].text)
+                .font(FSFont.ui(14)).foregroundStyle(FS.text).multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity).padding(.horizontal, 24).padding(.vertical, 8)
             playbackControls
             timelineList
         }
         .background(FS.surface.opacity(0.35))
         .overlay(Rectangle().stroke(FS.line, lineWidth: 1))
+    }
+
+    private var battlegroundsViewer: some View {
+        Group {
+            if let recap = ReplayCaptureStore.image("replay_bg_recap_092") {
+                Image(nsImage: recap).resizable().interpolation(.high).scaledToFit()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                Text("Battlegrounds recap capture is not available.").font(FSFont.ui(15)).foregroundStyle(FS.textDim)
+            }
+        }
     }
 
     private var playbackControls: some View {
@@ -200,5 +222,26 @@ struct ReplayMatchDetailsView: View {
     private func backToList() {
         if let list = store.tabs.first(where: { $0.id == "list" }) { store.selectTab(list) }
         else { store.back() }
+    }
+}
+
+
+enum ReplayCaptureStore {
+    private static let index: [String: URL] = {
+        var result: [String: URL] = [:]
+        func collect(from root: URL?) {
+            guard let root, let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) else { return }
+            for case let url as URL in enumerator where url.pathExtension.lowercased() == "png" && url.deletingLastPathComponent().lastPathComponent == "ReplayAssets" {
+                result[url.deletingPathExtension().lastPathComponent] = url
+            }
+        }
+        collect(from: Bundle.main.resourceURL)
+        collect(from: Bundle.module.resourceURL)
+        return result
+    }()
+
+    static func image(_ name: String) -> NSImage? {
+        guard let url = index[name] else { return nil }
+        return NSImage(contentsOf: url)
     }
 }

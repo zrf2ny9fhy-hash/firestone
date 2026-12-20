@@ -125,9 +125,24 @@ struct FirestoneDeckCardRow: View {
         }
         .frame(height: height)
         .clipped()
-        .overlay(Rectangle().stroke(highlighted || hovering ? FS.accent : Color.clear, lineWidth: 1))
-        .shadow(color: hovering ? FS.accent.opacity(0.55) : Color.clear, radius: 5)
-        .scaleEffect(hovering ? 1.1 : 1.0)
+        .overlay(
+            LinearGradient(colors: [
+                Color.white.opacity(highlighted || hovering ? 0.20 : 0),
+                Color.clear,
+                Color.black.opacity(highlighted || hovering ? 0.22 : 0)
+            ], startPoint: .top, endPoint: .bottom).allowsHitTesting(false)
+        )
+        .overlay(
+            Rectangle().stroke(
+                LinearGradient(colors: [Color.white.opacity(0.65), FS.accent, Color.black.opacity(0.55)], startPoint: .topLeading, endPoint: .bottomTrailing),
+                lineWidth: highlighted || hovering ? 2 : 0
+            ).allowsHitTesting(false)
+        )
+        .shadow(color: .black.opacity(hovering ? 0.8 : 0), radius: hovering ? 6 : 0, x: 0, y: hovering ? 4 : 0)
+        .shadow(color: FS.accent.opacity(hovering ? 0.45 : 0), radius: hovering ? 6 : 0)
+        .scaleEffect(hovering ? 1.04 : 1.0)
+        .offset(y: hovering ? -1 : 0)
+        .animation(.easeOut(duration: 0.12), value: hovering)
         .zIndex(hovering ? 9 : 0)
         .onHover { inside in
             hovering = inside

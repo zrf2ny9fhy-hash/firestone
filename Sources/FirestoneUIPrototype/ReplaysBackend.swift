@@ -69,6 +69,11 @@ final class ReplaysBackend: ObservableObject {
     func loadIfNeeded() async {
         guard !isLoading else { return }
         isLoading = true
+        let args = CommandLine.arguments
+        if let i = args.firstIndex(of: "--replay-id"), args.indices.contains(i + 1),
+           records.contains(where: { $0.id == args[i + 1] }) {
+            selectedReplayID = args[i + 1]
+        }
         try? await Task.sleep(nanoseconds: 80_000_000)
         isLoading = false
     }
