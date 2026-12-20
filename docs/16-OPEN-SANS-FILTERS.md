@@ -4,7 +4,7 @@ User request: all similar multi-category dropdowns should look like the referenc
 
 ## Fonts
 
-- Downloaded official Open Sans static TTFs (Regular/Medium/SemiBold/Bold) from googlefonts/opensans into `Sources/FirestoneUIPrototype/Resources/Fonts` (with upstream LICENSE).
+- Downloaded official Open Sans static TTFs (Regular/Medium/SemiBold/Bold) from googlefonts/opensans into `Sources/FirestoneUIPrototype/Resources/Fonts` (with upstream OFL.txt).
 - `FSFonts.registerAll()` registers them with CoreText at app start (before self-test). `FSFonts.isAvailable()` checked in self-test -> PASS.
 - `FSFont.ui(size, weight)` maps regular/medium/semibold/bold to OpenSans-* and replaces all text `.font(.system(...))` calls across the app (223 text style calls). SF Symbols (Image(systemName:)) left system-sized.
 - ShellView sets `.font(FSFont.ui(13))` as default for views without explicit fonts.
