@@ -95,3 +95,43 @@ enum MockArenaHighWinData {
         .init(id: "d29", name: "Wildfire", cost: 1), .init(id: "d30", name: "Shooting Star", cost: 1)
     ]
 }
+
+struct ArenaDraftPickChoice: Hashable {
+    let cost: Int
+    let name: String
+}
+
+struct ArenaDraftPickRow: Identifiable, Hashable {
+    let id: Int
+    let picks: [ArenaDraftPickChoice]
+    let chosen: Int
+}
+
+enum ArenaDraftPickData {
+    private static func c(_ cost: Int, _ name: String) -> ArenaDraftPickChoice { .init(cost: cost, name: name) }
+    static let rows: [ArenaDraftPickRow] = [
+        .init(id: 1, picks: [c(10, "The Galactic Projection Orb"), c(4, "Orion, Mansion Manager"), c(2, "Astromancer Solarian")], chosen: 0),
+        .init(id: 2, picks: [c(5, "Burrow Buster"), c(1, "Babbling Book"), c(4, "Silvermoon Armorer")], chosen: 0),
+        .init(id: 3, picks: [c(4, "Cold Case"), c(4, "Reckless Apprentice"), c(3, "Vulpera Scoundrel")], chosen: 1),
+        .init(id: 4, picks: [c(2, "Shimmering Tempest"), c(10, "Sunset Volley"), c(6, "Blastmage Miner")], chosen: 2),
+        .init(id: 5, picks: [c(8, "Twin Tyrant"), c(7, "Animated Avalanche"), c(1, "Synthesize")], chosen: 0),
+        .init(id: 6, picks: [c(5, "Warsong Grunt"), c(6, "Chaos Creation"), c(10, "Sunset Volley")], chosen: 2),
+        .init(id: 7, picks: [c(2, "Arcanologist"), c(1, "Armor Vendor"), c(3, "Direwolf Commander")], chosen: 0),
+        .init(id: 8, picks: [c(3, "Flame Ward"), c(4, "Triplewick Trickster"), c(3, "Messmaker")], chosen: 0),
+        .init(id: 9, picks: [c(3, "Pyromaniac"), c(1, "Scarab Keychain"), c(1, "Tour Guide")], chosen: 1),
+        .init(id: 10, picks: [c(4, "Triplewick Trickster"), c(6, "Chaos Creation"), c(1, "Beaming Sidekick")], chosen: 0),
+        .init(id: 11, picks: [c(1, "Babbling Book"), c(1, "Guardian Augmerchant"), c(1, "Shivering Sorceress")], chosen: 2),
+        .init(id: 12, picks: [c(1, "Tour Guide"), c(4, "Caricature Artist"), c(3, "Arcane Intellect")], chosen: 1),
+        .init(id: 13, picks: [c(10, "Sunset Volley"), c(5, "Star Power"), c(3, "Flame Ward")], chosen: 1),
+        .init(id: 14, picks: [c(2, "Aqua Archivist"), c(1, "Babbling Book"), c(8, "Arcane Defenders")], chosen: 2),
+        .init(id: 15, picks: [c(5, "Rotten Applebaum"), c(3, "Flamewaker"), c(3, "Arcane Intellect")], chosen: 1),
+        .init(id: 16, picks: [c(5, "Cobalt Spellkin"), c(1, "Shooting Star"), c(5, "Night Elf Huntress")], chosen: 1),
+        .init(id: 17, picks: [c(3, "Ice Barrier"), c(5, "Spammy Arcanist"), c(3, "Ogre-Gang Outlaw")], chosen: 1),
+        .init(id: 18, picks: [c(2, "Haunted Creeper"), c(7, "Containment Unit"), c(1, "Synthesize")], chosen: 2),
+        .init(id: 19, picks: [c(3, "Arcane Amplifier"), c(2, "Wild Pyromancer"), c(3, "Arcane Intellect")], chosen: 1),
+        .init(id: 20, picks: [c(1, "Giftwrapped Whelp"), c(3, "Fiddlefire Imp"), c(3, "Ice Barrier")], chosen: 1),
+        .init(id: 21, picks: [c(7, "Animated Avalanche"), c(1, "Jaina's Gift"), c(1, "Wildfire")], chosen: 2),
+        .init(id: 22, picks: [c(2, "Celestial Projectionist"), c(2, "Bloodsail Raider"), c(4, "Unchained Gladiator")], chosen: 0),
+        .init(id: 23, picks: [c(3, "Arcspitter"), c(1, "Peasant"), c(4, "Burrowing Scorpid")], chosen: 0)
+    ]
+}

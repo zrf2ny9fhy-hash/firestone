@@ -174,6 +174,9 @@ private struct DeckDetailView: View {
     @State private var rankFilter = "All ranks"
     @State private var showAsPercent = false
     @State private var useClassIcons = false
+    @State private var hoveredCard: RefCard?
+    @State private var detailCard: RefCard?
+    @State private var pinnedHoverName: String?
 
     private var breakdownRows: [DeckMatchupSample] { deckMatchupSamples.filter { $0.total > 0 } }
     private let manaCurve = [0, 8, 5, 4, 5, 4, 2, 2]
@@ -196,7 +199,14 @@ private struct DeckDetailView: View {
             }
             .padding(.horizontal, 24).padding(.top, 2).padding(.bottom, 24)
         }
-        .task { await refLib.loadIfNeeded() }
+        .task {
+            await refLib.loadIfNeeded()
+            if let i = CommandLine.arguments.firstIndex(of: "--hover-deck-card"), CommandLine.arguments.indices.contains(i + 1) {
+                pinnedHoverName = CommandLine.arguments[i + 1]
+                hoveredCard = refLib.card(named: CommandLine.arguments[i + 1])
+            }
+        }
+        .sheet(item: $detailCard) { MetaCardDetailSheet(card: $0) }
     }
 
     private var header: some View {
@@ -347,9 +357,14 @@ private struct DeckDetailView: View {
                     ScrollView {
                         VStack(spacing: 1) {
                             ForEach(deck.cards) { card in
+                                let ref = refLib.card(named: card.name)
                                 FirestoneDeckCardRow(artID: FirestoneDeckArt.cardID(for: card.name, in: refLib),
                                                      cost: card.cost, name: card.name, count: card.count,
-                                                     isLegendary: card.isLegendary, height: 26)
+                                                     isLegendary: card.isLegendary, rarity: card.rarity, height: 26, onHoverChange: { inside in
+                                    if inside { hoveredCard = ref }
+                                    else if pinnedHoverName == nil && hoveredCard?.id == ref?.id { hoveredCard = nil }
+                                })
+                                .onTapGesture { detailCard = ref }
                             }
                         }
                     }
@@ -359,6 +374,30 @@ private struct DeckDetailView: View {
                 }.frame(height: 480)
             }
         }
+        .overlay(alignment: .topLeading) {
+            if let hoveredCard {
+                HStack(spacing: 4) {
+                    VStack(spacing: 4) {
+                        HearthstoneCardRender(cardID: hoveredCard.id, size: "512x").frame(width: 260)
+                        Text(hoveredCard.name).font(FSFont.ui(13, weight: .semibold)).foregroundStyle(FS.accent)
+                    }
+                    Spacer()
+                }
+                .padding(.leading, 0).padding(.top, deckPreviewTop(for: hoveredCard))
+                .offset(x: -292)
+                .allowsHitTesting(false)
+                .transition(.opacity)
+                .shadow(radius: 20)
+                .zIndex(100)
+            }
+        }
+        .zIndex(50)
+    }
+
+    private func deckPreviewTop(for card: RefCard) -> CGFloat {
+        guard let index = deck.cards.firstIndex(where: { $0.name.caseInsensitiveCompare(card.name) == .orderedSame }) else { return 0 }
+        let center = 24 + CGFloat(index) * 27 + 13
+        return center - (260 * 776 / 512) / 2
     }
 
     private var overallPanel: some View {

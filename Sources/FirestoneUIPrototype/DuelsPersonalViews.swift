@@ -191,7 +191,7 @@ struct DuelsDeckDetailView: View {
                     FSPageScroll {
                         VStack(spacing: 2) {
                             ForEach(backend.deckCards) { card in
-                                FirestoneDeckCardRow(artID: FirestoneDeckArt.cardID(for: card.name, in: refLib), cost: card.cost, name: card.name, count: 1, isLegendary: card.star, height: 34)
+                                FirestoneDeckCardRow(artID: FirestoneDeckArt.cardID(for: card.name, in: refLib), cost: card.cost, name: card.name, count: 1, isLegendary: card.star, rarity: refLib.card(named: card.name)?.rarity, height: 34)
                             }
                         }
                     }

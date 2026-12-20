@@ -210,7 +210,7 @@ private struct MetaDeckDetailView: View {
             ForEach(cards) { card in
                 let ref = refLib.card(named: card.name)
                 Button { detailCard = ref } label: {
-                    FirestoneDeckCardRow(artID: ref?.id, cost: card.cost, name: card.name, count: card.count, isLegendary: card.isLegendary, height: 32)
+                    FirestoneDeckCardRow(artID: ref?.id, cost: card.cost, name: card.name, count: card.count, isLegendary: card.isLegendary, rarity: ref?.rarity, height: 32)
                 }.buttonStyle(.plain).help("Open \(card.name) card details")
             }
         }

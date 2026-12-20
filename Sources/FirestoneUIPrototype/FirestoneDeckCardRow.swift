@@ -1,5 +1,22 @@
 import SwiftUI
 
+func firestoneManaCostBackground(_ rarity: String?) -> Color {
+    switch rarity?.lowercased() {
+    case "rare": return Color(hex: 0x357EE3)
+    case "epic": return Color(hex: 0x6D3E92)
+    case "legendary": return Color(hex: 0xAE7014)
+    case "common": return Color(hex: 0xBFC1C4)
+    default: return Color(hex: 0x303352)
+    }
+}
+
+func firestoneManaCostForeground(_ rarity: String?) -> Color {
+    switch rarity?.lowercased() {
+    case "rare", "epic", "legendary", "common": return Color(hex: 0x07081F)
+    default: return Color(hex: 0x9FB6D7)
+    }
+}
+
 @MainActor
 enum FirestoneDeckArt {
     // Local mock rows keep semantic ids (c1/d1); map the few names whose mock spelling
@@ -63,8 +80,10 @@ struct FirestoneDeckCardRow: View {
     let name: String
     let count: Int
     let isLegendary: Bool
+    var rarity: String? = nil
     var height: CGFloat = 30
     var highlighted: Bool = false
+    var onHoverChange: (Bool) -> Void = { _ in }
     @State private var hovering = false
 
     var body: some View {
@@ -89,8 +108,8 @@ struct FirestoneDeckCardRow: View {
                 }
             }
             HStack(spacing: 0) {
-                Text(verbatim: "\(cost)").font(FSFont.ui(16, weight: .bold)).monospacedDigit().foregroundStyle(Color(hex: 0x9FB6D7))
-                    .frame(width: 30, height: height).background(Color(hex: 0x303352))
+                Text(verbatim: "\(cost)").font(FSFont.ui(16, weight: .bold)).monospacedDigit().foregroundStyle(firestoneManaCostForeground(rarity))
+                    .frame(width: 30, height: height).background(firestoneManaCostBackground(rarity))
                 Text(name).font(FSFont.ui(13)).foregroundStyle(Color(hex: 0xFFE3BA)).lineLimit(1)
                     .shadow(color: .black.opacity(0.85), radius: 0.4, x: 0, y: 0)
                     .padding(.leading, 10)
@@ -106,9 +125,13 @@ struct FirestoneDeckCardRow: View {
         }
         .frame(height: height)
         .clipped()
-        .overlay(Rectangle().stroke(highlighted ? FS.accent : Color.clear, lineWidth: 1))
+        .overlay(Rectangle().stroke(highlighted || hovering ? FS.accent : Color.clear, lineWidth: 1))
+        .shadow(color: hovering ? FS.accent.opacity(0.55) : Color.clear, radius: 5)
         .scaleEffect(hovering ? 1.1 : 1.0)
         .zIndex(hovering ? 9 : 0)
-        .onHover { hovering = $0 }
+        .onHover { inside in
+            hovering = inside
+            onHoverChange(inside)
+        }
     }
 }

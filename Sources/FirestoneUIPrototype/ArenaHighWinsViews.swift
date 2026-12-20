@@ -69,39 +69,86 @@ struct ArenaHighWinsView: View {
     }
 
     private func deckDetail(_ run: ArenaHighWinRun) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Button { backend.closeDeck() } label: {
-                HStack(spacing: 6) { Image(systemName: "chevron.left"); Text("Back to high-win runs") }
-                    .font(FSFont.ui(14)).foregroundStyle(FS.accent)
-            }.buttonStyle(.plain)
-            HStack(spacing: 12) {
-                Text("Run overview").font(FSFont.ui(20, weight: .medium)).foregroundStyle(FS.accent)
-                Spacer()
-                Button("Copy code") { store.flash("Deck code copied to the mock clipboard") }
-                    .buttonStyle(.bordered).controlSize(.small)
-            }
-            HStack(spacing: 12) {
-                Text(run.scoreLabel).font(FSFont.ui(20, weight: .semibold)).monospacedDigit().foregroundStyle(FS.win)
-                Circle().fill(FS.accent).frame(width: 30, height: 30)
-                    .overlay(Text(String(run.heroClass.prefix(1))).font(FSFont.ui(12, weight: .bold)).foregroundStyle(FS.background))
-                Text(run.heroClass).font(FSFont.ui(16)).foregroundStyle(FS.textBright)
-                Spacer()
-                Button("View run") { store.flash("Run timeline is not available for this mock deck") }.buttonStyle(.plain).foregroundStyle(FS.textBright)
-                Image(systemName: "chevron.down").foregroundStyle(FS.text)
-            }
-            .padding(.horizontal, 14).frame(height: 46)
-            .background(FS.surface.opacity(0.5))
+        FSPageScroll {
+            VStack(alignment: .leading, spacing: 10) {
+                Button { backend.closeDeck() } label: {
+                    HStack(spacing: 6) { Image(systemName: "chevron.left"); Text("Back to high-win runs") }
+                        .font(FSFont.ui(14)).foregroundStyle(FS.accent)
+                }.buttonStyle(.plain)
+                HStack(alignment: .top, spacing: 18) {
+                    deckListColumn
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Run overview").font(FSFont.ui(20, weight: .medium)).foregroundStyle(FS.accent)
+                        HStack(spacing: 12) {
+                            Text(run.scoreLabel).font(FSFont.ui(19, weight: .semibold)).monospacedDigit().foregroundStyle(FS.win)
+                            if let img = HeroPortraitStore.image(run.heroClass) {
+                                Image(nsImage: img).resizable().scaledToFit().frame(width: 30, height: 30)
+                            } else {
+                                Circle().fill(FS.accent).frame(width: 30, height: 30)
+                                    .overlay(Text(String(run.heroClass.prefix(1))).font(FSFont.ui(12, weight: .bold)).foregroundStyle(FS.background))
+                            }
+                            Text(run.heroClass).font(FSFont.ui(15)).foregroundStyle(FS.textBright)
+                            Spacer()
+                            Button("View run") { store.flash("Run timeline is not available for this mock deck") }.buttonStyle(.plain).foregroundStyle(FS.textBright)
+                            Image(systemName: "chevron.down").foregroundStyle(FS.text)
+                        }
+                        .padding(.horizontal, 14).frame(height: 42)
+                        .background(FS.surface.opacity(0.5))
+                        Text("Draft picks").font(FSFont.ui(20, weight: .medium)).foregroundStyle(FS.accent).padding(.top, 4)
+                        draftPicksPanel
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }.padding(.bottom, 24)
+        }
+    }
 
-            Text("Deck list · 30 cards").font(FSFont.ui(20, weight: .medium)).foregroundStyle(FS.accent)
-            FSPageScroll {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 4) {
-                    ForEach(groupedDeck) { group in
-                        FirestoneDeckCardRow(artID: FirestoneDeckArt.cardID(for: group.name, in: refLib), cost: group.cost, name: group.name, count: group.count, isLegendary: refLib.card(named: group.name)?.rarity == "Legendary")
+    private var deckListColumn: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack {
+                Button { store.flash("Deck code copied to the mock clipboard") } label: {
+                    HStack(spacing: 4) { Image(systemName: "doc.on.doc"); Text("Copy code") }
+                        .font(FSFont.ui(12)).foregroundStyle(FS.accent)
+                }.buttonStyle(.plain)
+                Spacer()
+            }
+            VStack(spacing: 1) {
+                ForEach(groupedDeck) { group in
+                    FirestoneDeckCardRow(artID: FirestoneDeckArt.cardID(for: group.name, in: refLib), cost: group.cost, name: group.name, count: group.count, isLegendary: refLib.card(named: group.name)?.rarity == "Legendary", rarity: refLib.card(named: group.name)?.rarity, height: 26)
+                }
+            }
+        }.frame(width: 300)
+    }
+
+    private var draftPicksPanel: some View {
+        VStack(spacing: 1) {
+            ForEach(ArenaDraftPickData.rows) { row in
+                HStack(spacing: 6) {
+                    Text("\(row.id)").font(FSFont.ui(12)).foregroundStyle(FS.textDim).frame(width: 24, alignment: .trailing)
+                    ForEach(0..<3, id: \.self) { i in
+                        draftPickCell(row.picks[i], chosen: i == row.chosen)
                     }
-                }.padding(.bottom, 24)
+                }.frame(height: 25)
             }
         }
     }
+
+    private func draftPickCell(_ pick: ArenaDraftPickChoice, chosen: Bool) -> some View {
+        let refRarity = refLib.card(named: pick.name)?.rarity
+        let isLegendary = refRarity == "Legendary"
+        return HStack(spacing: 5) {
+            Text(verbatim: "\(pick.cost)").font(FSFont.ui(12, weight: .bold)).monospacedDigit()
+                .foregroundStyle(firestoneManaCostForeground(refRarity).opacity(chosen ? 1 : 0.55))
+                .frame(width: 24, height: 22)
+                .background(firestoneManaCostBackground(refRarity).opacity(chosen ? 1 : 0.32), in: RoundedRectangle(cornerRadius: 2))
+            Text(pick.name).font(FSFont.ui(12, weight: chosen ? .semibold : .regular))
+                .foregroundStyle(chosen ? FS.textBright : FS.textDim.opacity(0.55)).lineLimit(1)
+            if isLegendary { FirestoneLegendaryStar().frame(width: 10, height: 9) }
+        }
+        .padding(.horizontal, 5).frame(maxWidth: .infinity, minHeight: 23, alignment: .leading)
+        .background(chosen ? FS.accent.opacity(0.18) : Color.clear)
+        .overlay(chosen ? Rectangle().stroke(FS.accent.opacity(0.7), lineWidth: 1) : nil)
+    }
+
     private var groupedDeck: [ArenaHighWinDeckGroup] {
         let groups = Dictionary(grouping: backend.deck, by: { $0.name })
         return groups.map { name, cards in ArenaHighWinDeckGroup(id: name, name: name, cost: cards[0].cost, count: cards.count) }

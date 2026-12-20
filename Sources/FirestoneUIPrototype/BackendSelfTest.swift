@@ -210,6 +210,9 @@ enum BackendSelfTest {
         if arenaHigh.selectedRun?.wins != 12 { failures.append("arena high-win deck detail selection failed") }
         arenaHigh.closeDeck()
         if arenaHigh.deck.count != 30 { failures.append("arena high-win deck expected 30 cards") }
+        if ArenaDraftPickData.rows.count != 23 { failures.append("Arena draft picks expected 23 rows") }
+        if ArenaDraftPickData.rows.contains(where: { $0.picks.count != 3 || !(0..<3).contains($0.chosen) }) { failures.append("Arena draft pick row malformed") }
+        if ArenaDraftPickData.rows[0].chosen != 0 || ArenaDraftPickData.rows[14].chosen != 1 || ArenaDraftPickData.rows[22].chosen != 0 { failures.append("Arena draft chosen indices changed") }
 
         let replays = ReplaysBackend()
         if replays.records.count != 12 { failures.append("expected 12 replays") }

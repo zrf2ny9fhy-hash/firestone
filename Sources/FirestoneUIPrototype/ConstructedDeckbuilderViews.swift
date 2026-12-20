@@ -6,6 +6,7 @@ struct ConstructedDeckbuilderView: View {
     @EnvironmentObject private var library: ReferenceLibraryBackend
     @State private var detailCard: RefCard?
     @State private var leftHoverCard: RefCard?
+    @State private var pinnedHoverName: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -47,6 +48,10 @@ struct ConstructedDeckbuilderView: View {
             backend.configure(with: library.cards)
             if let i = CommandLine.arguments.firstIndex(of: "--hero-class"), CommandLine.arguments.indices.contains(i + 1) {
                 backend.selectHeroClass(CommandLine.arguments[i + 1])
+            }
+            if let i = CommandLine.arguments.firstIndex(of: "--hover-deck-card"), CommandLine.arguments.indices.contains(i + 1) {
+                pinnedHoverName = CommandLine.arguments[i + 1]
+                leftHoverCard = library.card(named: CommandLine.arguments[i + 1])
             }
         }
         .sheet(item: $detailCard) { MetaCardDetailSheet(card: $0) }
@@ -153,13 +158,13 @@ struct ConstructedDeckbuilderView: View {
         guard let leftHoverCard, let index = backend.selectedCards.firstIndex(where: { $0.card.id == leftHoverCard.id }) else { return 0 }
         let rowCenterY: CGFloat = 40 + CGFloat(index) * 38 + 18
         let previewHeight: CGFloat = 300 * 776 / 512 + 22
-        return max(0, min(rowCenterY - previewHeight / 2, 300))
+        return rowCenterY - previewHeight / 2
     }
 
     private func selectedRow(_ card: RefCard, count: Int) -> some View {
         FirestoneDeckCardRow(artID: FirestoneDeckArt.cardID(for: card.name, in: library),
                              cost: card.cost ?? 0, name: card.name, count: count,
-                             isLegendary: card.rarity == "Legendary", height: 36,
+                             isLegendary: card.rarity == "Legendary", rarity: card.rarity, height: 36,
                              highlighted: leftHoverCard?.id == card.id)
             .contentShape(Rectangle())
             .onTapGesture {
@@ -168,7 +173,7 @@ struct ConstructedDeckbuilderView: View {
             }
             .onHover { inside in
                 if inside { leftHoverCard = card }
-                else if leftHoverCard?.id == card.id { leftHoverCard = nil }
+                else if pinnedHoverName == nil && leftHoverCard?.id == card.id { leftHoverCard = nil }
             }
             .contextMenu { Button("View card details") { detailCard = card } }
             .help("Click to remove one · hover to preview")
