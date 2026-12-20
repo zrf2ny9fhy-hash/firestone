@@ -829,7 +829,7 @@ private struct TrackerBattleView: View {
     }
 }
 
-private struct TrackerColumnView: View {
+struct TrackerColumnView: View {
     @EnvironmentObject private var refLib: ReferenceLibraryBackend
     let side: TrackerSideSeed
     let isPlayer: Bool

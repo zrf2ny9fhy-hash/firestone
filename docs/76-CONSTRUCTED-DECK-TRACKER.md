@@ -138,3 +138,10 @@ swift run FirestoneUIPrototype --backend-self-test
 - Visible entry on Choose Your Deck: `Deck Select preview · Standard / Legend · Hearthstone ladder screen` button.
 - `HearthstonePresence.isRunning()` probe: on startup in Tracker (no explicit --tracker-phase) if Hearthstone is running, auto-switch from chooseDeck to deckSelect. First-pass window/process trigger only — screen-content OCR not yet implemented.
 - Cause of prior no-reaction: the 143 build had not been installed (only swift build); install-app.sh now applied.
+
+
+## Live overlay shares the Tracker tab battle column (2026-12-20)
+- Root cause of UI mismatch: LiveOverlay.swift had its own hand-written column markup/style (flame header + compact/x + old zone UI).
+- liveColumn now constructs the same TrackerSideSeed and renders the exact same TrackerColumnView used by the Tracker tab battle view (TrackerWindowBar, identity row, zone blocks, hover/detail callbacks).
+- LiveWidget.column switches to liveColumn for gameplay battle; lobby/mulligan still uses legacyColumn.
+- Overlay detail uses liveColumn hover -> same TrackerCardDetailOverlay via model.showDetail.

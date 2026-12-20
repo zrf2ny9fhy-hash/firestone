@@ -19,6 +19,7 @@ final class LiveOverlay: ObservableObject {
     @Published var record: TrackerStatRecord?
     private var activeKey = ""
     private var liveDeck: DeckSummary?
+    var liveSummary: DeckSummary? { liveDeck }
     private var confirmed = false
     @Published var enabled = true
     @Published var locked = false
@@ -370,7 +371,39 @@ struct LiveWidget: View {
             }.onEnded { _ in dragStart = nil }
     }
 
-    private var column: some View {
+    @ViewBuilder private var column: some View {
+        if !lobby, let player { liveColumn(player) } else { legacyColumn }
+    }
+
+    private func liveColumn(_ player: Int) -> some View {
+        let side = TrackerSideSeed(
+            handCount: match.cards(player,"HAND").count,
+            deckCount: match.cards(player,"DECK").count,
+            matchupLabel: nil, matchupWinRate: nil, matchupWins: nil, matchupLosses: nil,
+            globalEffects: [], zones: zones)
+        let title = match.displayNames[player] ?? (own ? "Player" : "Opponent")
+        return TrackerColumnView(side: side, isPlayer: own,
+                                 deck: own ? model.liveSummary : nil,
+                                 record: own ? model.record : nil,
+                                 topName: title,
+                                 highlightedNames: highlighted,
+                                 focusRowKey: pinned ?? hovered,
+                                 onHover: { key, _, inside in
+                                     if inside { hovered = key } else if hovered == key { hovered = nil }
+                                 },
+                                 onTap: { key, _ in pinned = pinned == key ? nil : key })
+            .frame(maxHeight: .infinity, alignment: .top)
+            .coordinateSpace(name: "trackerBattle")
+            .onPreferenceChange(TrackerActiveRowMidYKey.self) { y in
+                rowMid = y
+                model.showDetail(slot: slot, mid: y, ref: focused)
+            }
+            .onChange(of: pinned ?? hovered) { _ in model.showDetail(slot: slot, mid: rowMid, ref: focused) }
+            .simultaneousGesture(drag)
+            .simultaneousGesture(TapGesture().onEnded { if hovered == nil { pinned = nil } })
+    }
+
+    private var legacyColumn: some View {
         VStack(spacing:2) {
             HStack {
                 Image(systemName:"flame.fill").foregroundStyle(FS.accent)
