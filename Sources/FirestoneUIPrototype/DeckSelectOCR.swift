@@ -10,6 +10,17 @@ enum DeckSelectOCR {
     private static let lock = NSLock()
     private static var lastRun = Date.distantPast
     private static var inFlight = false
+    private static var permissionRequested = false
+
+    static var hasPermission: Bool { CGPreflightScreenCaptureAccess() }
+
+    /// Ask macOS once per launch for Screen Recording; without this the newly signed app
+    /// never appears as a candidate in the system permission prompt.
+    static func requestPermissionIfNeeded() {
+        guard !CGPreflightScreenCaptureAccess(), !permissionRequested else { return }
+        permissionRequested = true
+        _ = CGRequestScreenCaptureAccess()
+    }
 
     static func debugLog(_ line: String) {
         let url = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/firestone-deckocr.log")

@@ -79,8 +79,10 @@ final class LiveOverlay: ObservableObject {
                 }
                 let area = enabled && !state.phase.isEmpty ? Self.gameRect() : nil
                 present(area, library: library)
+                if enabled, state.scene == "TOURNAMENT" { DeckSelectOCR.requestPermissionIfNeeded() }
                 if enabled, state.scene == "TOURNAMENT", Date().timeIntervalSince(lastDeckOCR) >= 1.0 {
                     lastDeckOCR = Date()
+                    DeckSelectOCR.debugLog("state scene=\(state.scene) selected=\(state.decks.selected?.name ?? "nil") decks=\(state.decks.decks.count) stamp=\(state.decks.selectionStamp)")
                     let known = state.decks.decks.values.map(\.name)
                     Task { @MainActor [weak self] in
                         guard let self, let name = await DeckSelectOCR.selectedDeckName(known: known),
@@ -573,7 +575,14 @@ struct LiveWidget: View {
                 }
                 if !lobby && player == nil { Text("Waiting for player identity").padding(6) }
                 if lobby && model.selected == nil {
-                    Text("Choose a deck above or queue in Hearthstone.").padding(8)
+                    if DeckSelectOCR.hasPermission {
+                        Text("Choose a deck above or queue in Hearthstone.").padding(8)
+                    } else {
+                        VStack(spacing: 6) {
+                            Text("Screen Recording permission is needed to recognise the highlighted deck.").padding(.horizontal, 8)
+                            Button("Request access") { DeckSelectOCR.requestPermissionIfNeeded() }
+                        }.padding(8)
+                    }
                 } else {
                 ScrollView(showsIndicators:false) {
                     VStack(spacing:2) {
