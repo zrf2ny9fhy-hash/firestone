@@ -118,3 +118,5 @@ swift run FirestoneUIPrototype --backend-self-test
 - Battle: `Deck's winrate` uses the recognized `TrackerStatRecord` (60.0% · 9 / 6); fake `vs Mage 56.2% 13/9` row removed and replaced by `Recognized rank · Legend` + Local DB row.
 - New recognition buckets seed at 0-0 instead of copying mock totals; existing buckets keep accumulated records (gradual replacement).
 - Opponent entry-turn badges use red rings; our-side entry-turn markers were removed at user request.
+
+- 2026-12-20: opponent entry-turn badges reverted to previous gray style (#07081F fill, #9FB6D7 border/text) at user request. Player-side markers remain removed.

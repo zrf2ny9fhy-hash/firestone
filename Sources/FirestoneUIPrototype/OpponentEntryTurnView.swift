@@ -33,7 +33,7 @@ struct TrackerOpponentEntryMarkers: View {
     }
 
     private func marker(_ e: TrackerOpponentEntryMarkerSeed, kind: String) -> some View {
-        let ring = Color(hex: 0xFF8B8B) // opponent entry-turn markers only, red
+        let ring = Color(hex: 0x9FB6D7) // previous gray Firestone badge style
         return ZStack {
             Circle().fill(Color(hex: 0x07081F))
             Circle().stroke(ring, lineWidth: 2)

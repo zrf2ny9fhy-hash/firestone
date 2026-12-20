@@ -28,3 +28,5 @@ Then view the screenshot (or crop / OCR) to check numbers: hand 1,2,2 at the bot
 3. Locate hand cards: re-use Firestone's `opponent-card-infos.buildHandAdjustment()` count→(left,top) offsets scaled by viewport (1..10 hand sizes), or detect card corners with Vision rectangles. Current fixture uses the measured static anchors above. Board minions: use slot anchors / detected minion tops (x-centre). Store normalized anchors in JSON so renderer and capturer share the same convention.
 4. After capture: draw, sleep one frame, screenshot via the verification path; check badge centre against anchor (tolerance ≤3 px). If window size/aspect changes, recompute with the scaledToFill formula rather than hard-coding screenshot pixels.
 5. Known limits: card back does not reveal entity; log+tracker history is needed for per-card entry turn. Web/other resolution: calibrate from a fresh screenshot; the normalized anchor stays in 1315×700 board space.
+
+- 2026-12-20: opponent entry-turn badges reverted to previous gray style (#07081F fill, #9FB6D7 border/text) at user request. Player-side markers remain removed.
