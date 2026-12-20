@@ -396,7 +396,7 @@ struct LiveWidget: View {
             matchupLabel: nil, matchupWinRate: nil, matchupWins: nil, matchupLosses: nil,
             globalEffects: [], zones: zones)
         let title: String
-        if let name = match.displayNames[player] { title = name }
+        if let name = match.displayNames[player] { title = own ? name : "Opponent · \(name)" }
         else if own { title = "Player" }
         else if let accountID = match.accountIDs[player] { title = "Opponent · \(accountID)" }
         else { title = "Opponent" }

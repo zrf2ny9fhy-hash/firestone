@@ -104,6 +104,7 @@ struct LiveMatch {
     var startStamp = ""
     var duration: Int?
     var displayNames = [Int:String]()
+    var nameCandidates = Set<String>()
     var accountIDs = [Int:String]()
     var classes = [Int:String]()
     var startDate: Date?
@@ -151,6 +152,20 @@ struct LiveMatch {
         number(s, " id=") ?? number(s, "Entity=")
     }
 
+    /// The real opponent BattleTag is exposed through named player entities even when
+    /// PlayerName=UNKNOWN HUMAN PLAYER. My name is already in displayNames[me], so the
+    /// other candidate is the opponent.
+    private mutating func reconcileOpponentName() {
+        guard let me else { return }
+        for token in nameCandidates {
+            let bare = token.components(separatedBy: "#")[0]
+            if bare != displayNames[me] {
+                displayNames[3-me] = token
+                return
+            }
+        }
+    }
+
     mutating func consume(_ line: String) {
         if let r = line.range(of: "GameState.DebugPrintGame() - ") {
             let s = line[r.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
@@ -166,10 +181,19 @@ struct LiveMatch {
                 if masked.count == 1 && (id == 1 || id == 2) { me = 3-id }
                 else { me = nil }
             }
+            reconcileOpponentName()
             return
         }
         guard let r = line.range(of: "GameState.DebugPrintPower() - ") else { return }
         let s = line[r.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
+        // Hearthstone masks PlayerName in DebugPrintGame as UNKNOWN HUMAN PLAYER, but the
+        // player entity is still named in TAG_CHANGE/BLOCK_START lines (e.g. Entity=屁屁灰#5727).
+        if let e = s.range(of: "Entity=") {
+            let token = String(s[e.upperBound...].prefix { $0 != " " })
+            if token.contains("#"), !token.hasPrefix("["), !token.hasPrefix("UNKNOWN") {
+                if nameCandidates.insert(token).inserted { reconcileOpponentName() }
+            }
+        }
         if s == "CREATE_GAME" {
             let next = serial + 1
             let previous = startStamp
