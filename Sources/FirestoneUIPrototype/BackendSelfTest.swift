@@ -288,6 +288,21 @@ enum BackendSelfTest {
         if duelTreasures.filteredRows.contains(where: { $0.runs < 5000 }) { failures.append("Duels treasure hide low data failed") }
         duelTreasures.hideLowData = false
 
+        let duelHigh = DuelsHighWinsBackend()
+        if duelHigh.decks.count != 13 { failures.append("expected 13 Duels high-win decks") }
+        if duelHigh.decks.first?.rating != 4318 { failures.append("Duels high-win first rating changed") }
+        if duelHigh.matches.count != 14 { failures.append("expected 14 Duels high-win matches") }
+        if duelHigh.cards.count != 15 { failures.append("expected 15 Duels high-win cards") }
+        duelHigh.dustFilter = "40"
+        if duelHigh.filteredDecks.count != 3 { failures.append("Duels high-win dust 40 filter expected 3") }
+        duelHigh.dustFilter = "All dusts"
+        duelHigh.query = "Rogue"
+        if duelHigh.filteredDecks.count != 13 { failures.append("Duels high-win Rogue search failed") }
+        duelHigh.query = ""
+        duelHigh.open(duelHigh.decks[0])
+        if duelHigh.selectedDeck?.score != "12-2" { failures.append("Duels high-win detail selection failed") }
+        duelHigh.closeDeck()
+
         if !failures.isEmpty {
             for failure in failures { print("FAIL: \(failure)") }
             return false
@@ -317,6 +332,7 @@ enum BackendSelfTest {
         print("duels leaderboard=15; heroes=9; tiers=2; hero filter=1; hide low data ok")
         print("duels runs=7, groups=4, Paladin=3; decks=20, Warrior=2; detail cards=18")
         print("duels treasures=8; tiers=2; first Shadowcasting 101; hide low data ok")
+        print("duels high-wins=13; matches=14; cards=15; dust40=3; detail select ok")
         return true
     }
 }
