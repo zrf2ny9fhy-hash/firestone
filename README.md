@@ -8,6 +8,6 @@ Current phase: UI audit. See:
 - [149-item image index](docs/02-IMAGE-INDEX.csv)
 - [22-module overview](docs/reference/module-overview.png)
 
-No application code yet. Old HDTracker repo remains clean at 0.6.35.
+Status: UI-only v0.1 app runs. Build with `./build-app.sh` and open `dist/Firestone.app` (display name **Firestone**). Old HDTracker repo remains clean at 0.6.35.
 
 Source assets: user-supplied Firestone UI gallery/spec and a local Firestone frontend source snapshot. No LICENSE found for the source snapshot; do not publish copied original SVG/brand assets until authorization is established.

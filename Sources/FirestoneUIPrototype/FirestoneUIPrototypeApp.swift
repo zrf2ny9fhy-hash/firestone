@@ -10,7 +10,7 @@ struct FirestoneUIPrototypeApp: App {
     }
 
     var body: some Scene {
-        WindowGroup("Firestone UI Prototype") {
+        WindowGroup("Firestone") {
             ShellView()
                 .environmentObject(store)
                 .frame(minWidth: 980, minHeight: 680)

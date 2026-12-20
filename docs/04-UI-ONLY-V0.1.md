@@ -36,3 +36,12 @@ swift run FirestoneUIPrototype --section profile --tab match-stats
 - 修复 1：TopTabs 改为水平 ScrollView + 右侧固定 share/settings。
 - 修复 2：按 16.12.8 截图把顶部 tabs 收敛为 9 个（Your stats / Heroes / Quests / Trinkets / Rating / Records Broken / Perfect Games / Leaderboards / Simulator）；额外源码类目留在 route matrix。
 - 结果：`03-battlegrounds-fixed.png` 里 9 tabs、右侧按钮、badge、列表均可见；`swift build` 通过。
+
+## Firestone 命名与图标
+
+- Window 标题从 “Firestone UI Prototype” 改为 **Firestone**。
+- 新增真实 app bundle：`dist/Firestone.app`（`build-app.sh` 构建），`CFBundleName` / `CFBundleDisplayName` = **Firestone**，`CFBundleIdentifier` = `com.firestone.ui-prototype`，short version 0.1.0 / build 1。
+- AppIcon：用原版 `firestone_logo_no_text.svg` 火焰（fill 固定 #FFB948）生成 1024 暖底圆角图标 → `AppIcon.icns`。
+- 资源加载：.app 中优先从 `Bundle.main.resourceURL` 找 SVG，找不到才回退 `Bundle.module`；资源 bundle 仅放 `Contents/Resources`（放 app 根目录会破坏 codesign）。
+- 验证：`codesign --verify --deep --strict` 通过；运行进程名 Firestone；菜单栏应用名 Firestone；原版 SVG 图标在 bundle 中仍加载。截图 `04-Firestone-app-profile.png`。
+- 如何运行：`./build-app.sh` 然后 `open dist/Firestone.app`。

@@ -31,12 +31,14 @@ enum FS {
 enum FSIconStore {
     private static let index: [String: URL] = {
         var result: [String: URL] = [:]
-        let root = Bundle.module.resourceURL
-        if let root, let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) {
+        func collect(from root: URL) {
+            guard let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) else { return }
             for case let url as URL in enumerator where url.pathExtension.lowercased() == "svg" {
                 result[url.deletingPathExtension().lastPathComponent] = url
             }
         }
+        if let resourceRoot = Bundle.main.resourceURL { collect(from: resourceRoot) }
+        if result.isEmpty { collect(from: Bundle.module.resourceURL!) }
         return result
     }()
 
