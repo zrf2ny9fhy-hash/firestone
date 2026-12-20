@@ -238,6 +238,18 @@ enum BackendSelfTest {
         if !achievements.pinnedIDs.contains("a1") { failures.append("achievement pin toggle failed") }
         achievements.openCategory(achievements.categories[4])
         if achievements.selectedCategory.title != "Deckbuilding" { failures.append("achievement category selection failed") }
+        if achievements.filteredAchievements.count != 4 { failures.append("Deckbuilding should show its own 4 achievements, got \(achievements.filteredAchievements.count)") }
+        if !achievements.listPath.contains("Deckbuilding") || achievements.listTotal != 95 { failures.append("Deckbuilding list path/progress not category specific") }
+        achievements.openCategory(achievements.categories[8])
+        if achievements.selectedSubcategoryTitle != "Amazing Plays" { failures.append("Tombs of Terror should open Amazing Plays") }
+        if achievements.listCompleted != 2 || achievements.listTotal != 20 || achievements.filteredAchievements.count != 5 { failures.append("Tombs Amazing Plays list expected 2/20 and 5 rows") }
+        achievements.filter = "Completed"
+        if achievements.filteredAchievements.count != 2 { failures.append("Tombs Amazing Plays completed filter expected 2") }
+        achievements.filter = "All achievements"
+        achievements.selectSubcategory("bosses")
+        if achievements.listCompleted != 99 || achievements.listTotal != 146 || !achievements.listPath.contains("Bosses") || achievements.filteredAchievements.count != 3 { failures.append("Tombs Bosses list expected 99/146 and 3 rows") }
+        achievements.openCategory(achievements.categories[1])
+        if achievements.listPath != "Global › Achievements" || achievements.listTotal != 39 || achievements.filteredAchievements.count != 4 { failures.append("Global generic category list did not change") }
 
         let tavern = TavernBrawlMetaBackend()
         if tavern.entries.count != 11 { failures.append("expected 11 Tavern Brawl classes") }
@@ -431,7 +443,7 @@ enum BackendSelfTest {
         print("arena card stats rows=20; default first=Drilly; Rheastrasza search=1; 6+ sort ok")
         print("arena high-win runs=12; 12+=6; Mage=1; deck=30; detail toggle ok")
         print("replays=12; groups=2; Arena=5; Americas=2; selected Zochi; timeline ok")
-        print("achievements categories=13; rows=6; completed=1; pin toggle ok")
+        print("achievements categories=13; per-category lists; Tombs 2/20 -> 99/146; pin toggle ok")
         print("tavern brawl entries=11; top=58.6; games=31000; deck codes ok")
         print("streams=5; viewers=4022; first=RduLIVE; last title ok")
         print("mercenaries rows=9; search=1; missing=1; fully max=1; team=1")

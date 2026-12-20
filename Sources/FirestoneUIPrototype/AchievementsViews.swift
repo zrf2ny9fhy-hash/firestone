@@ -90,6 +90,19 @@ struct AchievementsListView: View {
                 HStack(spacing: 6) { Image(systemName: "chevron.left"); Text(backend.listPath) }
                     .font(FSFont.ui(22, weight: .medium)).foregroundStyle(FS.accent)
             }.buttonStyle(.plain)
+            if backend.subcategoryOptions.count > 1 {
+                HStack(spacing: 8) {
+                    ForEach(backend.subcategoryOptions) { sub in
+                        Button { backend.selectSubcategory(sub.id) } label: {
+                            Text(sub.title).font(FSFont.ui(14, weight: .medium))
+                                .foregroundStyle(backend.selectedSubcategoryTitle == sub.title ? FS.background : FS.accent)
+                                .padding(.horizontal, 12).frame(height: 28)
+                                .background(backend.selectedSubcategoryTitle == sub.title ? FS.accent : FS.surface.opacity(0.55), in: RoundedRectangle(cornerRadius: 3))
+                                .overlay(RoundedRectangle(cornerRadius: 3).stroke(FS.line.opacity(0.9), lineWidth: 1))
+                        }.buttonStyle(.plain)
+                    }
+                }
+            }
             HStack {
                 FSFilterMenu(selection: $backend.filter, options: backend.filterOptions, width: 190)
                 Spacer()

@@ -157,7 +157,11 @@ struct ConstructedDeckbuilderView: View {
                     .frame(width: 30, height: 34).background(card.cost == 0 ? FS.accent : Color(hex: 0x4c78a8))
                 Text(card.name).font(FSFont.ui(15, weight: .medium)).foregroundStyle(FS.textBright).lineLimit(1).padding(.leading, 8)
                 Spacer(minLength: 4)
-                Text("×\(count)").font(FSFont.ui(14, weight: .bold)).monospacedDigit().foregroundStyle(FS.accent)
+                if card.rarity == "Legendary" {
+                    Image(systemName: "star.fill").font(.system(size: 14, weight: .bold)).foregroundStyle(FS.accent).frame(width: 22, height: 22)
+                } else {
+                    Text("×\(count)").font(FSFont.ui(14, weight: .bold)).monospacedDigit().foregroundStyle(FS.accent)
+                }
             }.padding(.trailing, 5)
         }
         .frame(height: 36).clipShape(RoundedRectangle(cornerRadius: 2))
@@ -183,8 +187,13 @@ struct ConstructedDeckbuilderView: View {
             HearthstoneCardRender(cardID: card.id)
                 .opacity(atLimit ? 1.0 : 0.86)
             if count > 0 {
-                Text("×\(count)").font(FSFont.ui(13, weight: .bold)).foregroundStyle(FS.background).padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(FS.accent, in: Capsule()).padding(4)
+                if card.rarity == "Legendary" {
+                    Image(systemName: "star.fill").font(.system(size: 12, weight: .bold)).foregroundStyle(FS.background)
+                        .frame(width: 24, height: 22).background(FS.accent, in: Capsule()).padding(4)
+                } else {
+                    Text("×\(count)").font(FSFont.ui(13, weight: .bold)).foregroundStyle(FS.background).padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(FS.accent, in: Capsule()).padding(4)
+                }
             }
         }
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(count > 0 ? FS.accent : FS.line.opacity(0.45), lineWidth: count > 0 ? 2 : 1))

@@ -215,8 +215,11 @@ private struct MetaDeckDetailView: View {
                         Text("\(card.cost)").font(FSFont.ui(12, weight: .bold)).monospacedDigit().frame(width: 20, alignment: .trailing).foregroundStyle(FS.accent)
                         Text(card.name).font(FSFont.ui(13)).foregroundStyle(FS.textBright).lineLimit(1)
                         Spacer()
-                        if card.isLegendary { Text("★").foregroundStyle(FS.accent) }
-                        Text("×\(card.count)").font(FSFont.ui(12, weight: .semibold)).monospacedDigit().foregroundStyle(FS.accent)
+                        if card.isLegendary {
+                            Image(systemName: "star.fill").font(.system(size: 12, weight: .semibold)).foregroundStyle(FS.accent)
+                        } else {
+                            Text("×\(card.count)").font(FSFont.ui(12, weight: .semibold)).monospacedDigit().foregroundStyle(FS.accent)
+                        }
                     }
                     .padding(.horizontal, 6).frame(height: 34)
                     .background(tint.opacity(0.45), in: RoundedRectangle(cornerRadius: 2))

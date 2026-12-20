@@ -20,9 +20,22 @@ struct AchievementItemRow: Identifiable, Hashable {
     let state: String
 }
 
+struct AchievementSubcategory: Identifiable, Hashable {
+    let id: String
+    let title: String
+}
+
+struct AchievementListSection {
+    let path: String
+    let completed: Int
+    let total: Int
+    let items: [AchievementItemRow]
+}
+
 @MainActor
 final class AchievementsBackend: ObservableObject {
     @Published var selectedCategoryID = "hearthstone"
+    @Published var selectedSubcategoryID = ""
     @Published var filter = "All achievements"
     @Published var pinnedIDs: Set<String> = []
     @Published var isLoading = false
@@ -30,23 +43,48 @@ final class AchievementsBackend: ObservableObject {
     let filterOptions = ["All achievements", "In progress", "Completed"]
     let categories: [AchievementCategory] = MockAchievementsData.categories
     let achievements: [AchievementItemRow] = MockAchievementsData.achievements
-    let listPath = "Hearthstone › Gameplay › General › Neutral Keywords"
-    let listCompleted = 42
-    let listTotal = 65
 
     var selectedCategory: AchievementCategory {
         categories.first { $0.id == selectedCategoryID } ?? categories[0]
     }
 
+    var subcategoryOptions: [AchievementSubcategory] {
+        MockAchievementsData.subcategories(for: selectedCategoryID)
+    }
+
+    var selectedSubcategoryTitle: String {
+        subcategoryOptions.first { $0.id == selectedSubcategoryID }?.title
+            ?? subcategoryOptions.first?.title
+            ?? "Achievements"
+    }
+
+    var activeSection: AchievementListSection {
+        MockAchievementsData.section(for: selectedCategoryID, subcategoryID: selectedSubcategoryID)
+    }
+
+    var listPath: String { activeSection.path }
+    var listCompleted: Int { activeSection.completed }
+    var listTotal: Int { activeSection.total }
+
     var filteredAchievements: [AchievementItemRow] {
+        let base = activeSection.items
         switch filter {
-        case "In progress": achievements.filter { $0.state == "In progress" }
-        case "Completed": achievements.filter { $0.state == "Completed" }
-        default: achievements
+        case "In progress": return base.filter { $0.state == "In progress" }
+        case "Completed": return base.filter { $0.state == "Completed" }
+        default: return base
         }
     }
 
-    func openCategory(_ category: AchievementCategory) { selectedCategoryID = category.id }
+    func openCategory(_ category: AchievementCategory) {
+        selectedCategoryID = category.id
+        selectedSubcategoryID = MockAchievementsData.subcategories(for: category.id).first?.id ?? ""
+    }
+
+    func selectSubcategory(_ id: String) {
+        guard subcategoryOptions.contains(where: { $0.id == id }) else { return }
+        selectedSubcategoryID = id
+    }
+
     func togglePin(_ id: String) {
         if pinnedIDs.contains(id) { pinnedIDs.remove(id) } else { pinnedIDs.insert(id) }
     }
@@ -84,4 +122,47 @@ enum MockAchievementsData {
         .init(id: "a5", title: "FOR THE ACHIEVEMENT!!!", detail: "Play 15000 cards with Battlecry. (8406 already done)", filledTiers: 5, totalTiers: 5, state: "Completed"),
         .init(id: "a6", title: "Finley's Thesis", detail: "Discover 10000 cards. (3907 already done)", filledTiers: 4, totalTiers: 5, state: "In progress")
     ]
+
+    static let tombsAmazingPlays: [AchievementItemRow] = [
+        .init(id: "tt-amazing-kzrath", title: "Unstoppable - K'zrath, Plague Lord of Madness", detail: "You defeated K'zrath, Plague Lord of Madness in a single encounter", filledTiers: 0, totalTiers: 2, state: "In progress"),
+        .init(id: "tt-amazing-tekahn", title: "Unstoppable - Tekahn, Plague Lord of Flame", detail: "You defeated Tekahn, Plague Lord of Flame in a single encounter", filledTiers: 0, totalTiers: 2, state: "In progress"),
+        .init(id: "tt-amazing-vesh", title: "Unstoppable - Vesh, Plague Lord of Murlocs", detail: "You defeated Vesh, Plague Lord of Murlocs in a single encounter", filledTiers: 0, totalTiers: 2, state: "In progress"),
+        .init(id: "tt-amazing-xatma", title: "Unstoppable - Xatma, Plague Lord of Death", detail: "You defeated Xatma, Plague Lord of Death in a single encounter (Heroic)", filledTiers: 1, totalTiers: 2, state: "Completed"),
+        .init(id: "tt-amazing-tinyfins", title: "Tinyfins Invasion", detail: "Get a board full of Murloc Tinyfins in a Tombs of Terrors game", filledTiers: 1, totalTiers: 1, state: "Completed")
+    ]
+
+    static let tombsBosses: [AchievementItemRow] = [
+        .init(id: "tt-boss-ammunae", title: "Ammunae", detail: "You met Ammunae", filledTiers: 0, totalTiers: 2, state: "In progress"),
+        .init(id: "tt-boss-battrund", title: "Battrund", detail: "You defeated Battrund", filledTiers: 1, totalTiers: 2, state: "Completed"),
+        .init(id: "tt-boss-craz", title: "Craz", detail: "You met Craz", filledTiers: 0, totalTiers: 2, state: "In progress")
+    ]
+
+    static func subcategories(for categoryID: String) -> [AchievementSubcategory] {
+        guard categoryID == "tombs-terror" else { return [] }
+        return [.init(id: "amazing-plays", title: "Amazing Plays"), .init(id: "bosses", title: "Bosses")]
+    }
+
+    static func section(for categoryID: String, subcategoryID: String = "") -> AchievementListSection {
+        if categoryID == "tombs-terror" {
+            if subcategoryID == "bosses" {
+                return AchievementListSection(path: "Tombs of Terror › Bosses", completed: 99, total: 146, items: tombsBosses)
+            }
+            return AchievementListSection(path: "Tombs of Terror › Amazing Plays", completed: 2, total: 20, items: tombsAmazingPlays)
+        }
+        if categoryID == "hearthstone" {
+            return AchievementListSection(path: "Hearthstone › Gameplay › General › Neutral Keywords", completed: 42, total: 65, items: achievements)
+        }
+        let category = categories.first { $0.id == categoryID } ?? categories[0]
+        return AchievementListSection(path: "\(category.title) › Achievements", completed: category.completed, total: category.total, items: genericItems(for: category))
+    }
+
+    private static func genericItems(for category: AchievementCategory) -> [AchievementItemRow] {
+        let title = category.title
+        return [
+            .init(id: "\(category.id)-first", title: "First \(title) Victory", detail: "Win your first \(title) match.", filledTiers: 1, totalTiers: 3, state: "In progress"),
+            .init(id: "\(category.id)-veteran", title: "\(title) Veteran", detail: "Win 25 \(title) matches.", filledTiers: 2, totalTiers: 3, state: "In progress"),
+            .init(id: "\(category.id)-master", title: "\(title) Master", detail: "Win 100 \(title) matches.", filledTiers: 0, totalTiers: 3, state: "In progress"),
+            .init(id: "\(category.id)-completionist", title: "\(title) Completionist", detail: "Complete every \(title) achievement.", filledTiers: 3, totalTiers: 3, state: "Completed")
+        ]
+    }
 }
