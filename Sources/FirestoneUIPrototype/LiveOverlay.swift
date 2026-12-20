@@ -18,6 +18,7 @@ final class LiveOverlay: ObservableObject {
     @Published var previewTotals: TrackerStatTotals?
     @Published var record: TrackerStatRecord?
     private var activeKey = ""
+    private var syncedMyDecksSignature = ""
     private var lastDeckOCR = Date.distantPast
     private var liveDeck: DeckSummary?
     var liveSummary: DeckSummary? { liveDeck }
@@ -26,6 +27,45 @@ final class LiveOverlay: ObservableObject {
     @Published var locked = false
     @Published var dismissID = 0
     private var outside: Any?
+    /// After the plugin recognises the standard decks from Decks.log, mirror them into the
+    /// MyDecks store. The id matches the stats key (`live-<code>`), so the MyDecks page's
+    /// SQLite totals and win/loss counts link up automatically.
+    private func syncRecognizedDecksToMyDecks() {
+        let sources = state.decks.decks.values.filter { !$0.cards.isEmpty }
+        guard !sources.isEmpty else { return }
+        let signature = sources.map(\.code).sorted().joined(separator: "|") + "|\(catalog.count)"
+        guard signature != syncedMyDecksSignature else { return }
+        syncedMyDecksSignature = signature
+        var all = MyDecksStore.shared.loadOrSeed()
+        var changed = false
+        for deck in sources {
+            let id = "live-" + deck.code
+            let cards: [DeckCard] = deck.cards.map { id, count in
+                let c = catalog[id]
+                return DeckCard(id: id, name: c?.name ?? id, cost: c?.cost ?? 0, count: count,
+                                rarity: c?.rarity ?? "", isLegendary: c?.rarity?.uppercased() == "LEGENDARY")
+            }.sorted { ($0.cost, $0.name) < ($1.cost, $1.name) }
+            // Derive the class from the deck's class cards (reference cards carry class arrays).
+            var classCounts: [String: Int] = [:]
+            for (id, n) in deck.cards {
+                for cls in catalog[id]?.classes ?? [] where cls.uppercased() != "NEUTRAL" {
+                    classCounts[cls.uppercased(), default: 0] += n
+                }
+            }
+            let heroClass = classCounts.max { $0.value < $1.value }.map { refClassLabel($0.key) } ?? "Neutral"
+            let summary = DeckSummary(id: id, deckName: deck.name, archetype: "", heroClass: heroClass,
+                                      format: deck.format, rank: "Unknown", totalGames: 0, totalWins: 0,
+                                      daysAgo: 0, usedLabel: "Live", cards: cards, replays: [])
+            if let i = all.firstIndex(where: { $0.id == id }) {
+                if all[i].cards != summary.cards || all[i].deckName != summary.deckName ||
+                    all[i].heroClass != summary.heroClass || all[i].format != summary.format {
+                    all[i] = summary; changed = true
+                }
+            } else { all.insert(summary, at: 0); changed = true }
+        }
+        if changed { MyDecksStore.shared.save(all) }
+    }
+
     @Published var manualCode: String? { didSet { updatePreview() } }
     private func updatePreview() {
         guard state.scene == "TOURNAMENT", let deck = selected else { previewTotals = nil; return }
@@ -76,6 +116,7 @@ final class LiveOverlay: ObservableObject {
                     refreshWidgets()
                     capture(next)       // must run before updatePreview so a finished game's W/L is in the DB
                     updatePreview()
+                    syncRecognizedDecksToMyDecks()
                 }
                 let area = enabled && !state.phase.isEmpty ? Self.gameRect() : nil
                 present(area, library: library)
