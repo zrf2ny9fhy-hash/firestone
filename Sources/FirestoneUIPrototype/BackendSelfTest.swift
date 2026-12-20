@@ -118,6 +118,15 @@ enum BackendSelfTest {
         if rating.displayedPoints.count != 28 { failures.append("BG rating 7-day filter expected 28") }
         rating.timeRange = "Past 30 days"
 
+        let bgCards = BattlegroundsCardsBackend()
+        if bgCards.cards.count != 17 { failures.append("expected 17 BG card rows") }
+        if bgCards.tiers.reduce(0, { $0 + $1.cards.count }) != 17 { failures.append("BG card tier grouping lost rows") }
+        bgCards.query = "Molten"
+        if bgCards.filteredCards.count != 1 { failures.append("BG card search expected 1") }
+        bgCards.query = ""
+        bgCards.sortAscending = true
+        if let first = bgCards.filteredCards.first, let last = bgCards.filteredCards.last, first.impact > last.impact { failures.append("BG card sort failed") }
+
         if !failures.isEmpty {
             for failure in failures { print("FAIL: \(failure)") }
             return false
@@ -131,6 +140,7 @@ enum BackendSelfTest {
         print("bg quests=10; rewards=8; tiers ok; Murder search=2; Tier S first")
         print("bg personal heroes=10; totals=6006/1867; distributions=8")
         print("bg rating points=92; peak>=4500; 7-day filter=28")
+        print("bg cards=17; tier groups=17; Molten search=1; sort ok")
         return true
     }
 }
