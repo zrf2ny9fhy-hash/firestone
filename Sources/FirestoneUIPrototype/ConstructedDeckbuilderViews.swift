@@ -11,7 +11,6 @@ struct ConstructedDeckbuilderView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             header
-            if let message = backend.runeMessage { Text(message).font(FSFont.ui(11)).foregroundStyle(FS.loss) }
             if library.data == nil {
                 ProgressView("Loading all Standard and Wild cards…").frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let err = library.errorMessage {
@@ -67,7 +66,7 @@ struct ConstructedDeckbuilderView: View {
             if backend.heroClass == "Death Knight" {
                 Text("DK runes").font(FSFont.ui(15)).foregroundStyle(FS.text)
                 HStack(spacing: 5) {
-                    ForEach(0..<3, id: \.self) { index in runeButton(index) }
+                    ForEach(0..<3, id: \.self) { index in runeSlot(index) }
                 }
             }
             Spacer()
@@ -80,25 +79,24 @@ struct ConstructedDeckbuilderView: View {
         .zIndex(1000)
     }
 
-    private func runeButton(_ index: Int) -> some View {
-        let name = backend.runes[index]
-        return Button { backend.cycleRune(at: index) } label: {
-            Group {
-                if let art = RuneIconStore.image(name) {
-                    Image(nsImage: art).resizable().interpolation(.high).scaledToFit().frame(width: 30, height: 30)
-                } else {
-                    Text(String(name.prefix(1))).font(FSFont.ui(13, weight: .bold)).foregroundStyle(FS.accent)
-                        .frame(width: 30, height: 30).background(FS.surfaceRaised, in: RoundedRectangle(cornerRadius: 4))
-                }
+    private func runeSlot(_ index: Int) -> some View {
+        let name = backend.displayRunes[index]
+        let artName = name.isEmpty ? "empty" : name
+        return Group {
+            if let art = RuneIconStore.image(artName) {
+                Image(nsImage: art).resizable().interpolation(.high).scaledToFit().frame(width: 30, height: 30)
+            } else {
+                Text(name.isEmpty ? "·" : String(name.prefix(1))).font(FSFont.ui(13, weight: .bold)).foregroundStyle(FS.accent)
+                    .frame(width: 30, height: 30).background(FS.surfaceRaised, in: RoundedRectangle(cornerRadius: 4))
             }
-        }.buttonStyle(.plain).help("\(name) rune — click to cycle Blood / Frost / Unholy")
+        }.help(name.isEmpty ? "Empty rune slot — runes auto-update as you add Death Knight cards" : "\(name) rune requirement from your current deck")
     }
 
     private var toolbar: some View {
         HStack(spacing: 6) {
             Text("Card pool \(backend.availableCount) of \(backend.cardPool.count)").font(FSFont.ui(13, weight: .medium)).foregroundStyle(FS.accent)
             if backend.heroClass == "Death Knight" {
-                Text("· Runes \(backend.runes.joined(separator: " / "))").font(FSFont.ui(11)).foregroundStyle(FS.textDim).lineLimit(1)
+                Text("· Runes \(backend.runes.isEmpty ? "—" : backend.runes.joined(separator: " / "))").font(FSFont.ui(11)).foregroundStyle(FS.textDim).lineLimit(1)
             }
             Spacer(minLength: 4)
             FSFilterMenu(selection: $backend.format, options: backend.formatOptions, width: 88)

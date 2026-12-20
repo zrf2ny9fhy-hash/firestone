@@ -12,8 +12,6 @@ final class ConstructedDeckbuilderBackend: ObservableObject {
     @Published var tribeFilter = "All tribes"
     @Published var costFilter = "All costs"
     @Published var savedMessage: String?
-    @Published var runes: [String] = ["Frost", "Frost", "Blood"]
-    @Published var runeMessage: String?
 
     let maxDeckSize = 30
     let formatOptions = ["Standard", "Wild"]
@@ -49,15 +47,39 @@ final class ConstructedDeckbuilderBackend: ObservableObject {
         heroClass = next
         selected = savedSelectionsByClass[next] ?? [:]
         savedMessage = nil
-        runeMessage = nil
     }
 
+    // Firestone derives the three rune slots from the deck itself, not from a manual
+    // fixed selection: for each rune type take the maximum requirement among selected
+    // cards, then repeat that rune that many times (max 3 total).
     var runeCounts: [String: Int] {
         Dictionary(grouping: runes, by: { $0 }).mapValues { $0.count }
     }
 
-    private func runeKey(_ name: String) -> String {
-        switch name { case "Blood": return "BLOODRUNE"; case "Frost": return "FROSTRUNE"; default: return "UNHOLYRUNE" }
+    var runes: [String] {
+        var maxima: [String: Int] = [:]
+        for entry in selectedCards {
+            for (key, kept) in entry.card.runeCosts ?? [:] {
+                guard let label = runeLabel(forKey: key), kept > 0 else { continue }
+                maxima[label] = max(maxima[label, default: 0], kept)
+            }
+        }
+        let order = ["Frost", "Blood", "Unholy"]
+        return order.flatMap { Array(repeating: $0, count: maxima[$0, default: 0]) }
+    }
+
+    var displayRunes: [String] {
+        let current = runes
+        return current + Array(repeating: "", count: max(0, 3 - current.count))
+    }
+
+    private func runeLabel(forKey key: String) -> String? {
+        switch key {
+        case "FROSTRUNE": return "Frost"
+        case "BLOODRUNE": return "Blood"
+        case "UNHOLYRUNE": return "Unholy"
+        default: return nil
+        }
     }
 
     func runeCostLabel(_ card: RefCard) -> String? {
@@ -72,15 +94,19 @@ final class ConstructedDeckbuilderBackend: ObservableObject {
         return parts.joined(separator: " · ")
     }
 
-    private func runeCompatible(_ card: RefCard, with runeList: [String]) -> Bool {
+    /// Firestone `isCardCompatibleWithRunes` (constructed-deckbuilder-cards.component.ts):
+    /// freeRunes = 3 - dkRunes.length; runesMissing = Σ max(0, required - owned); allowed if
+    /// runesMissing <= freeRunes. Adding a card auto-updates the derived rune set.
+    private func isCardCompatibleWithRunes(_ card: RefCard, with runeList: [String]) -> Bool {
         guard let costs = card.runeCosts, !costs.isEmpty else { return true }
-        let counts = Dictionary(grouping: runeList, by: { $0 }).mapValues { $0.count }
+        let freeRunes = 3 - runeList.count
+        var runesMissing = 0
         for (key, needed) in costs {
-            let label: String
-            switch key { case "FROSTRUNE": label = "Frost"; case "BLOODRUNE": label = "Blood"; case "UNHOLYRUNE": label = "Unholy"; default: continue }
-            if counts[label, default: 0] < needed { return false }
+            guard let label = runeLabel(forKey: key) else { continue }
+            let owned = runeList.filter { $0 == label }.count
+            runesMissing += max(0, needed - owned)
         }
-        return true
+        return runesMissing <= freeRunes
     }
 
     var tribeOptions: [String] {
@@ -106,7 +132,7 @@ final class ConstructedDeckbuilderBackend: ObservableObject {
                 }
             }()
             let queryOK = trimmed.isEmpty || card.name.lowercased().contains(trimmed) || refPlainText(card.text).lowercased().contains(trimmed)
-            let runeOK = heroClass != "Death Knight" || runeCompatible(card, with: runes)
+            let runeOK = heroClass != "Death Knight" || isCardCompatibleWithRunes(card, with: runes)
             return inFormat && classOK && tribeOK && costOK && queryOK && runeOK
         }.sorted { a, b in
             let ca = a.cost ?? 0, cb = b.cost ?? 0
@@ -133,7 +159,7 @@ final class ConstructedDeckbuilderBackend: ObservableObject {
     func add(_ card: RefCard) {
         let current = count(of: card)
         guard current < maxCopies(of: card), canAddMore else { return }
-        if heroClass == "Death Knight" && !runeCompatible(card, with: runes) { return }
+        if heroClass == "Death Knight" && !isCardCompatibleWithRunes(card, with: runes) { return }
         selected[card.id] = current + 1
         savedMessage = nil
     }
@@ -145,25 +171,9 @@ final class ConstructedDeckbuilderBackend: ObservableObject {
         savedMessage = nil
     }
 
-    func cycleRune(at index: Int) {
-        guard heroClass == "Death Knight", runes.indices.contains(index) else { return }
-        let current = runes[index]
-        let next = runeOptions[(runeOptions.firstIndex(of: current) ?? 0) + 1 == runeOptions.count ? 0 : (runeOptions.firstIndex(of: current) ?? 0) + 1]
-        var candidate = runes
-        candidate[index] = next
-        if let blocker = selectedCards.first(where: { !runeCompatible($0.card, with: candidate) }) {
-            runeMessage = "Run e change blocked: \(blocker.card.name) requires \(runeCostLabel(blocker.card) ?? "different runes"). Move the runes to a compatible combination first."
-            return
-        }
-        runes = candidate
-        runeMessage = nil
-        savedMessage = nil
-    }
-
     func clear() {
         selected = [:]
         savedMessage = nil
-        runeMessage = nil
     }
 
     func save() {

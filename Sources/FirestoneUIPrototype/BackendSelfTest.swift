@@ -75,8 +75,8 @@ enum BackendSelfTest {
         if builder.availableCount != 2107 { failures.append("deckbuilder wild Mage+Neutral expected 2107, got \(builder.availableCount)") }
         builder.selectHeroClass("Death Knight")
         if builder.totalCount != 13 { failures.append("returning to Death Knight did not restore 13 selected cards") }
-        builder.cycleRune(at: 2)
-        if builder.runeMessage == nil || builder.runes[2] != "Blood" { failures.append("rune change should be blocked by deck cards requiring Blood") }
+        if builder.runes != ["Frost", "Frost", "Blood"] { failures.append("DK runes should derive from selected cards FFB") }
+        if builder.displayRunes != ["Frost", "Frost", "Blood"] { failures.append("DK display runes FFB expected") }
         builder.tribeFilter = "Beast"
         if builder.filteredCards.isEmpty || !builder.filteredCards.allSatisfy({ ($0.races ?? []).map(refTribeLabel).contains("Beast") }) { failures.append("deckbuilder tribe filter failed") }
         builder.tribeFilter = "All tribes"
@@ -91,11 +91,25 @@ enum BackendSelfTest {
         if builder.totalCount != beforeCount { failures.append("deckbuilder remove failed") }
         builder.clear()
         if builder.totalCount != 0 { failures.append("deckbuilder clear failed") }
-        builder.runes = ["Frost", "Frost", "Frost"]
-        builder.query = "Arcanite Ripper"
-        if !builder.filteredCards.isEmpty { failures.append("FFF runes must hide Blood-requiring Arcanite Ripper") }
-        builder.query = ""
-        builder.runes = ["Frost", "Frost", "Blood"]
+        if !builder.runes.isEmpty { failures.append("cleared DK deck must have no rune requirements") }
+        if builder.displayRunes != ["", "", ""] { failures.append("cleared DK deck should show 3 empty rune slots") }
+        if builder.availableCount != 1885 { failures.append("empty-rune DK wild pool expected 1885, got \(builder.availableCount)") }
+        let horn = builder.cardPool.first(where: { $0.name == "Horn of Winter" })!
+        builder.add(horn)
+        if builder.runes != ["Frost", "Frost"] { failures.append("adding Horn (2 Frost) should auto-update runes to FF, got \(builder.runes)") }
+        let ripper = builder.cardPool.first(where: { $0.name == "Arcanite Ripper" })!
+        builder.add(ripper)
+        if builder.runes != ["Frost", "Frost", "Blood"] { failures.append("adding Arcanite Ripper should auto-update runes to FFB") }
+        let plagueStrike = builder.cardPool.first(where: { $0.name == "Plague Strike" })!
+        builder.add(plagueStrike)
+        if builder.count(of: plagueStrike) != 0 { failures.append("FFB must not allow adding an Unholy card (freeRunes=0)") }
+        if builder.filteredCards.contains(where: { $0.id == plagueStrike.id }) { failures.append("FFB filtered pool must hide Plague Strike") }
+        builder.remove(ripper)
+        if builder.runes != ["Frost", "Frost"] { failures.append("removing Arcanite should free the Blood rune") }
+        builder.add(plagueStrike)
+        if builder.count(of: plagueStrike) != 1 { failures.append("FF deck may add 1 Unholy with the free rune slot") }
+        if builder.runes != ["Frost", "Frost", "Unholy"] { failures.append("adding Plague Strike should auto-update to FFU") }
+        builder.clear()
         builder.format = "Wild"
 
         let meta = ConstructedMetaBackend()
