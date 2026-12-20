@@ -150,7 +150,7 @@
    "zones": [
     {
      "id": "deck",
-     "label": "In deck",
+     "label": "Deck",
      "total": 22,
      "cards": [
       {
@@ -238,7 +238,7 @@
     },
     {
      "id": "bottom",
-     "label": "Bottom of deck",
+     "label": "Bottom",
      "total": 2,
      "cards": [
       {
@@ -252,7 +252,7 @@
     },
     {
      "id": "hand",
-     "label": "In hand",
+     "label": "Hand",
      "total": 7,
      "cards": [
       {
@@ -291,7 +291,7 @@
     {
      "id": "other",
      "label": "Other",
-     "total": 5,
+     "total": 13,
      "cards": [
       {
        "name": "Prismatic Elemental",
@@ -322,15 +322,7 @@
        "cost": 4,
        "count": 1,
        "marker": "gift"
-      }
-     ],
-     "shaded": true
-    },
-    {
-     "id": "gifts",
-     "label": "Other (gifts)",
-     "total": 8,
-     "cards": [
+      },
       {
        "name": "Soulshard Lapidary",
        "cost": 5,
@@ -391,7 +383,7 @@
    "zones": [
     {
      "id": "odeck",
-     "label": "In deck",
+     "label": "Deck",
      "total": 22,
      "cards": [
       {
@@ -404,7 +396,7 @@
     },
     {
      "id": "ohand",
-     "label": "In hand",
+     "label": "Hand",
      "total": 3,
      "cards": [
       {
@@ -414,6 +406,26 @@
       }
      ],
      "shaded": false
+    },
+    {
+     "id": "oboard",
+     "label": "Board",
+     "total": 2,
+     "shaded": false,
+     "cards": [
+      {
+       "name": "Crimson Sigil Runner",
+       "cost": 1,
+       "count": 1,
+       "marker": "gift"
+      },
+      {
+       "name": "Dissolving Ooze",
+       "cost": 3,
+       "count": 1,
+       "marker": "gift"
+      }
+     ]
     },
     {
      "id": "oother",
