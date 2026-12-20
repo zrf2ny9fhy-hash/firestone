@@ -30,7 +30,7 @@ struct ArenaCardStatsView: View {
     }
 
     private var cardTable: some View {
-        ScrollView {
+        FSPageScroll {
             VStack(spacing: 2) {
                 HStack(spacing: 0) {
                     sortHeader("Name", .name, 290, .leading)

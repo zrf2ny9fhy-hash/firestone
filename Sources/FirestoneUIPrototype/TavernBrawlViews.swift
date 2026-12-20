@@ -11,7 +11,7 @@ struct TavernBrawlMetaView: View {
             Text(backend.startedLabel).font(FSFont.ui(20, weight: .medium)).foregroundStyle(FS.text)
             if backend.isLoading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
             else {
-                ScrollView {
+                FSPageScroll {
                     LazyVGrid(columns: columns, spacing: 16) {
                         ForEach(Array(backend.entries.enumerated()), id: \.element.id) { index, entry in
                             card(entry, index: index)

@@ -15,7 +15,7 @@ struct BattlegroundsRatingView: View {
             Text("MMR / Matches").font(FSFont.ui(12)).foregroundStyle(FS.textDim)
             if backend.isLoading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
             else {
-                ScrollView {
+                FSPageScroll {
                     BGMMRChartView(points: backend.displayedPoints, maxRating: backend.maxRating)
                         .frame(height: 660).padding(.bottom, 18)
                 }

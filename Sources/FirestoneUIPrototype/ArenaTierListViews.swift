@@ -19,7 +19,7 @@ struct ArenaTierListView: View {
     }
 
     private var tierList: some View {
-        ScrollView {
+        FSPageScroll {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 0) {
                     Text("Name").frame(width: 360, alignment: .leading)

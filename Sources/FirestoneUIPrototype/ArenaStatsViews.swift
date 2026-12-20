@@ -12,7 +12,7 @@ struct ArenaStatsView: View {
             }
             if backend.isLoading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
             else {
-                ScrollView {
+                FSPageScroll {
                     VStack(alignment: .leading, spacing: 14) {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Leaderboard average").font(FSFont.ui(14, weight: .medium)).foregroundStyle(FS.textBright)

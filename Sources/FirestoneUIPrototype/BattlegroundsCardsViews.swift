@@ -32,7 +32,7 @@ struct BattlegroundsCardsView: View {
     }
 
     private var cardTable: some View {
-        ScrollView {
+        FSPageScroll {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 0) {
                     Text("Card").frame(width: 360, alignment: .leading)

@@ -42,7 +42,7 @@ struct ConstructedStatsView: View {
     }
 
     private var overview: some View {
-        ScrollView {
+        FSPageScroll {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(spacing: 12) {
                     metric("Total games played", "\(backend.totalGames)")
@@ -85,7 +85,7 @@ struct ConstructedStatsView: View {
                 Spacer()
             }.padding(.horizontal, 60).padding(.top, 3)
 
-            ScrollView([.horizontal, .vertical]) {
+            FSPageScroll([.horizontal, .vertical]) {
                 VStack(spacing: 0) {
                     HStack(spacing: 0) {
                         Text("").frame(width: 155)

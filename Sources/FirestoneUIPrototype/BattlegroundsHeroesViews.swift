@@ -37,7 +37,7 @@ struct BattlegroundsHeroesView: View {
     }
 
     private var heroList: some View {
-        ScrollView {
+        FSPageScroll {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text("Hero").frame(width: 290, alignment: .leading)
@@ -128,7 +128,7 @@ private struct BGHeroDetailView: View {
     let onBack: () -> Void
 
     var body: some View {
-        ScrollView {
+        FSPageScroll {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 8) {
                     Button(action: onBack) { Image(systemName: "chevron.left").font(.system(size: 21, weight: .semibold)).foregroundStyle(FS.accent) }.buttonStyle(.plain)

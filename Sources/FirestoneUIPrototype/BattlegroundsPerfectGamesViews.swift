@@ -21,7 +21,7 @@ struct BattlegroundsPerfectGamesView: View {
     }
 
     private var gameList: some View {
-        ScrollView {
+        FSPageScroll {
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(backend.dateGroups, id: \.date) { group in
                     Text(group.date).font(FSFont.ui(18, weight: .medium)).foregroundStyle(FS.accent).padding(.top, 8).padding(.bottom, 4)

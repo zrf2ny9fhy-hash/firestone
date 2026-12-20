@@ -19,7 +19,7 @@ struct ConstructedDeckbuilderView: View {
 
             HStack(alignment: .top, spacing: 18) {
                 sidebar.frame(width: 240)
-                ScrollView {
+                FSPageScroll {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 160, maximum: 190), spacing: 14)], spacing: 14) {
                         ForEach(backend.filteredCards) { card in
                             builderCardTile(card)

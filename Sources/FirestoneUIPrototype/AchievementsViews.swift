@@ -9,7 +9,7 @@ struct AchievementsCategoriesView: View {
             Text("Categories ›").font(FSFont.ui(24, weight: .medium)).foregroundStyle(FS.accent)
             if backend.isLoading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
             else {
-                ScrollView {
+                FSPageScroll {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 5), spacing: 14) {
                         ForEach(backend.categories) { category in
                             categoryCard(category)
@@ -73,7 +73,7 @@ struct AchievementsListView: View {
             }
             if backend.isLoading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
             else {
-                ScrollView {
+                FSPageScroll {
                     VStack(spacing: 10) {
                         ForEach(backend.filteredAchievements) { row in achievementRow(row) }
                         if backend.filteredAchievements.isEmpty { Text("No achievements match this filter.").foregroundStyle(FS.textDim).padding(.top, 60) }

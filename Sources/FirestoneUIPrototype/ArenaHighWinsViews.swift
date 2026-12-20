@@ -23,7 +23,7 @@ struct ArenaHighWinsView: View {
             }
             if backend.isLoading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
             else {
-                ScrollView {
+                FSPageScroll {
                     VStack(alignment: .leading, spacing: 0) {
                         Text(backend.dateGroup).font(FSFont.ui(20, weight: .medium)).foregroundStyle(FS.accent)
                             .padding(.top, 8).padding(.bottom, 8)
@@ -85,7 +85,7 @@ struct ArenaHighWinsView: View {
             .background(FS.surface.opacity(0.5))
 
             Text("Deck list · 30 cards").font(FSFont.ui(20, weight: .medium)).foregroundStyle(FS.accent)
-            ScrollView {
+            FSPageScroll {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 4) {
                     ForEach(backend.deck) { card in
                         HStack(spacing: 10) {

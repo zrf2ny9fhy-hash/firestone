@@ -16,7 +16,7 @@ struct ConstructedRankingView: View {
             if backend.isLoading {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ScrollView {
+                FSPageScroll {
                     VStack(alignment: .leading, spacing: 12) {
                         Text(backend.summaryText).font(FSFont.ui(13)).foregroundStyle(FS.textDim)
                         RankChartView(points: backend.displayedPoints, axisLabels: backend.axisLabels)

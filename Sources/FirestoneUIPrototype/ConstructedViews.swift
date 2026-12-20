@@ -30,7 +30,7 @@ struct ConstructedDecksView: View {
                         .buttonStyle(.borderedProminent).tint(FS.accentDeep)
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ScrollView {
+                FSPageScroll {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 180), spacing: 14)], spacing: 14) {
                         ForEach(backend.filteredDecks) { deck in
                             Button { selectedDeck = deck } label: { DeckSummaryCard(deck: deck) }
@@ -139,7 +139,7 @@ private struct DeckDetailView: View {
     let onBack: () -> Void
 
     var body: some View {
-        ScrollView {
+        FSPageScroll {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 10) {
                     Button(action: onBack) {

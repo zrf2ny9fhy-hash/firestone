@@ -243,7 +243,7 @@ private struct MatchStatsView: View {
     }
 
     var body: some View {
-        ScrollView {
+        FSPageScroll {
             VStack(alignment: .leading, spacing: 20) {
                 HStack(spacing: 14) {
                     ModeCard(title: "Ranked", symbol: "shield.lefthalf.filled", winrate: "54.2%", matches: "2457 - 2077", tint: FS.accent, selected: true)

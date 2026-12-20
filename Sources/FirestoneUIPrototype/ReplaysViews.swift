@@ -15,7 +15,7 @@ struct ReplaysListView: View {
             }
             if backend.isLoading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
             else {
-                ScrollView {
+                FSPageScroll {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(backend.dateGroups, id: \.date) { group in
                             Text(group.date).font(FSFont.ui(17, weight: .medium)).foregroundStyle(FS.accent).padding(.top, 8).padding(.bottom, 5)

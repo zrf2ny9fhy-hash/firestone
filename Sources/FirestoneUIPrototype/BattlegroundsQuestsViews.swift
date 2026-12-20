@@ -37,7 +37,7 @@ struct BattlegroundsQuestsView: View {
     }
 
     private var questTable: some View {
-        ScrollView {
+        FSPageScroll {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text("Quest").frame(width: 430, alignment: .leading)
@@ -70,7 +70,7 @@ struct BattlegroundsQuestsView: View {
     }
 
     private var rewardTable: some View {
-        ScrollView {
+        FSPageScroll {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text("Quest reward").frame(width: 430, alignment: .leading)

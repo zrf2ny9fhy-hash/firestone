@@ -31,7 +31,7 @@ struct ConstructedMetaDecksView: View {
             if backend.isLoading {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ScrollView {
+                FSPageScroll {
                     VStack(spacing: 6) {
                         HStack(spacing: 0) {
                             Text("Class").frame(width: 125, alignment: .leading)
@@ -111,7 +111,7 @@ private struct MetaDeckDetailView: View {
     let onBack: () -> Void
 
     var body: some View {
-        ScrollView {
+        FSPageScroll {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 10) {
                     Button(action: onBack) { Image(systemName: "chevron.left").font(.system(size: 22, weight: .semibold)).foregroundStyle(FS.accent) }.buttonStyle(.plain)

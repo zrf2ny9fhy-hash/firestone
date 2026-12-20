@@ -20,7 +20,7 @@ struct ArenaRunsView: View {
     }
 
     private var runList: some View {
-        ScrollView {
+        FSPageScroll {
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(backend.dateGroups, id: \.date) { group in
                     Text(group.date).font(FSFont.ui(18, weight: .medium)).foregroundStyle(FS.accent).padding(.top, 8)

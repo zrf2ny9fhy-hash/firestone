@@ -15,7 +15,7 @@ struct BattlegroundsYourStatsView: View {
             if backend.isLoading {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ScrollView {
+                FSPageScroll {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack(spacing: 12) {
                             statCard("Highest MMR", "\(backend.highestMmr)")
