@@ -50,6 +50,7 @@ struct ReplaysListView: View {
             Text(record.duration).font(FSFont.ui(13)).monospacedDigit().foregroundStyle(FS.text).frame(width: 90, alignment: .leading)
             Spacer()
             Button("Watch") { watch(record) }.buttonStyle(.plain).font(FSFont.ui(14)).foregroundStyle(FS.textBright)
+                .padding(.trailing, 10)
             Image(systemName: "play.fill").font(.system(size: 10)).foregroundStyle(FS.textBright).frame(width: 28, height: 28)
                 .overlay(RoundedRectangle(cornerRadius: 2).stroke(FS.text.opacity(0.65), lineWidth: 1))
         }

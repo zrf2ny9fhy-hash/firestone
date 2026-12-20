@@ -86,6 +86,7 @@ struct DuelsRunsView: View {
             Text(match.opponent).font(FSFont.ui(15, weight: .medium)).foregroundStyle(FS.textBright).padding(.leading, 9)
             Spacer()
             Button("Watch") { store.flash("Duels replay playback is mock-only") }.buttonStyle(.plain).font(FSFont.ui(14)).foregroundStyle(FS.textBright)
+                .padding(.trailing, 10)
             Image(systemName: "play.fill").font(.system(size: 9)).foregroundStyle(FS.textBright).frame(width: 26, height: 24)
                 .overlay(RoundedRectangle(cornerRadius: 2).stroke(FS.text.opacity(0.6), lineWidth: 1))
         }
@@ -218,7 +219,7 @@ struct DuelsDeckDetailView: View {
                                 if let img = HeroPortraitStore.image(match.opponentClass) { Image(nsImage: img).resizable().scaledToFit().frame(width: 28, height: 28) }
                                 Text(match.opponent).font(FSFont.ui(14, weight: .medium)).foregroundStyle(FS.textBright)
                                 Spacer()
-                                Text("Watch").font(FSFont.ui(13)).foregroundStyle(FS.text)
+                                Text("Watch").font(FSFont.ui(13)).foregroundStyle(FS.text).padding(.trailing, 10)
                                 Image(systemName: "play.fill").font(.system(size: 8)).frame(width: 24, height: 22).overlay(Rectangle().stroke(FS.line, lineWidth: 1))
                             }.padding(.horizontal, 8).frame(height: 38)
                                 .background(LinearGradient(colors: [FS.surface.opacity(0.4), (match.isWin ? FS.win : FS.tabInactive).opacity(0.22)], startPoint: .leading, endPoint: .trailing))

@@ -326,6 +326,22 @@ enum BackendSelfTest {
         duelBuilder.toggle(duelBuilder.cards[14])
         if duelBuilder.selectedIDs.count != 14 || duelBuilder.maxCards != 15 { failures.append("Duels builder remove failed") }
 
+        let collection = CollectionCardsBackend()
+        if collection.sets.count != 44 { failures.append("expected 44 collection sets") }
+        if collection.sets.first?.owned != 1 { failures.append("collection Badlands count changed") }
+        if collection.sets.filter({ $0.isMini }).count < 8 { failures.append("collection mini-set flags missing") }
+        collection.query = "Titans"
+        if collection.filteredSets.isEmpty { failures.append("collection set search Titans empty") }
+        collection.query = ""
+        if let titans = collection.sets.first(where: { $0.id == "titans" }) {
+            collection.openSet(titans)
+            if collection.selectedSetCards.count != 10 { failures.append("Titans detail expected 10 cards") }
+            if let flint = collection.cards.first(where: { $0.id == "flint" }) { collection.openCard(flint) }
+            if collection.selectedCard?.name != "Flint Firearm" { failures.append("collection Flint detail failed") }
+            collection.closeCard(); collection.closeSet()
+        } else { failures.append("collection Titans set missing") }
+        if collection.sets.filter({ $0.complete }).count < 5 { failures.append("collection complete set flags missing") }
+
         if !failures.isEmpty {
             for failure in failures { print("FAIL: \(failure)") }
             return false
@@ -358,6 +374,7 @@ enum BackendSelfTest {
         print("duels high-wins=13; matches=14; cards=15; dust40=3; detail select ok")
         print("duels buckets=8; cards=64; Brain Freeze search=1; class filter ok")
         print("duels deck builder=17 cards, starts 2 (Dispose/Battlefiend), search Blur=1, toggle add/remove ok")
+        print("collection set index=44; mini flags; Titans=10; Flint detail; complete flags ok")
         return true
     }
 }
