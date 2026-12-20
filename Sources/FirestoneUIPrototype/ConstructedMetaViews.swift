@@ -120,6 +120,9 @@ private struct MetaDeckDetailView: View {
     @EnvironmentObject private var refLib: ReferenceLibraryBackend
     @EnvironmentObject private var store: PrototypeStore
     @State private var detailCard: RefCard?
+    @State private var hoveredCard: RefCard?
+    @State private var cardFrames: [String: CGRect] = [:]
+    @State private var pinnedHoverName: String?
 
     var body: some View {
         FSPageScroll {
@@ -179,12 +182,37 @@ private struct MetaDeckDetailView: View {
                     .font(FSFont.ui(11)).foregroundStyle(FS.textDim)
             }
             .padding(.horizontal, 24).padding(.top, 2).padding(.bottom, 24)
+            .coordinateSpace(name: "metaDetail")
+            .onPreferenceChange(MetaCardFrameKey.self) { cardFrames = $0 }
+            .overlay(alignment: .topLeading) { metaHoverPreview }
         }
         .sheet(item: $detailCard) { MetaCardDetailSheet(card: $0) }
         .task {
             await refLib.loadIfNeeded()
             if let i = CommandLine.arguments.firstIndex(of: "--meta-card-detail"), CommandLine.arguments.indices.contains(i + 1) {
                 detailCard = refLib.card(named: CommandLine.arguments[i + 1])
+            }
+            if let i = CommandLine.arguments.firstIndex(of: "--meta-hover-card"), CommandLine.arguments.indices.contains(i + 1) {
+                pinnedHoverName = CommandLine.arguments[i + 1]
+                hoveredCard = refLib.card(named: CommandLine.arguments[i + 1])
+            }
+        }
+    }
+
+    private var metaHoverPreview: some View {
+        GeometryReader { geo in
+            if let hoveredCard, let frame = cardFrames[hoveredCard.name.lowercased()] {
+                let itemHeight: CGFloat = 260 * 776 / 512 + 22
+                let fitsRight = frame.maxX + 22 + 260 <= geo.size.width
+                let x = fitsRight ? frame.maxX + 22 : max(8, frame.minX - 22 - 260)
+                VStack(spacing: 4) {
+                    HearthstoneCardRender(cardID: hoveredCard.id, size: "512x").frame(width: 260)
+                    Text(hoveredCard.name).font(FSFont.ui(13, weight: .semibold)).foregroundStyle(FS.accent)
+                }
+                .frame(width: 260)
+                .offset(x: x, y: frame.midY - itemHeight / 2)
+                .allowsHitTesting(false)
+                .shadow(radius: 20)
             }
         }
     }
@@ -216,10 +244,25 @@ private struct MetaDeckDetailView: View {
             ForEach(cards) { card in
                 let ref = refLib.card(named: card.name)
                 Button { detailCard = ref } label: {
-                    FirestoneDeckCardRow(artID: ref?.id, cost: card.cost, name: card.name, count: card.count, isLegendary: card.isLegendary, rarity: ref?.rarity, height: 32)
+                    FirestoneDeckCardRow(artID: ref?.id, cost: card.cost, name: card.name, count: card.count, isLegendary: card.isLegendary, rarity: ref?.rarity, height: 32, highlighted: pinnedHoverName?.caseInsensitiveCompare(card.name) == .orderedSame, onHoverChange: { inside in
+                        guard pinnedHoverName == nil else { return }
+                        if inside { hoveredCard = ref }
+                        else if hoveredCard?.id == ref?.id { hoveredCard = nil }
+                    })
                 }.buttonStyle(.plain).help("Open \(card.name) card details")
+                .background(GeometryReader { proxy in
+                    Color.clear.preference(key: MetaCardFrameKey.self, value: [card.name.lowercased(): proxy.frame(in: .named("metaDetail"))])
+                })
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+}
+
+
+private struct MetaCardFrameKey: PreferenceKey {
+    static let defaultValue: [String: CGRect] = [:]
+    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
+        value.merge(nextValue(), uniquingKeysWith: { $1 })
     }
 }
