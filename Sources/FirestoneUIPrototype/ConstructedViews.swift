@@ -349,7 +349,7 @@ private struct DeckDetailView: View {
                 }.buttonStyle(.plain)
             }.frame(height: 20)
             if deck.cards.isEmpty {
-                Text("No mock card list has been authored for this deck yet.")
+                Text("No card list recorded for this mock deck.")
                     .font(FSFont.ui(13)).foregroundStyle(FS.textDim)
                     .padding(.vertical, 20)
             } else {

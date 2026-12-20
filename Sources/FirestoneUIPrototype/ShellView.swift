@@ -449,7 +449,7 @@ private struct XPGraphMockView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 Text("XP Graph").font(FSFont.ui(30, weight: .bold)).foregroundStyle(FS.textBright)
-                Text("A UI-only placeholder route. The chart shape is mock data.")
+                Text("Season XP progress by level · sample data")
                     .foregroundStyle(FS.textDim)
                 HStack(alignment: .bottom, spacing: 12) {
                     ForEach(Array([18.0, 28, 24, 37, 46, 43, 58, 63, 70, 72, 69, 80].enumerated()), id: \.offset) { index, value in
