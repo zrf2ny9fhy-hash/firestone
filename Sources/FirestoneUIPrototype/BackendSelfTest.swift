@@ -111,6 +111,13 @@ enum BackendSelfTest {
         if personal.highestMmr != 6006 || personal.matches != 1867 { failures.append("BG personal totals changed") }
         if personal.heroes.contains(where: { $0.games <= 0 || $0.distribution.count != 8 }) { failures.append("BG personal hero rows malformed") }
 
+        let rating = BattlegroundsRatingBackend()
+        if rating.allPoints.count != 92 { failures.append("expected 92 BG rating points") }
+        if (rating.allPoints.max() ?? 0) < 4500 { failures.append("BG rating peak too low") }
+        rating.timeRange = "Past 7 days"
+        if rating.displayedPoints.count != 28 { failures.append("BG rating 7-day filter expected 28") }
+        rating.timeRange = "Past 30 days"
+
         if !failures.isEmpty {
             for failure in failures { print("FAIL: \(failure)") }
             return false
@@ -123,6 +130,7 @@ enum BackendSelfTest {
         print("bg heroes=12; tier groups ok; Tier A filter ok; Beasts filter ok")
         print("bg quests=10; rewards=8; tiers ok; Murder search=2; Tier S first")
         print("bg personal heroes=10; totals=6006/1867; distributions=8")
+        print("bg rating points=92; peak>=4500; 7-day filter=28")
         return true
     }
 }
