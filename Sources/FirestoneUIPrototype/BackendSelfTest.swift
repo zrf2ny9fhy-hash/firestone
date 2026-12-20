@@ -283,7 +283,7 @@ enum BackendSelfTest {
         if profileStats.active.primaryLabel != "Wins" || profileStats.active.rows[1].winrate != "62.6%" { failures.append("Arena mode table did not switch") }
         profileStats.selectMode(.battlegrounds)
         if !profileStats.battlegroundsLoaded || profileStats.displayWinrate(for: .battlegrounds) != "64.5%" || profileStats.displayMatches(for: .battlegrounds) != "1114 - 838" { failures.append("BG mode card did not load 64.5% / 1114 - 838") }
-        if profileStats.active.primaryLabel != "Top 1" || profileStats.active.secondaryLabel != "Top 4" || profileStats.active.rows.count != 13 || profileStats.active.rows[0].name != "Arch-Villain Rafaam" { failures.append("BG mode top-1/top-4 table expected 13 heroes") }
+        if profileStats.active.primaryLabel != "Top 1" || profileStats.active.secondaryLabel != "Top 4" || profileStats.active.rows.count != 15 || profileStats.active.rows[0].name != "Arch-Villain Rafaam" || profileStats.active.rows[13].name != "Master Nguyen" || profileStats.active.rows[14].name != "Edwin VanCleef" { failures.append("BG mode top-1/top-4 table expected 15 heroes incl Master Nguyen/Edwin") }
         profileStats.selectMode(.duels)
         if profileStats.active.rows.count != 12 || profileStats.active.rows[0].name != "Mozaki, Master Duelist" || profileStats.active.primaryLabel != "Wins" { failures.append("Duels mode table did not switch") }
 

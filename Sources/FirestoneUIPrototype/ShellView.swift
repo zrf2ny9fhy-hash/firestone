@@ -280,9 +280,16 @@ private struct ProfileView: View {
 private enum ProfileSortColumn: String { case name, winrate, totalMatches, wins, losses }
 
 private struct MatchStatsView: View {
+    @EnvironmentObject private var refLib: ReferenceLibraryBackend
     @StateObject private var profile = ProfileMatchStatsBackend()
     @State private var sortColumn: ProfileSortColumn? = nil
     @State private var sortAscending = true
+    // Firestone profile-match-stats-columns.scss: 275 / 100 / 150 / 100 / 100 at 1.5x screenshot scale.
+    private let nameWidth: CGFloat = 410
+    private let winrateWidth: CGFloat = 150
+    private let totalWidth: CGFloat = 225
+    private let winsWidth: CGFloat = 150
+    private let lossesWidth: CGFloat = 150
 
     private var sortedRows: [ProfileStatRow] {
         let rows = profile.active.rows
@@ -312,43 +319,44 @@ private struct MatchStatsView: View {
         sortColumn == column ? sortAscending : true
     }
 
+    private var pageBackground: Color { MatchStatsPalette.arenaBackground }
+
     var body: some View {
-        FSPageScroll {
-            VStack(alignment: .leading, spacing: 20) {
-                HStack(spacing: 14) {
-                    ForEach(profile.modes) { mode in
-                        Button {
-                            profile.selectMode(mode.id)
-                            sortColumn = nil
-                            sortAscending = true
-                        } label: {
-                            ModeCard(title: mode.title, symbol: mode.symbol,
-                                     winrate: profile.displayWinrate(for: mode.id),
-                                     matches: profile.displayMatches(for: mode.id),
-                                     tint: tint(for: mode.id),
-                                     foot: profile.displayFoot(for: mode.id),
-                                     selected: profile.selectedMode == mode.id)
-                        }.buttonStyle(.plain)
+        ZStack {
+            pageBackground
+            FSPageScroll {
+                VStack(alignment: .leading, spacing: 20) {
+                    HStack(spacing: 13) {
+                        ForEach(profile.modes) { mode in
+                            Button {
+                                profile.selectMode(mode.id)
+                                sortColumn = nil
+                                sortAscending = true
+                            } label: {
+                                ModeCard(mode: mode.id, title: mode.title, symbol: mode.symbol,
+                                         winrate: profile.displayWinrate(for: mode.id),
+                                         matches: profile.displayMatches(for: mode.id),
+                                         tint: tint(for: mode.id),
+                                         foot: profile.displayFoot(for: mode.id),
+                                         selected: profile.selectedMode == mode.id)
+                            }.buttonStyle(.plain)
+                        }
                     }
-                }
 
-                VStack(spacing: 0) {
-                    tableHeader
-                    ForEach(Array(sortedRows.enumerated()), id: \.element.id) { index, row in
-                        statsRow(row, dark: index % 2 == 0)
+                    VStack(spacing: 5) {
+                        tableHeader
+                        ForEach(Array(sortedRows.enumerated()), id: \.element.id) { _, row in
+                            statsRow(row)
+                        }
                     }
+                    .frame(maxWidth: .infinity, alignment: .center)
                 }
-                .background(FS.surface.opacity(0.42), in: RoundedRectangle(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).stroke(FS.line.opacity(0.7), lineWidth: 1))
-
-                Text("UI-only prototype · sample data from the Firestone Match stats reference screenshots")
-                    .font(FSFont.ui(11))
-                    .foregroundStyle(FS.textDim)
             }
+            .padding(.horizontal, 24)
+            .padding(.top, 4)
+            .padding(.bottom, 28)
         }
-        .padding(.horizontal, 24)
-        .padding(.top, 4)
-        .padding(.bottom, 28)
+        .task { await refLib.loadIfNeeded() }
         .onAppear {
             let args = CommandLine.arguments
             if let i = args.firstIndex(of: "--profile-mode"), args.indices.contains(i + 1),
@@ -372,42 +380,65 @@ private struct MatchStatsView: View {
 
     private var tableHeader: some View {
         HStack(spacing: 0) {
-            FSSortHeader(title: "Name", ascending: ascendingFor(.name), fontSize: 15) { sortBy(.name) }
-                .frame(width: 290, alignment: .leading)
-            FSSortHeader(title: "Winrate", ascending: ascendingFor(.winrate), fontSize: 15) { sortBy(.winrate) }
-                .frame(width: 140, alignment: .trailing)
-            FSSortHeader(title: "Total matches", ascending: ascendingFor(.totalMatches), fontSize: 15) { sortBy(.totalMatches) }
-                .frame(width: 180, alignment: .trailing)
-            FSSortHeader(title: profile.active.primaryLabel, ascending: ascendingFor(.wins), fontSize: 15) { sortBy(.wins) }
-                .frame(width: 120, alignment: .trailing)
-            FSSortHeader(title: profile.active.secondaryLabel, ascending: ascendingFor(.losses), fontSize: 15) { sortBy(.losses) }
-                .frame(width: 120, alignment: .trailing)
+            FSSortHeader(title: "Name", ascending: ascendingFor(.name), fontSize: 14) { sortBy(.name) }
+                .frame(width: nameWidth, alignment: .center)
+            FSSortHeader(title: "Winrate", ascending: ascendingFor(.winrate), fontSize: 14) { sortBy(.winrate) }
+                .frame(width: winrateWidth, alignment: .center)
+            FSSortHeader(title: "Total matches", ascending: ascendingFor(.totalMatches), fontSize: 14) { sortBy(.totalMatches) }
+                .frame(width: totalWidth, alignment: .center)
+            FSSortHeader(title: profile.active.primaryLabel, ascending: ascendingFor(.wins), fontSize: 14) { sortBy(.wins) }
+                .frame(width: winsWidth, alignment: .center)
+            FSSortHeader(title: profile.active.secondaryLabel, ascending: ascendingFor(.losses), fontSize: 14) { sortBy(.losses) }
+                .frame(width: lossesWidth, alignment: .center)
         }
-        .padding(.horizontal, 20).frame(height: 46)
+        .frame(height: 40)
     }
 
-    private func statsRow(_ row: ProfileStatRow, dark: Bool) -> some View {
-        HStack(spacing: 0) {
-            HStack(spacing: 12) {
-                Circle()
-                    .fill(LinearGradient(colors: [FS.accent.opacity(0.9), FS.surfaceRaised], startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .frame(width: 32, height: 32)
-                    .overlay(Text(String(row.name.prefix(1))).font(FSFont.ui(14, weight: .bold)).foregroundStyle(FS.background))
-                Text(row.name).font(FSFont.ui(16, weight: .medium)).foregroundStyle(FS.textBright)
-            }
-            .frame(width: 290, alignment: .leading)
-            Text(row.winrate).foregroundStyle(row.winrate == "-" ? FS.textDim : (row.good ? FS.win : FS.loss)).frame(width: 140, alignment: .trailing)
-            Text(row.matches).foregroundStyle(FS.textBright).frame(width: 180, alignment: .trailing)
-            Text(row.primary).foregroundStyle(FS.win).frame(width: 120, alignment: .trailing)
-            Text(row.secondary).foregroundStyle(FS.loss).frame(width: 120, alignment: .trailing)
+    private func roundHeroImage(_ art: NSImage) -> some View {
+        Image(nsImage: art).resizable().interpolation(.high).scaledToFill()
+            .frame(width: 32, height: 32).clipShape(Circle())
+            .overlay(Circle().stroke(FS.accent.opacity(0.5), lineWidth: 1))
+    }
+
+    @ViewBuilder private func statsRowIcon(_ row: ProfileStatRow) -> some View {
+        if profile.selectedMode == .battlegrounds, let meta = refLib.hero(named: row.name),
+           let art = BGHeroArtStore.heroImage(heroID: meta.id) {
+            roundHeroImage(art)
+        } else if profile.selectedMode == .duels, let art = MatchStatsHeroArt.image(named: row.name) {
+            roundHeroImage(art)
+        } else if let crest = ClassCrestStore.image(row.name) {
+            Image(nsImage: crest).resizable().interpolation(.high).scaledToFit()
+                .frame(width: 32, height: 32).clipShape(Circle())
+        } else {
+            Circle().fill(LinearGradient(colors: [FS.accent.opacity(0.9), FS.surfaceRaised], startPoint: .topLeading, endPoint: .bottomTrailing))
+                .frame(width: 32, height: 32)
+                .overlay(Text(String(row.name.prefix(1))).font(FSFont.ui(14, weight: .bold)).foregroundStyle(FS.background))
         }
-        .font(FSFont.ui(15).monospacedDigit())
-        .padding(.horizontal, 20).frame(height: 45)
-        .background(dark ? FS.surface.opacity(0.62) : Color.clear)
+    }
+
+    private func statsRow(_ row: ProfileStatRow) -> some View {
+        let isBG = profile.selectedMode == .battlegrounds
+        let winrateColor: Color = row.winrate == "-" ? MatchStatsPalette.loss : (row.good ? MatchStatsPalette.win : MatchStatsPalette.loss)
+        return HStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Text(row.name).font(FSFont.ui(14, weight: .medium)).foregroundStyle(FS.textBright).lineLimit(1)
+                    .frame(width: nameWidth - 52, alignment: .leading)
+                statsRowIcon(row)
+            }
+            .frame(width: nameWidth, alignment: .leading)
+            Text(row.winrate).foregroundStyle(winrateColor).frame(width: winrateWidth, alignment: .center)
+            Text(row.matches).foregroundStyle(FS.textBright).frame(width: totalWidth, alignment: .center)
+            Text(row.primary).foregroundStyle(isBG ? MatchStatsPalette.top1 : MatchStatsPalette.win).frame(width: winsWidth, alignment: .center)
+            Text(row.secondary).foregroundStyle(isBG ? MatchStatsPalette.win : MatchStatsPalette.loss).frame(width: lossesWidth, alignment: .center)
+        }
+        .font(FSFont.ui(14).monospacedDigit())
+        .frame(height: 40)
+        .background(Color.white.opacity(0.08))
     }
 }
 
 private struct ModeCard: View {
+    let mode: ProfileMode
     let title: String
     let symbol: String
     let winrate: String
@@ -416,31 +447,51 @@ private struct ModeCard: View {
     var foot: String? = nil
     let selected: Bool
 
+    private var winLossParts: [String] { matches.components(separatedBy: " - ") }
+
+    private var winrateColor: Color {
+        guard winrate != "-", let value = Double(winrate.replacingOccurrences(of: "%", with: "")) else { return MatchStatsPalette.loss }
+        return value >= 50 ? MatchStatsPalette.win : MatchStatsPalette.loss
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(title).font(FSFont.ui(16, weight: .medium)).foregroundStyle(FS.accent)
+        VStack(spacing: 0) {
+            Text(title).font(FSFont.ui(16, weight: .semibold)).foregroundStyle(FS.accent)
                 .frame(maxWidth: .infinity)
-            Image(systemName: symbol)
-                .font(FSFont.ui(44, weight: .medium))
-                .foregroundStyle(LinearGradient(colors: [FS.textBright, tint], startPoint: .top, endPoint: .bottom))
-                .frame(height: 70).frame(maxWidth: .infinity)
+            Group {
+                if let icon = MatchStatsModeIconStore.image(mode) {
+                    Image(nsImage: icon).resizable().interpolation(.high).scaledToFit().frame(height: 82)
+                } else {
+                    Image(systemName: symbol).font(FSFont.ui(44, weight: .medium)).foregroundStyle(tint).frame(height: 82)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, 4)
             HStack(alignment: .top, spacing: 10) {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text("Winrate").font(FSFont.ui(12)).foregroundStyle(FS.textDim)
-                    Text(winrate).font(FSFont.ui(18, weight: .bold)).monospacedDigit()
-                        .foregroundStyle(winrate == "-" ? FS.loss : (winrate.hasPrefix("5") || winrate.hasPrefix("6") ? FS.win : FS.loss))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Winrate").font(FSFont.ui(12)).foregroundStyle(FS.text)
+                    Text(winrate).font(FSFont.ui(14, weight: .bold)).monospacedDigit().foregroundStyle(winrateColor)
                 }
                 Spacer(minLength: 0)
-                VStack(alignment: .trailing, spacing: 5) {
-                    Text("Matches").font(FSFont.ui(12)).foregroundStyle(FS.textDim)
-                    Text(matches).font(FSFont.ui(14, weight: .semibold)).monospacedDigit().foregroundStyle(FS.text)
-                    if let foot { Text(foot).font(FSFont.ui(12, weight: .semibold)).foregroundStyle(FS.win) }
+                VStack(alignment: .trailing, spacing: 4) {
+                    Text("Matches").font(FSFont.ui(12)).foregroundStyle(FS.text)
+                    HStack(spacing: 0) {
+                        if winLossParts.count >= 2 {
+                            Text(winLossParts[0]).foregroundStyle(MatchStatsPalette.win)
+                            Text(" - ").foregroundStyle(FS.text)
+                            Text(winLossParts[1]).foregroundStyle(MatchStatsPalette.loss)
+                        } else {
+                            Text(matches).foregroundStyle(FS.textBright)
+                        }
+                    }
+                    .font(FSFont.ui(14, weight: .semibold)).monospacedDigit()
+                    if let foot { Text(foot).font(FSFont.ui(12, weight: .semibold)).foregroundStyle(MatchStatsPalette.top1) }
                 }
             }
         }
-        .padding(16).frame(maxWidth: .infinity, minHeight: 185, alignment: .topLeading)
-        .background(LinearGradient(colors: [FS.surfaceRaised.opacity(0.95), FS.surface.opacity(0.8)], startPoint: .top, endPoint: .bottom), in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(selected ? FS.accent.opacity(0.8) : FS.lineStrong.opacity(0.7), lineWidth: 1))
+        .padding(20).frame(maxWidth: .infinity, minHeight: 228, alignment: .top)
+        .background(Color.white.opacity(selected ? 0.12 : 0.08), in: RoundedRectangle(cornerRadius: 15))
+        .overlay(RoundedRectangle(cornerRadius: 15).stroke(selected ? FS.accent : Color.white.opacity(0.16), lineWidth: 1))
     }
 }
 

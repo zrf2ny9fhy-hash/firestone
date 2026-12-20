@@ -1,8 +1,49 @@
+import AppKit
 import SwiftUI
 
 enum ProfileMode: String, CaseIterable, Identifiable {
     case ranked, arena, battlegrounds, duels
     var id: String { rawValue }
+    var iconName: String {
+        switch self { case .ranked: "constructed"; case .arena: "arena"; case .battlegrounds: "battlegrounds"; case .duels: "duels" }
+    }
+}
+
+enum MatchStatsModeIconStore {
+    private static let index: [String: URL] = {
+        var result: [String: URL] = [:]
+        for root in [Bundle.main.resourceURL, Bundle.module.resourceURL].compactMap({ $0 }) {
+            guard let e = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) else { continue }
+            while let url = e.nextObject() as? URL {
+                if url.deletingLastPathComponent().lastPathComponent == "ModeIcons", url.pathExtension.lowercased() == "png" {
+                    result[url.deletingPathExtension().lastPathComponent] = url
+                }
+            }
+        }
+        return result
+    }()
+    static func image(_ mode: ProfileMode) -> NSImage? {
+        guard let url = index[mode.iconName] else { return nil }
+        return NSImage(contentsOf: url)
+    }
+}
+
+enum MatchStatsHeroArt {
+    // The dedicated HERO card art (not the minion card art) is what Firestone displays for Duels heroes.
+    private static let ids: [String: String] = [
+        "Mozaki, Master Duelist": "PVPDR_Hero_Mozaki", "Professor Slate": "PVPDR_Hero_Slate", "Star Student Stelina": "PVPDR_Hero_Stelina",
+        "Instructor Fireheart": "PVPDR_Hero_Fireheart", "Forest Warden Omu": "PVPDR_Hero_Omu", "Vanndar Stormpike": "PVPDR_Hero_Vanndar",
+        "Archwitch Willow": "PVPDR_Hero_Willow", "Turalyon, the Tenured": "PVPDR_Hero_Turalyon", "Elise Starseeker": "PVPDR_Hero_Elise",
+        "Reno Jackson": "PVPDR_Hero_Reno", "Scarlet Leafdancer": "PVPDR_Hero_Scarlet", "Rattlegore": "PVPDR_Hero_Rattlegore"
+    ]
+    static func id(named name: String) -> String? { ids[name] }
+    static func image(named name: String) -> NSImage? { ids[name].flatMap { BGHeroArtStore.heroImage(heroID: $0) } }
+}
+enum MatchStatsPalette {
+    static let win = Color(hex: 0x61ff47)
+    static let loss = Color(hex: 0xff4747)
+    static let top1 = Color(hex: 0xf0ff0d)
+    static let arenaBackground = Color(hex: 0x280e10)
 }
 
 struct ProfileStatRow: Identifiable, Hashable {
@@ -116,7 +157,9 @@ enum ProfileMatchStatsData {
         r("curator", "The Curator", "55.6%", "45", "5", "25"),
         r("flurgl", "Fungalmancer Flurgl", "44.2%", "43", "6", "19"),
         r("shudderwock", "Shudderwock", "51.2%", "41", "4", "21"),
-        r("brann", "Dinotamer Brann", "51.2%", "41", "11", "21")
+        r("brann", "Dinotamer Brann", "51.2%", "41", "11", "21"),
+        r("nguyen", "Master Nguyen", "63.4%", "41", "12", "26"),
+        r("edwin", "Edwin VanCleef", "33.3%", "39", "3", "13")
     ]
 
     // Screenshot 112 (Duels selected).
