@@ -106,3 +106,8 @@ swift run FirestoneUIPrototype --backend-self-test
 - After picking: mulligan `View retrieved deck list` opens `TrackerDeckListSheet` (`--tracker-deck-list`); sheet shows class/format/rank and DB sync. `continueToBattle()` re-runs `TrackerStatDatabase.recognize(selectedDeck)` before battle.
 - New SQLite `recognized_deck_lists` snapshot table (deck_id, deck_name, hero_class, mode, rank, card_types, card_count, cards_json, recognized_at). Verified `d01|Rainbow Mage|Standard|Legend|18|32|1325`.
 - New files: docs/78-...md, docs/screenshots/139-...png, 140-...png.
+
+## Winrate + deck details → local client upload (docs/79)
+- `TrackerLocalUploadClient` POSTs JSON {deck cards, format, rank, wins, losses, games, winRate, lastResult} to local endpoint `--tracker-upload-url` → `TRACKER_LOCAL_UPLOAD_URL` → default http://127.0.0.1:47810/tracker/upload.
+- Fires from boot / chooseDeck / continueToBattle (after recognize) and `--tracker-result win|loss` (after recordResult). `reportResult(won:)` helper available; status shown bottom-right.
+- Receiver: `python3 tools/tracker_local_client.py --port 47810` → local_client_inbox.jsonl. Verified payload d01, 18 types/32 cards, stats wins 9 / losses 6 / winRate 60 / lastResult win; SQLite 9-6.

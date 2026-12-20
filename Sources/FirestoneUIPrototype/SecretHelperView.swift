@@ -177,7 +177,7 @@ struct SecretHelperOverlay: View {
         .overlay(alignment: .topLeading) {
             if let active {
                 TrackerCardDetailOverlay(name: active.name, cardID: active.id, tokenIDs: [])
-                    .offset(x: 239, y: max(0, (activeRowMidY ?? 90) - 204))
+                    .offset(x: 128, y: max(0, (activeRowMidY ?? 90) - 204))
                     .allowsHitTesting(false)
                     .zIndex(30)
             }

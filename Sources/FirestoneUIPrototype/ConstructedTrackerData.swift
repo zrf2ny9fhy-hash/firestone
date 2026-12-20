@@ -220,6 +220,7 @@ final class ConstructedTrackerBackend: ObservableObject {
     @Published var selectedDeck: DeckSummary?
     @Published var record: TrackerStatRecord?
     @Published var loadError: String?
+    @Published var uploadStatus: String = "Local upload: not sent yet"
 
     private var didBoot = false
 
@@ -259,7 +260,11 @@ final class ConstructedTrackerBackend: ObservableObject {
         if let selectedDeck {
             record = TrackerStatDatabase.shared.recognize(selectedDeck)
             if let i = args.firstIndex(of: "--tracker-result"), args.indices.contains(i + 1) {
-                record = TrackerStatDatabase.shared.recordResult(selectedDeck, won: args[i + 1].lowercased().hasPrefix("w"))
+                let won = args[i + 1].lowercased().hasPrefix("w")
+                record = TrackerStatDatabase.shared.recordResult(selectedDeck, won: won)
+                sendUpload(deck: selectedDeck, lastResult: won ? "win" : "loss")
+            } else {
+                sendUpload(deck: selectedDeck, lastResult: nil)
             }
         }
     }
@@ -267,6 +272,7 @@ final class ConstructedTrackerBackend: ObservableObject {
     func chooseDeck(_ deck: DeckSummary) {
         selectedDeck = deck
         record = TrackerStatDatabase.shared.recognize(deck)
+        sendUpload(deck: deck, lastResult: nil)
         phase = .mulligan
     }
 
@@ -275,7 +281,22 @@ final class ConstructedTrackerBackend: ObservableObject {
         // Explicit pre-battle recognition: re-sync the selected deck's mode + rank +
         // full decklist snapshot before leaving the mulligan screen.
         record = TrackerStatDatabase.shared.recognize(selectedDeck)
+        sendUpload(deck: selectedDeck, lastResult: nil)
         phase = .battle
+    }
+
+    /// Record a completed game and push the result + winrate + deck details to the local client.
+    func reportResult(won: Bool) {
+        guard let selectedDeck else { return }
+        record = TrackerStatDatabase.shared.recordResult(selectedDeck, won: won)
+        sendUpload(deck: selectedDeck, lastResult: won ? "win" : "loss")
+    }
+
+    private func sendUpload(deck: DeckSummary, lastResult: String?) {
+        guard let record else { return }
+        Task { @MainActor in
+            uploadStatus = await TrackerLocalUploadClient.upload(deck: deck, record: record, lastResult: lastResult)
+        }
     }
 
     func backToChooseDeck() { phase = .chooseDeck }

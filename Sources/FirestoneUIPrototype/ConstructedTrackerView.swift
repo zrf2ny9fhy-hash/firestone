@@ -63,6 +63,15 @@ struct ConstructedTrackerView: View {
                 }
             }
         }
+        .overlay(alignment: .bottomTrailing) {
+            Text(tracker.uploadStatus)
+                .font(FSFont.ui(9, weight: .semibold))
+                .foregroundStyle(FS.textDim)
+                .padding(.horizontal, 6).padding(.vertical, 3)
+                .background(Color.black.opacity(0.45), in: Capsule())
+                .padding(6)
+                .allowsHitTesting(false)
+        }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .clipped()
         .task {
