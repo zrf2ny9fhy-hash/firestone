@@ -65,6 +65,10 @@ struct ShellView: View {
             ArenaCardStatsView()
         } else if store.section == .arena && store.activeTabID == "arena-high-wins-runs" {
             ArenaHighWinsView()
+        } else if store.section == .replays && store.activeTabID == "list" {
+            ReplaysListView()
+        } else if store.section == .replays && store.activeTabID == "match-details" {
+            ReplayMatchDetailsView()
         } else if store.section == .general {
             SettingsMockView()
         } else {

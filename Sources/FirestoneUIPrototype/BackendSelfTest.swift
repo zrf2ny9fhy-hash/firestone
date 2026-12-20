@@ -183,6 +183,21 @@ enum BackendSelfTest {
         arenaHigh.closeDeck()
         if arenaHigh.deck.count != 30 { failures.append("arena high-win deck expected 30 cards") }
 
+        let replays = ReplaysBackend()
+        if replays.records.count != 12 { failures.append("expected 12 replays") }
+        if replays.dateGroups.count != 2 { failures.append("replay date groups expected 2") }
+        replays.gameMode = "Arena"
+        if replays.filteredRecords.count != 5 { failures.append("replay Arena filter expected 5") }
+        replays.gameMode = "All game modes"
+        replays.region = "Americas"
+        if replays.filteredRecords.count != 2 { failures.append("replay Americas filter expected 2") }
+        replays.region = "All regions"
+        replays.useClassIcons.toggle()
+        if replays.useClassIcons { failures.append("replay class icon toggle failed") }
+        replays.watch(replays.records[1])
+        if replays.selectedReplay.opponent != "Zochi" { failures.append("replay selection expected Zochi") }
+        if replays.selectedReplay.timeline.count < 5 { failures.append("replay detail timeline missing") }
+
         if !failures.isEmpty {
             for failure in failures { print("FAIL: \(failure)") }
             return false
@@ -203,6 +218,7 @@ enum BackendSelfTest {
         print("arena tier list rows=11; 3 tiers; Tier A first; Warlock 59.1")
         print("arena card stats rows=20; default first=Drilly; Rheastrasza search=1; 6+ sort ok")
         print("arena high-win runs=12; 12+=6; Mage=1; deck=30; detail toggle ok")
+        print("replays=12; groups=2; Arena=5; Americas=2; selected Zochi; timeline ok")
         return true
     }
 }

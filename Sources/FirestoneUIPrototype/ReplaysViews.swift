@@ -1,0 +1,203 @@
+import SwiftUI
+
+struct ReplaysListView: View {
+    @EnvironmentObject private var backend: ReplaysBackend
+    @EnvironmentObject private var store: PrototypeStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                FSFilterMenu(selection: $backend.region, options: backend.regionOptions, width: 155)
+                FSFilterMenu(selection: $backend.gameMode, options: backend.gameModeOptions, width: 170)
+                Spacer()
+                Toggle("Use class icons", isOn: $backend.useClassIcons).toggleStyle(.switch).tint(FS.lineStrong).controlSize(.small)
+                    .font(FSFont.ui(13)).foregroundStyle(FS.text)
+            }
+            if backend.isLoading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
+            else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(backend.dateGroups, id: \.date) { group in
+                            Text(group.date).font(FSFont.ui(17, weight: .medium)).foregroundStyle(FS.accent).padding(.top, 8).padding(.bottom, 5)
+                            ForEach(group.records) { record in replayRow(record) }
+                        }
+                        if backend.filteredRecords.isEmpty { Text("No replays match these filters.").foregroundStyle(FS.textDim).padding(.top, 60) }
+                    }.padding(.bottom, 24)
+                }
+            }
+        }
+        .padding(.horizontal, 24).padding(.top, 2)
+        .task { await backend.loadIfNeeded() }
+    }
+
+    private func replayRow(_ record: ReplayRecord) -> some View {
+        HStack(spacing: 0) {
+            Rectangle().fill(record.outcome.color).frame(width: 4)
+            ZStack {
+                Image(systemName: "hexagon.fill").font(.system(size: 36)).foregroundStyle(LinearGradient(colors: [FS.accent, Color(hex: 0x8a4c1c)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                Text(record.rankText).font(FSFont.ui(10, weight: .bold)).monospacedDigit().foregroundStyle(FS.background)
+            }.frame(width: 52)
+            heroIcon(record.playerClass, size: 30)
+            Text("VS").font(FSFont.ui(11)).foregroundStyle(FS.textDim).padding(.horizontal, 9)
+            heroIcon(record.opponentClass, size: 30)
+            Text(record.opponent).font(FSFont.ui(15, weight: .medium)).foregroundStyle(FS.textBright).padding(.leading, 8).lineLimit(1)
+            if let placement = record.placement {
+                Text(placement).font(FSFont.ui(14, weight: .semibold)).foregroundStyle(FS.text).padding(.leading, 12)
+            }
+            Spacer(minLength: 8)
+            Circle().fill(FS.accent.opacity(0.85)).frame(width: 22, height: 22).overlay(Image(systemName: "circle.fill").font(.system(size: 7)).foregroundStyle(FS.background))
+            Rectangle().fill(FS.line).frame(width: 1, height: 26).padding(.horizontal, 12)
+            Text(record.duration).font(FSFont.ui(13)).monospacedDigit().foregroundStyle(FS.text).frame(width: 90, alignment: .leading)
+            Spacer()
+            Button("Watch") { watch(record) }.buttonStyle(.plain).font(FSFont.ui(14)).foregroundStyle(FS.textBright)
+            Image(systemName: "play.fill").font(.system(size: 10)).foregroundStyle(FS.textBright).frame(width: 28, height: 28)
+                .overlay(RoundedRectangle(cornerRadius: 2).stroke(FS.text.opacity(0.65), lineWidth: 1))
+        }
+        .padding(.horizontal, 10).frame(height: 56)
+        .background(LinearGradient(colors: [FS.surface.opacity(0.7), record.outcome.color.opacity(0.12)], startPoint: .leading, endPoint: .trailing))
+        .overlay(alignment: .bottom) { Rectangle().fill(FS.line.opacity(0.55)).frame(height: 1) }
+    }
+
+    private func watch(_ record: ReplayRecord) {
+        backend.watch(record)
+        if let detail = store.tabs.first(where: { $0.id == "match-details" }) { store.selectTab(detail) }
+    }
+
+    private func heroIcon(_ heroClass: String, size: CGFloat) -> some View {
+        Group {
+            if backend.useClassIcons {
+                Circle().fill(classColor(heroClass)).frame(width: size, height: size)
+                    .overlay(Text(String(heroClass.prefix(1))).font(FSFont.ui(size * 0.36, weight: .bold)).foregroundStyle(FS.background))
+                    .overlay(Circle().stroke(FS.accent.opacity(0.65), lineWidth: 1))
+            } else {
+                RoundedRectangle(cornerRadius: 3).fill(FS.surfaceRaised).frame(width: size, height: size)
+                    .overlay(Text(String(heroClass.prefix(2))).font(FSFont.ui(size * 0.28, weight: .semibold)).foregroundStyle(FS.textBright))
+            }
+        }
+    }
+
+    private func classColor(_ heroClass: String) -> Color {
+        let colors: [String: Color] = ["Death Knight": Color(hex: 0x557f9b), "Mage": Color(hex: 0x4c92d6), "Shaman": Color(hex: 0x527bb6), "Warlock": Color(hex: 0x9162af), "Druid": Color(hex: 0xb4783f), "Demon Hunter": Color(hex: 0x8869c9), "Warrior": Color(hex: 0xb05f50), "Rogue": Color(hex: 0x9a9255), "Priest": Color(hex: 0xa3a4b5), "Hunter": Color(hex: 0x6f9c5d)]
+        return colors[heroClass] ?? FS.accent
+    }
+}
+
+struct ReplayMatchDetailsView: View {
+    @EnvironmentObject private var backend: ReplaysBackend
+    @EnvironmentObject private var store: PrototypeStore
+    @State private var turnIndex = 0
+    @State private var isPlaying = false
+    @State private var speed = 1.0
+
+    private var record: ReplayRecord { backend.selectedReplay }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Button { backToList() } label: {
+                    HStack(spacing: 6) { Image(systemName: "chevron.left"); Text(record.dateGroup) }
+                        .font(FSFont.ui(17)).foregroundStyle(FS.accent)
+                }.buttonStyle(.plain)
+                Spacer()
+                Text("Match details").font(FSFont.ui(15)).foregroundStyle(FS.textDim)
+            }
+            replayHeader
+            viewer
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 24).padding(.top, 2)
+        .onAppear { turnIndex = 0 }
+        .task(id: "\(isPlaying)-\(speed)") {
+            guard isPlaying else { return }
+            while isPlaying {
+                try? await Task.sleep(nanoseconds: UInt64(1_600_000_000 / max(speed, 0.25)))
+                if Task.isCancelled { return }
+                if turnIndex < record.timeline.count - 1 {
+                    turnIndex += 1
+                } else {
+                    isPlaying = false
+                    return
+                }
+            }
+        }
+    }
+
+    private var replayHeader: some View {
+        HStack(spacing: 10) {
+            Circle().fill(record.outcome.color).frame(width: 8, height: 8)
+            Text(record.outcome.rawValue.capitalized).font(FSFont.ui(13, weight: .semibold)).foregroundStyle(record.outcome.color)
+            Text(record.playerClass).font(FSFont.ui(14)).foregroundStyle(FS.text)
+            Text("VS").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
+            Text(record.opponent).font(FSFont.ui(15, weight: .medium)).foregroundStyle(FS.textBright)
+            Text(record.opponentClass).font(FSFont.ui(12)).foregroundStyle(FS.textDim)
+            Spacer()
+            Text(record.duration).font(FSFont.ui(13)).monospacedDigit().foregroundStyle(FS.text)
+            Button("Watch") { store.flash("Replay playback is a mock timeline in this UI prototype") }.buttonStyle(.bordered).controlSize(.small)
+        }
+        .padding(.horizontal, 14).frame(height: 44)
+        .background(FS.surface.opacity(0.45))
+        .overlay(alignment: .leading) { Rectangle().fill(record.outcome.color).frame(width: 3) }
+    }
+
+    private var viewer: some View {
+        VStack(spacing: 0) {
+            ZStack {
+                LinearGradient(colors: [Color(hex: 0x261a2e), Color(hex: 0x37243b)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                VStack(spacing: 10) {
+                    Text("REPLAY PREVIEW").font(FSFont.ui(11, weight: .semibold)).foregroundStyle(FS.accent.opacity(0.8))
+                    Text(record.timeline[turnIndex].turn).font(FSFont.ui(30, weight: .bold)).foregroundStyle(FS.accent)
+                    Text(record.timeline[turnIndex].text).font(FSFont.ui(15)).foregroundStyle(FS.textBright).multilineTextAlignment(.center)
+                    Text("\(turnIndex + 1) / \(record.timeline.count)").font(FSFont.ui(12)).monospacedDigit().foregroundStyle(FS.textDim)
+                }.padding(.horizontal, 40)
+            }.frame(height: 280)
+            playbackControls
+            timelineList
+        }
+        .background(FS.surface.opacity(0.35))
+        .overlay(Rectangle().stroke(FS.line, lineWidth: 1))
+    }
+
+    private var playbackControls: some View {
+        HStack(spacing: 12) {
+            Button("View online") { store.flash("Opening replay online is not available in the mock") }.buttonStyle(.bordered).controlSize(.small)
+            Spacer()
+            Image(systemName: "backward.end.fill").font(.system(size: 15)).foregroundStyle(FS.text)
+            Button { turnIndex = max(0, turnIndex - 1) } label: { Image(systemName: "backward.frame.fill") }.buttonStyle(.plain).foregroundStyle(FS.textBright)
+            Button { isPlaying.toggle() } label: { Image(systemName: isPlaying ? "pause.fill" : "play.fill").font(.system(size: 18)) }.buttonStyle(.plain).foregroundStyle(FS.accent)
+            Button { turnIndex = min(record.timeline.count - 1, turnIndex + 1) } label: { Image(systemName: "forward.frame.fill") }.buttonStyle(.plain).foregroundStyle(FS.textBright)
+            Image(systemName: "forward.end.fill").font(.system(size: 15)).foregroundStyle(FS.text)
+            ForEach([1.0, 2.0, 4.0, 8.0], id: \.self) { value in
+                Button(value == 1 ? "1x" : "\(Int(value))x") { speed = value }
+                    .buttonStyle(.plain).font(FSFont.ui(14, weight: speed == value ? .bold : .regular))
+                    .foregroundStyle(speed == value ? FS.accent : FS.textDim)
+            }
+            Spacer()
+            Text(speed == 1 ? "1x" : "\(Int(speed))x").font(FSFont.ui(12)).foregroundStyle(FS.textDim)
+        }
+        .padding(.horizontal, 16).frame(height: 46)
+        .background(FS.background.opacity(0.35))
+    }
+
+    private var timelineList: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                ForEach(Array(record.timeline.enumerated()), id: \.element.id) { index, event in
+                    Button { turnIndex = index } label: {
+                        HStack(alignment: .top, spacing: 12) {
+                            Text(event.turn).font(FSFont.ui(13, weight: .semibold)).foregroundStyle(index == turnIndex ? FS.accent : FS.textDim).frame(width: 74, alignment: .leading)
+                            Text(event.text).font(FSFont.ui(13)).foregroundStyle(index == turnIndex ? FS.textBright : FS.text).multilineTextAlignment(.leading)
+                            Spacer()
+                        }
+                        .padding(.horizontal, 14).frame(height: 32)
+                        .background(index == turnIndex ? FS.lineStrong.opacity(0.35) : Color.clear)
+                    }.buttonStyle(.plain)
+                }
+            }.padding(.vertical, 4)
+        }.frame(maxHeight: 170)
+    }
+
+    private func backToList() {
+        if let list = store.tabs.first(where: { $0.id == "list" }) { store.selectTab(list) }
+        else { store.back() }
+    }
+}
