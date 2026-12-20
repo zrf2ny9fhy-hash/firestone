@@ -263,6 +263,23 @@ enum BackendSelfTest {
         if duels.displayedHeroes.count >= 9 || duels.displayedHeroes.contains(where: { $0.runs < 5000 }) { failures.append("Duels hide low data failed") }
         duels.hideLowData = false
 
+        let duelPersonal = DuelsPersonalBackend()
+        if duelPersonal.runs.count != 7 { failures.append("expected 7 Duels runs") }
+        if duelPersonal.runDateGroups.count != 4 { failures.append("expected 4 Duels run date groups") }
+        if !duelPersonal.expandedRunIDs.contains("run2069") { failures.append("Duels default expanded run missing") }
+        if !duelPersonal.heroOptions.contains("Warrior") { failures.append("Duels hero options missing Warrior") }
+        duelPersonal.runHeroFilter = "Paladin"
+        if duelPersonal.filteredRuns.count != 3 { failures.append("Duels run Paladin filter expected 3") }
+        duelPersonal.runHeroFilter = "All Heroes"
+        if duelPersonal.runs.first(where: { $0.id == "run2069" })?.matches.count != 4 { failures.append("Duels run2069 matches expected 4") }
+        duelPersonal.toggleRun("run2069")
+        if duelPersonal.expandedRunIDs.contains("run2069") { failures.append("Duels run toggle failed") }
+        if duelPersonal.decks.count != 20 { failures.append("expected 20 Duels decks") }
+        duelPersonal.deckHeroFilter = "Warrior"
+        if duelPersonal.filteredDecks.count != 2 { failures.append("Duels deck Warrior filter expected 2") }
+        duelPersonal.deckHeroFilter = "All Heroes"
+        if duelPersonal.deckCards.count != 18 { failures.append("Duels deck detail expected 18 cards") }
+
         if !failures.isEmpty {
             for failure in failures { print("FAIL: \(failure)") }
             return false
@@ -290,6 +307,7 @@ enum BackendSelfTest {
         print("mercenaries rows=9; search=1; missing=1; fully max=1; team=1")
         print("bg simulator: turn9, boards 7/7, health 7/15, outcome 99.2/0.8/0.0, reset ok")
         print("duels leaderboard=15; heroes=9; tiers=2; hero filter=1; hide low data ok")
+        print("duels runs=7, groups=4, Paladin=3; decks=20, Warrior=2; detail cards=18")
         return true
     }
 }

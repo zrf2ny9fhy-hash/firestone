@@ -88,6 +88,10 @@ struct ShellView: View {
             DuelsLeaderboardView()
         } else if store.section == .duels && store.activeTabID == "heroes" {
             DuelsHeroesView()
+        } else if store.section == .duels && store.activeTabID == "runs" {
+            DuelsRunsView()
+        } else if store.section == .duels && store.activeTabID == "decks" {
+            DuelsDecksView()
         } else if store.section == .general {
             SettingsMockView()
         } else {

@@ -347,7 +347,7 @@ private struct DonutChart: View {
 }
 
 
-private enum HeroPortraitStore {
+enum HeroPortraitStore {
     private static let index: [String: URL] = {
         var result: [String: URL] = [:]
         func collect(from root: URL?) {

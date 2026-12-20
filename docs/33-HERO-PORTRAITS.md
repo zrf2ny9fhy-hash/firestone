@@ -15,3 +15,11 @@ User screenshot showed the portrait still had a purple square behind the arch: `
 - Fixed by flood-filling the transparent central hole of `hero_frame.png` (384x384, bbox 78..306 × 67..329; 52,433 pixels), turning it into an alpha mask, compositing each HERO_01..11 art into that exact hole, then alpha-compositing the gold frame.
 - 11 final PNGs in `Resources/HeroPortraits` are now pre-composited transparent arch portraits. `DeckSummaryCard` just displays Image(nsImage:) at 96pt (no second clip, no second frame).
 - Rebuilt/signed, new screenshot 48-en-my-decks-portraits.png shows clean arched avatars with no square corners.
+
+
+## Follow-up 2: shrink the skin like Firestone's CSS
+
+User: "应该把外轮廓缩小放进框内，你刚才是直接截取了".
+- Firestone `decktracker-deck-summary.component.scss`: `.skin { width:100% }`, `.frame { width:134%; top:-16%; left:-17% }`. So the skin is only 1/1.34 (74.6%) of the frame, not frame-masked at full size.
+- Re-composited each of the 11 hero arts: resize to 287px on a 384 frame canvas, offset (49,46), apply the exact frame-hole alpha mask, compose hero_frame on top.
+- This now shows head/hair/shoulders as in original 139 without the oversized crop. Screenshot 48 updated.
