@@ -402,7 +402,7 @@ struct LiveWidget: View {
                 }
             }
             else if slot == 2 || (slot == 1 && match.phase == .mulligan) { center }
-            else if slot < 2 { column }
+            else if slot < 2 { column.padding(.horizontal, 12) }
         }
         .foregroundStyle(TrackerColors.blue)
         .font(FSFont.ui(12,weight:.semibold))
