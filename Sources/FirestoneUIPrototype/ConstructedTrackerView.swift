@@ -214,9 +214,9 @@ private struct TrackerDeckChoiceTile: View {
 
     private var tileStatsLine: String {
         if let totals = TrackerStatDatabase.shared.modeTotals(deckID: deck.id, mode: deck.format) {
-            return "\(deck.format) · \(deck.rank) · \(totals.winRateLabel) · \(totals.games) recorded games"
+            return "\(deck.format) · \(deck.rankLabel) · \(totals.winRateLabel) · \(totals.games) recorded games"
         }
-        return "\(deck.format) · \(deck.rank) · no recorded games"
+        return "\(deck.format) · \(deck.rankLabel) · no recorded games"
     }
 
     var body: some View {
@@ -303,7 +303,7 @@ private struct TrackerMulliganView: View {
                     Button("‹ Choose Your Deck", action: onBack).buttonStyle(.plain)
                         .font(FSFont.ui(13, weight: .medium)).foregroundStyle(FS.accent)
                     Spacer()
-                    Text("\(deck.deckName) · \(deck.format) · \(deck.rank) · Starting Hand")
+                    Text("\(deck.deckName) · \(deck.format) · \(deck.rankLabel) · Starting Hand")
                         .font(FSFont.ui(13, weight: .semibold)).foregroundStyle(FS.text)
                     Spacer()
                     Button(action: onContinue) {
@@ -727,7 +727,7 @@ private struct TrackerBattleView: View {
             // Entry-turn hand badges are at the hand cards' bottom-left corners, so the
             // top caption no longer collides and stays available for navigation.
             HStack(spacing: 8) {
-                Text("\(deck.format) · \(deck.rank)").foregroundStyle(TrackerColors.blue)
+                Text("\(deck.format) · \(deck.rankLabel)").foregroundStyle(TrackerColors.blue)
                 Text("·").foregroundStyle(FS.textDim)
                 Button("‹ Change deck", action: onBack).buttonStyle(.plain)
                 Text("·").foregroundStyle(FS.textDim)
@@ -1523,7 +1523,7 @@ private struct TrackerDeckListSheet: View {
                 Spacer()
                 Button("Close") { dismiss() }.buttonStyle(.plain).foregroundStyle(FS.textDim)
             }
-            Text("\(deck.heroClass) · \(deck.format) · \(deck.rank) · \(deck.cards.count) types / \(deck.cards.reduce(0) { $0 + $1.count }) cards")
+            Text("\(deck.heroClass) · \(deck.format) · \(deck.rankLabel) · \(deck.cards.count) types / \(deck.cards.reduce(0) { $0 + $1.count }) cards")
                 .font(FSFont.ui(13, weight: .semibold)).foregroundStyle(TrackerColors.blue)
             if let record {
                 Text("Recognized and synced to local DB before battle: \(record.mode) · \(record.rank) · \(record.wins)W / \(record.losses)L · \(record.winRateLabel)")

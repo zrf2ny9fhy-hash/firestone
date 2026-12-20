@@ -43,12 +43,25 @@ enum LiveChecks {
     }
 
     static func integration() async {
+        func socket(_ lit:Bool) -> Bool? {
+            let ctx = CGContext(data:nil,width:18,height:18,bitsPerComponent:8,bytesPerRow:72,
+                space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.noneSkipLast.rawValue)!
+            if lit { ctx.setFillColor(red:1,green:0.79,blue:0.22,alpha:1) }
+            else { ctx.setFillColor(red:0.23,green:0.15,blue:0.11,alpha:1) }
+            ctx.fill(CGRect(x:0,y:0,width:18,height:18))
+            return LobbyVision.star(ctx.makeImage()!)
+        }
+        precondition(LobbyVision.starCount([true,nil,false]) == nil)
+        for mask in 0..<8 {
+            let slots = (0..<3).map { socket(mask & (1 << $0) != 0) }
+            precondition(LobbyVision.starCount(slots) == mask.nonzeroBitCount)
+        }
         let db = TrackerStatDatabase.shared
         let model = LiveOverlay()
         let session = "/fixture/Hearthstone_2026_11_10_23_00_00"
         let key = URL(fileURLWithPath:session).lastPathComponent+"-"
         let t = Date().addingTimeInterval(-540)
-        let before = LobbySample(reading:.init(format:"Standard",rank:"Diamond 5"),deckCode:"test",afterKey:key,observed:t)
+        let before = LobbySample(reading:.init(format:"Standard",rank:"Diamond 5",stars:3),deckCode:"test",afterKey:key,observed:t)
         let saved = db.saveLobby(before,settling:nil)
         precondition(saved && db.lastSample?.reading == before.reading)
         var m = LiveMatch()
@@ -70,16 +83,28 @@ enum LiveChecks {
         log.queues = [("23:59:55.0000000",deck)]
         precondition(log.queued(for:m) == deck)
         let d = model.summary(m,deck,session:session,sample:db.lastSample)
-        precondition(d.rank == "Diamond 5")
+        precondition(d.rank == "Diamond 5" && d.stars == 3)
+        for format in ["Wild","Standard"] {
+            for n in 0...3 {
+                var copy = m
+                copy.format = format
+                let reading = LadderReading(format:format,rank:"Bronze 10",stars:n)
+                let sample = LobbySample(reading:reading,deckCode:deck.code,afterKey:key,observed:t)
+                let start = model.summary(copy,deck,session:session,sample:sample)
+                precondition(start.format == format && start.stars == n && start.rank == "Bronze 10")
+            }
+        }
         let game = LocalGame(.init(key:key+m.startStamp,match:m,deck:deck),deck:d)
         let ok = db.persist(game) && db.persist(game)
         precondition(ok && db.history().count == 1)
         let bad = LobbySample(reading:.init(format:"Wild",rank:"Gold 3"),deckCode:nil,afterKey:game.id,observed:Date())
         let badSaved = db.saveLobby(bad,settling:game)
         precondition(badSaved && db.history().first?.after == nil)
-        let after = LobbySample(reading:.init(format:"Standard",rank:"Diamond 4"),deckCode:"test",afterKey:game.id,observed:Date())
+        let after = LobbySample(reading:.init(format:"Standard",rank:"Diamond 4",stars:0),deckCode:"test",afterKey:game.id,observed:Date())
         let afterSaved = db.saveLobby(after,settling:game)
         precondition(afterSaved && db.history().first?.rank == "Diamond 4" && db.history().first?.deck.rank == "Diamond 5")
+        precondition(db.history().first?.currentStars == 0 && db.history().first?.deck.stars == 3)
+        precondition(db.history().first?.progression == "Diamond 5 · 3★ → Diamond 4 · 0★")
         let stale = before.before(m,session:"/other")
         precondition(stale == nil)
         m.format = "Wild"
@@ -99,9 +124,9 @@ enum LiveChecks {
         precondition(stats.grandTotal.games == 0)
         stats.coinOnly = true
         precondition(stats.grandTotal.games == 1)
-        precondition(ranking.displayedPoints.first?.value == 9.25)
+        precondition(ranking.displayedPoints.first?.value == 9+1.0/4.75)
         precondition(replay.records.count == 1 && replay.selectedReplay.timeline.count == 3)
-        print("PASS: lobby, midnight, duplicate, format conflict, post-game, SQLite, deck filters, coin, chart and replay")
+        print("PASS: Standard + Wild 0-3 stars, lobby, midnight, duplicate, format conflict, post-game, SQLite, deck filters, coin, chart and replay")
     }
 
     static func run(_ path:String?) throws {

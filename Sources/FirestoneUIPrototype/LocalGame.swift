@@ -40,8 +40,10 @@ struct LocalGame: Codable, Identifiable {
     var ended: Date { started.addingTimeInterval(Double(duration ?? 0)) }
     var result: String { won.map { $0 ? "Win" : "Loss" } ?? "Tie" }
     var rank: String { after?.rank ?? deck.rank }
+    var currentStars:Int? { after == nil ? deck.stars : after?.stars }
+    var currentLabel:String { LadderReading.label(rank,stars:currentStars) }
     var progression: String {
-        rank == deck.rank ? rank : deck.rank + " → " + rank
+        currentLabel == deck.rankLabel ? currentLabel : deck.rankLabel + " → " + currentLabel
     }
 
     init(_ game:FinishedMatch, deck:DeckSummary) {

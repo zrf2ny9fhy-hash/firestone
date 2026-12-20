@@ -9,10 +9,10 @@ struct ConstructedLivePanel:View {
         if live.writeFailed { return "本地保存失败，正在重试" }
         if !live.enabled { return "已暂停" }
         if live.state.scene == "TOURNAMENT" {
-            return live.ladder?.text ?? "等待选牌识别"
+            return live.ladder?.localized ?? "等待选牌识别"
         }
         if live.state.scene == "GAMEPLAY", let deck = live.liveSummary {
-            return [deck.format,deck.rank,"T"+String(live.state.match.turn)].joined(separator:" · ")
+            return [deck.format,deck.rankLabel,"T"+String(live.state.match.turn)].joined(separator:" · ")
         }
         return "等待构筑选牌"
     }
@@ -22,7 +22,7 @@ struct ConstructedLivePanel:View {
                 VStack(alignment:.leading,spacing:6) {
                     Text(status).font(FSFont.ui(18,weight:.semibold)).foregroundStyle(FS.accent)
                     if let sample = history.selection {
-                        Text("最近识别  "+sample.reading.text+"    "+sample.observed.formatted()).foregroundStyle(FS.textDim)
+                        Text("最近识别  "+sample.reading.localized+"    "+sample.observed.formatted()).foregroundStyle(FS.textDim)
                     }
                     if !DeckSelectOCR.hasPermission {
                         Button("允许录屏以识别段位与套牌") {

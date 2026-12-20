@@ -31,6 +31,8 @@ struct DeckSummary: Identifiable, Hashable, Codable {
     let usedLabel: String
     let cards: [DeckCard]
     let replays: [DeckReplay]
+    var stars: Int? = nil
+    var rankLabel:String { LadderReading.label(rank,stars:stars) }
 
     var winRate: Double { totalGames > 0 ? Double(totalWins) / Double(totalGames) * 100 : 0 }
     var winRateLabel: String { String(format: "%.2f%%", winRate) }
@@ -121,7 +123,8 @@ final class ConstructedBackend: ObservableObject {
                 format:selected?.format ?? recent?.deck.format ?? d.format,rank:selected?.rank ?? recent?.rank ?? d.rank,
                 totalGames:games.count,totalWins:games.totals.wins,
                 daysAgo:recent.map { Int(-$0.ended.timeIntervalSinceNow/86400) } ?? d.daysAgo,
-                usedLabel:recent?.ended.formatted(date:.numeric,time:.shortened) ?? d.usedLabel,cards:d.cards,replays:games.map(\.replay))
+                usedLabel:recent?.ended.formatted(date:.numeric,time:.shortened) ?? d.usedLabel,cards:d.cards,replays:games.map(\.replay),
+                stars:selected != nil ? selected?.stars : recent?.currentStars)
         }.sorted { (groups[$0.id]?.first?.started ?? .distantPast) > (groups[$1.id]?.first?.started ?? .distantPast) }
     }
 }

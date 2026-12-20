@@ -180,7 +180,8 @@ final class LiveOverlay: ObservableObject {
         let now = Date()
         if now.timeIntervalSince(lobbyEntered) > 90 { postKey = nil }
         let settling = postKey == state.gameKey && now.timeIntervalSince(lobbyEntered) >= 2 &&
-            now.timeIntervalSince(stableSince) >= 1 && reading.rank != nil
+            now.timeIntervalSince(stableSince) >= 1 && reading.rank != nil &&
+            (reading.stars != nil || reading.rank?.hasPrefix("Legend") == true || now.timeIntervalSince(lobbyEntered) > 12)
         guard ladder != reading || last?.deckCode != deckCode || settling ||
             now.timeIntervalSince(last?.observed ?? .distantPast) > 60 else { return }
         let sample = LobbySample(reading:reading,deckCode:deckCode,afterKey:state.gameKey,observed:now)
@@ -218,7 +219,7 @@ final class LiveOverlay: ObservableObject {
         return DeckSummary(id:"live-"+(deck?.code ?? "unassigned-"+hero),deckName:deck?.name ?? "Unassigned · "+hero,archetype:"",heroClass:hero,
             format:m.format.isEmpty ? (before?.format ?? deck?.format ?? "Unknown") : m.format,
             rank:m.type == "GT_RANKED" ? before?.rank ?? "Unknown" : "Unranked",
-            totalGames:0,totalWins:0,daysAgo:0,usedLabel:"Live",cards:cards,replays:[])
+            totalGames:0,totalWins:0,daysAgo:0,usedLabel:"Live",cards:cards,replays:[],stars:before?.stars)
     }
 
     private func capture(_ next:LiveSnapshot) {
@@ -240,7 +241,7 @@ final class LiveOverlay: ObservableObject {
         guard match.constructed, let me = match.me, next.scene == "GAMEPLAY",
               match.phase == .mulligan || match.phase == .battle, let deck = next.queuedDeck else { return }
         let summary = summary(match,deck,session:next.session,sample:db.lastSample)
-        if liveDeck?.id != summary.id || liveDeck?.rank != summary.rank || liveDeck?.format != summary.format {
+        if liveDeck?.id != summary.id || liveDeck?.rankLabel != summary.rankLabel || liveDeck?.format != summary.format {
             liveDeck = summary
             record = db.recognize(summary)
             rates = db.openingRates(deckID:summary.id)
@@ -585,7 +586,7 @@ struct LiveWidget: View {
             HStack(spacing: 0) {
                 VStack(alignment:.leading,spacing:0) {
                     Text(deck.name).font(FSFont.ui(11, weight: .semibold)).foregroundStyle(TrackerColors.blue)
-                    Text(model.ladder?.text ?? "识别中…").font(FSFont.ui(10)).foregroundStyle(TrackerColors.gold)
+                    Text(model.ladder?.localized ?? "识别中…").font(FSFont.ui(10)).foregroundStyle(TrackerColors.gold)
                 }
                     .lineLimit(1).minimumScaleFactor(0.62)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 5)
@@ -678,8 +679,8 @@ struct LiveWidget: View {
                     }.padding(.horizontal,5)
                 }
                 HStack {
-                    Text(lobby ? (model.ladder?.text ?? model.selected?.format ?? "Waiting for queue") :
-                         own ? [model.selected?.name,model.liveSummary?.rank].compactMap { $0 }.joined(separator:" · ") : match.format)
+                    Text(lobby ? (model.ladder?.localized ?? model.selected?.format ?? "Waiting for queue") :
+                         own ? [model.selected?.name,model.liveSummary?.rankLabel].compactMap { $0 }.joined(separator:" · ") : match.format)
                         .lineLimit(1).foregroundStyle(FS.accent)
                     Spacer()
                     if !lobby, let player {

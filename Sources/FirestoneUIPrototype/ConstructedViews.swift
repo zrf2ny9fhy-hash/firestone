@@ -111,7 +111,7 @@ private struct DeckSummaryCard: View {
             let stats = backend.statTotals(for: deck)
             Text(stats == nil ? "no games in this filter" : "\(stats!.games) games").font(FSFont.ui(12)).foregroundStyle(FS.text)
             Text(stats == nil ? "— winrate" : stats!.winRateLabel + " winrate").font(FSFont.ui(12)).foregroundStyle((stats?.winRate ?? 0) >= 50 ? FS.win : FS.loss)
-            Text(deck.format+" · "+deck.rank).font(FSFont.ui(11)).foregroundStyle(FS.text)
+            Text(deck.format+" · "+deck.rankLabel).font(FSFont.ui(11)).foregroundStyle(FS.text)
             Text("Used: " + deck.usedLabel).font(FSFont.ui(11)).foregroundStyle(FS.textDim)
         }
         .frame(maxWidth: .infinity)
@@ -242,7 +242,7 @@ private struct DeckDetailView: View {
                 Image(systemName: "chevron.left").font(.system(size: 22, weight: .semibold)).foregroundStyle(FS.accent)
             }.buttonStyle(.plain).help("Back to My Decks")
             Text(deck.deckName).font(FSFont.ui(27, weight: .semibold)).foregroundStyle(FS.accent)
-            Text(deck.heroClass + " · " + deck.format + " · " + deck.rank).font(FSFont.ui(13)).foregroundStyle(FS.textDim)
+            Text(deck.heroClass + " · " + deck.format + " · " + deck.rankLabel).font(FSFont.ui(13)).foregroundStyle(FS.textDim)
             Spacer()
         }
     }

@@ -32,7 +32,7 @@ final class ConstructedRankingBackend: ObservableObject {
     var axisLabels: [String] {
         category == "Legend"
             ? ["Top 10000", "Top 7500", "Top 5000", "Top 3500", "Top 2000", "Top 1000", "Top 750", "Top 500", "Top 250", "Rank #1"]
-            : ["Bronze 10", "Bronze 5", "Silver 10", "Silver 5", "Gold 10", "Gold 5", "Platinum 10", "Platinum 5", "Diamond 10", "Diamond 5", "Diamond 1"]
+            : ["Bronze 10", "Bronze 5", "Silver 10", "Silver 5", "Gold 10", "Gold 5", "Platinum 10", "Platinum 5", "Diamond 10", "Diamond 5", "Diamond 1 ★★★"]
     }
 
     func value(_ rank:String) -> Double? {
@@ -46,13 +46,17 @@ final class ConstructedRankingBackend: ObservableObject {
         let parts = rank.split(separator:" ")
         guard parts.count == 2, let index = ["Bronze","Silver","Gold","Platinum","Diamond"].firstIndex(of:String(parts[0])),
               let n = Int(parts[1]), (1...10).contains(n) else { return nil }
-        return index == 4 && n <= 5 ? 9+Double(5-n)/4 : Double(index*10+10-n)/5
+        return index == 4 && n <= 5 ? 9+Double(5-n)/4.75 : Double(index*10+10-n)/5
     }
 
     private var series: [(Date,String,Double)] {
         var rows = [(Date,String,Double)]()
         for game in games.reversed() where game.type == "GT_RANKED" && game.matches(format:format,time:timeRange,rank:"All ranks") {
-            if let v = value(game.rank) { rows.append((game.ended,game.rank,v)) }
+            if let v = value(game.rank) {
+                let step = v >= 9 ? 1.0/4.75 : 0.2
+                let offset = category == "Legend" ? 0 : Double(game.currentStars ?? 0)*step/4
+                rows.append((game.ended,game.currentLabel,v+offset))
+            }
         }
         if grouping == "Per match" { return rows }
         var daily = [(Date,String,Double)]()
@@ -69,7 +73,7 @@ final class ConstructedRankingBackend: ObservableObject {
     }
     var summaryText:String {
         var items = [String]()
-        if let sample, sample.reading.format == format { items.append("最近识别  " + sample.reading.text) }
+        if let sample, sample.reading.format == format { items.append("最近识别  " + sample.reading.localized) }
         let rows = series
         if let first = rows.first, let last = rows.last {
             items.append(first.1 + " → " + last.1)
