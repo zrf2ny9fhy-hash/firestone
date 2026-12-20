@@ -32,6 +32,8 @@ struct ShellView: View {
     @ViewBuilder private var pageBody: some View {
         if store.section == .profile {
             ProfileView(tabID: store.activeTabID)
+        } else if store.section == .constructed && store.activeTabID == "decks" {
+            ConstructedDecksView()
         } else if store.section == .general {
             SettingsMockView()
         } else {

@@ -4,8 +4,17 @@ import SwiftUI
 @main
 struct FirestoneUIPrototypeApp: App {
     @StateObject private var store = PrototypeStore()
+    @StateObject private var decks = ConstructedBackend()
 
     init() {
+        if CommandLine.arguments.contains("--backend-self-test") {
+            Task { @MainActor in
+                let ok = await BackendSelfTest.run()
+                print(ok ? "BACKEND SELF TEST: PASS" : "BACKEND SELF TEST: FAIL")
+                exit(ok ? 0 : 1)
+            }
+            return
+        }
         NSApplication.shared.setActivationPolicy(.regular)
     }
 
@@ -13,6 +22,7 @@ struct FirestoneUIPrototypeApp: App {
         WindowGroup("Firestone") {
             ShellView()
                 .environmentObject(store)
+                .environmentObject(decks)
                 .frame(minWidth: 980, minHeight: 680)
                 .preferredColorScheme(.dark)
         }
