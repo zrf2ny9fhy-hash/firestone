@@ -106,6 +106,18 @@ struct ShellView: View {
             CollectionCardBacksView()
         } else if store.section == .collection && store.activeTabID == "coins" {
             CollectionCoinsView()
+        } else if store.section == .collection && store.activeTabID == "portraits" {
+            CollectionPortraitsView()
+        } else if store.section == .collection && store.activeTabID == "packs" {
+            CollectionPacksView()
+        } else if store.section == .arena && store.activeTabID == "card-library" {
+            ReferenceCardLibraryView()
+        } else if store.section == .battlegrounds && store.activeTabID == "hero-library" {
+            ReferenceHeroLibraryView()
+        } else if store.section == .battlegrounds && store.activeTabID == "meta-trinkets" {
+            ReferenceTrinketLibraryView()
+        } else if store.section == .battlegrounds && store.activeTabID == "minion-library" {
+            ReferenceMinionLibraryView()
         } else if store.section == .general {
             SettingsMockView()
         } else {

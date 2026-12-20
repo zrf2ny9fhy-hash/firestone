@@ -351,6 +351,37 @@ enum BackendSelfTest {
         if collectionExtras.coins.first?.description != "Gain 1 Mana Crystal this turn only." { failures.append("collection coin description changed") }
         if collectionExtras.coinOwned != 14 || collectionExtras.coinTotal != 20 { failures.append("collection coin progress changed") }
 
+        let extras2 = CollectionExtrasBackend()
+        if extras2.portraitGroups.count != 3 { failures.append("collection portrait groups expected 3") }
+        if extras2.portraitGroups.flatMap({ $0.items }).count != 71 { failures.append("collection portraits expected 71") }
+        if extras2.packGroups.reduce(0, { $0 + $1.items.count }) != 52 { failures.append("collection pack groups expected 52") }
+        extras2.packOnlyMainPacks = true
+        if extras2.packGroups.count != 1 { failures.append("collection pack main-only toggle failed") }
+        extras2.packOnlyMainPacks = false
+        if extras2.packGroups.first?.items.count != 30 { failures.append("collection main packs expected 30") }
+
+        let refLib = ReferenceLibraryBackend()
+        await refLib.loadIfNeeded()
+        if let err = refLib.errorMessage { failures.append("reference library: \(err)") }
+        if refLib.cards.count != 6008 { failures.append("reference cards expected 6008, got \(refLib.cards.count)") }
+        if refLib.cards.filter({ $0.isStandard }).count != 1420 { failures.append("reference standard expected 1420") }
+        if refLib.cards.filter({ $0.isArena }).count != 1075 { failures.append("reference arena expected 1075") }
+        if refLib.heroes.count != 125 { failures.append("reference heroes expected 125") }
+        if refLib.trinkets.count != 420 { failures.append("reference trinkets expected 420") }
+        if refLib.minions.count != 1913 { failures.append("reference minions expected 1913") }
+        if refLib.filteredMinions.count != 453 { failures.append("reference current minion pool expected 453") }
+        if refLib.filteredTrinkets.count != 241 { failures.append("reference current trinket pool expected 241") }
+        refLib.cardFormat = "Arena"
+        if refLib.filteredCards.count != 1075 { failures.append("reference Arena filter expected 1075") }
+        refLib.cardFormat = "Wild"; refLib.cardQuery = "Flint Firearm"
+        if refLib.filteredCards.count != 1 { failures.append("reference Flint search expected 1") }
+        refLib.cardQuery = ""; refLib.cardFormat = "Standard"
+        refLib.trinketSlot = "Greater"; refLib.trinketPool = "All trinkets"
+        if refLib.filteredTrinkets.count != 220 { failures.append("reference Greater trinkets expected 220") }
+        refLib.minionTier = "Tier 6"; refLib.minionPool = "All tiered minions"
+        if refLib.filteredMinions.count != 183 { failures.append("reference Tier 6 all minions expected 183") }
+        refLib.minionTier = "All tiers"; refLib.minionPool = "Current pool"
+
         if !failures.isEmpty {
             for failure in failures { print("FAIL: \(failure)") }
             return false
@@ -385,6 +416,8 @@ enum BackendSelfTest {
         print("duels deck builder=17 cards, starts 2 (Dispose/Battlefiend), search Blur=1, toggle add/remove ok")
         print("collection set index=44; mini flags; Titans=10; Flint detail; complete flags ok")
         print("collection extras: card backs 138/258; missing=120; coins=20 (14/20) ok")
+        print("collection portraits groups=3 items=71; packs=52 groups=3 mainOnly ok")
+        print("reference library: cards 6008 / standard 1420 / arena 1075 / heroes 125 / trinkets 420 (current 241) / minions 1913 (current 453)")
         return true
     }
 }

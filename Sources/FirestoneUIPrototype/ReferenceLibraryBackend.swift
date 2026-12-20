@@ -1,0 +1,231 @@
+import Foundation
+import SwiftUI
+
+struct RefMeta: Decodable, Hashable {
+    let source: String
+    let cardsJsonSha256: String?
+    let cardsUrl: String?
+    let generated: String?
+    let definitions: [String: String]?
+    let counts: [String: Int]?
+    let standardSets: [String]?
+    let arenaSets: [String]?
+    let wildSets: [String]?
+}
+struct RefLibrary: Decodable {
+    let meta: RefMeta
+    let setNames: [String: String]
+    let cards: [RefCard]
+    let heroes: [RefHero]
+    let trinkets: [RefTrinket]
+    let minions: [RefMinion]
+}
+struct RefCard: Decodable, Identifiable, Hashable {
+    let id: String
+    let name: String
+    let set: String
+    let setName: String?
+    let type: String
+    let cost: Int?
+    let attack: Int?
+    let health: Int?
+    let text: String?
+    let rarity: String?
+    let classes: [String]?
+    let spellSchool: String?
+    let races: [String]?
+    let mechanics: [String]?
+    let isStandard: Bool
+    let isWild: Bool
+    let isArena: Bool
+}
+struct RefHeroPower: Decodable, Hashable {
+    let name: String?
+    let text: String?
+    let cost: Int?
+}
+struct RefHero: Decodable, Identifiable, Hashable {
+    let id: String
+    let name: String
+    let health: Int
+    let armor: Int
+    let classes: [String]
+    let heroPower: RefHeroPower?
+}
+struct RefTrinket: Decodable, Identifiable, Hashable {
+    let id: String
+    let name: String
+    let text: String?
+    let cost: Int?
+    let slot: String
+    let isBaconPool: Bool
+    let mechanics: [String]?
+}
+struct RefMinion: Decodable, Identifiable, Hashable {
+    let id: String
+    let name: String
+    let text: String?
+    let tier: Int
+    let attack: Int
+    let health: Int
+    let races: [String]?
+    let isBaconPool: Bool
+    let mechanics: [String]?
+}
+
+func refPlainText(_ value: String?) -> String {
+    guard let value else { return "" }
+    return value
+        .replacingOccurrences(of: "<b>", with: "")
+        .replacingOccurrences(of: "</b>", with: "")
+        .replacingOccurrences(of: "<i>", with: "")
+        .replacingOccurrences(of: "</i>", with: "")
+        .replacingOccurrences(of: "<br>", with: " ")
+        .replacingOccurrences(of: "[x]", with: "")
+        .replacingOccurrences(of: "\n", with: " ")
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+}
+
+func refClassLabel(_ raw: String) -> String {
+    switch raw.uppercased() {
+    case "DEATHKNIGHT": return "Death Knight"
+    case "DEMONHUNTER": return "Demon Hunter"
+    case "NEUTRAL": return "Neutral"
+    default: return raw.prefix(1).uppercased() + raw.dropFirst().lowercased()
+    }
+}
+
+@MainActor
+final class ReferenceLibraryBackend: ObservableObject {
+    @Published var data: RefLibrary? = nil
+    @Published var isLoading = false
+    @Published var isLoaded = false
+    @Published var errorMessage: String? = nil
+
+    @Published var cardFormat = "Standard"
+    @Published var cardClass = "All classes"
+    @Published var cardType = "All types"
+    @Published var cardCost = "All costs"
+    @Published var cardSort = "Mana"
+    @Published var cardQuery = ""
+    @Published var selectedCard: RefCard? = nil
+
+    @Published var heroQuery = ""
+    @Published var heroClass = "All classes"
+
+    @Published var trinketSlot = "All slots"
+    @Published var trinketPool = "Current pool"
+    @Published var trinketQuery = ""
+
+    @Published var minionTier = "All tiers"
+    @Published var minionTribe = "All tribes"
+    @Published var minionPool = "Current pool"
+    @Published var minionQuery = ""
+
+    let cardFormats = ["Standard", "Wild", "Arena"]
+    let cardTypes = ["All types", "Minion", "Spell", "Weapon", "Location"]
+    let cardCosts = ["All costs", "0", "1", "2", "3", "4", "5", "6", "7+"]
+    let cardSorts = ["Mana", "Name", "Class"]
+    let trinketSlots = ["All slots", "Lesser", "Greater"]
+    let trinketPools = ["Current pool", "All trinkets"]
+    let minionPools = ["Current pool", "All tiered minions"]
+
+    func loadIfNeeded() async {
+        guard !isLoaded, !isLoading else { return }
+        isLoading = true
+        defer { isLoading = false; isLoaded = true }
+        guard let url = Self.locateLibrary() else { errorMessage = "reference_library.json not found in app resources"; return }
+        do {
+            let decoded = try JSONDecoder().decode(RefLibrary.self, from: try Data(contentsOf: url))
+            data = decoded
+            errorMessage = nil
+        } catch { errorMessage = "Could not decode reference library: \(error.localizedDescription)" }
+    }
+
+    private static func locateLibrary() -> URL? {
+        let roots = [Bundle.main.resourceURL, Bundle.module.resourceURL].compactMap { $0 }
+        let fm = FileManager.default
+        for root in roots {
+            if let e = fm.enumerator(at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) {
+                while let url = e.nextObject() as? URL {
+                    if url.lastPathComponent == "reference_library.json" { return url }
+                }
+            }
+        }
+        return nil
+    }
+
+    var cards: [RefCard] { data?.cards ?? [] }
+    var heroes: [RefHero] { data?.heroes ?? [] }
+    var trinkets: [RefTrinket] { data?.trinkets ?? [] }
+    var minions: [RefMinion] { data?.minions ?? [] }
+
+    var cardClassOptions: [String] {
+        let names = Set(cards.flatMap { ($0.classes ?? []).map(refClassLabel) })
+        return ["All classes"] + names.sorted()
+    }
+    var heroClassOptions: [String] {
+        let names = Set(heroes.flatMap { $0.classes.map(refClassLabel) })
+        return ["All classes"] + names.sorted()
+    }
+    var minionTribeOptions: [String] {
+        let names = Set(minions.flatMap { ($0.races ?? []).map { $0.replacingOccurrences(of: "_", with: " ").capitalized } })
+        return ["All tribes"] + names.sorted()
+    }
+    var minionTierOptions: [String] { ["All tiers"] + (1...7).map { "Tier \($0)" } }
+
+    var cardModeTotal: Int {
+        switch cardFormat { case "Standard": return cards.filter { $0.isStandard }.count; case "Arena": return cards.filter { $0.isArena }.count; default: return cards.filter { $0.isWild }.count }
+    }
+    var filteredCards: [RefCard] {
+        let q = cardQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        var result = cards.filter { card in
+            let inFormat = cardFormat == "Standard" ? card.isStandard : (cardFormat == "Arena" ? card.isArena : card.isWild)
+            let classOK = cardClass == "All classes" || (card.classes ?? []).map(refClassLabel).contains(cardClass)
+            let typeOK = cardType == "All types" || card.type == cardType
+            let cost: Int? = card.cost
+            let costOK: Bool = {
+                switch cardCost {
+                case "All costs": return true
+                case "7+": return (cost ?? 0) >= 7
+                default: return cost == Int(cardCost)
+                }
+            }()
+            let qOK = q.isEmpty || card.name.localizedCaseInsensitiveContains(q) || refPlainText(card.text).localizedCaseInsensitiveContains(q)
+            return inFormat && classOK && typeOK && costOK && qOK
+        }
+        switch cardSort {
+        case "Name": result.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        case "Class": result.sort { (($0.classes ?? []).first ?? "") < (($1.classes ?? []).first ?? "") }
+        default: result.sort { let a = $0.cost ?? 0, b = $1.cost ?? 0; return a == b ? $0.name < $1.name : a < b }
+        }
+        return result
+    }
+
+    var filteredHeroes: [RefHero] {
+        let q = heroQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        return heroes.filter { hero in
+            (heroClass == "All classes" || hero.classes.map(refClassLabel).contains(heroClass))
+                && (q.isEmpty || hero.name.localizedCaseInsensitiveContains(q) || (hero.heroPower?.name ?? "").localizedCaseInsensitiveContains(q))
+        }
+    }
+
+    var filteredTrinkets: [RefTrinket] {
+        let q = trinketQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trinkets.filter { t in
+            (trinketSlot == "All slots" || t.slot == trinketSlot)
+                && (trinketPool == "Current pool" ? t.isBaconPool : true)
+                && (q.isEmpty || t.name.localizedCaseInsensitiveContains(q) || refPlainText(t.text).localizedCaseInsensitiveContains(q))
+        }
+    }
+
+    var filteredMinions: [RefMinion] {
+        let q = minionQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        return minions.filter { m in
+            (minionTier == "All tiers" || m.tier == Int(minionTier.replacingOccurrences(of: "Tier ", with: "")))
+                && (minionTribe == "All tribes" || (m.races ?? []).map { $0.replacingOccurrences(of: "_", with: " ").capitalized }.contains(minionTribe))
+                && (minionPool == "Current pool" ? m.isBaconPool : true)
+                && (q.isEmpty || m.name.localizedCaseInsensitiveContains(q) || refPlainText(m.text).localizedCaseInsensitiveContains(q))
+        }.sorted { $0.tier == $1.tier ? $0.name < $1.name : $0.tier < $1.tier }
+    }
+}

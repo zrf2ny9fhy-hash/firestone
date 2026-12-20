@@ -87,15 +87,17 @@ enum AppSection: String, CaseIterable, Identifiable {
              PageTab(id: "meta-archetypes", title: "Meta Archetypes"), PageTab(id: "stats", title: "Stats"),
              PageTab(id: "ranking", title: "Ranking"), PageTab(id: "deckbuilder", title: "Deckbuilder")]
         case .battlegrounds:
-            [PageTab(id: "personal-heroes", title: "Heroes"), PageTab(id: "your-stats", title: "Your stats"),
+            [PageTab(id: "personal-heroes", title: "Heroes"), PageTab(id: "hero-library", title: "Hero Library"),
+             PageTab(id: "your-stats", title: "Your stats"),
              PageTab(id: "meta-quests", title: "Quests"), PageTab(id: "meta-trinkets", title: "Trinkets"),
-             PageTab(id: "meta-cards", title: "Cards"), PageTab(id: "personal-rating", title: "Rating"), PageTab(id: "records-broken", title: "Records Broken"),
+             PageTab(id: "meta-cards", title: "Cards"), PageTab(id: "minion-library", title: "Minions"),
+             PageTab(id: "personal-rating", title: "Rating"), PageTab(id: "records-broken", title: "Records Broken"),
              PageTab(id: "perfect-games", title: "Perfect Games"), PageTab(id: "leaderboard", title: "Leaderboards"),
              PageTab(id: "simulator", title: "Simulator")]
         case .arena:
             [PageTab(id: "arena-runs", title: "My Runs"), PageTab(id: "arena-stats", title: "My Stats"),
              PageTab(id: "class-tier-list", title: "Class Tier List"), PageTab(id: "card-stats", title: "Card Stats"),
-             PageTab(id: "arena-high-wins-runs", title: "High-win runs")]
+             PageTab(id: "card-library", title: "Card Library"), PageTab(id: "arena-high-wins-runs", title: "High-win runs")]
         case .duels:
             [PageTab(id: "runs", title: "My runs"), PageTab(id: "decks", title: "My decks"),
              PageTab(id: "heroes", title: "Heroes"), PageTab(id: "treasures", title: "Treasures"),
