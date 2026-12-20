@@ -35,3 +35,14 @@
 - Other Constructed tabs (Meta Decks / Meta Archetypes / Stats / Ranking / Deckbuilder), then other 21 modules: still use generic mock shell.
 - Backend conventions to reuse: @MainActor ObservableObject with loading/error/empty filtering and a self-test mode.
 - No public GitHub push (original assets unlicensed).
+
+## Meta Decks slice (screenshots 023/024)
+
+- Added `ConstructedMetaBackend` + `ConstructedMetaViews`.
+- 6 mock meta deck rows: Enrage Warrior (three variants), Rainbow Mage, Mech Rogue, Odyn Warrior.
+- Filters: Standard/Wild/Twist, Last patch/7d/30d, rank, class, archetype, minimum games 200/1000/2000/3000, dust, Conservative winrate toggle sorts ascending.
+- Table columns: Class, Archetype, Cost, Winrate, Games, Cards; clicking a row opens MetaDeckDetailView.
+- Meta detail (Enrage Warrior): type/format/games/winrate card, Copy to Hearthstone and View online buttons (mock), Cards / Card Stats (locked) / Matchups (locked), three card columns: 15-row core list, 1 removed, 4 added. Only m01 has authored full detail; others show a no-card-list empty state.
+- Fixed a real layout bug found by screenshot: Games and Cards columns collided (“GamesCards”); added 18px spacer and rebalanced column widths.
+- Screenshot hooks: `--meta-id m01`. Screens: `10-constructed-meta-decks.png`, `11-constructed-meta-detail.png`.
+- Backend self-test now also covers: meta reload=6, Warrior=4, Rainbow Mage=1, 3000 games=2, conservative sort ascending.

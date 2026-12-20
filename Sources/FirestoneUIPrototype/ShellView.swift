@@ -34,6 +34,8 @@ struct ShellView: View {
             ProfileView(tabID: store.activeTabID)
         } else if store.section == .constructed && store.activeTabID == "decks" {
             ConstructedDecksView()
+        } else if store.section == .constructed && store.activeTabID == "meta-decks" {
+            ConstructedMetaDecksView()
         } else if store.section == .general {
             SettingsMockView()
         } else {

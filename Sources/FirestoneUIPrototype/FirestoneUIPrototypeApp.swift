@@ -5,6 +5,7 @@ import SwiftUI
 struct FirestoneUIPrototypeApp: App {
     @StateObject private var store = PrototypeStore()
     @StateObject private var decks = ConstructedBackend()
+    @StateObject private var metaDecks = ConstructedMetaBackend()
 
     init() {
         if CommandLine.arguments.contains("--backend-self-test") {
@@ -26,6 +27,7 @@ struct FirestoneUIPrototypeApp: App {
             ShellView()
                 .environmentObject(store)
                 .environmentObject(decks)
+                .environmentObject(metaDecks)
                 .frame(minWidth: 980, minHeight: 680)
                 .preferredColorScheme(.dark)
         }

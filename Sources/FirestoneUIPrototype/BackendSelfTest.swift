@@ -28,11 +28,29 @@ enum BackendSelfTest {
         backend.clearFilters()
         if backend.filteredDecks.count != 16 { failures.append("clearFilters did not restore 16") }
 
+        let meta = ConstructedMetaBackend()
+        await meta.loadIfNeeded()
+        if meta.rows.count != 6 { failures.append("expected 6 meta decks, got \(meta.rows.count)") }
+        meta.heroClass = "Warrior"
+        if meta.filteredRows.count != 4 { failures.append("Warrior meta filter expected 4, got \(meta.filteredRows.count)") }
+        meta.heroClass = "All classes"
+        meta.archetype = "Rainbow Mage"
+        if meta.filteredRows.count != 1 { failures.append("Rainbow Mage archetype filter expected 1, got \(meta.filteredRows.count)") }
+        meta.archetype = "All archetypes"
+        meta.minGames = "3000 games"
+        if meta.filteredRows.count != 2 { failures.append("3000 games filter expected 2, got \(meta.filteredRows.count)") }
+        meta.minGames = "200 games"
+        meta.conservativeWinrate = true
+        if let first = meta.filteredRows.first, let last = meta.filteredRows.last, first.winrate > last.winrate {
+            failures.append("conservative winrate toggle did not sort ascending")
+        }
+
         if !failures.isEmpty {
             for failure in failures { print("FAIL: \(failure)") }
             return false
         }
         print("reload=16 decks; search(Rainbow)=2; time+format filter applied; empty query=0; clearFilters restored 16")
+        print("meta reload=6; Warrior=4; Rainbow Mage=1; 3000 games=2; conservative winrate sort ascending")
         return true
     }
 }
