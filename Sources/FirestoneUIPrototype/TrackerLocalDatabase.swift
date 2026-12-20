@@ -44,6 +44,17 @@ final class TrackerStatDatabase {
             last_recognized_at REAL NOT NULL,
             PRIMARY KEY (deck_id, mode, rank)
         );
+        CREATE TABLE IF NOT EXISTS recognized_deck_lists (
+            deck_id TEXT PRIMARY KEY,
+            deck_name TEXT NOT NULL,
+            hero_class TEXT NOT NULL,
+            mode TEXT NOT NULL,
+            rank TEXT NOT NULL,
+            card_types INTEGER NOT NULL,
+            card_count INTEGER NOT NULL,
+            cards_json TEXT NOT NULL,
+            recognized_at REAL NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS recognition_log (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             deck_id TEXT NOT NULL,
@@ -94,6 +105,7 @@ final class TrackerStatDatabase {
     /// First recognition seeds the row from MyDecks' cumulative win/loss; later recognitions just update time.
     @discardableResult
     func recognize(_ deck: DeckSummary) -> TrackerStatRecord? {
+        storeDeckListSnapshot(deck)
         if let existing = record(deckID: deck.id, mode: deck.format, rank: deck.rank) {
             exec("UPDATE deck_mode_stats SET last_recognized_at=\(Date().timeIntervalSince1970), deck_name=\(sqlString(deck.deckName)), hero_class=\(sqlString(deck.heroClass)) WHERE deck_id=\(sqlString(deck.id)) AND mode=\(sqlString(deck.format)) AND rank=\(sqlString(deck.rank))")
             exec("INSERT INTO recognition_log (deck_id, deck_name, mode, rank, recognized_at) VALUES (\(sqlString(deck.id)), \(sqlString(deck.deckName)), \(sqlString(deck.format)), \(sqlString(deck.rank)), \(Date().timeIntervalSince1970))")
@@ -104,6 +116,23 @@ final class TrackerStatDatabase {
         exec("INSERT INTO deck_mode_stats (deck_id, deck_name, hero_class, mode, rank, wins, losses, last_recognized_at) VALUES (\(sqlString(deck.id)), \(sqlString(deck.deckName)), \(sqlString(deck.heroClass)), \(sqlString(deck.format)), \(sqlString(deck.rank)), \(wins), \(losses), \(Date().timeIntervalSince1970))")
         exec("INSERT INTO recognition_log (deck_id, deck_name, mode, rank, recognized_at) VALUES (\(sqlString(deck.id)), \(sqlString(deck.deckName)), \(sqlString(deck.format)), \(sqlString(deck.rank)), \(Date().timeIntervalSince1970))")
         return record(deckID: deck.id, mode: deck.format, rank: deck.rank)
+    }
+
+    /// Persist the retrieved MyDecks decklist next to the recognition row. The deck list is
+    /// the card-level proof that the tracker loaded this deck before the battle.
+    private func storeDeckListSnapshot(_ deck: DeckSummary) {
+        guard let db else { return }
+        let cards: [[String: Any]] = deck.cards.map { [
+            "id": $0.id, "name": $0.name, "cost": $0.cost, "count": $0.count, "rarity": $0.rarity
+        ] }
+        let data = (try? JSONSerialization.data(withJSONObject: cards)) ?? Data("[]".utf8)
+        let json = String(data: data, encoding: .utf8) ?? "[]"
+        let types = deck.cards.count
+        let total = deck.cards.reduce(0) { $0 + $1.count }
+        let sql = "INSERT OR REPLACE INTO recognized_deck_lists (deck_id, deck_name, hero_class, mode, rank, card_types, card_count, cards_json, recognized_at) VALUES (\(sqlString(deck.id)), \(sqlString(deck.deckName)), \(sqlString(deck.heroClass)), \(sqlString(deck.format)), \(sqlString(deck.rank)), \(types), \(total), \(sqlString(json)), \(Date().timeIntervalSince1970))"
+        if sqlite3_exec(db, sql, nil, nil, nil) != SQLITE_OK {
+            print("tracker decklist snapshot sqlite error: \(String(cString: sqlite3_errmsg(db)))")
+        }
     }
 
     /// Records one completed match result for the recognized deck/mode/rank bucket.

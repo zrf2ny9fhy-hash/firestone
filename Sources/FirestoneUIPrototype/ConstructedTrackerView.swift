@@ -85,6 +85,22 @@ struct ConstructedTrackerView: View {
 private struct TrackerChooseDeckView: View {
     let decks: [DeckSummary]
     let onPick: (DeckSummary) -> Void
+    @State private var query: String = {
+        let a = CommandLine.arguments
+        if let i = a.firstIndex(of: "--tracker-query"), a.indices.contains(i + 1) { return a[i + 1] }
+        return ""
+    }()
+
+    private var filteredDecks: [DeckSummary] {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return decks }
+        return decks.filter { d in
+            d.deckName.localizedCaseInsensitiveContains(q)
+                || d.heroClass.localizedCaseInsensitiveContains(q)
+                || d.archetype.localizedCaseInsensitiveContains(q)
+                || d.cards.contains(where: { $0.name.localizedCaseInsensitiveContains(q) })
+        }
+    }
 
     var body: some View {
         ScrollView {
@@ -99,7 +115,8 @@ private struct TrackerChooseDeckView: View {
                 }.padding(.horizontal, 80)
                 Text("Standard & Wild · Constructed deck tracker")
                     .font(FSFont.ui(13, weight: .medium)).foregroundStyle(FS.text)
-                if let primary = decks.first {
+                searchBar
+                if let primary = filteredDecks.first {
                     HStack(spacing: 10) {
                         Label("Recognized mode: \(primary.format)", systemImage: "square.grid.2x2")
                         Label("My rank: \(primary.rank)", systemImage: "medal.fill")
@@ -110,13 +127,17 @@ private struct TrackerChooseDeckView: View {
                     .overlay(Capsule().stroke(TrackerColors.blue.opacity(0.3), lineWidth: 1))
                 }
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 22), GridItem(.flexible(), spacing: 22), GridItem(.flexible(), spacing: 22)], spacing: 18) {
-                    ForEach(decks.prefix(6)) { deck in
+                    ForEach(filteredDecks) { deck in
                         Button { onPick(deck) } label: { TrackerDeckChoiceTile(deck: deck) }
                             .buttonStyle(.plain)
                     }
                 }.padding(.horizontal, 28).padding(.top, 6)
                 if decks.isEmpty { Text("No saved decks yet.").foregroundStyle(FS.textDim).padding(.top, 30) }
-                Text("Pick a deck to load its local tracker fixture and its Standard / Wild card pool.")
+                if !decks.isEmpty && filteredDecks.isEmpty {
+                    Text("No decks or deck cards match \"\(query)\". Try another name.")
+                        .font(FSFont.ui(14, weight: .semibold)).foregroundStyle(FS.textDim).padding(.top, 30)
+                }
+                Text("Search my decks by deck name, class or a card in the decklist. Picking a deck retrieves its card list, recognizes Standard/Wild + rank and syncs the record before the mulligan.")
                     .font(FSFont.ui(11)).foregroundStyle(FS.textDim)
                 Spacer(minLength: 10)
             }
@@ -130,6 +151,23 @@ private struct TrackerChooseDeckView: View {
                 LinearGradient(colors: [Color(hex: 0x3B1115).opacity(0.6), Color.clear, Color(hex: 0x16070A).opacity(0.8)], startPoint: .top, endPoint: .bottom)
             }.ignoresSafeArea()
         )
+    }
+    private var searchBar: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(TrackerColors.blue)
+            TextField("Search my decks or decklist card…", text: $query)
+                .textFieldStyle(.plain).font(FSFont.ui(14)).foregroundStyle(FS.textBright)
+            if !query.isEmpty {
+                Button("Clear") { query = "" }
+                    .buttonStyle(.plain).font(FSFont.ui(11, weight: .semibold)).foregroundStyle(TrackerColors.blue)
+            }
+            Text("\(filteredDecks.count) / \(decks.count) decks")
+                .font(FSFont.ui(11, weight: .semibold)).foregroundStyle(FS.textDim)
+        }
+        .padding(.horizontal, 12).frame(height: 34)
+        .background(Color(hex: 0x0B0D24).opacity(0.78), in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(TrackerColors.blue.opacity(0.35), lineWidth: 1))
+        .frame(maxWidth: 720)
     }
 }
 
@@ -171,6 +209,11 @@ private struct TrackerDeckChoiceTile: View {
                 }
                 Spacer(minLength: 0)
             }
+            Text(deck.cards.reduce(0) { $0 + $1.count } > 0
+                 ? "Deck list · \(deck.cards.count) types / \(deck.cards.reduce(0) { $0 + $1.count }) cards"
+                 : "No local deck list")
+                .font(FSFont.ui(9, weight: .semibold)).foregroundStyle(FS.textDim)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
@@ -189,6 +232,7 @@ private struct TrackerMulliganView: View {
     let onBack: () -> Void
     let onContinue: () -> Void
     @State private var kept: [Bool] = []
+    @State private var showDeckList = false
     private let rowHeight: CGFloat = 21
 
     private func keptColor(_ v: Double) -> Color { v >= 50 ? TrackerColors.win : (v >= 45 ? Color(hex: 0xEAD15D) : TrackerColors.loss) }
@@ -220,6 +264,16 @@ private struct TrackerMulliganView: View {
                         Text("\(record.winRateLabel) winrate · \(record.wins) / \(record.losses)").font(FSFont.ui(12, weight: .semibold)).monospacedDigit().foregroundStyle(FS.textBright)
                     }.padding(.horizontal, 6)
                 }
+                HStack(spacing: 8) {
+                    Button { showDeckList = true } label: {
+                        Label("View retrieved deck list · \(deck.cards.reduce(0) { $0 + $1.count }) cards",
+                              systemImage: "list.bullet.rectangle")
+                            .font(FSFont.ui(12, weight: .semibold)).foregroundStyle(TrackerColors.blue)
+                    }.buttonStyle(.plain)
+                    Text("Retrieved from MyDecks · \(deck.cards.count) card types · synced before battle")
+                        .font(FSFont.ui(11)).foregroundStyle(FS.textDim)
+                    Spacer()
+                }.padding(.horizontal, 6)
                 HStack(alignment: .top, spacing: 14) {
                     overview.frame(width: 400)
                     handArea
@@ -228,6 +282,14 @@ private struct TrackerMulliganView: View {
             }
         }
         .onAppear { if kept.count != state.hand.count { kept = Array(repeating: true, count: state.hand.count) } }
+        .sheet(isPresented: $showDeckList) {
+            TrackerDeckListSheet(deck: deck, record: record)
+        }
+        .task {
+            guard CommandLine.arguments.contains("--tracker-deck-list") else { return }
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            showDeckList = true
+        }
     }
 
     private var startingHandBanner: some View {
@@ -1270,5 +1332,56 @@ private struct TrackerFreeDrag: ViewModifier {
 private extension View {
     func trackerDraggable(offset: Binding<CGSize>) -> some View {
         modifier(TrackerFreeDrag(offset: offset))
+    }
+}
+
+
+/// Full deck list retrieved from MyDecks for the deck selected for the Tracker.
+/// Also states the recognized mode/rank and the local-DB row written before battle.
+private struct TrackerDeckListSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let deck: DeckSummary
+    let record: TrackerStatRecord?
+
+    private var sortedCards: [DeckCard] {
+        deck.cards.sorted { ($0.cost, $0.name) < ($1.cost, $1.name) }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Deck list · \(deck.deckName)").font(FSFont.ui(22, weight: .bold)).foregroundStyle(FS.accent)
+                Spacer()
+                Button("Close") { dismiss() }.buttonStyle(.plain).foregroundStyle(FS.textDim)
+            }
+            Text("\(deck.heroClass) · \(deck.format) · \(deck.rank) · \(deck.cards.count) types / \(deck.cards.reduce(0) { $0 + $1.count }) cards")
+                .font(FSFont.ui(13, weight: .semibold)).foregroundStyle(TrackerColors.blue)
+            if let record {
+                Text("Recognized and synced to local DB before battle: \(record.mode) · \(record.rank) · \(record.wins)W / \(record.losses)L · \(record.winRateLabel)")
+                    .font(FSFont.ui(12, weight: .semibold)).foregroundStyle(FS.textBright)
+            } else {
+                Text("No local DB recognition record yet.").font(FSFont.ui(12)).foregroundStyle(FS.loss)
+            }
+            Divider().overlay(Color.white.opacity(0.15))
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 4) {
+                    ForEach(sortedCards) { card in
+                        HStack(spacing: 6) {
+                            Text("\(card.cost)").font(FSFont.ui(12, weight: .bold)).monospacedDigit()
+                                .foregroundStyle(TrackerColors.blue).frame(width: 20, alignment: .trailing)
+                            Text(card.name).font(FSFont.ui(12, weight: .semibold)).foregroundStyle(FS.textBright).lineLimit(1)
+                            Spacer(minLength: 0)
+                            Text("×\(card.count)").font(FSFont.ui(11, weight: .semibold)).monospacedDigit().foregroundStyle(FS.textDim)
+                        }.padding(.horizontal, 6).frame(height: 25)
+                    }
+                }
+                .padding(.top, 4)
+            }
+            Text("Source: MyDecks decklist retrieved at deck selection; this same card list feeds the tracker's zone state.")
+                .font(FSFont.ui(10)).foregroundStyle(FS.textDim)
+        }
+        .padding(18)
+        .frame(width: 620, height: 600)
+        .background(Color(hex: 0x0B0D24))
     }
 }

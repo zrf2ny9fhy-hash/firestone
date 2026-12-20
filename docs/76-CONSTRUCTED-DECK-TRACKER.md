@@ -73,7 +73,7 @@ swift run FirestoneUIPrototype --backend-self-test
 - `BACKEND SELF TEST: PASS` (after tracker/SQLite/FSResources changes; prior 6008/1420/1075 reference counts still used deterministically in selftest).
 - SQLite verified (file exists, 2 tables, d01|Rainbow Mage|Standard|Legend|8|6).
 - Real mouse tests: onHover after activation showed detail; `--tracker-hover-key hand|Cold Case#4#1#` → midY 835; `deck|Cold Case#4#2#` → midY 581 & active=Cold Case (detail aligned to the correct occurrence). Fixed this after user’s report that detail was moving to the duplicate below.
-- Screens: `docs/screenshots/132-en-tracker-choose-deck.png`, `133-en-tracker-mulligan.png`, `134-en-tracker-battle.png`, `135-en-tracker-battle-hover.png`, `137-en-tracker-hover-coldcase.png`, `138-secret-helper-hover.png` (Secret helper Ice Barrier hover detail). 134 now also has the opponent entry-turn badges; capture design = docs/77.
+- Screens: `docs/screenshots/132-en-tracker-choose-deck.png`, `133-en-tracker-mulligan.png`, `134-en-tracker-battle.png`, `135-en-tracker-battle-hover.png`, `137-en-tracker-hover-coldcase.png`, `138-secret-helper-hover.png` (Secret helper Ice Barrier hover detail), `139-tracker-deck-search.png`, `140-tracker-decklist-sheet.png`. 134 also has opponent entry-turn badges; capture design = docs/77. Deck search / decklist / pre-battle recognition sync = docs/78.
 
 ## Files
 - New: `ConstructedTrackerData.swift`, `ConstructedTrackerView.swift`, `SecretHelperView.swift`, `OpponentEntryTurnView.swift`, `TrackerLocalDatabase.swift`, `FSResources.swift`, `Resources/TrackerLocalData.json`, `Resources/SecretConfig.json`, `Resources/TrackerIcons/*`, `install-app.sh`.
@@ -96,3 +96,11 @@ swift run FirestoneUIPrototype --backend-self-test
 - `TrackerTimerSeed.roundNumber = max(1, (turn + 1) / 2)` (first player personal turn + second player personal turn = one round); current turn 4 → Round 2.
 - `TrackerBoardAttackSeed.playerWeapon` added; per-side attack = own minion attacks + own weapon; opponent 8 / player 7. Two attack circles, centered above/below `End Turn`, two drag states.
 - `TrackerExcavateSeed.tier(for:) = ((count-1)%4)+1` for count>0; fixture player 2 → 2/4, opponent 1 → 1/4; only Excavate keyword triggers count; art WW_417.
+
+
+## Deck retrieval + pre-battle recognition sync (docs/78)
+- Choose Your Deck has a search field (deck name/class/archetype/card name) over all 16 decks; `--tracker-query Rainbow` → 2 / 16.
+- d02–d16 got deterministic 30-card mock decklists (`MockDeckData.lookupCards`, class+format filtered, max 2 copies / 1 legendary); reload fills any deck.cards empty. Tiles show `Deck list · N types / N cards`.
+- After picking: mulligan `View retrieved deck list` opens `TrackerDeckListSheet` (`--tracker-deck-list`); sheet shows class/format/rank and DB sync. `continueToBattle()` re-runs `TrackerStatDatabase.recognize(selectedDeck)` before battle.
+- New SQLite `recognized_deck_lists` snapshot table (deck_id, deck_name, hero_class, mode, rank, card_types, card_count, cards_json, recognized_at). Verified `d01|Rainbow Mage|Standard|Legend|18|32|1325`.
+- New files: docs/78-...md, docs/screenshots/139-...png, 140-...png.

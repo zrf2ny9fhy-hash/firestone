@@ -271,7 +271,10 @@ final class ConstructedTrackerBackend: ObservableObject {
     }
 
     func continueToBattle() {
-        guard selectedDeck != nil else { return }
+        guard let selectedDeck else { return }
+        // Explicit pre-battle recognition: re-sync the selected deck's mode + rank +
+        // full decklist snapshot before leaving the mulligan screen.
+        record = TrackerStatDatabase.shared.recognize(selectedDeck)
         phase = .battle
     }
 
