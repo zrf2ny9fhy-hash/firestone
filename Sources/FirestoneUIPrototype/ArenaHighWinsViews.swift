@@ -1,8 +1,16 @@
 import SwiftUI
 
+private struct ArenaHighWinDeckGroup: Identifiable {
+    let id: String
+    let name: String
+    let cost: Int
+    let count: Int
+}
+
 struct ArenaHighWinsView: View {
     @EnvironmentObject private var backend: ArenaHighWinsBackend
     @EnvironmentObject private var store: PrototypeStore
+    @EnvironmentObject private var refLib: ReferenceLibraryBackend
 
     var body: some View {
         Group {
@@ -10,7 +18,7 @@ struct ArenaHighWinsView: View {
             else { runsList }
         }
         .padding(.horizontal, 24).padding(.top, 2)
-        .task { await backend.loadIfNeeded() }
+        .task { await backend.loadIfNeeded(); await refLib.loadIfNeeded() }
         .onAppear { backend.applyLaunchArguments() }
     }
 
@@ -87,18 +95,17 @@ struct ArenaHighWinsView: View {
             Text("Deck list · 30 cards").font(FSFont.ui(20, weight: .medium)).foregroundStyle(FS.accent)
             FSPageScroll {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 4) {
-                    ForEach(backend.deck) { card in
-                        HStack(spacing: 10) {
-                            Text("\(card.cost)").font(FSFont.ui(12, weight: .bold)).monospacedDigit().foregroundStyle(FS.background)
-                                .frame(width: 24, height: 24).background(FS.accent, in: RoundedRectangle(cornerRadius: 2))
-                            Text(card.name).font(FSFont.ui(14)).foregroundStyle(FS.textBright).lineLimit(1)
-                            Spacer(minLength: 0)
-                        }
-                        .padding(.horizontal, 8).frame(height: 32)
-                        .background(FS.surface.opacity(0.35))
+                    ForEach(groupedDeck) { group in
+                        FirestoneDeckCardRow(artID: FirestoneDeckArt.cardID(for: group.name, in: refLib), cost: group.cost, name: group.name, count: group.count, isLegendary: refLib.card(named: group.name)?.rarity == "Legendary")
                     }
                 }.padding(.bottom, 24)
             }
         }
     }
+    private var groupedDeck: [ArenaHighWinDeckGroup] {
+        let groups = Dictionary(grouping: backend.deck, by: { $0.name })
+        return groups.map { name, cards in ArenaHighWinDeckGroup(id: name, name: name, cost: cards[0].cost, count: cards.count) }
+            .sorted { $0.cost == $1.cost ? $0.name < $1.name : $0.cost < $1.cost }
+    }
+
 }

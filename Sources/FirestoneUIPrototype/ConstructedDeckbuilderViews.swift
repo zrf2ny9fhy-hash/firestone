@@ -35,7 +35,7 @@ struct ConstructedDeckbuilderView: View {
                                     Text(leftHoverCard.name).font(FSFont.ui(14, weight: .semibold)).foregroundStyle(FS.accent)
                                 }
                                 Spacer()
-                            }.padding(.leading, 90).padding(.top, 36).allowsHitTesting(false).transition(.opacity).shadow(radius: 20)
+                            }.padding(.leading, 90).padding(.top, leftHoverPreviewTop).allowsHitTesting(false).transition(.opacity).shadow(radius: 20)
                         }
                     }
                 }
@@ -148,35 +148,30 @@ struct ConstructedDeckbuilderView: View {
         return min(CGFloat(count) * 38 + 2, 620)
     }
 
+
+    private var leftHoverPreviewTop: CGFloat {
+        guard let leftHoverCard, let index = backend.selectedCards.firstIndex(where: { $0.card.id == leftHoverCard.id }) else { return 0 }
+        let rowCenterY: CGFloat = 40 + CGFloat(index) * 38 + 18
+        let previewHeight: CGFloat = 300 * 776 / 512 + 22
+        return max(0, min(rowCenterY - previewHeight / 2, 300))
+    }
+
     private func selectedRow(_ card: RefCard, count: Int) -> some View {
-        ZStack(alignment: .leading) {
-            DeckbuilderTileBanner(cardID: card.id).frame(maxWidth: .infinity, alignment: .trailing).frame(height: 36).clipped()
-            LinearGradient(colors: [FS.background.opacity(0.96), FS.background.opacity(0.55), FS.background.opacity(0.05)], startPoint: .leading, endPoint: .trailing)
-            HStack(spacing: 0) {
-                Text("\(card.cost ?? 0)").font(FSFont.ui(16, weight: .bold)).monospacedDigit().foregroundStyle(FS.background)
-                    .frame(width: 30, height: 34).background(card.cost == 0 ? FS.accent : Color(hex: 0x4c78a8))
-                Text(card.name).font(FSFont.ui(15, weight: .medium)).foregroundStyle(FS.textBright).lineLimit(1).padding(.leading, 8)
-                Spacer(minLength: 4)
-                if card.rarity == "Legendary" {
-                    Image(systemName: "star.fill").font(.system(size: 14, weight: .bold)).foregroundStyle(FS.accent).frame(width: 22, height: 22)
-                } else {
-                    Text("×\(count)").font(FSFont.ui(14, weight: .bold)).monospacedDigit().foregroundStyle(FS.accent)
-                }
-            }.padding(.trailing, 5)
-        }
-        .frame(height: 36).clipShape(RoundedRectangle(cornerRadius: 2))
-        .overlay(RoundedRectangle(cornerRadius: 2).stroke(FS.line.opacity(0.6), lineWidth: 1))
-        .contentShape(Rectangle())
-        .onTapGesture {
-            leftHoverCard = nil
-            backend.remove(card)
-        }
-        .onHover { inside in
-            if inside { leftHoverCard = card }
-            else if leftHoverCard?.id == card.id { leftHoverCard = nil }
-        }
-        .contextMenu { Button("View card details") { detailCard = card } }
-        .help("Click to remove one · hover to preview")
+        FirestoneDeckCardRow(artID: FirestoneDeckArt.cardID(for: card.name, in: library),
+                             cost: card.cost ?? 0, name: card.name, count: count,
+                             isLegendary: card.rarity == "Legendary", height: 36,
+                             highlighted: leftHoverCard?.id == card.id)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                leftHoverCard = nil
+                backend.remove(card)
+            }
+            .onHover { inside in
+                if inside { leftHoverCard = card }
+                else if leftHoverCard?.id == card.id { leftHoverCard = nil }
+            }
+            .contextMenu { Button("View card details") { detailCard = card } }
+            .help("Click to remove one · hover to preview")
     }
 
     private func builderCardTile(_ card: RefCard) -> some View {
@@ -190,8 +185,8 @@ struct ConstructedDeckbuilderView: View {
                 if card.rarity == "Legendary" {
                     Image(systemName: "star.fill").font(.system(size: 12, weight: .bold)).foregroundStyle(FS.background)
                         .frame(width: 24, height: 22).background(FS.accent, in: Capsule()).padding(4)
-                } else {
-                    Text("×\(count)").font(FSFont.ui(13, weight: .bold)).foregroundStyle(FS.background).padding(.horizontal, 6).padding(.vertical, 2)
+                } else if count > 1 {
+                    Text("\(count)").font(FSFont.ui(13, weight: .bold)).foregroundStyle(FS.background).padding(.horizontal, 6).padding(.vertical, 2)
                         .background(FS.accent, in: Capsule()).padding(4)
                 }
             }

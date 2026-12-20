@@ -1,0 +1,114 @@
+import SwiftUI
+
+@MainActor
+enum FirestoneDeckArt {
+    // Local mock rows keep semantic ids (c1/d1); map the few names whose mock spelling
+    // differs from the reference card data to official art ids.
+    static let nameAliases: [String: String] = [
+        "Rokara, the Valorous": "AV_202",
+        "Fiddlfire Imp": "JAM_032",
+        "The Galactic Projection": "TOY_378"
+    ]
+
+    static func cardID(for name: String, in library: ReferenceLibraryBackend) -> String? {
+        if let alias = nameAliases[name] { return alias }
+        return library.card(named: name)?.id
+    }
+}
+
+/// Exact Firestone `card_legendary.svg` path (viewBox 0 0 13 12, fill #FFB948).
+struct FirestoneLegendaryStar: View {
+    var body: some View {
+        Path { p in
+            p.move(to: CGPoint(x: 6.5, y: 0))
+            p.addLine(to: CGPoint(x: 7.95934, y: 4.49139))
+            p.addLine(to: CGPoint(x: 12.6819, y: 4.49139))
+            p.addLine(to: CGPoint(x: 8.86126, y: 7.26722))
+            p.addLine(to: CGPoint(x: 10.3206, y: 11.7586))
+            p.addLine(to: CGPoint(x: 6.5, y: 8.98278))
+            p.addLine(to: CGPoint(x: 2.6794, y: 11.7586))
+            p.addLine(to: CGPoint(x: 4.13874, y: 7.26722))
+            p.addLine(to: CGPoint(x: 0.318133, y: 4.49139))
+            p.addLine(to: CGPoint(x: 5.04066, y: 4.49139))
+            p.closeSubpath()
+        }.fill(Color(hex: 0xFFB948))
+        .frame(width: 13, height: 12)
+    }
+}
+
+/// The 23x23 overlay badge from Firestone's `.number-of-copies` / `.legendary-symbol`:
+/// #131010 fill, outer 1px #9fb6d7 + inner 1px #9fb6d7 border.
+struct FirestoneDeckBadge<Content: View>: View {
+    let content: Content
+    init(@ViewBuilder content: () -> Content) { self.content = content() }
+
+    var body: some View {
+        ZStack {
+            Rectangle().fill(Color(hex: 0x131010))
+            Rectangle().strokeBorder(Color(hex: 0x9FB6D7), lineWidth: 1)
+            ZStack { content }
+                .frame(width: 19, height: 19)
+                .overlay(Rectangle().strokeBorder(Color(hex: 0x9FB6D7), lineWidth: 1))
+        }
+        .frame(width: 23, height: 23)
+    }
+}
+
+/// Firestone decklist row (`.deck-card` from the overlay CSS): card-tile banner with
+/// blurred gradient + crisp right image, 30px #303352 mana-cost chip, 13px #ffe3ba name,
+/// and double-border quantity / legendary-star badges. Hover mirrors `transform: scale(1.1)`.
+struct FirestoneDeckCardRow: View {
+    let artID: String?
+    let cost: Int
+    let name: String
+    let count: Int
+    let isLegendary: Bool
+    var height: CGFloat = 30
+    var highlighted: Bool = false
+    @State private var hovering = false
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            Color(hex: 0x101530)
+            if let artID {
+                DeckbuilderTileBanner(cardID: artID)
+                    .frame(maxWidth: .infinity).frame(height: height).clipped()
+                    .blur(radius: 8).brightness(-0.38).opacity(0.85)
+                    .mask(LinearGradient(colors: [.black, .black, .clear], startPoint: .leading, endPoint: .trailing))
+                HStack(spacing: 0) {
+                    Spacer()
+                    DeckbuilderTileBanner(cardID: artID)
+                        .frame(width: height * 256 / 59, height: height)
+                        .mask(LinearGradient(stops: [
+                            .init(color: .clear, location: 0),
+                            .init(color: .clear, location: 0.15),
+                            .init(color: .black, location: 0.40),
+                            .init(color: .black, location: 1)
+                        ], startPoint: .leading, endPoint: .trailing))
+                        .overlay(Color.black.opacity(0.2))
+                }
+            }
+            HStack(spacing: 0) {
+                Text(verbatim: "\(cost)").font(FSFont.ui(16, weight: .bold)).monospacedDigit().foregroundStyle(Color(hex: 0x9FB6D7))
+                    .frame(width: 30, height: height).background(Color(hex: 0x303352))
+                Text(name).font(FSFont.ui(13)).foregroundStyle(Color(hex: 0xFFE3BA)).lineLimit(1)
+                    .shadow(color: .black.opacity(0.85), radius: 0.4, x: 0, y: 0)
+                    .padding(.leading, 10)
+                Spacer(minLength: 4)
+                if isLegendary {
+                    FirestoneDeckBadge { FirestoneLegendaryStar() }
+                } else if count > 1 {
+                    FirestoneDeckBadge {
+                        Text(verbatim: "\(count)").font(FSFont.ui(15, weight: .bold)).foregroundStyle(Color(hex: 0x9FB6D7))
+                    }
+                }
+            }.padding(.trailing, 1)
+        }
+        .frame(height: height)
+        .clipped()
+        .overlay(Rectangle().stroke(highlighted ? FS.accent : Color.clear, lineWidth: 1))
+        .scaleEffect(hovering ? 1.1 : 1.0)
+        .zIndex(hovering ? 9 : 0)
+        .onHover { hovering = $0 }
+    }
+}

@@ -277,32 +277,38 @@ private struct ProfileView: View {
     }
 }
 
+private enum ProfileSortColumn: String { case name, winrate, totalMatches, wins, losses }
+
 private struct MatchStatsView: View {
-    @State private var sortColumn: SortColumn? = nil
+    @StateObject private var profile = ProfileMatchStatsBackend()
+    @State private var sortColumn: ProfileSortColumn? = nil
     @State private var sortAscending = true
 
-    private enum SortColumn: String { case name, winrate, totalMatches, wins, losses }
-
-    private var sortedRows: [MatchClassRow] {
-        guard let sortColumn else { return MockData.classRows }
-        let numeric: (String) -> Double = { Double($0.replacingOccurrences(of: "%", with: "")) ?? 0 }
-        let ordered: [MatchClassRow]
+    private var sortedRows: [ProfileStatRow] {
+        let rows = profile.active.rows
+        guard let sortColumn else { return rows }
+        let ordered: [ProfileStatRow]
         switch sortColumn {
-        case .name: ordered = MockData.classRows.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-        case .winrate: ordered = MockData.classRows.sorted { numeric($0.winrate) < numeric($1.winrate) }
-        case .totalMatches: ordered = MockData.classRows.sorted { numeric($0.matches) < numeric($1.matches) }
-        case .wins: ordered = MockData.classRows.sorted { numeric($0.wins) < numeric($1.wins) }
-        case .losses: ordered = MockData.classRows.sorted { numeric($0.losses) < numeric($1.losses) }
+        case .name: ordered = rows.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        case .winrate: ordered = rows.sorted { numeric($0.winrate) < numeric($1.winrate) }
+        case .totalMatches: ordered = rows.sorted { numeric($0.matches) < numeric($1.matches) }
+        case .wins: ordered = rows.sorted { numeric($0.primary) < numeric($1.primary) }
+        case .losses: ordered = rows.sorted { numeric($0.secondary) < numeric($1.secondary) }
         }
         return sortAscending ? ordered : Array(ordered.reversed())
     }
 
-    private func sortBy(_ column: SortColumn) {
+    private func numeric(_ value: String) -> Double {
+        let cleaned = value.replacingOccurrences(of: "%", with: "").replacingOccurrences(of: ",", with: "").trimmingCharacters(in: .whitespaces)
+        return Double(cleaned) ?? -1
+    }
+
+    private func sortBy(_ column: ProfileSortColumn) {
         if sortColumn == column { sortAscending.toggle() }
         else { sortColumn = column; sortAscending = true }
     }
 
-    private func ascendingFor(_ column: SortColumn) -> Bool {
+    private func ascendingFor(_ column: ProfileSortColumn) -> Bool {
         sortColumn == column ? sortAscending : true
     }
 
@@ -310,10 +316,20 @@ private struct MatchStatsView: View {
         FSPageScroll {
             VStack(alignment: .leading, spacing: 20) {
                 HStack(spacing: 14) {
-                    ModeCard(title: "Ranked", symbol: "shield.lefthalf.filled", winrate: "54.2%", matches: "2457 - 2077", tint: FS.accent, selected: true)
-                    ModeCard(title: "Arena", symbol: "trophy.fill", winrate: "62.8%", matches: "658 - 389", tint: Color(hex: 0xe6ad5d), selected: false)
-                    ModeCard(title: "Battlegrounds", symbol: "crown.fill", winrate: "-", matches: "0 - 0", tint: Color(hex: 0xe6ad5d), foot: "0 Top 1", selected: false)
-                    ModeCard(title: "Duels", symbol: "figure.fencing", winrate: "43.8%", matches: "231 - 296", tint: Color(hex: 0xd98484), selected: false)
+                    ForEach(profile.modes) { mode in
+                        Button {
+                            profile.selectMode(mode.id)
+                            sortColumn = nil
+                            sortAscending = true
+                        } label: {
+                            ModeCard(title: mode.title, symbol: mode.symbol,
+                                     winrate: profile.displayWinrate(for: mode.id),
+                                     matches: profile.displayMatches(for: mode.id),
+                                     tint: tint(for: mode.id),
+                                     foot: profile.displayFoot(for: mode.id),
+                                     selected: profile.selectedMode == mode.id)
+                        }.buttonStyle(.plain)
+                    }
                 }
 
                 VStack(spacing: 0) {
@@ -325,22 +341,33 @@ private struct MatchStatsView: View {
                 .background(FS.surface.opacity(0.42), in: RoundedRectangle(cornerRadius: 8))
                 .overlay(RoundedRectangle(cornerRadius: 8).stroke(FS.line.opacity(0.7), lineWidth: 1))
 
-                Text("UI-only prototype · sample data from the Firestone Match stats reference screenshot")
+                Text("UI-only prototype · sample data from the Firestone Match stats reference screenshots")
                     .font(FSFont.ui(11))
                     .foregroundStyle(FS.textDim)
+            }
         }
         .padding(.horizontal, 24)
         .padding(.top, 4)
         .padding(.bottom, 28)
         .onAppear {
             let args = CommandLine.arguments
+            if let i = args.firstIndex(of: "--profile-mode"), args.indices.contains(i + 1),
+               let m = ProfileMode(rawValue: args[i + 1]) { profile.selectMode(m) }
             if let i = args.firstIndex(of: "--profile-sort"), args.indices.contains(i + 1),
-               let column = SortColumn(rawValue: args[i + 1]) {
+               let column = ProfileSortColumn(rawValue: args[i + 1]) {
                 sortColumn = column
                 sortAscending = !args.contains("--profile-sort-desc")
             }
         }
     }
+
+    private func tint(for mode: ProfileMode) -> Color {
+        switch mode {
+        case .ranked: FS.accent
+        case .arena: Color(hex: 0xe6ad5d)
+        case .battlegrounds: Color(hex: 0xe6ad5d)
+        case .duels: Color(hex: 0xd98484)
+        }
     }
 
     private var tableHeader: some View {
@@ -351,15 +378,15 @@ private struct MatchStatsView: View {
                 .frame(width: 140, alignment: .trailing)
             FSSortHeader(title: "Total matches", ascending: ascendingFor(.totalMatches), fontSize: 15) { sortBy(.totalMatches) }
                 .frame(width: 180, alignment: .trailing)
-            FSSortHeader(title: "Wins", ascending: ascendingFor(.wins), fontSize: 15) { sortBy(.wins) }
+            FSSortHeader(title: profile.active.primaryLabel, ascending: ascendingFor(.wins), fontSize: 15) { sortBy(.wins) }
                 .frame(width: 120, alignment: .trailing)
-            FSSortHeader(title: "Losses", ascending: ascendingFor(.losses), fontSize: 15) { sortBy(.losses) }
+            FSSortHeader(title: profile.active.secondaryLabel, ascending: ascendingFor(.losses), fontSize: 15) { sortBy(.losses) }
                 .frame(width: 120, alignment: .trailing)
         }
         .padding(.horizontal, 20).frame(height: 46)
     }
 
-    private func statsRow(_ row: MatchClassRow, dark: Bool) -> some View {
+    private func statsRow(_ row: ProfileStatRow, dark: Bool) -> some View {
         HStack(spacing: 0) {
             HStack(spacing: 12) {
                 Circle()
@@ -369,10 +396,10 @@ private struct MatchStatsView: View {
                 Text(row.name).font(FSFont.ui(16, weight: .medium)).foregroundStyle(FS.textBright)
             }
             .frame(width: 290, alignment: .leading)
-            Text(row.winrate).foregroundStyle(row.good ? FS.win : FS.loss).frame(width: 140, alignment: .trailing)
+            Text(row.winrate).foregroundStyle(row.winrate == "-" ? FS.textDim : (row.good ? FS.win : FS.loss)).frame(width: 140, alignment: .trailing)
             Text(row.matches).foregroundStyle(FS.textBright).frame(width: 180, alignment: .trailing)
-            Text(row.wins).foregroundStyle(FS.win).frame(width: 120, alignment: .trailing)
-            Text(row.losses).foregroundStyle(FS.loss).frame(width: 120, alignment: .trailing)
+            Text(row.primary).foregroundStyle(FS.win).frame(width: 120, alignment: .trailing)
+            Text(row.secondary).foregroundStyle(FS.loss).frame(width: 120, alignment: .trailing)
         }
         .font(FSFont.ui(15).monospacedDigit())
         .padding(.horizontal, 20).frame(height: 45)

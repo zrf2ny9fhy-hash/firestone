@@ -4,10 +4,14 @@ import SwiftUI
 struct DuelsHighWinsView: View {
     @EnvironmentObject private var backend: DuelsHighWinsBackend
     @EnvironmentObject private var store: PrototypeStore
+    @EnvironmentObject private var refLib: ReferenceLibraryBackend
 
     var body: some View {
-        if let deck = backend.selectedDeck { detail(deck) }
-        else { list }
+        Group {
+            if let deck = backend.selectedDeck { detail(deck) }
+            else { list }
+        }
+        .task { await refLib.loadIfNeeded() }
     }
 
     private var list: some View {
@@ -91,13 +95,7 @@ struct DuelsHighWinsView: View {
                     FSPageScroll {
                         VStack(spacing: 2) {
                             ForEach(backend.cards) { card in
-                                HStack(spacing: 8) {
-                                    Text(verbatim: "\(card.cost)").font(FSFont.ui(11, weight: .bold)).monospacedDigit().foregroundStyle(FS.background)
-                                        .frame(width: 24, height: 24).background(card.cost >= 3 ? FS.accent : Color(hex: 0x7098c7), in: RoundedRectangle(cornerRadius: 2))
-                                    Text(card.name).font(FSFont.ui(12, weight: .medium)).foregroundStyle(FS.textBright).lineLimit(1)
-                                    if card.star { Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(FS.accent) }
-                                    Spacer()
-                                }.frame(height: 25).padding(.horizontal, 4).background(FS.surface.opacity(0.3))
+                                FirestoneDeckCardRow(artID: FirestoneDeckArt.cardID(for: card.name, in: refLib), cost: card.cost, name: card.name, count: 1, isLegendary: card.star, height: 32)
                             }
                         }
                     }.frame(width: 275)

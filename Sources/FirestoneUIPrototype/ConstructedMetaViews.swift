@@ -210,20 +210,7 @@ private struct MetaDeckDetailView: View {
             ForEach(cards) { card in
                 let ref = refLib.card(named: card.name)
                 Button { detailCard = ref } label: {
-                    HStack(spacing: 7) {
-                        if let ref { CardArtView(cardID: ref.id, height: 30).frame(width: 32, height: 30).clipShape(RoundedRectangle(cornerRadius: 3)) }
-                        Text("\(card.cost)").font(FSFont.ui(12, weight: .bold)).monospacedDigit().frame(width: 20, alignment: .trailing).foregroundStyle(FS.accent)
-                        Text(card.name).font(FSFont.ui(13)).foregroundStyle(FS.textBright).lineLimit(1)
-                        Spacer()
-                        if card.isLegendary {
-                            Image(systemName: "star.fill").font(.system(size: 12, weight: .semibold)).foregroundStyle(FS.accent)
-                        } else {
-                            Text("×\(card.count)").font(FSFont.ui(12, weight: .semibold)).monospacedDigit().foregroundStyle(FS.accent)
-                        }
-                    }
-                    .padding(.horizontal, 6).frame(height: 34)
-                    .background(tint.opacity(0.45), in: RoundedRectangle(cornerRadius: 2))
-                    .overlay(RoundedRectangle(cornerRadius: 2).stroke(FS.line.opacity(0.6), lineWidth: 1))
+                    FirestoneDeckCardRow(artID: ref?.id, cost: card.cost, name: card.name, count: card.count, isLegendary: card.isLegendary, height: 32)
                 }.buttonStyle(.plain).help("Open \(card.name) card details")
             }
         }

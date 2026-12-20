@@ -161,6 +161,7 @@ struct DuelsDeckDetailView: View {
     let deck: DuelsDeckRecord
     @EnvironmentObject private var backend: DuelsPersonalBackend
     @EnvironmentObject private var store: PrototypeStore
+    @EnvironmentObject private var refLib: ReferenceLibraryBackend
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -190,13 +191,7 @@ struct DuelsDeckDetailView: View {
                     FSPageScroll {
                         VStack(spacing: 2) {
                             ForEach(backend.deckCards) { card in
-                                HStack(spacing: 8) {
-                                    Text(verbatim: "\(card.cost)").font(FSFont.ui(12, weight: .bold)).monospacedDigit().foregroundStyle(FS.background)
-                                        .frame(width: 26, height: 26).background(card.cost >= 7 ? FS.accent : Color(hex: 0x7098c7), in: RoundedRectangle(cornerRadius: 2))
-                                    Text(card.name).font(FSFont.ui(13, weight: .medium)).foregroundStyle(FS.textBright).lineLimit(1)
-                                    if card.star { Image(systemName: "star.fill").font(.system(size: 10)).foregroundStyle(FS.accent) }
-                                    Spacer()
-                                }.frame(height: 27).padding(.horizontal, 4).background(FS.surface.opacity(0.3))
+                                FirestoneDeckCardRow(artID: FirestoneDeckArt.cardID(for: card.name, in: refLib), cost: card.cost, name: card.name, count: 1, isLegendary: card.star, height: 34)
                             }
                         }
                     }
@@ -231,6 +226,7 @@ struct DuelsDeckDetailView: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 24).padding(.top, 2)
+        .task { await refLib.loadIfNeeded() }
     }
 
     private func deckModeButton(_ title: String) -> some View {

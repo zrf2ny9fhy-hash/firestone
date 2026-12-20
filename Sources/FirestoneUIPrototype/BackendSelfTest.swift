@@ -251,6 +251,17 @@ enum BackendSelfTest {
         achievements.openCategory(achievements.categories[1])
         if achievements.listPath != "Global › Achievements" || achievements.listTotal != 39 || achievements.filteredAchievements.count != 4 { failures.append("Global generic category list did not change") }
 
+        let profileStats = ProfileMatchStatsBackend()
+        if profileStats.selectedMode != .ranked || profileStats.active.rows.count != 11 { failures.append("Profile default Ranked table expected 11 rows") }
+        if profileStats.displayWinrate(for: .battlegrounds) != "-" || profileStats.battlegroundsLoaded { failures.append("BG should start with dashed un-loaded card") }
+        profileStats.selectMode(.arena)
+        if profileStats.active.primaryLabel != "Wins" || profileStats.active.rows[1].winrate != "62.6%" { failures.append("Arena mode table did not switch") }
+        profileStats.selectMode(.battlegrounds)
+        if !profileStats.battlegroundsLoaded || profileStats.displayWinrate(for: .battlegrounds) != "64.5%" || profileStats.displayMatches(for: .battlegrounds) != "1114 - 838" { failures.append("BG mode card did not load 64.5% / 1114 - 838") }
+        if profileStats.active.primaryLabel != "Top 1" || profileStats.active.secondaryLabel != "Top 4" || profileStats.active.rows.count != 13 || profileStats.active.rows[0].name != "Arch-Villain Rafaam" { failures.append("BG mode top-1/top-4 table expected 13 heroes") }
+        profileStats.selectMode(.duels)
+        if profileStats.active.rows.count != 12 || profileStats.active.rows[0].name != "Mozaki, Master Duelist" || profileStats.active.primaryLabel != "Wins" { failures.append("Duels mode table did not switch") }
+
         let tavern = TavernBrawlMetaBackend()
         if tavern.entries.count != 11 { failures.append("expected 11 Tavern Brawl classes") }
         if tavern.entries.first?.winrate != 58.6 { failures.append("Tavern Brawl top winrate changed") }
@@ -444,6 +455,7 @@ enum BackendSelfTest {
         print("arena high-win runs=12; 12+=6; Mage=1; deck=30; detail toggle ok")
         print("replays=12; groups=2; Arena=5; Americas=2; selected Zochi; timeline ok")
         print("achievements categories=13; per-category lists; Tombs 2/20 -> 99/146; pin toggle ok")
+        print("profile modes: Ranked 11 / Arena / BG top1-top4 13 / Duels 12; BG lazy loaded 64.5% & 407 Top 1")
         print("tavern brawl entries=11; top=58.6; games=31000; deck codes ok")
         print("streams=5; viewers=4022; first=RduLIVE; last title ok")
         print("mercenaries rows=9; search=1; missing=1; fully max=1; team=1")

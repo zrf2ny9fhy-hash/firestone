@@ -142,180 +142,369 @@ private struct DeckSummaryCard: View {
     }
 }
 
+private struct DeckMatchupSample: Identifiable {
+    let name: String
+    let total: Int
+    let win: String
+    let play: String
+    let coin: String
+    var id: String { name }
+}
+
+private let deckMatchupSamples: [DeckMatchupSample] = [
+    .init(name: "Death Knight", total: 1, win: "100%", play: "-", coin: "100%"),
+    .init(name: "Druid", total: 0, win: "-", play: "-", coin: "-"),
+    .init(name: "Hunter", total: 1, win: "0%", play: "-", coin: "0%"),
+    .init(name: "Mage", total: 0, win: "-", play: "-", coin: "-"),
+    .init(name: "Paladin", total: 3, win: "33%", play: "50%", coin: "0%"),
+    .init(name: "Priest", total: 3, win: "67%", play: "0%", coin: "100%"),
+    .init(name: "Rogue", total: 2, win: "100%", play: "100%", coin: "-"),
+    .init(name: "Shaman", total: 0, win: "-", play: "-", coin: "-"),
+    .init(name: "Warlock", total: 2, win: "100%", play: "100%", coin: "100%"),
+    .init(name: "Warrior", total: 1, win: "0%", play: "-", coin: "0%"),
+    .init(name: "Demon Hunter", total: 1, win: "0%", play: "0%", coin: "-")
+]
+
 private struct DeckDetailView: View {
     let deck: DeckSummary
     let onBack: () -> Void
+    @EnvironmentObject private var refLib: ReferenceLibraryBackend
+    @EnvironmentObject private var store: PrototypeStore
+    @State private var timeFilter = "All time"
+    @State private var rankFilter = "All ranks"
+    @State private var showAsPercent = false
+    @State private var useClassIcons = false
+
+    private var breakdownRows: [DeckMatchupSample] { deckMatchupSamples.filter { $0.total > 0 } }
+    private let manaCurve = [0, 8, 5, 4, 5, 4, 2, 2]
 
     var body: some View {
         FSPageScroll {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 10) {
-                    Button(action: onBack) {
-                        Image(systemName: "chevron.left").font(.system(size: 22, weight: .semibold)).foregroundStyle(FS.accent)
-                    }.buttonStyle(.plain).help("Back to My Decks")
-                    Text(deck.deckName).font(FSFont.ui(25, weight: .semibold)).foregroundStyle(FS.accent)
-                    Text(deck.heroClass).font(FSFont.ui(13)).foregroundStyle(FS.textDim)
-                    Spacer()
-                    Text("UI-only mock detail").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
-                }
-
-                HStack(spacing: 10) {
-                    smallFilter("All time")
-                    smallFilter("All ranks")
+            VStack(alignment: .leading, spacing: 10) {
+                header
+                HStack(spacing: 8) {
+                    FSFilterMenu(selection: $timeFilter, options: ["All time", "Past 7 days", "Past 30 days"], width: 124)
+                    FSFilterMenu(selection: $rankFilter, options: ["All ranks", "Legend", "Diamond"], width: 124)
+                    Image(systemName: "questionmark.circle").font(.system(size: 15)).foregroundStyle(FS.accent)
                     Spacer()
                 }
-
-                HStack(spacing: 12) {
-                    statBox("Total time played", "1 hours 50 min")
-                    statBox("Turns to win", "8.1")
-                    statBox("Turns to lose", "7.5")
+                HStack(alignment: .top, spacing: 14) {
+                    leftColumn
+                    rightColumn.frame(width: 300)
                 }
-
-                HStack(alignment: .top, spacing: 18) {
-                    classBreakdown
-                    VStack(alignment: .leading, spacing: 12) {
-                        overall
-                        deckList
-                    }.frame(width: 380)
-                }
-
-                if !deck.replays.isEmpty {
-                    replayList
-                }
+                bottomBar
             }
-            .padding(.horizontal, 24).padding(.top, 2).padding(.bottom, 30)
+            .padding(.horizontal, 24).padding(.top, 2).padding(.bottom, 24)
+        }
+        .task { await refLib.loadIfNeeded() }
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            Button(action: onBack) {
+                Image(systemName: "chevron.left").font(.system(size: 22, weight: .semibold)).foregroundStyle(FS.accent)
+            }.buttonStyle(.plain).help("Back to My Decks")
+            Text(deck.deckName).font(FSFont.ui(27, weight: .semibold)).foregroundStyle(FS.accent)
+            Text(deck.heroClass).font(FSFont.ui(13)).foregroundStyle(FS.textDim)
+            Spacer()
         }
     }
 
-    private func smallFilter(_ label: String) -> some View {
-        HStack(spacing: 18) {
-            Text(label).font(FSFont.ui(14)).foregroundStyle(FS.textBright)
-            Image(systemName: "triangle.fill").font(.system(size: 7)).rotationEffect(.degrees(180)).foregroundStyle(FS.accent)
+    private var leftColumn: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                statBox("Total time played", "1 hours 50 min")
+                statBox("Turns to win", "8.1")
+                statBox("Turns to lose", "7.5")
+            }
+            HStack(alignment: .top, spacing: 12) {
+                opponentBreakdown.frame(width: 252)
+                winrateMatrix
+                deckListPanel.frame(width: 246)
+            }
         }
-        .padding(.horizontal, 12).frame(height: 30)
-        .background(FS.surface, in: RoundedRectangle(cornerRadius: 4))
-        .overlay(RoundedRectangle(cornerRadius: 4).stroke(FS.lineStrong, lineWidth: 1))
+    }
+
+    private var rightColumn: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            overallPanel
+            replaysPanel
+        }
     }
 
     private func statBox(_ label: String, _ value: String) -> some View {
-        VStack(spacing: 5) {
-            Text(label).font(FSFont.ui(13, weight: .medium)).foregroundStyle(FS.textBright)
-            Text(value).font(FSFont.ui(18, weight: .bold)).monospacedDigit().foregroundStyle(FS.accent)
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label).font(FSFont.ui(12, weight: .medium)).foregroundStyle(FS.textBright)
+            Text(value).font(FSFont.ui(17, weight: .bold)).monospacedDigit().foregroundStyle(FS.accent)
         }
-        .frame(maxWidth: .infinity, minHeight: 58)
+        .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 55, alignment: .leading)
         .background(FS.surface.opacity(0.34), in: RoundedRectangle(cornerRadius: 3))
         .overlay(RoundedRectangle(cornerRadius: 3).stroke(FS.accent.opacity(0.65), lineWidth: 1))
     }
 
-    private var classBreakdown: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Opponent class breakdown").font(FSFont.ui(20, weight: .medium)).foregroundStyle(FS.accent)
-            HStack(alignment: .center, spacing: 18) {
-                DonutChart(values: MockData.classRows.compactMap { Double($0.matches.replacingOccurrences(of: ",", with: "")) ?? 0 },
-                           colors: [FS.accent, FS.accent.opacity(0.75), FS.accent.opacity(0.55), Color(hex: 0x3c6f94), Color(hex: 0x7e5e3f), Color(hex: 0x6e4c8e), Color(hex: 0x7a3a3a)])
-                    .frame(width: 235, height: 235)
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(MockData.classRows.prefix(7)) { row in
-                        HStack {
-                            Text(row.name).font(FSFont.ui(12)).foregroundStyle(FS.text).frame(width: 115, alignment: .leading)
-                            Text(row.winrate).font(FSFont.ui(12, weight: .semibold)).foregroundStyle(row.good ? FS.win : FS.loss)
-                        }
+    private func classTint(_ name: String) -> Color {
+        switch name {
+        case "Death Knight": Color(hex: 0x66B7D4)
+        case "Druid": Color(hex: 0xA3816A)
+        case "Hunter": Color(hex: 0x7FA63D)
+        case "Mage": Color(hex: 0x3E8DFC)
+        case "Paladin": Color(hex: 0xF0B63C)
+        case "Priest": Color(hex: 0xD8D7EE)
+        case "Rogue": Color(hex: 0x8B7E6B)
+        case "Shaman": Color(hex: 0x4E6DC2)
+        case "Warlock": Color(hex: 0x8B44B7)
+        case "Warrior": Color(hex: 0xC74B40)
+        case "Demon Hunter": Color(hex: 0x448C67)
+        default: FS.accent
+        }
+    }
+
+    private func classCrest(_ name: String, size: CGFloat) -> some View {
+        Group {
+            if let img = ClassCrestStore.image(name) {
+                Image(nsImage: img).resizable().interpolation(.high).scaledToFit().frame(width: size, height: size)
+            } else {
+                Circle().fill(classTint(name)).frame(width: size, height: size)
+            }
+        }
+    }
+
+    private func percentColor(_ s: String) -> Color {
+        guard s.hasSuffix("%"), let value = Double(s.dropLast()) else { return FS.textDim }
+        return value >= 50 ? FS.win : FS.loss
+    }
+
+    private var opponentBreakdown: some View {
+        VStack(spacing: 8) {
+            Text("Opponent class\nbreakdown").font(FSFont.ui(16, weight: .medium)).foregroundStyle(FS.accent).multilineTextAlignment(.center)
+            DonutChart(values: breakdownRows.map { Double($0.total) }, colors: breakdownRows.map { classTint($0.name) })
+                .frame(width: 182, height: 182)
+            LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)], alignment: .leading, spacing: 4) {
+                ForEach(breakdownRows) { row in
+                    HStack(spacing: 5) {
+                        Circle().fill(classTint(row.name)).frame(width: 10, height: 10)
+                        Text(row.name).font(FSFont.ui(11)).foregroundStyle(FS.text).lineLimit(1)
                     }
                 }
             }
-            VStack(spacing: 0) {
-                HStack {
-                    Text("Class").frame(maxWidth: .infinity, alignment: .leading)
-                    Text("Total matches").frame(width: 90, alignment: .trailing)
-                    Text("Win%").frame(width: 62, alignment: .trailing)
-                    Text("Wins").frame(width: 52, alignment: .trailing)
-                    Text("Losses").frame(width: 58, alignment: .trailing)
-                }.font(FSFont.ui(12, weight: .semibold)).foregroundStyle(FS.textDim)
-                ForEach(MockData.classRows.prefix(6)) { row in
-                    HStack {
-                        Text(row.name).frame(maxWidth: .infinity, alignment: .leading)
-                        Text(row.matches).frame(width: 90, alignment: .trailing)
-                        Text(row.winrate).foregroundStyle(row.good ? FS.win : FS.loss).frame(width: 62, alignment: .trailing)
-                        Text(row.wins).foregroundStyle(FS.win).frame(width: 52, alignment: .trailing)
-                        Text(row.losses).foregroundStyle(FS.loss).frame(width: 58, alignment: .trailing)
-                    }.font(FSFont.ui(13)).foregroundStyle(FS.text)
-                        .padding(.vertical, 4)
+        }
+        .padding(.top, 2)
+    }
+
+    private var winrateMatrix: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                Color.clear.frame(width: 28)
+                Text("Total matches").frame(maxWidth: .infinity, alignment: .trailing)
+                Text("Win%").frame(width: 42, alignment: .trailing)
+                Text("Win% Play").frame(width: 56, alignment: .trailing)
+                Text("Win% Coin").frame(width: 58, alignment: .trailing)
+            }.font(FSFont.ui(10)).foregroundStyle(FS.textDim)
+            .frame(height: 22)
+            ForEach(Array(deckMatchupSamples.enumerated()), id: \.element.id) { index, row in
+                HStack(spacing: 0) {
+                    classCrest(row.name, size: 21).frame(width: 28, alignment: .leading)
+                    Text("\(row.total)").frame(maxWidth: .infinity, alignment: .trailing)
+                    Text(row.win).foregroundStyle(percentColor(row.win)).frame(width: 42, alignment: .trailing)
+                    Text(row.play).foregroundStyle(percentColor(row.play)).frame(width: 56, alignment: .trailing)
+                    Text(row.coin).foregroundStyle(percentColor(row.coin)).frame(width: 58, alignment: .trailing)
                 }
+                .font(FSFont.ui(11).monospacedDigit())
+                .padding(.horizontal, 4).frame(height: 26)
+                .background(index % 2 == 0 ? FS.surface.opacity(0.38) : FS.surface.opacity(0.14))
             }
-            .padding(12).background(FS.surface.opacity(0.35), in: RoundedRectangle(cornerRadius: 5))
+            HStack(spacing: 0) {
+                Text("Total").frame(width: 28, alignment: .leading)
+                Text("14").frame(maxWidth: .infinity, alignment: .trailing)
+                Text("57%").frame(width: 42, alignment: .trailing)
+                Text("57%").frame(width: 56, alignment: .trailing)
+                Text("57%").frame(width: 58, alignment: .trailing)
+            }.font(FSFont.ui(11, weight: .semibold)).foregroundStyle(FS.textBright)
+            .padding(.horizontal, 4).frame(height: 26)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private var overall: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Overall stats").font(FSFont.ui(16, weight: .medium)).foregroundStyle(FS.accent)
-            HStack(spacing: 18) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(deck.winRateLabel).font(FSFont.ui(32, weight: .bold)).foregroundStyle(deck.winRate >= 50 ? FS.win : FS.loss)
-                    Text("winrate").font(FSFont.ui(12)).foregroundStyle(FS.textDim)
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("\(deck.totalGames)").font(FSFont.ui(28, weight: .bold)).foregroundStyle(FS.textBright)
-                    Text("games").font(FSFont.ui(12)).foregroundStyle(FS.textDim)
-                }
-                Spacer()
-            }
-        }
-        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-        .background(FS.surface.opacity(0.5), in: RoundedRectangle(cornerRadius: 6))
-        .overlay(RoundedRectangle(cornerRadius: 6).stroke(FS.line, lineWidth: 1))
-    }
-
-    private var deckList: some View {
-        VStack(alignment: .leading, spacing: 6) {
+    private var deckListPanel: some View {
+        VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text("Deck list").font(FSFont.ui(16, weight: .medium)).foregroundStyle(FS.accent)
                 Spacer()
-                if !deck.cards.isEmpty {
-                    Button("Copy deck code") {}.buttonStyle(.plain).font(FSFont.ui(12)).foregroundStyle(FS.accent)
-                }
-            }
+                Button {
+                    store.flash("Deck code copied to the mock clipboard")
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "doc.on.doc")
+                        Text("Copy deck code")
+                    }.font(FSFont.ui(11)).foregroundStyle(FS.accent)
+                }.buttonStyle(.plain)
+            }.frame(height: 20)
             if deck.cards.isEmpty {
                 Text("No mock card list has been authored for this deck yet.")
                     .font(FSFont.ui(13)).foregroundStyle(FS.textDim)
                     .padding(.vertical, 20)
             } else {
-                ForEach(deck.cards) { card in
-                    HStack(spacing: 7) {
-                        Text("\(card.cost)").font(FSFont.ui(12, weight: .bold)).monospacedDigit()
-                            .frame(width: 20, height: 20).background(FS.accent.opacity(0.28), in: RoundedRectangle(cornerRadius: 3))
-                            .foregroundStyle(FS.accent)
-                        Text(card.name).font(FSFont.ui(12)).foregroundStyle(FS.textBright).lineLimit(1)
-                        Spacer()
-                        Text("×\(card.count)").font(FSFont.ui(12, weight: .semibold)).foregroundStyle(FS.accent)
+                HStack(spacing: 3) {
+                    ScrollView {
+                        VStack(spacing: 1) {
+                            ForEach(deck.cards) { card in
+                                FirestoneDeckCardRow(artID: FirestoneDeckArt.cardID(for: card.name, in: refLib),
+                                                     cost: card.cost, name: card.name, count: card.count,
+                                                     isLegendary: card.isLegendary, height: 26)
+                            }
+                        }
+                    }
+                    .scrollIndicators(.hidden)
+                    .frame(height: 480)
+                    FirestoneScrollLane(thumbFraction: 0.30)
+                }.frame(height: 480)
+            }
+        }
+    }
+
+    private var overallPanel: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Overall stats").font(FSFont.ui(13, weight: .medium)).foregroundStyle(FS.accent.opacity(0.65))
+            HStack(alignment: .top, spacing: 8) {
+                if let hero = HeroPortraitStore.image(deck.heroClass) {
+                    Image(nsImage: hero).resizable().scaledToFill().frame(width: 58, height: 70)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(FS.accent.opacity(0.6), lineWidth: 1))
+                } else {
+                    classCrest(deck.heroClass, size: 56)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(deck.deckName).font(FSFont.ui(15, weight: .medium)).foregroundStyle(FS.accent)
+                    HStack(spacing: 5) {
+                        Image(systemName: "play.rectangle")
+                        Text("Watch\nreplays").font(FSFont.ui(10)).lineSpacing(-2)
+                    }.foregroundStyle(FS.text)
+                }
+                Spacer(minLength: 2)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Best against").font(FSFont.ui(11)).foregroundStyle(FS.accent)
+                    HStack(spacing: 3) {
+                        ForEach(["Warlock", "Druid", "Paladin"], id: \.self) { name in classCrest(name, size: 22) }
                     }
                 }
             }
+            HStack(alignment: .bottom, spacing: 16) {
+                VStack(spacing: 2) {
+                    Image(systemName: "crown.fill").foregroundStyle(FS.accent)
+                    Text(String(format: "%.1f%%", deck.winRate)).font(FSFont.ui(22, weight: .bold)).monospacedDigit().foregroundStyle(FS.textBright)
+                    Text("winrate").font(FSFont.ui(10)).foregroundStyle(FS.textDim)
+                }
+                VStack(spacing: 2) {
+                    Image(systemName: "star.fill").foregroundStyle(FS.accent)
+                    Text("\(deck.totalGames)").font(FSFont.ui(22, weight: .bold)).monospacedDigit().foregroundStyle(FS.textBright)
+                    Text("games").font(FSFont.ui(10)).foregroundStyle(FS.textDim)
+                }
+                manaCurveChart.frame(maxWidth: .infinity)
+            }.padding(.top, 3)
         }
-        .padding(14).background(FS.surface.opacity(0.38), in: RoundedRectangle(cornerRadius: 6))
-        .overlay(RoundedRectangle(cornerRadius: 6).stroke(FS.line, lineWidth: 1))
+        .padding(12)
+        .background(FS.surface.opacity(0.44), in: RoundedRectangle(cornerRadius: 2))
+        .overlay(RoundedRectangle(cornerRadius: 2).stroke(FS.line.opacity(0.6), lineWidth: 1))
     }
 
-    private var replayList: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text("Last \(deck.replays.count) replays").font(FSFont.ui(17, weight: .medium)).foregroundStyle(FS.accent)
-                Spacer()
-            }
-            ForEach(deck.replays.prefix(4)) { replay in
-                HStack(spacing: 10) {
-                    Image(systemName: replay.result == "Win" ? "checkmark.circle.fill" : "xmark.circle.fill")
-                        .foregroundStyle(replay.result == "Win" ? FS.win : FS.loss)
-                    Text(replay.opponent).foregroundStyle(FS.textBright)
-                    Spacer()
-                    Text(replay.result).foregroundStyle(replay.result == "Win" ? FS.win : FS.loss)
-                    Text("Turn \(replay.turn)").foregroundStyle(FS.textDim)
-                    Text(replay.date).foregroundStyle(FS.textDim)
-                }.font(FSFont.ui(12)).padding(.vertical, 4)
+    private var manaCurveChart: some View {
+        HStack(alignment: .bottom, spacing: 4) {
+            ForEach(0..<8, id: \.self) { cost in
+                let v = manaCurve[cost]
+                VStack(spacing: 2) {
+                    Text("\(v)").font(FSFont.ui(10, weight: .semibold)).monospacedDigit().foregroundStyle(FS.textBright)
+                    RoundedRectangle(cornerRadius: 1).fill(LinearGradient(colors: [FS.accent.opacity(0.9), FS.accent.opacity(0.45)], startPoint: .top, endPoint: .bottom))
+                        .frame(width: 7, height: CGFloat(max(2, v)) * 4.0)
+                    Text(cost == 7 ? "7+" : "\(cost)").font(FSFont.ui(9)).foregroundStyle(FS.textDim)
+                }
             }
         }
-        .padding(14).background(FS.surface.opacity(0.3), in: RoundedRectangle(cornerRadius: 6))
+    }
+
+    private var replaysPanel: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text("Last \(deck.totalGames) replays").font(FSFont.ui(14, weight: .medium)).foregroundStyle(FS.accent)
+                Spacer()
+                Text("Use class icons").font(FSFont.ui(11)).foregroundStyle(FS.text)
+                Toggle("", isOn: $useClassIcons).labelsHidden().toggleStyle(.switch).controlSize(.mini)
+            }
+            HStack(spacing: 3) {
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(Array(deck.replays.prefix(8).enumerated()), id: \.element.id) { index, replay in
+                            replayRow(replay, index: index)
+                        }
+                    }
+                }
+                .scrollIndicators(.hidden)
+                .frame(height: 228)
+                FirestoneScrollLane(thumbFraction: 0.30)
+            }.frame(height: 228)
+        }
+    }
+
+    private func replayRow(_ replay: DeckReplay, index: Int) -> some View {
+        let opp = MockData.classRows[(index + 3) % MockData.classRows.count].name
+        let won = replay.result == "Win"
+        return HStack(spacing: 5) {
+            Rectangle().fill(won ? FS.win : FS.loss).frame(width: 2, height: 29)
+            VStack(spacing: 0) {
+                Image(systemName: won ? "crown.fill" : "xmark").font(.system(size: 8)).foregroundStyle(won ? FS.accent : FS.textDim)
+                Text("\(replay.turn)").font(FSFont.ui(11, weight: .bold)).monospacedDigit().foregroundStyle(FS.textBright)
+            }.frame(width: 22)
+            if useClassIcons { classCrest(deck.heroClass, size: 21) } else { smallHero(deck.heroClass, size: 21) }
+            Text("VS").font(FSFont.ui(9)).foregroundStyle(FS.textDim)
+            if useClassIcons { classCrest(opp, size: 21) } else { smallHero(opp, size: 21) }
+            Text(replay.opponent).font(FSFont.ui(11)).foregroundStyle(FS.textBright).lineLimit(1)
+            Spacer(minLength: 1)
+            Circle().fill(FS.accent).frame(width: 15, height: 15).overlay(Image(systemName: "circle.fill").font(.system(size: 5)).foregroundStyle(FS.background))
+            Image(systemName: "play.rectangle").font(.system(size: 14)).foregroundStyle(FS.textBright)
+        }
+        .padding(.horizontal, 2).frame(height: 32)
+        .background(LinearGradient(colors: [FS.surface.opacity(0.42), (won ? FS.win : FS.loss).opacity(0.16)], startPoint: .leading, endPoint: .trailing))
+    }
+
+    private func smallHero(_ cls: String, size: CGFloat) -> some View {
+        Group {
+            if let img = HeroPortraitStore.image(cls) { Image(nsImage: img).resizable().scaledToFit().frame(width: size, height: size) }
+            else { classCrest(cls, size: size) }
+        }
+    }
+
+    private var bottomBar: some View {
+        HStack(spacing: 14) {
+            Spacer()
+            HStack(spacing: 6) {
+                Text("Show as %").font(FSFont.ui(12)).foregroundStyle(FS.text)
+                Toggle("", isOn: $showAsPercent).labelsHidden().toggleStyle(.switch).controlSize(.mini)
+            }
+            Button("Reset stats") { store.flash("Reset stats is a mock action in this UI prototype") }
+                .buttonStyle(.plain).font(FSFont.ui(12)).foregroundStyle(FS.textBright)
+                .padding(.horizontal, 20).frame(height: 30)
+                .background(FS.surface.opacity(0.35)).overlay(Rectangle().stroke(FS.line.opacity(0.8), lineWidth: 1))
+            Button("Delete deck") { store.flash("Delete deck is disabled in this UI-only prototype") }
+                .buttonStyle(.plain).font(FSFont.ui(12)).foregroundStyle(FS.loss)
+                .padding(.horizontal, 20).frame(height: 30)
+                .background(FS.surface.opacity(0.35)).overlay(Rectangle().stroke(FS.loss.opacity(0.8), lineWidth: 1))
+        }
+        .padding(.top, 4)
+    }
+}
+
+private struct FirestoneScrollLane: View {
+    var thumbFraction: CGFloat = 0.30
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .top) {
+                Rectangle().fill(Color(hex: 0x3f2444)).frame(width: 4)
+                RoundedRectangle(cornerRadius: 2).fill(Color(hex: 0xb53191))
+                    .frame(width: 5, height: max(18, geo.size.height * thumbFraction))
+                    .padding(.top, 2)
+            }
+            .frame(width: 6, alignment: .center)
+        }
+        .frame(width: 6)
     }
 }
 
