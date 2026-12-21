@@ -1,13 +1,13 @@
 # Firestone v0.3.x 迭代记录
 
 > 整理日期：2026-12-21（Asia/Hong_Kong）
-> 范围：v0.3.0 → v0.3.46（重点是本轮对话驱动的 v0.3.24 → v0.3.46；竞技场 0.3.41 → 0.3.46）
+> 范围：v0.3.0 → v0.3.49（重点是本轮对话驱动的 v0.3.24 → v0.3.49；竞技场 0.3.41 → 0.3.49）
 > 仓库：<https://github.com/zrf2ny9fhy-hash/firestone>
 
 这份文档把本轮“发现问题 → 定位根因 → 修改 → 验证 → 发布”的聊天记录整理成可追溯的迭代记录。
 版本号、commit 和发布时间均来自 git tag；实机验证来自窗口几何、截图、`--live-check` 和 `--hand-audit`。
 
-## 0. 一句话结论（v0.3.46 时点）
+## 0. 一句话结论（v0.3.49 时点）
 
 - 启动记牌器客户端默认进入 **Constructed → My Decks**
 - 结算时保留套牌概览（套牌名/段位/胜率/W-L/完整牌表），并把列位置恢复为选牌阶段的位置
@@ -20,7 +20,7 @@
 - Replays 缺名的英雄技能/英雄牌有离线中文 fallback；对手牌库里的已知牌（莱恩国王）会显示
 - v0.3.41–v0.3.46 新增 **竞技场（Arena Live）**：选牌/英雄浮窗识别、本地轮次历史、套牌评分、英雄与卡牌统计/梯度、season recap；选完30张的「做好准备」界面继续显示带☆评分牌表；规格见 docs/85-ARENA-LIVE.md
 
-## 1. 全量版本总览（v0.3.0 → v0.3.46）
+## 1. 全量版本总览（v0.3.0 → v0.3.49）
 
 | 版本 | commit | 主题 |
 |---|---|---|
@@ -71,6 +71,9 @@
 | v0.3.44 | c9f0336 | 奖励页隐藏选牌数据；等待识别出位置再显示，不再预画占位 |
 | v0.3.45 | e2ff857 | 缺帧稳定性（复查/沿用位置）、奖励页立即隐藏、无变化跳过重绘 |
 | v0.3.46 | 4334791 | 选好30张套牌后（竞技场「做好准备」界面）继续显示带☆评分的 ArenaDeckPanel |
+| v0.3.47 | b0c0d21 | ArenaDeckPanel 可拖动（draft+ready）；默认位置左移40pt |
+| v0.3.48 | 01b7d4f | NSEvent monitor拖拽生效；顶部职业头像+中文职业名；修 NSHostingView 尺寸回弹（默认左移生效）；未变不重绘防 hover 闪 |
+| v0.3.49 | 8331bbf | Secret helper 悬停行高亮可超出边框（scrollClipDisabled + 包边留白） |
 
 > 注：v0.3.32 的“自动高度”只是表面发布，根因在 v0.3.33 才修掉；v0.3.34 再去掉了多余 11pt 和灰色手柄。
 
@@ -486,6 +489,23 @@ dist/Firestone.app/Contents/MacOS/Firestone --backend-self-test
 - 实机：0.3.46 安装后「做好准备 0-0」界面右侧已出现 30 张牌表 + `☆ –`（本地 score 无可用输入时为 –，与选牌阶段一致）。
 - 回归：`--arena-check`、`--live-check`、`--backend-self-test` 全通过。
 
+### v0.3.47 → v0.3.49 · 可拖动 / 职业头 / hover 溢出
+
+**用户**：“选牌阶段和当前阶段记牌器都应该能移动”；“两种情形下默认位置往左一点”；“顶部评分左侧可以记录职业，用职业头像加名称”；“鼠标放到一张牌上别的牌也会闪动”；“悬停行的高亮边框要能超出边框（和构筑对战记牌器一样）”。
+
+- v0.3.47：`ArenaDeckPanel` 加拖拽（`ArenaOverlay` 的 `deckOffset`，同 run 跨选牌→准备阶段共享，clamp 在 area 内，新 run 清零）；默认 x 比原先 `maxX-w-9` 左移 40pt。
+  - **失败尝试**：SwiftUI `.simultaneousGesture(DragGesture)` 在这个 nonactivating NSPanel 里不触发（log 没有 BEGIN）。
+- v0.3.48：
+  - 改成 **NSEvent local monitor**（leftMouseDown/Dragged/Up，event.window === panels[2]）→ `beginDeckDrag` / `moveDeckDrag`(NSEvent.mouseLocation 差值) / `endDeckDrag`；实测 1306→1186、130 跟手。
+  - **职业头像+名称**：`ArenaDeckPanel` 非 discard header 改 `ZStack{中间☆分; leading HStack{HeroPortraitStore.image(run.heroClass) 17pt圆 + arenaClassZh(中文名)}}`（死亡骑士…战士）。
+  - **尺寸回弹根因**：`scaleEffect(scale)` 只缩渲染不缩 layout → NSHostingView 把窗口撑回未缩放 196×574；display 每0.5s 又 setFrame 到 157 → 死循环设 frame，hover 时行抖动/多行闪。修复：`.scaleEffect(scale)` 后再加 `.frame(width:w,height:h)` 外层 layout frame（Recap 同样）。默认左移终于可视化。
+  - `renderedDeckSig`：非 editing 且 run/counts/score 没变、panel 可见时跳过 `show(2)`（不再每个 poll 重设 rootView，稳定 hover）。
+  - 验证：`--arena-check` / `--live-check` / `--backend-self-test`。
+- v0.3.49：
+  - 用户澄清“要超出边框”的 = **悬停行的高亮边框**（构筑对战用的同款 FirestoneDeckCardRow 高亮）。
+  - 原因：Secret helper 在 `ScrollView` 里（默认 clip）+ slot6 窗口仅217/227宽 → 1.10 scale 描边被裁。
+  - 修复：Secret helper ScrollView `.scrollClipDisabledIfAvailable()` + 内容 `.padding(.horizontal,18)`；slot6 window width 227→263、x−18（边框原位）。悬停高亮（含阴影）可越出边框。
+
 ---
 
-*本文件由 v0.3.46 的竞技场迭代后整理并提交到 GitHub。*
+*本文件由 v0.3.49 的竞技场迭代后整理并提交到 GitHub。*
