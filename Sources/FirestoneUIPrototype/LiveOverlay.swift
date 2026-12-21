@@ -982,7 +982,12 @@ struct LiveWidget: View {
         let remaining = own ? model.selected.flatMap { match.remaining($0) } : nil
         let deckEntities = match.cards(player,"DECK")
         let generatedInDeck = Set(deckEntities.filter { $0.generated }.map(\.card))
-        result.append(zone("Deck",remaining ?? [:],total:deckEntities.count, generated: generatedInDeck))
+        // The opponent's deck is mostly unknown to us, but some cards are known (for
+        // example a 莱恩国王 shuffled into it by our TIME_875t trigger). Show those by
+        // name and count only the rest as Unknown.
+        let opponentKnown = match.knownDeckCounts(player)
+        let deckCounts = own ? (remaining ?? [:]) : opponentKnown
+        result.append(zone("Deck",deckCounts,total:deckEntities.count, generated: generatedInDeck))
         for (key,title) in [("HAND","Hand"),("PLAY","Board"),("SECRET","Secrets"),("GRAVEYARD","Other")] {
             let cards = match.cards(player,key).filter { key != "SECRET" || $0.goal == 0 }
             guard !cards.isEmpty else { continue }

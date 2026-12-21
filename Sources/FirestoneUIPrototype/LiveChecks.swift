@@ -308,6 +308,11 @@ enum LiveChecks {
         send("SHUFFLE_DECK PlayerID=1"); send("BLOCK_END")
         let rem = m.remaining(deck)
         precondition(rem == ["A": 2, "TIME_875t": 1], "hidden 莱恩国王 copy must merge into known deck instead of Unknown")
+        // The opponent deck can also gain a known TIME_875t via our own trigger. Known cards
+        // must be exposed for their deck column; genuinely hidden cards stay Unknown.
+        send("FULL_ENTITY - Creating ID=78 CardID=")
+        send("tag=CONTROLLER value=2"); send("tag=ZONE value=DECK")
+        precondition(m.knownDeckCounts(2) == ["TIME_875t": 1], "opponent deck must show its known 莱恩国王")
         print("PASS: hidden 莱恩国王 shuffled into my deck is attributed from the trigger source")
     }
 

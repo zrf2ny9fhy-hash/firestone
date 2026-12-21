@@ -70,6 +70,7 @@ struct FirestoneUIPrototypeApp: App {
                       "remainingNil",rem==nil,"deckOrigin",deck.cards.values.reduce(0,+))
                 let lib=m.cards(me,"DECK")
                 print("deckEnts", m.entities.filter { $0.value.owner == me && $0.value.zone == "DECK" }.map { "\($0.key):\($0.value.card)/\($0.value.original)/\($0.value.type)/gen\($0.value.generated)" }.joined(separator:" | "))
+                print("oppDeckEnts", m.entities.filter { $0.value.owner == 3-me && $0.value.zone == "DECK" && (!$0.value.card.isEmpty || $0.value.concealed) }.map { "\($0.key):\($0.value.card)/\($0.value.original)/type\($0.value.type)/conc\($0.value.concealed)/gen\($0.value.generated)" }.joined(separator:" | "))
                 print("libKnown",lib.filter { !$0.card.isEmpty }.count,"libConcealed",lib.filter{$0.concealed}.count,
                       "libKnownReturn",lib.filter{$0.knownReturn}.count,"libEmpty",lib.filter{$0.card.isEmpty}.count)
                 // Diagnostic copy of the fallback calculation in remaining(_:).

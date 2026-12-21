@@ -449,6 +449,14 @@ struct LiveMatch {
         }.sorted { ($0.value.position,$0.key) < ($1.value.position,$1.key) }.map(\.value)
     }
 
+    /// Known, non-concealed cards currently in a player's deck (e.g. a 莱恩国王 we
+    /// shuffled into the opponent's deck via our own TIME_875t trigger). Used to show the
+    /// known part of the opponent's deck list; unknown hidden cards are still counted as Unknown.
+    func knownDeckCounts(_ player: Int) -> [String: Int] {
+        Dictionary(grouping: cards(player, "DECK").filter { !$0.card.isEmpty && !$0.concealed },
+                   by: \.card).mapValues(\.count)
+    }
+
     func visible(_ player: Int, _ zone: String) -> [String] {
         guard let me, zone != "DECK", player == me || ["PLAY","GRAVEYARD"].contains(zone) else { return [] }
         return cards(player,zone).compactMap { $0.card.isEmpty || $0.concealed ? nil : $0.card }
