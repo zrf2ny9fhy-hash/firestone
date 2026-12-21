@@ -1351,7 +1351,7 @@ struct TrackerTimerPanel: View {
                 }.frame(maxWidth: .infinity, alignment: .leading)
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(timer.opponentTurnTime).font(FSFont.ui(13, weight: .semibold)).monospacedDigit().foregroundStyle(.white)
-                    if let progress = timer.opponentTurnProgress { timerProgressLine(progress) }
+                    if let progress = timer.opponentTurnProgress { timerProgressLine(progress, trailing: true) }
                     else { Color.clear.frame(height: 3) }
                     Text(timer.opponentTotalTime).font(FSFont.ui(12, weight: .semibold)).monospacedDigit().foregroundStyle(.white)
                 }.frame(maxWidth: .infinity, alignment: .trailing)
@@ -1362,14 +1362,15 @@ struct TrackerTimerPanel: View {
         .shadow(color: .black.opacity(0.6), radius: 6)
     }
 
-    /// Only the active side has a line: it starts empty at the beginning of that turn and
-    /// grows left-to-right as elapsed seconds approach the 75s Hearthstone turn limit.
-    private func timerProgressLine(_ progress:Double) -> some View {
+    /// Only the active side has a line: starts empty at the beginning of that turn.
+    /// Our turn grows left-to-right; the opponent's turn mirrors it, growing right-to-left.
+    private func timerProgressLine(_ progress:Double, trailing:Bool = false) -> some View {
         GeometryReader { g in
-            ZStack(alignment: .leading) {
+            ZStack(alignment: trailing ? .trailing : .leading) {
                 Capsule().fill(Color.white.opacity(0.2)).frame(height: 2)
                 Capsule().fill(Color(hex: 0xF7A633)).frame(width: max(2, g.size.width * progress), height: 2)
             }
+            .frame(width: g.size.width, height: g.size.height, alignment: trailing ? .trailing : .leading)
         }.frame(height: 3)
     }
 }
