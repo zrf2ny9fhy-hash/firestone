@@ -424,10 +424,11 @@ private struct MatchStatsView: View {
         return HStack(spacing: 0) {
             HStack(spacing: 8) {
                 Text(row.name).font(FSFont.ui(14, weight: .medium)).foregroundStyle(FS.textBright).lineLimit(1)
-                    .frame(width: nameWidth - 52, alignment: .leading)
+                    .minimumScaleFactor(0.72)
                 statsRowIcon(row)
             }
-            .frame(width: nameWidth, alignment: .leading)
+            // Center the whole name+icon group in the column (header Name is also centered).
+            .frame(width: nameWidth, alignment: .center)
             Text(row.winrate).foregroundStyle(winrateColor).frame(width: winrateWidth, alignment: .center)
             Text(row.matches).foregroundStyle(FS.textBright).frame(width: totalWidth, alignment: .center)
             Text(row.primary).foregroundStyle(isBG ? MatchStatsPalette.top1 : MatchStatsPalette.win).frame(width: winsWidth, alignment: .center)
