@@ -1,13 +1,13 @@
 # Firestone v0.3.x 迭代记录
 
 > 整理日期：2026-12-21（Asia/Hong_Kong）
-> 范围：v0.3.0 → v0.3.34（重点是本轮对话驱动的 v0.3.24 → v0.3.34）
+> 范围：v0.3.0 → v0.3.35（重点是本轮对话驱动的 v0.3.24 → v0.3.35）
 > 仓库：<https://github.com/zrf2ny9fhy-hash/firestone>
 
 这份文档把本轮“发现问题 → 定位根因 → 修改 → 验证 → 发布”的聊天记录整理成可追溯的迭代记录。
 版本号、commit 和发布时间均来自 git tag；实机验证来自窗口几何、截图、`--live-check` 和 `--hand-audit`。
 
-## 0. 一句话结论（v0.3.34 时点）
+## 0. 一句话结论（v0.3.35 时点）
 
 - 启动记牌器客户端默认进入 **Constructed → My Decks**
 - 结算时保留套牌概览（套牌名/段位/胜率/W-L/完整牌表），并把列位置恢复为选牌阶段的位置
@@ -54,10 +54,11 @@
 | v0.3.32 | 49bdfb1 | 尝试自动内容高度（+11pt 手柄、delta）；**因 fittingSize=0 实际未生效** |
 | v0.3.33 | b4ce55c | 修 `sizingOptions=[]` 导致 fittingSize=0；切换套牌会重新自动贴合 |
 | v0.3.34 | be0ed56 | 精确贴底：去掉 +11pt 与灰色手柄线；保留透明的底边拖动区 |
+| v0.3.35 | 5311a58 | 战斗底边 resize 改用 AppKit NSView grip（SwiftUI overlay 手势被父 simultaneouslyDrag 抢） |
 
 > 注：v0.3.32 的“自动高度”只是表面发布，根因在 v0.3.33 才修掉；v0.3.34 再去掉了多余 11pt 和灰色手柄。
 
-## 2. 本轮详细迭代（v0.3.24 → v0.3.34）
+## 2. 本轮详细迭代（v0.3.24 → v0.3.35）
 
 ### v0.3.24 · 结算后不消失，显示套牌概览
 
@@ -209,6 +210,22 @@
 - 删除 `Capsule()` 灰线；`resizeHandle` 变成 **透明**的 11pt 底边 hit zone，`.help("拖动上下调节记牌器长度")` 保留。
 - 实测：17 行 DH 列窗口 250×504（fitting 503 → 取整 504），底边正好在「愤怒残魂」；灰线消失。
 
+### v0.3.35 · 战斗阶段底边拖动调长度
+
+**反馈**：“战斗阶段左右侧记牌器不能上下拉改变长短”“底部拖动改变长短”（同选牌阶段一样）。
+
+- v0.3.34 把可见手柄删了之后，底边变成纯 SwiftUI `.overlay { Color.clear.contentShape(Rectangle()) }` + `DragGesture`。
+- 最小 NSWindow + CGEvent 实验发现：**SwiftUI overlay 的子 DragGesture 一次都没有触发**；父视图的
+  `.simultaneousGesture(drag)` 每次都收到（1 个 parentDrag），即使加 `.highPriorityGesture` 也没用；
+  没有父手势时，纯 `Color.clear` 也不可 hit。`NSViewRepresentable` 放进 SwiftUI overlay 也一样被吃掉。
+- 最终方案：窗口 contentView 改为 AppKit `TrackerWindowContainer`（NSHostingView + 底部 11pt
+  `TrackerResizeGripView` NSView 兄弟）；grip 直接处理 `mouseDown/mouseDragged/mouseUp`
+  → `LiveOverlay.beginResize/updateResize/endResize`（NSEvent.mouseLocation，下拖变长）。
+  最小实验验证 nsDown/nsDrag/nsUp 各一次，parentSimul 0。
+- `beginResize` 先设 `resizingSlot` → 父 SwiftUI drag 的 onChanged 看到非 nil 就 return，两者不再打架。
+- `checkWindows` 加断言：slot0 的 contentView 是 `TrackerWindowContainer` 且 `grip is TrackerResizeGripView`。
+
+
 ## 3. 关键根因复盘
 
 ### 3.1 隐藏 TIME_875t（莱恩国王）的两段路
@@ -282,7 +299,7 @@ dist/Firestone.app/Contents/MacOS/Firestone --backend-self-test
 
 | 文件 | 作用 |
 |---|---|
-| `Sources/FirestoneUIPrototype/LiveOverlay.swift` | 浮层窗口、slot 布局、高度/位置、resize/probe、settlement、zones |
+| `Sources/FirestoneUIPrototype/LiveOverlay.swift` | 浮层窗口、slot 布局、高度/位置、resize/probe、`TrackerWindowContainer`/`TrackerResizeGripView`、settlement、zones |
 | `Sources/FirestoneUIPrototype/LiveMatch.swift` | GameState 实体、zones、`knownDeckCounts`、hand / counters 数据 |
 | `Sources/FirestoneUIPrototype/LiveFeed.swift` | 读 Power.log / 场景与阶段；`.ended` → `Result` |
 | `Sources/FirestoneUIPrototype/ConstructedTrackerView.swift` | `TrackerColumnView`、zone、传送门排序、identity rows |
@@ -290,8 +307,8 @@ dist/Firestone.app/Contents/MacOS/Firestone --backend-self-test
 | `Sources/FirestoneUIPrototype/ReplayCardNames.swift` | 17 个缺失英雄技能/英雄牌的中文 fallback |
 | `Sources/FirestoneUIPrototype/PrototypeStore.swift` | 启动默认 `constructed`/`decks`；`--section`/`--tab` |
 | `Sources/FirestoneUIPrototype/LiveChecks.swift` | `--live-check` 回归（含 resize / 莱恩国王 / replay） |
-| `Info.plist` | 版本号（截至本文件为 `0.3.34` / build 37） |
+| `Info.plist` | 版本号（截至本文件为 `0.3.35` / build 38） |
 
 ---
 
-*本文件由 v0.3.34 迭代结束后的会话整理并提交到 GitHub。*
+*本文件由 v0.3.35 迭代结束后的会话整理并提交到 GitHub。*
