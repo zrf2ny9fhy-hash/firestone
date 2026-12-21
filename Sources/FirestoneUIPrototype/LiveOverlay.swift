@@ -490,7 +490,6 @@ final class LiveOverlay: ObservableObject {
                 || (text.contains("battlecries") && text.contains("trigger twice"))
                 || text.contains("在本局对战中") || text.contains("对战开始时")
                 || text.contains("初始生命值为40")
-                || (text.contains("战吼") && text.contains("两次"))
         }
         func global(_ who:Int) -> [TrackerGlobalEffectCardSeed] {
             var ids = m.played[who] ?? []
