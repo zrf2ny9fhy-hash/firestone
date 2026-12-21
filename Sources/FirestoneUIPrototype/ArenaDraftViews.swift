@@ -94,19 +94,30 @@ struct ArenaMetricLayer: View, Equatable {
     }
 }
 
+private func arenaClassZh(_ raw:String) -> String {
+    switch raw.uppercased().replacingOccurrences(of:" ",with:"") {
+    case "DEATHKNIGHT": return "死亡骑士"
+    case "DEMONHUNTER": return "恶魔猎手"
+    case "DRUID": return "德鲁伊"
+    case "HUNTER": return "猎人"
+    case "MAGE": return "法师"
+    case "PALADIN": return "圣骑士"
+    case "PRIEST": return "牧师"
+    case "ROGUE": return "潜行者"
+    case "SHAMAN": return "萨满祭司"
+    case "WARLOCK": return "术士"
+    case "WARRIOR": return "战士"
+    default: return refClassLabel(raw)
+    }
+}
+
 struct ArenaDeckPanel:View {
     let run:DraftRun
     let stats:ArenaStatsFile
     let catalog:[String:RefCard]
     let discard:Bool
-    // Drag-to-move hooks (Arena overlay passes window-moving closures; mulligan's
-    // discard panel leaves the defaults so it stays in place).
-    var onDragStart: () -> Void = {}
-    var onDragMove: () -> Void = {}
-    var onDragEnd: () -> Void = {}
     @State private var sort = 2
     @State private var ascending = false
-    @State private var dragActive = false
     private var ids:[String] {
         let counts = run.counts
         let column = discard ? sort : 1
@@ -138,9 +149,25 @@ struct ArenaDeckPanel:View {
                         }
                     }.foregroundStyle(FS.text).frame(height:25)
                 } else {
-                    Text("☆ " + (stats.score(run).map { String(format:"%.1f",$0) } ?? "–"))
-                        .font(FSFont.ui(13,weight:.medium)).foregroundStyle(arenaGold).frame(height:32)
-                        .help("Deck score · average deck win rate, weighted by copies")
+                    ZStack {
+                        Text("☆ " + (stats.score(run).map { String(format:"%.1f",$0) } ?? "–"))
+                            .font(FSFont.ui(13,weight:.medium)).foregroundStyle(arenaGold)
+                        if !run.heroClass.isEmpty {
+                            HStack(spacing:4) {
+                                if let image = HeroPortraitStore.image(run.heroClass) {
+                                    Image(nsImage:image).resizable().scaledToFill()
+                                        .frame(width:17,height:17).clipShape(Circle())
+                                }
+                                Text(arenaClassZh(run.heroClass))
+                                    .font(FSFont.ui(11,weight:.medium)).foregroundStyle(FS.text)
+                                    .lineLimit(1).minimumScaleFactor(0.7)
+                            }
+                            .frame(maxWidth:.infinity,alignment:.leading).padding(.leading,11)
+                            .help(run.heroClass)
+                        }
+                    }
+                    .frame(maxWidth:.infinity).frame(height:32)
+                    .help("Deck score · average deck win rate, weighted by copies")
                 }
                 ScrollView(showsIndicators:false) {
                     VStack(spacing:1) {
@@ -168,20 +195,6 @@ struct ArenaDeckPanel:View {
             }.font(FSFont.ui(11)).frame(width:geo.size.width,height:geo.size.height,alignment:.top)
                 .background(Color(hex:discard ? 0x08081D : 0x10101F))
         }
-        .contentShape(Rectangle())
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 3, coordinateSpace: .global)
-                .onChanged { _ in
-                    guard !discard else { return }
-                    if !dragActive { dragActive = true; onDragStart() }
-                    onDragMove()
-                }
-                .onEnded { _ in
-                    guard dragActive else { return }
-                    dragActive = false
-                    onDragEnd()
-                }
-        )
     }
 }
 

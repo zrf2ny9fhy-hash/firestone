@@ -54,7 +54,38 @@ final class ArenaOverlay {
     private var deckIdentity = ""
     private var lastArea: CGRect?
     private var lastCatalog: [String:RefCard] = [:]
+    private var deckDragMonitor: Any?
+    private var draggingDeck = false
+    private var renderedDeckSig = ""
     private var store:ArenaStore { .shared }
+
+    init() {
+        // SwiftUI gestures did not fire on this non-activating panel; handle the
+        // window's left-mouse events directly (local monitor = events delivered to us).
+        deckDragMonitor = NSEvent.addLocalMonitorForEvents(matching:[.leftMouseDown,.leftMouseDragged,.leftMouseUp]) { [weak self] event in
+            self?.handleDeckDragEvent(event) ?? event
+        }
+    }
+    private func handleDeckDragEvent(_ event:NSEvent) -> NSEvent? {
+        switch event.type {
+        case .leftMouseDown:
+            guard let p = panels[2], event.window === p else { return event }
+            draggingDeck = true
+            beginDeckDrag()
+            return event
+        case .leftMouseDragged:
+            guard draggingDeck else { return event }
+            moveDeckDrag()
+            return nil
+        case .leftMouseUp:
+            guard draggingDeck else { return event }
+            draggingDeck = false
+            endDeckDrag()
+            return event
+        default:
+            return event
+        }
+    }
 
     func invalidate() { scanner = nil; key = "" }
     func hide() {
@@ -187,17 +218,28 @@ final class ArenaOverlay {
             let h = min(425*scale,height-15)
             let view = ArenaRecap(book:book,catalog:catalog,close:{ [weak self] in self?.closed = true; self?.panels[1]?.orderOut(nil) })
                 .frame(width:194,height:h/scale).scaleEffect(scale)
+                .frame(width:194*scale,height:h)
             show(1,frame:CGRect(x:area.minX+8,y:top-h,width:194*scale,height:h),view:view)
         } else { panels[1]?.orderOut(nil) }
         if stage != .hero && !package && (editing || !run.cards.isEmpty) {
             let w:CGFloat = (editing ? 300 : 196)*scale
             let h = min(height-18,(CGFloat(max(1,run.counts.count))*(editing ? 20 : 22)+46)*scale)
-            let view = ArenaDeckPanel(run:run,stats:store.stats,catalog:catalog,discard:editing,
-                                      onDragStart: { [weak self] in self?.beginDeckDrag() },
-                                      onDragMove: { [weak self] in self?.moveDeckDrag() },
-                                      onDragEnd: { [weak self] in self?.endDeckDrag() })
-                .frame(width:w/scale,height:h/scale).scaleEffect(scale)
-            show(2,frame:deckFrame(area:area,w:w,h:h),view:view)
-        } else { panels[2]?.orderOut(nil) }
+            let counts = run.counts.map { "\($0.key)=\($0.value)" }.sorted().joined(separator:",")
+            let deckSig = "\(run.id)|\(run.heroClass)|\(counts)|\(store.stats.score(run)?.description ?? "-")|\(editing)"
+            // Reassigning NSHostingView.rootView every poll while a row has hover state
+            // made other rows flash; only rebuild when the displayed deck data changed.
+            if editing || renderedDeckSig != deckSig || panels[2]?.isVisible != true {
+                let view = ArenaDeckPanel(run:run,stats:store.stats,catalog:catalog,discard:editing)
+                    .frame(width:w/scale,height:h/scale).scaleEffect(scale)
+                    .frame(width:w,height:h)   // layout size must be the scaled size, or NSHostingView grows the window back
+                show(2,frame:deckFrame(area:area,w:w,h:h),view:view)
+                renderedDeckSig = deckSig
+            } else if let p = panels[2], p.frame != deckFrame(area:area,w:w,h:h) {
+                p.setFrame(deckFrame(area:area,w:w,h:h),display:true)
+            }
+        } else {
+            panels[2]?.orderOut(nil)
+            renderedDeckSig = ""
+        }
     }
 }

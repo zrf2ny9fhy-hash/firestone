@@ -7,8 +7,8 @@
     <key>CFBundleIdentifier</key><string>com.firestone.ui-prototype</string>
     <key>CFBundleName</key><string>Firestone</string>
     <key>CFBundleDisplayName</key><string>Firestone</string>
-    <key>CFBundleShortVersionString</key><string>0.3.47</string>
-    <key>CFBundleVersion</key><string>50</string>
+    <key>CFBundleShortVersionString</key><string>0.3.48</string>
+    <key>CFBundleVersion</key><string>51</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>LSMinimumSystemVersion</key><string>13.0</string>
