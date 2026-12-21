@@ -1,0 +1,297 @@
+# Firestone v0.3.x 迭代记录
+
+> 整理日期：2026-12-21（Asia/Hong_Kong）
+> 范围：v0.3.0 → v0.3.34（重点是本轮对话驱动的 v0.3.24 → v0.3.34）
+> 仓库：<https://github.com/zrf2ny9fhy-hash/firestone>
+
+这份文档把本轮“发现问题 → 定位根因 → 修改 → 验证 → 发布”的聊天记录整理成可追溯的迭代记录。
+版本号、commit 和发布时间均来自 git tag；实机验证来自窗口几何、截图、`--live-check` 和 `--hand-audit`。
+
+## 0. 一句话结论（v0.3.34 时点）
+
+- 启动记牌器客户端默认进入 **Constructed → My Decks**
+- 结算时保留套牌概览（套牌名/段位/胜率/W-L/完整牌表），并把列位置恢复为选牌阶段的位置
+- 记牌器列（选牌、战斗、结算）**自动贴合最后一张牌的底边**，仍可拖底边手动调长/调短
+- 所有 overlay 的移动改为跟真实鼠标位置（`NSEvent.mouseLocation`）+ `setFrameOrigin`，不再延迟/重绘卡顿
+- Replays 缺名的英雄技能/英雄牌有离线中文 fallback；对手牌库里的已知牌（莱恩国王）会显示
+
+## 1. 全量版本总览（v0.3.0 → v0.3.34）
+
+| 版本 | commit | 主题 |
+|---|---|---|
+| v0.3.0 | 194160e | 构筑本地跟踪：大厅识别、对局日志、客户端统计接通 |
+| v0.3.1 | 6ff089a | 标准/狂野星级；赛前/赛后星级识别 |
+| v0.3.2 | 97f6caf | 职业对位胜率显示；hover 图不参与面板尺寸测量 |
+| v0.3.3 | e6e45b3 | 显示套牌名；对手手牌回合；英雄攻击力 |
+| v0.3.4 | 0ac707d | 本地天梯推断（星/段位/连胜规则、OCR 校验、`--ladder-audit`） |
+| v0.3.5 | a5afd3a | Prepare/无 CardID 的 FULL_ENTITY 不算 Unknown；留牌 M 标；`--hand-audit` |
+| v0.3.6 | c6b32f8 | 场攻随从回合徽章移到顶部中心 |
+| v0.3.7 | bdb9142 | 控制权转移（黑暗贿赂）后保留我方牌库；传送门生成牌入牌库合并已知/未知 |
+| v0.3.8 | af6e038 | 回合计时器默认位置调整到截图位置 |
+| v0.3.9 | 634ee85 | Counters 归属：对方塞入的起始手牌莱恩国王归 Opponent |
+| v0.3.10 | df438df | 召唤入场随从的回合徽章使用召唤回合 |
+| v0.3.11 | affd4bc | 计时器进度改为当前行动方已用回合时间 / 75s 动态增长 |
+| v0.3.12 | bc07269 | 场攻回合徽章间距 .125h；死语召唤回合 |
+| v0.3.13 | 71020e3 | Profile 统计 Name 列内容居中 |
+| v0.3.14 | 0a0f42c | 留牌概览表头用与数值一致的列宽 |
+| v0.3.15 | bdba5e8 | 对手身份行只显示/复制 BattleTag |
+| v0.3.16 | f4b4ed4 | 三格身份行（ID+复制 / 手牌 / 牌库） |
+| v0.3.17 | 32b3ec0 | 留牌每张牌叠加 Kept%/Impact；Kept% 红→黄→绿渐变 |
+| v0.3.18 | 9e22896 | 留牌表头带整体居中 |
+| v0.3.19 | f8dcb35 | 3 张留牌 span .907h；复制按钮右对齐 |
+| v0.3.20 | 877b1c3 | 留牌阶段隐藏冗余的 Starting Hand 列表 |
+| v0.3.21 | db51bf0 | 隐藏的莱恩国王（TIME_875t）从 block source 推断，我方牌库显示姓名 |
+| v0.3.22 | 651c742 | 稳定 hover 命中区域，修 灵魂献祭 抖动 |
+| v0.3.23 | e96a770 | 4 张留牌 span .925h 对齐 |
+| v0.3.24 | 6133014 | 结算后显示套牌概览（settled 战绩/推断段位，只保留 slot0） |
+| v0.3.25 | cc6ffd0 | 阿古斯传送门链排序；结算 slot0 恢复选牌阶段 anchor |
+| v0.3.26 | b05e14d | 选牌/结算共用头部：套牌名 + 段位居中 |
+| v0.3.27 | d777737 | 启动默认 Constructed → My Decks（`--section/--tab` 仍可覆盖） |
+| v0.3.28 | 96c251b | 列可拖高（底部手柄）；所有 overlay 拖动改善跟手 |
+| v0.3.29 | b122e8d | Replays 缺名的 17 个英雄技能/英雄 ID 加离线中文 fallback |
+| v0.3.30 | 5334b78 | 对手牌库的已知牌（莱恩国王）在对手 Deck 区显示 |
+| v0.3.31 | 4b74340 | 修正底部拖拽方向/映射：下拖变长，并改用 mouseLocation |
+| v0.3.32 | 49bdfb1 | 尝试自动内容高度（+11pt 手柄、delta）；**因 fittingSize=0 实际未生效** |
+| v0.3.33 | b4ce55c | 修 `sizingOptions=[]` 导致 fittingSize=0；切换套牌会重新自动贴合 |
+| v0.3.34 | be0ed56 | 精确贴底：去掉 +11pt 与灰色手柄线；保留透明的底边拖动区 |
+
+> 注：v0.3.32 的“自动高度”只是表面发布，根因在 v0.3.33 才修掉；v0.3.34 再去掉了多余 11pt 和灰色手柄。
+
+## 2. 本轮详细迭代（v0.3.24 → v0.3.34）
+
+### v0.3.24 · 结算后不消失，显示套牌概览
+
+**反馈**：结算阶段记牌器不能直接消失，要和选牌阶段一样显示套牌概览，但用结算后的战绩/段位。
+
+**改动**：
+
+- `LiveFeed.swift`：`LiveSnapshot.phase` 对 `.ended` 返回 `"Result"`，让 `state.phase` 在结算时不为空。
+- `LiveOverlay.swift`
+  - 新增 `LiveSettlement { totals, rankLabel }`，`updateSettlement()` 从 `LocalHistory.games` 取本局的
+    `modeTotals` 和 `LadderReading`（`effectiveAfter` 已由天梯推断算好）。
+  - `flushGames()` / `refresh` 后调用 `updateSettlement()`；轮询里先 `capture`/`flushGames` 再 `present`，避免先闪旧值。
+  - `present` 在 ended 时只保留 slot0；`column` 的 ended 分支调用 `settlementColumn`，与 `lobbyColumn` 共用
+    `deckOverviewColumn(_:totals:rankText:)`。
+  - `zones` 在 lobby/ended 都返回 Deck 概览。
+- `LiveChecks.swift`：加 ended phase 与段位文案断言；`checkWindows` 的 ended 分支改为断言 slot0 可见、其余隐藏。
+
+**验证**：`swift build` + `--live-check`；结算后可见套牌名/段位/胜率/W-L/完整牌表。
+
+### v0.3.25 · 阿古斯传送门顺序 + 结算位置恢复
+
+**反馈 1**：“阿古斯传送门记录错误，此时应该为3”，确认应按 第一道 → 第二道 → 第三道 → 最后一道 排序。
+
+- 问题：原排序按中文名的 Unicode，等于把 第三道 排在 第二道 前。
+- 在 `ConstructedTrackerView.swift` 新增 `argusPortalChainPosition(_:)` 与 `trackerCardDisplayOrder(_:_:)`：
+  先按费用；同费用且为传送门时用自定义序号；其它按名字。
+- `LiveOverlay.swift` 的两处排序（`zone()` 和 graveyard/zone rows）改用该函数；`LiveChecks` 加四张传送门的顺序断言。
+
+**反馈 2**：“结算时记牌器位置稍微往下放一点，跟选择套牌阶段的位置一致就好。”
+
+- 实测确认：战斗时把列往上拖过（11:31 截图列顶约屏幕 32pt，默认/选牌阶段约 127pt），结算沿用了这个 anchor。
+- 新增 `deckSelectAnchor`（在 `state.scene == "TOURNAMENT"` 时记录 `positions[0]`）和 `settlementPositionGame`；
+  进入 `.ended` 时把 `positions[0]` 还原为选牌阶段的 anchor。其它 slot 不动，也不影响战斗中的拖动。
+
+### v0.3.26 · 选牌 + 结算头部：套牌名居中
+
+**反馈**：“选牌阶段这个位置套牌名称要居中，结算时也一样套牌名称居中。”
+
+- 在共用的 `deckOverviewColumn` 里把左格 VStack 改 `alignment: .center`，
+  `.frame(maxWidth: .infinity, alignment: .center)`，并加 `.multilineTextAlignment(.center)`；
+  左右 padding 改为 `.horizontal`，避免只偏 5pt。
+- 下面段位行也随同一块居中（自然配对两行标题）。
+
+### v0.3.27 · 启动默认 My Decks
+
+**反馈**：“启动记牌器客户端默认此界面”（截图是 Constructed → My Decks）。
+
+- `PrototypeStore.init` 的默认 `start` 从 `.profile` 改为 `.constructed`；
+  `AppSection.constructed` 的 `preferredTab` 是 `tabs[0]` = `decks`。
+- `--section` / `--tab` 解析未改，仍可覆盖。
+- 验证：`NSUnbufferedIO=YES … --debug-nav` 输出 `NAV DEBUG section=constructed tab=decks`。
+
+### v0.3.28 · 记录长度可调 + 所有 overlay 的拖动更跟手
+
+**反馈 1**：“无论是战斗阶段还是进入前还是结算后的记牌器都应该能上下调节长度。”
+
+- `LiveOverlay` 加逐 slot 的 `heights`，`present` 用 `h` 计算列窗口高度（120 … area.height−12），
+  并让顶部固定：`y = area.midY + defaultH/2 − h`。
+- `LiveWidget` 给列底部加 resize 手柄（此时是可见的灰色 capsule），`resizingSlot` 阻止它同时触发整列移动。
+
+**反馈 2**：“所有记牌器和所有插件的移动都不是很丝滑跟随。”
+
+- 原来用 SwiftUI `DragGesture.translation` 计算，并且 `setFrame(frame, display: true)` 每事件重绘整个 hosting view。
+- 所有插件的 `drag` 改用真实 `NSEvent.mouseLocation` 的位移；`movePanelBy` 改为 `setFrameOrigin(origin)` 轻量移动。
+- 同时把 resize 也纳入了 `resizingSlot` 的互斥保护。
+
+### v0.3.29 · Replays 缺名英雄技能/英雄牌
+
+**反馈**：“客户端中记录 replays 里还是有些牌识别不出”，截图出现 `JAIL_EVENT_101hp`。
+
+- 扫描历史库中所有回放 `events.card`：17 个 ID / 261 次事件不在本地 `ReferenceLibrary`，集中为英雄技能/英雄牌。
+- 新增 `ReplayCardNames.swift`（来源 HearthstoneJSON zhCN）：
+
+  | ID | 中文名 |
+  |---|---|
+  | JAIL_EVENT_101hp | 坍缩之星 |
+  | HERO_10cbp | 恶魔之爪 |
+  | HERO_06ebp | 变形 |
+  | EDR_445p | 巨龙的祝福 |
+  | HERO_01bp | 全副武装！ |
+  | HERO_03dbp | 匕首精通 |
+  | HERO_09dbp | 次级治疗术 |
+  | CS2_017_HS1 | 变形 |
+  | CS2_101_H2 | 援军 |
+  | END_000p | 青铜龙的祝福 |
+  | HERO_08fbp | 火焰冲击 |
+  | HERO_10akhp | 恶魔之爪 |
+  | HERO_11cbp | 食尸鬼冲锋 |
+  | CATA_190h | 灭世者死亡之翼 |
+  | EDR_449p | 月亮的祝福 |
+  | HERO_07dbp | 生命分流 |
+  | HERO_11bp | 食尸鬼冲锋 |
+
+- `LocalReplayView.name(_:)` 查找顺序：catalog → `ReplayCardNames.fallback` → 卡组牌 → 原 ID。
+- `opening` / `kept` 也检查过，没有缺名。
+- 回归：`checkReplayCardNames()`（`JAIL_EVENT_101hp == 坍缩之星`、`HERO_10cbp == 恶魔之爪`、17 条）。
+
+### v0.3.30 · 对手牌库的已知牌（莱恩国王）
+
+**反馈**：“我洗入对方牌库里莱恩国王，对方记牌器并无记录。”
+
+- 日志验证：11:58:32 我方 `TIME_875t id68` 的 trigger 在对方牌库新建了空 CardID 的
+  `FULL_ENTITY ID=85`/86；v0.3.21 的 block-source 推断**已把它们的 card 设为 TIME_875t**。
+- 真正缺的是展示：对手 Deck 的 `zones` 一直用 `remaining`（只算自己），对手 counts 永远是 `[:]` → 只剩 Unknown。
+- `LiveMatch` 新增 `knownDeckCounts(_:)`（`!card.isEmpty && !concealed` 的 DECK 实体计数）；
+  `zones` 中 `deckCounts = own ? (remaining ?? [:]) : match.knownDeckCounts(player)`。
+- 回归：`checkHiddenKingLlaneInDeck` 增加对手 known deck 断言；`--hand-audit` 实机 11:58:40 确认 `86:TIME_875t`。
+
+### v0.3.31 · 底部拖拽方向/映射修正
+
+**反馈**：“选择套牌阶段这下拉映射有问题，思考如何能像火石记牌器那样能手动调节长度。”
+
+- 根因：底部手柄按上边缘公式写的 `target = startHeight − translation.height`，向下拖反而变短；
+  且用 SwiftUI translation 在高度变化后会漂。
+- 改为 `NSEvent.mouseLocation`：鼠标下移（y 减小）→ 高度增加
+  `target = startHeight + startMouse.y − mouse.y`，顶部固定。
+- 加 `resizeMouseStart` state；`resizingSlot` 的互斥保护保留。
+
+### v0.3.32 · 自动高度第一次尝试（未真正生效）
+
+**反馈**：“所有阶段的外框自动和最下边的卡牌贴齐，但能拉长或拉短。”
+
+- 新增 `fittingHeights`；`autoTrackerHeight` 尝试读 `NSHostingView.fittingSize.height`；
+  把 `heights` 语义从“绝对高度”改为相对 auto 的 **delta**。
+- 每个 `present` 测量；拟合变化 -> 设置 `fittingChanged` -> 递归 `present` 一次（带 `reflowingHeights` 防循环）。
+- **但有 bug**：所有 hosting view 都设了 `sizingOptions = []` 来避免 SwiftUI 自己改窗口 → `fittingSize` 永远是 0；
+  实际上高度从没自动变过，用户当时看到的“贴底”是自己手动拉出来的。
+
+### v0.3.33 · 找到并修复 fittingSize 永远 0
+
+**反馈**：“我从图一切到图二，图二应该也能贴在最下面卡牌的底边才对。”（图一 Rogue 20 行 → 图二 DH 17 行）
+
+- 做最小 repro：`NSHostingView.sizingOptions = []` ⇒ `fittingSize == (0,0)`；不设时 20 行=587，改成 16 行=475。
+- 修复：在创建 typed `NSHostingView` 的地方存 `fitProbes[slot]` 闭包；
+  测量时临时 `view.sizingOptions = [.intrinsicContentSize]` → `layoutSubtreeIfNeeded()` → 读 `fittingSize.height`
+  → 还原 `[]` → 再 layout。
+- `window.contentView` 静态类型是 `NSView` 没有 `sizingOptions`，所以必须用这个泛型捕获的 closure，而不能直接 cast。
+- 实机日志：
+  - 恶魔猎手：`FIT 587.0 -> 503.0`，窗口 `599 -> 515`
+  - OCR 切到古神之血：`FIT 503.0 -> 531.0`，窗口 `515 -> 543`
+- 测试修正：无 selected deck 的 legacy 列 fit=123（auto 134→normalH 135）；
+  原来缩 60 会碰到最小 120 的 clamp，所以 `checkWindows` 的 resize 断言改成扩长 `normalH+60`。
+
+### v0.3.34 · 精确贴底 + 去掉灰色手柄
+
+**反馈**：“还是会超出一点，然后我不喜欢下面的灰色横线小标帮我去掉。”
+
+- `autoTrackerHeight` 从 `fitting + 11` 改为 **精确 fitting**（`+11` 是上一版给手柄留的 strip，视觉上多出一条）。
+- 删除 `Capsule()` 灰线；`resizeHandle` 变成 **透明**的 11pt 底边 hit zone，`.help("拖动上下调节记牌器长度")` 保留。
+- 实测：17 行 DH 列窗口 250×504（fitting 503 → 取整 504），底边正好在「愤怒残魂」；灰线消失。
+
+## 3. 关键根因复盘
+
+### 3.1 隐藏 TIME_875t（莱恩国王）的两段路
+
+1. 起始/触发 block：`FULL_ENTITY` 的 CardID 为空、CONTROLLER=对手，且 `SHUFFLE_DECK PlayerID=2`。
+   只有 block 的 source entity（blockSourceCard）是 TIME_875t；在 block 内新建的实体需要继承该身份。
+2. 自己的 `remaining()` 需要把继承 card 的实体计进 Deck（v0.3.21 已做）；
+   对手 Deck 则要单独用 `knownDeckCounts` 才会显示已知牌（v0.3.30）。
+   `concealed == true` 的对手牌永远不能泄漏。
+
+### 3.2 拖动“卡顿”和“反向/漂移”
+
+- SwiftUI `DragGesture.translation` 在窗口自己移动后不可靠：窗口挪动会改变手势的参考系 → 看起来滞后/抖动。
+- `setFrame(display: true)` 会走完整布局/重绘；`setFrameOrigin` 只挪窗口。
+- 最终统一方案：`NSEvent.mouseLocation` 的 Cocoa 屏幕坐标（y 向上），移动时直接用“起点 + 鼠标位移”；
+  高度 resize 用 `startHeight + startMouse.y − mouse.y`。注意 SwiftUI translation.y 向下为正，而 NSEvent y 向上为正。
+- `resizingSlot`/`draggingSlot` 两个互斥标记：防止底部拖高同时触发整列移动；`present` 在 dragging 期间不再 setFrame 打架。
+
+### 3.3 自动高度失败的原因链
+
+- `NSHostingView.fittingSize` 在 `sizingOptions = []` 时为 0（不是 nil）。
+- 临时启用 `.intrinsicContentSize` 有正确值，但读完后必须还原 `[]`，否则会触发 Auto Layout 自动改窗口。
+- **“内容高度”不能加别的 padding**：0.3.32 的 +11 造成 v0.3.34 用户说的“超出一点”；最终直接等于 fittingHeight。
+- 取整：`rect.integral` 会使高度变成 504（从 503）；比较测试用容差 1.5，不要求严格相等。
+- 自动高度 + 用户 delta：`heights[slot]` 存 delta；牌数变化/切换套牌时 auto 重算，delta 保留。delta 仅本轮进程内存（重启重置）。
+
+### 3.4 Replay 名字
+
+- 本地参考库（HearthstoneJSON 构建时的快照）缺 17 个英雄技能/英雄牌 ID；回放记录只存 ID。
+- 用最新 HearthstoneJSON zhCN 建离线 fallback（不联网），并在 `LocalReplayView.name` 里优先于 deck 列表。
+  主 catalog 永远优先；这样以后 catalog 更新后也不会被 fallback 盖掉。
+
+## 4. 验证清单（每个发版都跑）
+
+```bash
+cd FirestoneUIPrototype
+swift build
+swift run FirestoneUIPrototype --live-check
+./build-app.sh
+codesign --verify --deep --strict dist/Firestone.app
+dist/Firestone.app/Contents/MacOS/Firestone --backend-self-test
+```
+
+`--live-check` 里包含（历次新增）：
+
+- 天梯推断（stars / floors / win streak / Legend / OCR verification）
+- privacy、entry turn、attacks、secrets、counters、reset、routing、tail、SQLite 去重
+- 150 次 hover 面板变更与 artwork 更新、固定几何
+- nonactivating panel lifecycle、mouse passthrough、`checkWindows`（含 ended 只有 slot0、resize 断言）
+- `checkReplayCardNames`（17 条缺名 fallback）
+- `checkHiddenKingLlaneInDeck`（我方遮挡牌 + 对手 knownDeckCounts）
+
+其它排查工具：
+
+- `--hand-audit <Power.log> HH:MM:SS <base64 deck code>`：回放 GameState，打印 counts/诊断
+- `--ladder-audit`：打印已标注的天梯 ledger
+- `--debug-nav`：`NSUnbufferedIO=YES` 时输出 `NAV DEBUG section=... tab=...`
+
+## 5. 发布与安装流程（本轮实际用法）
+
+1. 检查对局状态：`Power.log` 最后一条 `tag=STATE value=` 是 `COMPLETE` 还是 `RUNNING`。
+2. 构建验证 → `ditto -c -k --keepParent dist/Firestone.app Firestone-0.3.XX-macOS-arm64.zip` → `shasum -a 256`。
+3. `git add -A && git commit && git push`；`git tag -a v0.3.XX -m ... && git push origin v0.3.XX`；
+   `gh release create v0.3.XX dist/Firestone-0.3.XX-macOS-arm64.zip ...`
+4. `COMPLETE`（大厅）：`./install-app.sh` → `open -a /Applications/Firestone.app` → 确认新 PID 和 `Info.plist` 版本。
+5. `RUNNING`（对局中）：放一个 watcher（如 `/tmp/firestone-switch-0330.py`），等 `STATE value=COMPLETE`
+   后退出旧应用、ditto 新 `.app`、`open`、确认新 PID 与版本，写 `SWITCH OK -> 0.3.XX`。
+6. `0.3.34` 的 zip sha256：`3db374dd75ef010cc7346dafa5934ee1896ba5429eb8dd5c3caeef1266047ca8`。
+
+## 6. 关键文件索引
+
+| 文件 | 作用 |
+|---|---|
+| `Sources/FirestoneUIPrototype/LiveOverlay.swift` | 浮层窗口、slot 布局、高度/位置、resize/probe、settlement、zones |
+| `Sources/FirestoneUIPrototype/LiveMatch.swift` | GameState 实体、zones、`knownDeckCounts`、hand / counters 数据 |
+| `Sources/FirestoneUIPrototype/LiveFeed.swift` | 读 Power.log / 场景与阶段；`.ended` → `Result` |
+| `Sources/FirestoneUIPrototype/ConstructedTrackerView.swift` | `TrackerColumnView`、zone、传送门排序、identity rows |
+| `Sources/FirestoneUIPrototype/ReplaysViews.swift` | `LocalReplayView.name`、Replays UI |
+| `Sources/FirestoneUIPrototype/ReplayCardNames.swift` | 17 个缺失英雄技能/英雄牌的中文 fallback |
+| `Sources/FirestoneUIPrototype/PrototypeStore.swift` | 启动默认 `constructed`/`decks`；`--section`/`--tab` |
+| `Sources/FirestoneUIPrototype/LiveChecks.swift` | `--live-check` 回归（含 resize / 莱恩国王 / replay） |
+| `Info.plist` | 版本号（截至本文件为 `0.3.34` / build 37） |
+
+---
+
+*本文件由 v0.3.34 迭代结束后的会话整理并提交到 GitHub。*
