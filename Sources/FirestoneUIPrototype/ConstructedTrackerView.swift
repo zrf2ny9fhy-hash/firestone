@@ -1033,7 +1033,13 @@ func trackerCardDisplayOrder(_ a: TrackerCardSeed, _ b: TrackerCardSeed) -> Bool
     if a.cost != b.cost { return a.cost < b.cost }
     let ao = argusPortalChainPosition(a.name), bo = argusPortalChainPosition(b.name)
     if ao != bo { return ao < bo }
-    return a.name < b.name
+    if a.name != b.name { return a.name < b.name }
+    // Same card can appear twice with different markers (e.g. a generated 火焰试炼
+    // with the gift badge). Tie-break deterministically or their relative order
+    // shuffles with Dictionary iteration and the gift badge appears to alternate.
+    let am = a.marker ?? "", bm = b.marker ?? ""
+    if am != bm { return am < bm }
+    return a.count < b.count
 }
 
 struct TrackerZoneBlock: View {

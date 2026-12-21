@@ -662,13 +662,19 @@ final class LiveOverlay: ObservableObject {
             if !window.isVisible { window.orderFrontRegardless() }
             // Auto-fit: deck-select tracks content continuously (unless manually dragged);
             // other phases fit once when entering the phase, then keep that length fixed.
-            if slot < 2, let probe = fitProbes[slot] {
+            // During the mulligan phase fittingSize is unreliable for both views
+            // (GeometryReader/ScrollView return a tiny ideal height → 120 clamp).
+            // Give both sides the full game height so the whole mulligan deck list /
+            // live column is visible by default.
+            if slot < 2, state.scene == "GAMEPLAY", state.match.phase == .mulligan {
+                let target = max(120, area.height - 12)
+                if abs((heights[slot] ?? -1) - target) > 0.5 {
+                    heights[slot] = target
+                    lobbyFitChanged = true
+                }
+            } else if slot < 2, let probe = fitProbes[slot] {
                 let lobbyShould = state.scene == "TOURNAMENT" && slot == 0 && !lobbyManualHeight
-                // The first mulligan frame can arrive before all hand/deck entities are parsed;
-                // the phase-entry fit then locks a too-small height. Keep fitting during the
-                // short mulligan phase (both sides) so the list/deck column shows fully.
-                let mulliganShould = state.scene == "GAMEPLAY" && state.match.phase == .mulligan
-                if phaseFitPending || lobbyShould || mulliganShould {
+                if phaseFitPending || lobbyShould {
                     let fit = probe()
                     if fit.isFinite, fit > 1 {
                         let maxH = max(120, area.height - 12)

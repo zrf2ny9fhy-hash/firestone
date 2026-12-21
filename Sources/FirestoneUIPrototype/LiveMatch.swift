@@ -506,6 +506,10 @@ struct LiveMatch {
             let known = Dictionary(grouping: library.filter { !$0.card.isEmpty }, by: \.card).mapValues(\.count)
             for (card,n) in known { counts[card] = max(counts[card] ?? 0, n) }
         }
-        return counts.values.reduce(0,+) <= deckCount ? counts.filter { $0.value > 0 } : nil
+        // Do not turn the whole deck into Unknown when the recorded run count is
+        // slightly out of sync with the in-game deck (seen after an Underground
+        // redraft: run.cards 32 vs deck 27). Show the best-effort known counts;
+        // the zone header still shows the actual deck total.
+        return counts.filter { $0.value > 0 }
     }
 }

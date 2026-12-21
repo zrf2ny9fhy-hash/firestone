@@ -192,6 +192,7 @@ struct ArenaDeckPanel:View {
                         }
                     }.padding(.horizontal,discard ? 0 : 18)
                 }
+                .scrollDisabled(true)
             }.font(FSFont.ui(11)).frame(width:geo.size.width,height:geo.size.height,alignment:.top)
                 .background(Color(hex:discard ? 0x08081D : 0x10101F))
         }
