@@ -41,6 +41,16 @@ struct ArenaVision {
     }
     func lookup(_ key:String) -> String? {
         if let exact = names[key] { return exact }
+        // Vision often includes the mana-cost digit and drops the leading characters of
+        // a long card name: "3 ：蜿变幼龙" -> "3蜿变幼龙" (先觉蜿变幼龙). Strip leading
+        // digits, then allow a unique suffix match for this shortened name.
+        var stripped = key
+        while let f = stripped.first, f.isNumber { stripped.removeFirst() }
+        if let exact = names[stripped] { return exact }
+        if stripped.count >= 3 {
+            let suffix = names.lazy.filter { $0.key.hasSuffix(stripped) }.prefix(2).map(\.value)
+            if suffix.count == 1 { return suffix.first }
+        }
         guard key.count >= 9 else { return nil }
         let matches = names.lazy.filter { k,_ in
             k.count == key.count && zip(k,key).filter { $0 != $1 }.count == 1
@@ -227,7 +237,22 @@ struct ArenaVision {
                 return abs($0.box.midX-x) < gap*0.30 && offset > 0.51 && offset < 1.28 && $0.name.count >= 2
             }.sorted { abs(($0.box.midY-b.midY)/(gap*aspect)-0.83) < abs(($1.box.midY-b.midY)/(gap*aspect)-0.83) }
             result.ids.append(candidates.lazy.compactMap { lookup($0.name) }.first)
-            result.anchors.append(CGPoint(x:x,y:y))
+            var ay = y
+            if redraft != nil {
+                // The title-height estimate put the redraft metric panels on top of the
+                // card artwork. Anchor them just below the card instead: the card-name
+                // text box is a fixed landmark on the card face.
+                let chosen = candidates.first { lookup($0.name) != nil } ?? candidates.first
+                if let box = chosen?.box { ay = min(0.94, box.midY + gap*aspect*0.62) }
+            }
+            result.anchors.append(CGPoint(x:x,y:ay))
+        }
+        if redraft != nil {
+            let ys = result.anchors.map(\.y).sorted()
+            if ys.count == 3 {
+                let mid = ys[1]
+                for i in result.anchors.indices { result.anchors[i].y = mid }
+            }
         }
         return result
     }
