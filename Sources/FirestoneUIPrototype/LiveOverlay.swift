@@ -992,6 +992,9 @@ struct LiveWidget: View {
             // not clip: the hovered row scales to 1.10 with a glow and should be allowed
             // to overhang the column border on both the left and right columns.
             .scrollClipDisabledIfAvailable()
+            // The vertical ScrollView is only for top anchoring. The user does not want
+            // the mouse wheel to scroll these battle columns.
+            .scrollDisabled(true)
             .coordinateSpace(name: "trackerBattle")
             .onPreferenceChange(TrackerActiveRowMidYKey.self) { y in
                 rowMid = y
