@@ -153,10 +153,13 @@ final class LiveOverlay: ObservableObject {
     var heights = [Int:CGFloat]()
     /// Deck-select stage only: measured SwiftUI content height + fit probe + whether the
     /// user manually dragged the lobby column since the selected deck last changed.
-    private var lobbyFittingHeight: CGFloat = 0
     private var fitProbes = [Int: () -> CGFloat]()
     private var lobbyManualHeight = false
     private var lastLobbyDeckCode: String?
+    /// One-time content auto-fit when the scene/phase changes (e.g. lobby -> mulligan -> battle).
+    /// Within a phase the chosen height stays fixed (collapse/expand doesn't resize).
+    private var lastFitPhaseKey = ""
+    private var phaseFitPending = true
     /// While a bottom grip is being dragged, suppress the whole-panel move gesture.
     var resizingSlot: Int?
     private var resizeStartHeights = [Int:CGFloat]()
@@ -512,6 +515,8 @@ final class LiveOverlay: ObservableObject {
         if area == nil || locked || state.phase.isEmpty || (detailSlot == 6 && state.match.secretIDs().isEmpty) || detailSlot.map({hidden.contains($0)}) == true { detail?.orderOut(nil) }
         if let area { lastArea = area }
         if let area {
+            let phaseKey = "\(state.scene)|\(state.match.phase.rawValue)"
+            if phaseKey != lastFitPhaseKey { lastFitPhaseKey = phaseKey; phaseFitPending = true }
             if state.scene == "TOURNAMENT" {
                 let code = selected?.code ?? ""
                 if code != lastLobbyDeckCode {
@@ -611,10 +616,11 @@ final class LiveOverlay: ObservableObject {
                 }
                 window.contentView = container
                 panels[slot] = window
-                if slot == 0 {
-                    // Deck-select auto-fit: sizingOptions=[] reports fittingSize 0, so briefly
-                    // enable intrinsic sizing to read the ideal content height, then restore.
-                    fitProbes[0] = { [weak view] in
+                if slot < 2 {
+                    // sizingOptions=[] reports fittingSize 0, so briefly enable intrinsic sizing
+                    // to read the ideal content height, then restore. Used for the deck-select
+                    // auto-fit and the one-time phase-entry fit (batte/ended).
+                    fitProbes[slot] = { [weak view] in
                         guard let view else { return 0 }
                         view.sizingOptions = [.intrinsicContentSize]
                         view.layoutSubtreeIfNeeded()
@@ -628,23 +634,24 @@ final class LiveOverlay: ObservableObject {
             window.ignoresMouseEvents = locked || slot == 3
             if draggingSlot != slot, window.frame != rect.integral { window.setFrame(rect.integral,display:true) }
             if !window.isVisible { window.orderFrontRegardless() }
-            // Only the deck-select phase auto-fits: outer frame bottom = last card bottom
-            // (exact measured SwiftUI content height). Battle/settlement keep a fixed length.
-            if state.scene == "TOURNAMENT", slot == 0, let probe = fitProbes[0] {
-                let fit = probe()
-                if fit.isFinite, fit > 1 {
-                    lobbyFittingHeight = fit
-                    if !lobbyManualHeight {
+            // Auto-fit: deck-select tracks content continuously (unless manually dragged);
+            // other phases fit once when entering the phase, then keep that length fixed.
+            if slot < 2, let probe = fitProbes[slot] {
+                let lobbyShould = state.scene == "TOURNAMENT" && slot == 0 && !lobbyManualHeight
+                if phaseFitPending || lobbyShould {
+                    let fit = probe()
+                    if fit.isFinite, fit > 1 {
                         let maxH = max(120, area.height - 12)
                         let target = min(max(fit, 120), maxH)
-                        if abs((heights[0] ?? -1) - target) > 0.5 {
-                            heights[0] = target
+                        if abs((heights[slot] ?? -1) - target) > 0.5 {
+                            heights[slot] = target
                             lobbyFitChanged = true
                         }
                     }
                 }
             }
         }
+        phaseFitPending = false
         if lobbyFitChanged, let area { present(area, library: library) }
     }
 
@@ -930,7 +937,12 @@ struct LiveWidget: View {
             // never the class prefix (was "Rogue 郭斯宇#5702").
             title = match.displayNames[player] ?? "Opponent"
         }
-        return VStack(spacing: 0) {
+        // ScrollView anchors its content at the top even when the column is shorter
+        // than the content (the old .frame(maxHeight:.infinity, alignment:.top) and the
+        // VStack+Spacer variant both centered the overflowing column, hiding the header).
+        // It also lets the user scroll when they manually shorten the column, and its
+        // SwiftUI ideal height still feeds fittingSize for the phase-entry auto-fit.
+        return ScrollView(.vertical, showsIndicators: false) {
             TrackerColumnView(side: side, isPlayer: own,
                               deck: own ? model.liveSummary : nil,
                               record: own ? model.record : nil,
@@ -941,9 +953,8 @@ struct LiveWidget: View {
                                   if inside { hovered = key } else if hovered == key { hovered = nil }
                               },
                               onTap: { key, _ in pinned = pinned == key ? nil : key })
-            Spacer(minLength: 0)
+                .frame(maxWidth: .infinity)
         }
-            .frame(maxWidth: .infinity, alignment: .top)
             .coordinateSpace(name: "trackerBattle")
             .onPreferenceChange(TrackerActiveRowMidYKey.self) { y in
                 rowMid = y
