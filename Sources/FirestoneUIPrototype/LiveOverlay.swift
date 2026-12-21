@@ -86,20 +86,26 @@ final class LiveOverlay: ObservableObject {
         if changed && !MyDecksStore.shared.save(all) { syncedMyDecksSignature = "" }
     }
 
+    private let resizeGripHeight: CGFloat = 11
+    private func autoTrackerHeight(slot: Int, area: CGRect) -> CGFloat {
+        if let fitting = fittingHeights[slot] { return fitting + resizeGripHeight }
+        return min(790, area.height * 0.79)
+    }
     private func resolvedTrackerHeight(slot: Int, area: CGRect) -> CGFloat {
-        let defaultH = min(790, area.height * 0.79)
-        guard let stored = heights[slot] else { return defaultH }
         let maxH = max(120, area.height - 12)
-        return min(max(stored, 120), maxH)
+        let wanted = autoTrackerHeight(slot: slot, area: area) + (heights[slot] ?? 0)
+        return min(max(wanted, 120), maxH)
     }
     func trackerHeight(slot: Int) -> CGFloat {
         let area = lastArea ?? Self.gameRect()
-        guard let area, area.height > 0 else { return heights[slot] ?? 706 }
+        guard let area, area.height > 0 else { return 706 }
         return resolvedTrackerHeight(slot: slot, area: area)
     }
     func setTrackerHeight(slot: Int, to value: CGFloat, library: ReferenceLibraryBackend) {
         guard let area = lastArea ?? Self.gameRect() else { return }
-        heights[slot] = min(max(value, 120), max(120, area.height - 12))
+        let maxH = max(120, area.height - 12)
+        let target = min(max(value, 120), maxH)
+        heights[slot] = target - autoTrackerHeight(slot: slot, area: area)
         present(area, library: library)
     }
 
@@ -127,9 +133,13 @@ final class LiveOverlay: ObservableObject {
     // NOT @Published: dragging updates this on every mouse move. Publishing caused every
     // LiveWidget (both columns + every circle) to re-evaluate on each move -> visible lag.
     var positions = [Int:CGPoint]()
-    /// Per-column user-resized height (slot 0/1). Kept for the whole session so the
-    /// deck-select, battle and post-match settlement columns share the same length.
+    /// Per-column user height delta from the automatic content-fit height (slot 0/1).
+    /// Kept for the whole session so deck-select, battle and settlement columns share
+    /// the same adjustment. The base follows the actual SwiftUI content height.
     var heights = [Int:CGFloat]()
+    /// Measured ideal content height (NSHostingView.fittingSize) per slot.
+    private var fittingHeights = [Int:CGFloat]()
+    private var reflowingHeights = false
     /// While a bottom grip is being dragged, suppress the whole-panel move gesture.
     var resizingSlot: Int?
     private var lastArea: CGRect?
@@ -474,6 +484,7 @@ final class LiveOverlay: ObservableObject {
         if let area { lastArea = area }
         let current = Set(0...7).union(widgets.keys)
         for (key,panel) in panels where !current.contains(key) && panel.isVisible { panel.orderOut(nil) }
+        var fittingChanged = false
         for slot in current.sorted() {
             let battle = state.match.phase == .battle && state.scene == "GAMEPLAY"
             let mulligan = state.match.phase == .mulligan && state.scene == "GAMEPLAY"
@@ -543,6 +554,21 @@ final class LiveOverlay: ObservableObject {
             window.ignoresMouseEvents = locked || slot == 3
             if draggingSlot != slot, window.frame != rect.integral { window.setFrame(rect.integral,display:true) }
             if !window.isVisible { window.orderFrontRegardless() }
+            // Auto-fit columns (and the mulligan center overview) to the real SwiftUI
+            // content height: window height = measured content + 11pt bottom grip.
+            if slot < 2, let host = window.contentView {
+                host.layoutSubtreeIfNeeded()
+                let fit = host.fittingSize.height
+                if fit.isFinite, fit > 1, abs((fittingHeights[slot] ?? -1) - fit) > 0.5 {
+                    fittingHeights[slot] = fit
+                    fittingChanged = true
+                }
+            }
+        }
+        if fittingChanged, !reflowingHeights {
+            reflowingHeights = true
+            present(area, library: library)
+            reflowingHeights = false
         }
     }
 
