@@ -2,12 +2,20 @@ import SwiftUI
 
 struct ArenaRunsView: View {
     @EnvironmentObject private var backend: ArenaRunsBackend
-    @EnvironmentObject private var store: PrototypeStore
+    @ObservedObject private var arena = ArenaStore.shared
+    @EnvironmentObject private var library:ReferenceLibraryBackend
+    @State private var confirmSeason = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                menu($backend.region, backend.regionOptions, 130)
+                if let error = arena.error { Text(error).foregroundStyle(FS.loss) }
+                if arena.stats.season == nil {
+                    Button("New season") { confirmSeason = true }
+                        .confirmationDialog("Start a new local Arena season? All previous runs will remain available.",isPresented:$confirmSeason) {
+                            Button("Start season") { arena.beginSeason() }
+                        }
+                }
                 menu($backend.timeFilter, backend.timeOptions, 125)
                 menu($backend.classFilter, backend.classOptions, 125)
                 Spacer()
@@ -31,7 +39,7 @@ struct ArenaRunsView: View {
                             if backend.expandedIDs.contains(run.id) {
                                 ForEach(run.matches) { match in matchRow(run: run, match: match) }
                                 if run.matches.isEmpty {
-                                    Text("No match timeline is stored for this mock run.").font(FSFont.ui(12)).foregroundStyle(FS.textDim)
+                                    Text("No matches yet.").font(FSFont.ui(12)).foregroundStyle(FS.textDim)
                                         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.vertical, 10)
                                 }
                                 if !run.rewards.isEmpty {
@@ -59,6 +67,14 @@ struct ArenaRunsView: View {
                 .overlay(Text(String(run.heroClass.prefix(1))).font(FSFont.ui(15, weight: .bold)).foregroundStyle(FS.background))
                 .overlay(Circle().stroke(FS.accent.opacity(0.7), lineWidth: 1))
             Text(run.heroClass).font(FSFont.ui(14)).foregroundStyle(FS.text)
+            if let r = arena.book.runs.first(where:{$0.id == run.id}) {
+                Text(r.mode).foregroundStyle(FS.textDim)
+                if let id = r.first {
+                    CardArtView(cardID:id,height:28).frame(width:28,height:28).clipShape(Circle())
+                    Text(library.data?.cards.first(where:{$0.id == id})?.name ?? id).lineLimit(1)
+                }
+                Text("☆ " + (r.score.map { String(format:"%.1f",$0) } ?? "–")).foregroundStyle(FS.accent)
+            }
             Spacer()
             Button(backend.expandedIDs.contains(run.id) ? "Minimize view" : "View run") { backend.toggleExpanded(run.id) }
                 .buttonStyle(.plain).foregroundStyle(FS.accent).font(FSFont.ui(14))
@@ -76,8 +92,7 @@ struct ArenaRunsView: View {
             Text(match.opponent).font(FSFont.ui(15, weight: .medium)).foregroundStyle(FS.textBright)
             Text(match.opponentClass).font(FSFont.ui(12)).foregroundStyle(FS.textDim)
             Spacer()
-            Button("Watch") { store.flash("Replay playback is not wired in this UI-only mock") }
-                .buttonStyle(.bordered).controlSize(.small)
+
         }
         .padding(.horizontal, 16).frame(height: 52)
         .background(FS.background.opacity(0.25))

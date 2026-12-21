@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import Combine
 
 struct ArenaRunMatch: Identifiable, Hashable {
     let id: String
@@ -33,8 +34,26 @@ final class ArenaRunsBackend: ObservableObject {
 
     let regionOptions = ["All regions", "Americas", "Europe", "Asia", "China"]
     let timeOptions = ["All time", "Past 7 days", "Past 30 days"]
-    let classOptions = ["All classes", "Rogue", "Demon Hunter", "Shaman", "Mage", "Druid"]
-    let runs: [ArenaRunRow] = MockArenaRunData.runs
+    let classOptions = ["All classes","Death Knight","Demon Hunter","Druid","Hunter","Mage","Paladin","Priest","Rogue","Shaman","Warlock","Warrior"]
+    @Published private(set) var runs = [ArenaRunRow]()
+    private var subscription:AnyCancellable?
+    init(fixtures:Bool = false) {
+        if fixtures { runs = MockArenaRunData.runs; return }
+        subscription = ArenaStore.shared.$book.sink { [weak self] book in
+            self?.runs = book.runs.map { run in
+                var w = 0, l = 0
+                let matches = run.games.map { g in
+                    let before = "\(w) - \(l)"
+                    if g.won == true { w += 1 } else if g.won == false { l += 1 }
+                    return ArenaRunMatch(id:g.key,opponent:g.won.map { $0 ? "Win" : "Loss" } ?? "Tie",
+                                         opponentClass:g.opponent,scoreBefore:before)
+                }
+                let age = Calendar.current.dateComponents([.day],from:run.created,to:Date()).day ?? 0
+                return ArenaRunRow(id:run.id,dateGroup:run.created.formatted(date:.abbreviated,time:.omitted),
+                    heroClass:run.heroClass,region:"Local",wins:w,losses:l,daysAgo:age,matches:matches,rewards:[])
+            }
+        }
+    }
 
     var filteredRuns: [ArenaRunRow] {
         runs.filter { run in

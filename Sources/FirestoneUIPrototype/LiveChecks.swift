@@ -454,7 +454,7 @@ enum LiveChecks {
         sample.match.phase = .battle
         for type in ["GT_ARENA","GT_BATTLEGROUNDS","GT_DRAFT","GT_UNDERGROUND_ARENA"] {
             sample.match.type = type
-            precondition(sample.phase.isEmpty)
+            precondition(sample.phase.isEmpty == (type == "GT_BATTLEGROUNDS"))
         }
         let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at:tmp) }

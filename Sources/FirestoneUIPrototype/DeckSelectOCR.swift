@@ -49,7 +49,7 @@ enum DeckSelectOCR {
         return best?.0
     }
 
-    private static func captureWindow() async -> CGImage? {
+    static func captureWindow() async -> CGImage? {
         // Use the proven screencapture path (ScreenCaptureKit's screenshot path aborted in this
         // app). Never attempt a capture while permission is missing: the preflight guard avoids
         // repeated prompts.

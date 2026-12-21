@@ -17,6 +17,7 @@ final class LiveOverlay: ObservableObject {
         }
         return [:]
     }()
+    private let arenaPanels = ArenaOverlay()
     @Published var state = LiveSnapshot()
     @Published private(set) var gameTitleHeight: CGFloat = 0
     @Published var rates = [String:TrackerStatDatabase.OpeningRate]()
@@ -179,6 +180,10 @@ final class LiveOverlay: ObservableObject {
     private let feed = LiveFeed()
     private(set) var catalog = [String:RefCard]()
     var selected: LiveDeck? {
+        if state.scene == "GAMEPLAY", state.match.isArena {
+            guard let run = ArenaStore.shared.current else { return nil }
+            return LiveDeck(name:run.mode+" · "+run.heroClass,code:"",cards:run.counts,format:state.match.format)
+        }
         if state.scene == "TOURNAMENT", let code = manualCode ?? ocrCode {
             return state.decks.decks.values.first { $0.code == code }
         }
@@ -197,9 +202,10 @@ final class LiveOverlay: ObservableObject {
             var generation = -1
             let root = URL(fileURLWithPath: "/Applications/Hearthstone/Logs")
             while !Task.isCancelled {
-                if generation != library.dataGeneration || (catalog.isEmpty && library.data != nil) {
+                if generation != library.dataGeneration || (catalog.count <= ArenaVision.heroes.count && library.data != nil) {
                     generation = library.dataGeneration
-                    catalog = Dictionary(((library.data?.cards ?? []) + (library.data?.tokens ?? [])).map { ($0.id,$0) }, uniquingKeysWith: { a,_ in a })
+                    arenaPanels.invalidate()
+                    catalog = Dictionary(((library.data?.cards ?? []) + (library.data?.tokens ?? []) + ArenaVision.heroes).map { ($0.id,$0) }, uniquingKeysWith: { a,_ in a })
                     objectWillChange.send()
                 }
                 if enabled, let next = await feed.poll(root: root) {
@@ -215,6 +221,7 @@ final class LiveOverlay: ObservableObject {
                     }
                     if state.scene == "TOURNAMENT" { deckSelectAnchor = positions[0] ?? .zero }
                     state = next
+                    ArenaStore.shared.consume(next,catalog:catalog)
                     refreshWidgets()
                     capture(next)
                     // Flush before present so the result overview already has this game's
@@ -223,7 +230,8 @@ final class LiveOverlay: ObservableObject {
                     updatePreview()
                     syncRecognizedDecksToMyDecks()
                 }
-                let area = enabled && !state.phase.isEmpty ? Self.gameRect() : nil
+                let area = enabled && (!state.phase.isEmpty || state.drafting) ? Self.gameRect() : nil
+                arenaPanels.update(area:state.drafting ? area : nil,state:state,catalog:catalog,locked:locked)
                 present(area, library: library)
                 // Retry any writes that failed before present.
                 if !pending.isEmpty { flushGames() }
@@ -327,6 +335,22 @@ final class LiveOverlay: ObservableObject {
             rates = [:]
             matchup = nil
             postKey = nil
+        }
+        if match.isArena, next.scene == "GAMEPLAY" {
+            rates = [:]
+            matchup = nil
+            record = nil
+            guard let run = ArenaStore.shared.current, let deck = selected else { return }
+            liveDeck = summary(match,deck,session:next.session,sample:nil)
+            let score = run.score.map { String(format:"☆ %.1f",$0) } ?? "☆ –"
+            record = TrackerStatRecord(deckID:run.id,deckName:deck.name,mode:run.mode,rank:score,
+                                       wins:run.wins,losses:run.losses,lastRecognized:run.created)
+            if let me = match.me, let hero = match.classes[3-me] {
+                let games = run.games.filter { $0.opponent == refClassLabel(hero) }
+                matchup = .init(wins:games.filter { $0.won == true }.count,losses:games.filter { $0.won == false }.count)
+            }
+            if match.phase == .ended { settlement = LiveSettlement(totals:run.totals,rankLabel:score) }
+            return
         }
         if match.constructed, next.scene == "GAMEPLAY", match.phase != .ended { seenLiveKey = next.gameKey }
         guard match.constructed, let me = match.me, next.scene == "GAMEPLAY",
@@ -433,7 +457,7 @@ final class LiveOverlay: ObservableObject {
     private func refreshWidgets() {
         var result = [Int:TrackerCounterSeed]()
         let m = state.match
-        guard let me = m.me, m.constructed, m.phase == .battle else {
+        guard let me = m.me, m.constructed || m.isArena, m.phase == .battle else {
             widgets = [:]
             effects = .init(player:[],opponent:[])
             return
@@ -534,7 +558,7 @@ final class LiveOverlay: ObservableObject {
         for slot in current.sorted() {
             let battle = state.match.phase == .battle && state.scene == "GAMEPLAY"
             let mulligan = state.match.phase == .mulligan && state.scene == "GAMEPLAY"
-            let hasSecrets = !state.match.secretIDs().isEmpty && ["Wild","Standard"].contains(state.match.format) && state.match.me.flatMap { state.match.hero(3-$0) }?.isEmpty == false
+            let hasSecrets = !state.match.secretIDs().isEmpty && (state.match.isArena || ["Wild","Standard"].contains(state.match.format)) && state.match.me.flatMap { state.match.hero(3-$0) }?.isEmpty == false
             guard slot != 7 || !effects.player.isEmpty || !effects.opponent.isEmpty,
                   slot != 6 || hasSecrets, let area, !state.phase.isEmpty, !hidden.contains(slot),
                   slot == 0 || battle || (slot == 1 && mulligan)
@@ -709,7 +733,7 @@ final class LiveOverlay: ObservableObject {
 
 /// Live mulligan numbers: Kept% runs red (0) → yellow (50) → green (100);
 /// Impact is green when positive and red when negative.
-private func mulliganKeptRateColor(_ value: Double) -> Color {
+func mulliganKeptRateColor(_ value: Double) -> Color {
     let v = min(100, max(0, value))
     let low = (r: 255.0, g: 71.0, b: 71.0), mid = (r: 242.0, g: 210.0, b: 80.0), high = (r: 97.0, g: 255.0, b: 71.0)
     let a: (r: Double, g: Double, b: Double), b: (r: Double, g: Double, b: Double), t: Double
@@ -1132,7 +1156,9 @@ struct LiveWidget: View {
     }
 
     @ViewBuilder private var center: some View {
-        if match.phase == .mulligan {
+        if match.isArena && match.phase == .mulligan, let run = ArenaStore.shared.current {
+            ArenaDeckPanel(run:run,stats:ArenaStore.shared.stats,catalog:model.catalog,discard:true)
+        } else if match.phase == .mulligan {
             VStack(spacing:4) {
                 let samples = model.rates.values.map(\.games).max() ?? 0
                 Text(slot == 1 ? "Deck mulligan overview" : "Starting Hand · Personal history" + (samples > 0 ? " · \(samples) 局" : ""))
@@ -1228,8 +1254,14 @@ struct LiveWidget: View {
                         let boxWidth = min(166, max(90, col - 16))
                         let centerY = h * 0.22 + h * 0.08 - 17
                         ForEach(Array(ordered.enumerated()), id:\.offset) { i, card in
-                            LiveMulliganKeptStats(rate: model.rates[card], width: boxWidth)
-                                .position(x: left + (CGFloat(i) + 0.5) * col, y: centerY)
+                            Group {
+                                if match.isArena, let run = ArenaStore.shared.current {
+                                    ArenaMetricPanel(metrics:ArenaStore.shared.provider.metrics(card,run:run),stage:.pick)
+                                        .frame(width:boxWidth,height:39)
+                                } else {
+                                    LiveMulliganKeptStats(rate: model.rates[card], width: boxWidth)
+                                }
+                            }.position(x: left + (CGFloat(i) + 0.5) * col, y: centerY)
                         }
                     }
                 } else {

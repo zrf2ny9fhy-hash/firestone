@@ -2,6 +2,9 @@ import Foundation
 
 struct LiveSnapshot {
     var scene = ""
+    var arenaMessages = [ArenaMessage]()
+    var arenaCount = 0
+    var drafting:Bool { ["DRAFT","ARENA","UNDERGROUND_ARENA"].contains(scene) }
     var decks = LiveDeckLog()
     var match = LiveMatch()
     var session = ""
@@ -15,7 +18,7 @@ struct LiveSnapshot {
     var completed: [FinishedMatch] = []
     var phase: String {
         if scene == "TOURNAMENT" { return "Choose Your Deck" }
-        guard scene == "GAMEPLAY", match.constructed else { return "" }
+        guard scene == "GAMEPLAY", match.constructed || match.isArena else { return "" }
         switch match.phase {
         case .mulligan: return "Starting Hand"
         case .battle: return "Battle"
@@ -74,7 +77,8 @@ actor LiveFeed {
                 state.match.sessionDate = Self.date(dir)
                 changed = true
             }
-            for file in ["LoadingScreen","Decks","Power"] {
+            state.arenaMessages.removeAll()
+            for file in ["LoadingScreen","Decks","Arena","Power"] {
                 let lines = try tails[file, default: LogTail()].lines(dir.appendingPathComponent(file+".log"))
                 if lines.isEmpty { continue }
                 changed = true
@@ -84,16 +88,32 @@ actor LiveFeed {
                         if let r = line.range(of: " currMode=") {
                             state.scene = String(line[r.upperBound...].prefix { !$0.isWhitespace })
                         }
+                    case "Arena":
+                        state.arenaMessages.append(.init(time:String(line.dropFirst(2).prefix(16)),event:.draft(line)))
                     case "Decks": state.decks.consume(line)
                     default:
                         let wasDone = state.match.resolved
+                        let previous = state.match.phase
+                        let finished = state.match.arenaFinished
                         state.match.consume(line)
+                        if state.match.isArena && state.match.me != nil &&
+                            ((!finished && state.match.arenaFinished) ||
+                             (previous != state.match.phase && state.match.phase == .mulligan) ||
+                             (previous != state.match.phase && state.match.phase == .battle)) {
+                            state.arenaMessages.append(.init(time:String(line.dropFirst(2).prefix(16)),event:.game(state.match,state.gameKey)))
+                        }
                         if !wasDone, state.match.resolved {
                             state.completed.append(.init(key:state.gameKey, match:state.match, deck:state.decks.queued(for:state.match)))
                         }
                     }
                 }
             }
+            // Match the arena stream to Power.log when replaying a whole session.
+            let start = String(dir.lastPathComponent.suffix(8)).replacingOccurrences(of:"_",with:":")
+            state.arenaMessages.sort { a,b in
+                (a.time < start ? 1 : 0,a.time) < (b.time < start ? 1 : 0,b.time)
+            }
+            state.arenaCount += state.arenaMessages.count
             return changed ? state : nil
         } catch {
             tails.removeAll()

@@ -1,0 +1,212 @@
+import SwiftUI
+
+private let arenaBlue = Color(hex:0x9FB6D7)
+private let arenaGold = Color(hex:0xFFB635)
+private let arenaGreen = Color(hex:0x62FF30)
+private let arenaRed = Color(hex:0xFF3434)
+private let arenaDark = Color(hex:0x101530)
+
+struct ArenaMetricPanel: View {
+    let metrics:ArenaMetrics
+    let stage:ArenaStage
+    var body: some View {
+        Group {
+            if stage == .pick {
+                row([("Impact",metrics.impact ?? metrics.deckImpact,false),("Pick rate",metrics.pickRate,true),("PR 6+",metrics.pr6,true)])
+            } else if stage == .redraft {
+                VStack(spacing:0) {
+                    row([("Drawn Impact",metrics.drawnImpact,false),("Deck Impact",metrics.deckImpact,false)])
+                    Rectangle().fill(arenaBlue.opacity(0.55)).frame(height:0.7)
+                    row([("Pick rate",metrics.pickRate,true),("PR 6+",metrics.pr6,true)])
+                }
+            } else {
+                row([("Drawn Impact",metrics.drawnImpact,false),("Deck Impact",metrics.deckImpact,false),
+                     ("Pick rate",metrics.pickRate,true),("PR 6+",metrics.pr6,true)])
+            }
+        }.background(arenaDark,in:RoundedRectangle(cornerRadius:stage == .pick ? 11 : 8))
+    }
+    private func row(_ values:[(String,Double?,Bool)]) -> some View {
+        HStack(spacing:0) {
+            ForEach(values.indices,id:\.self) { i in
+                let (name,value,rate) = values[i]
+                if i > 0 { Rectangle().fill(arenaBlue.opacity(0.8)).frame(width:0.65).padding(.vertical,5) }
+                VStack(spacing:1) {
+                    Text(name).font(FSFont.ui(stage == .pick ? 11 : 9)).foregroundStyle(arenaBlue.opacity(0.83))
+                    Text(value.map { String(format:rate ? "%.1f%%" : "%.2f",$0) } ?? "–")
+                        .font(FSFont.ui(stage == .pick ? 14 : 11))
+                        .foregroundStyle(rate ? arenaGold : value == nil ? arenaBlue : (value ?? 0) < 0 ? arenaRed : arenaGreen)
+                }.lineLimit(1).minimumScaleFactor(0.65).frame(maxWidth:.infinity,maxHeight:.infinity)
+            }
+        }
+    }
+}
+
+struct ArenaMetricLayer: View {
+    let scan:ArenaScan
+    let stats:ArenaStatsFile
+    let run:DraftRun
+    let choices:[String]
+    var body:some View {
+        GeometryReader { geo in
+            let w = geo.size.width, h = geo.size.height
+            let first = scan.stage == .pick && run.cards.isEmpty
+            let package = scan.stage == .package
+            let gap = package ? scan.spacing*h : scan.spacing*w
+            let width = package ? min(w*0.37,gap*4.45) : gap*(first ? 0.62 : 0.46)
+            let height = package ? gap*0.70 : gap*(first ? 0.16 : 0.23)
+            ForEach(scan.anchors.indices,id:\.self) { i in
+                let p = scan.anchors[i]
+                let id = !package && choices.count == 3 && choices.indices.contains(i) ? choices[i] : scan.ids[i]
+                ArenaMetricPanel(metrics:id.map { stats.metrics($0,run:run) } ?? .init(),
+                                 stage:package ? .package : first ? .pick : .redraft)
+                    .frame(width:width,height:height)
+                    .position(x:min(w-width/2,max(width/2,p.x*w)),y:min(h-height/2,p.y*h))
+            }
+        }.allowsHitTesting(false)
+    }
+}
+
+struct ArenaDeckPanel:View {
+    let run:DraftRun
+    let stats:ArenaStatsFile
+    let catalog:[String:RefCard]
+    let discard:Bool
+    @State private var sort = 2
+    @State private var ascending = false
+    private var ids:[String] {
+        let counts = run.counts
+        let column = discard ? sort : 1
+        let up = !discard || ascending
+        func number(_ id:String) -> Double? {
+            if column == 1 { return catalog[id]?.cost.map(Double.init) }
+            let metric = stats.metrics(id,run:run)
+            return column == 0 ? metric.pickRate : metric.impact ?? metric.deckImpact
+        }
+        return counts.keys.sorted { a,b in
+            let x = number(a), y = number(b)
+            if let x,let y,x != y { return up ? x < y : x > y }
+            if (x == nil) != (y == nil) { return x != nil }
+            return (catalog[a]?.cost ?? 0,catalog[a]?.name ?? a,a) < (catalog[b]?.cost ?? 0,catalog[b]?.name ?? b,b)
+        }
+    }
+    var body:some View {
+        GeometryReader { geo in
+            let count = run.counts
+            let h = max(14,min(discard ? 19 : 21,(geo.size.height-46)/CGFloat(max(count.count,1))-1))
+            VStack(spacing:0) {
+                if discard {
+                    HStack(spacing:0) {
+                        ForEach(0..<3,id:\.self) { i in
+                            Button(["Pick rate","Card","Impact"][i] + (i == sort ? (ascending ? "  ▴" : "  ▾") : "  ▴▾")) {
+                                ascending = sort == i ? !ascending : i == 1
+                                sort = i
+                            }.buttonStyle(.plain).frame(width:i == 1 ? nil : 66).frame(maxWidth:i == 1 ? .infinity : nil)
+                        }
+                    }.foregroundStyle(FS.text).frame(height:25)
+                } else {
+                    Text("☆ " + (stats.score(run).map { String(format:"%.1f",$0) } ?? "–"))
+                        .font(FSFont.ui(13,weight:.medium)).foregroundStyle(arenaGold).frame(height:32)
+                        .help("Deck score · average deck win rate, weighted by copies")
+                }
+                ScrollView(showsIndicators:false) {
+                    VStack(spacing:1) {
+                        ForEach(ids,id:\.self) { id in
+                            let c = catalog[id]
+                            let m = stats.metrics(id,run:run)
+                            HStack(spacing:0) {
+                                if discard {
+                                    Text(m.pickRate.map { String(format:"%.1f%%",$0) } ?? "–").frame(width:66)
+                                        .foregroundStyle(m.pickRate.map { mulliganKeptRateColor($0) } ?? arenaBlue)
+                                }
+                                FirestoneDeckCardRow(artID:id,cost:c?.cost ?? 0,name:c?.name ?? id,count:count[id] ?? 1,
+                                    isLegendary:c?.rarity?.uppercased() == "LEGENDARY" && count[id] == 1,
+                                    rarity:c?.rarity,height:h,compactArena:true)
+                                if discard {
+                                    let impact = m.impact ?? m.deckImpact
+                                    Text(impact.map { String(format:"%.2f",$0) } ?? "–").frame(width:66)
+                                        .foregroundStyle(impact.map { $0 < 0 ? arenaRed : arenaGreen } ?? arenaBlue)
+                                }
+                            }.frame(height:h).background(discard ? Color(hex:0x08081D) : .clear)
+                            .help(c?.name ?? id)
+                        }
+                    }.padding(.horizontal,discard ? 0 : 18)
+                }
+            }.font(FSFont.ui(11)).frame(width:geo.size.width,height:geo.size.height,alignment:.top)
+                .background(Color(hex:discard ? 0x08081D : 0x10101F))
+        }
+    }
+}
+
+struct ArenaRecap:View {
+    let book:DraftBook
+    let catalog:[String:RefCard]
+    let close:()->Void
+    @State private var allTime = false
+    private var runs:[DraftRun] {
+        book.runs.filter { (allTime || $0.season == book.season) && (!$0.games.isEmpty || !$0.cards.isEmpty) }
+    }
+    private func badge(_ w:Int) -> some View {
+        let color = w >= 9 ? arenaGold : w >= 6 ? arenaBlue : Color(hex:0xB17B44)
+        let url = URL(string:"https://static.zerotoheroes.com/hearthstone/asset/firestone/images/deck/ranks/arena/arena\(w)wins.png")
+        return AsyncImage(url:url) { image in image.resizable().scaledToFit() } placeholder: {
+            Image(systemName:w >= 9 ? "crown.fill" : w >= 6 ? "shield.fill" : "seal.fill")
+                .foregroundStyle(color.gradient)
+        }.frame(width:21,height:21)
+    }
+    private func portrait(_ run:DraftRun) -> some View {
+        Group {
+            if let image = HeroPortraitStore.image(run.heroClass) { Image(nsImage:image).resizable().scaledToFill() }
+            else { Text("?") }
+        }.frame(width:19,height:19).clipShape(Circle()).help(run.heroClass)
+    }
+    private func history(_ run:DraftRun) -> some View {
+        HStack(spacing:5) {
+            badge(run.wins)
+            HStack(spacing:1) {
+                if run.games.isEmpty { Text("–") }
+                else {
+                    Text("\(run.wins)").foregroundStyle(arenaGreen)
+                    Text("-")
+                    Text("\(run.losses)").foregroundStyle(arenaRed)
+                }
+            }.frame(width:30)
+            portrait(run)
+            if let first = run.first {
+                CardArtView(cardID:first,height:19).frame(width:19,height:19).clipShape(Circle()).help(catalog[first]?.name ?? first)
+            } else { Text("–").frame(width:19) }
+            Text("☆ " + (run.score.map { String(format:"%.1f",$0) } ?? "–")).foregroundStyle(arenaGold).frame(width:46)
+        }.frame(height:26)
+    }
+    var body:some View {
+        let all = runs
+        let done = all.filter { $0.finished || ($0.id != book.active && !$0.games.isEmpty) }
+        let groups = [12...12,11...11,10...10,9...9,6...8,3...5,0...2]
+        VStack(spacing:4) {
+            Text("Season Recap").frame(maxWidth:.infinity).overlay(alignment:.trailing) {
+                Button(action:close) { Image(systemName:"xmark") }.buttonStyle(.plain)
+            }.padding(.bottom,9)
+            HStack(spacing:3) {
+                Text("\(done.count) runs")
+                Button { allTime.toggle() } label: { Text(allTime ? "all time" : "season").underline() }.buttonStyle(.plain)
+                Spacer()
+                Text("Avg " + (done.isEmpty ? "–" : String(format:"%.2f",Double(done.map(\.wins).reduce(0,+))/Double(done.count)))).fontWeight(.bold)
+            }.padding(.bottom,5)
+            ForEach(groups,id:\.lowerBound) { group in
+                let matches = done.filter { group.contains($0.wins) }
+                HStack(spacing:5) {
+                    badge(group.lowerBound)
+                    Text(group.lowerBound == group.upperBound ? "\(group.lowerBound)" : "\(group.lowerBound)-\(group.upperBound)").frame(width:26)
+                    Text("\(matches.count)").foregroundStyle(arenaGold).frame(width:24)
+                    ForEach(matches.prefix(3)) { r in portrait(r) }
+                    Spacer(minLength:0)
+                }.frame(height:21)
+            }
+            Rectangle().fill(arenaBlue).frame(height:0.6).padding(.vertical,4)
+            ScrollView(showsIndicators:false) {
+                VStack(spacing:3) { ForEach(all) { run in history(run) } }
+            }
+        }.font(FSFont.ui(10)).foregroundStyle(arenaBlue).lineLimit(1).minimumScaleFactor(0.72)
+            .padding(7).background(LinearGradient(colors:[Color(hex:0x10101F),Color(hex:0x211E48),Color(hex:0x10101F)],startPoint:.top,endPoint:.bottom).opacity(0.97))
+            .overlay(Rectangle().stroke(arenaBlue.opacity(0.25),lineWidth:1))
+    }
+}

@@ -963,11 +963,12 @@ struct TrackerColumnView: View {
             if let label = side.matchupLabel {
                 TrackerRateRow(label:label,rate:side.matchupWinRate,wins:side.matchupWins,losses:side.matchupLosses)
             }
-            if record != nil {
+            if let record {
+                let arena = ["Arena","Underground"].contains(record.mode)
                 HStack(spacing: 4) {
-                    Text("Recognized rank").font(FSFont.ui(11)).foregroundStyle(TrackerColors.blue)
+                    Text(arena ? "Deck score" : "Recognized rank").font(FSFont.ui(11)).foregroundStyle(TrackerColors.blue)
                     Spacer(minLength: 0)
-                    Text(deck.rankLabel).font(FSFont.ui(11, weight: .semibold)).foregroundStyle(TrackerColors.blue)
+                    Text(arena ? record.rank : deck.rankLabel).font(FSFont.ui(11, weight: .semibold)).foregroundStyle(TrackerColors.blue)
                 }.padding(.horizontal, 5).frame(height: 21).background(Color(hex: 0x0E122B))
             }
         }

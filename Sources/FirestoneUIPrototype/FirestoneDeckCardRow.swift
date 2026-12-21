@@ -82,6 +82,7 @@ struct FirestoneDeckCardRow: View {
     let isLegendary: Bool
     var rarity: String? = nil
     var height: CGFloat = 30
+    var compactArena = false
     var highlighted: Bool = false
     var onHoverChange: (Bool) -> Void = { _ in }
     var forceHover: Bool = false
@@ -111,11 +112,11 @@ struct FirestoneDeckCardRow: View {
                 }
             }
             HStack(spacing: 0) {
-                Text(verbatim: "\(cost)").font(FSFont.ui(16, weight: .bold)).monospacedDigit().foregroundStyle(firestoneManaCostForeground(rarity))
-                    .frame(width: 30, height: height).background(firestoneManaCostBackground(rarity))
-                Text(name).font(FSFont.ui(13)).foregroundStyle(Color(hex: 0xFFE3BA)).lineLimit(1)
+                Text(verbatim: "\(cost)").font(FSFont.ui(compactArena ? 12 : 16, weight: .bold)).monospacedDigit().foregroundStyle(firestoneManaCostForeground(rarity))
+                    .frame(width: compactArena ? 23 : 30, height: height).background(firestoneManaCostBackground(rarity))
+                Text(name).font(FSFont.ui(compactArena ? 10.5 : 13)).foregroundStyle(Color(hex: 0xFFE3BA)).lineLimit(1)
                     .shadow(color: .black.opacity(0.85), radius: 0.4, x: 0, y: 0)
-                    .padding(.leading, 10)
+                    .padding(.leading, compactArena ? 6 : 10)
                 Spacer(minLength: 4)
                 if isLegendary {
                     FirestoneDeckBadge { FirestoneLegendaryStar() }

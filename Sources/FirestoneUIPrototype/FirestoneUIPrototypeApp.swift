@@ -39,6 +39,13 @@ struct FirestoneUIPrototypeApp: App {
 
     init() {
         FSFonts.registerAll()
+        if let i = CommandLine.arguments.firstIndex(of:"--arena-check") {
+            Task { @MainActor in
+                do { try await ArenaChecks.run(Array(CommandLine.arguments.dropFirst(i+1))); exit(0) }
+                catch { print(error); exit(1) }
+            }
+            return
+        }
         if CommandLine.arguments.contains("--integration-check") {
             Task { @MainActor in
                 await LiveChecks.integration()
@@ -216,7 +223,7 @@ struct FirestoneUIPrototypeApp: App {
         .defaultSize(width: 1280, height: 860)
         .commands {
             CommandMenu("Live Tracker") {
-                Toggle("Constructed overlays", isOn: $live.enabled)
+                Toggle("Constructed & Arena overlays", isOn: $live.enabled)
                 Toggle("Click through", isOn: $live.locked)
                 Button("Reset windows") { live.hidden = []; live.positions = [:] }
                 Text(live.state.phase.isEmpty ? "Waiting for Hearthstone" : live.state.phase)
