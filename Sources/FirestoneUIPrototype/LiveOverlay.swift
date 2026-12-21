@@ -699,12 +699,13 @@ struct LiveWidget: View {
             let winText = "\(totals?.wins ?? 0)"
             let lossText = "\(totals?.losses ?? 0)"
             HStack(spacing: 0) {
-                VStack(alignment:.leading,spacing:0) {
+                VStack(alignment:.center,spacing:0) {
                     Text(deck.name).font(FSFont.ui(11, weight: .semibold)).foregroundStyle(TrackerColors.blue)
                     Text(rankText).font(FSFont.ui(10)).foregroundStyle(TrackerColors.gold)
                 }
                     .lineLimit(1).minimumScaleFactor(0.62)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 5)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity, alignment: .center).padding(.horizontal, 5)
                 Rectangle().fill(TrackerColors.blue.opacity(0.45)).frame(width: 1)
                 Text(rateText).font(FSFont.ui(12, weight: .semibold)).foregroundStyle(TrackerColors.blue)
                     .frame(width: 68)
