@@ -531,6 +531,8 @@ enum LiveChecks {
         }
         print("PASS: 150 hover panel changes and artwork updates with fixed geometry")
         precondition(LiveOverlay().checkWindows(ReferenceLibraryBackend()))
+        precondition(LiveOverlay().checkArenaMulligan(ReferenceLibraryBackend()))
+        print("PASS: arena mulligan left pick-rate panel content height (20N+24) / right full height")
         var ended = LiveSnapshot()
         ended.scene = "GAMEPLAY"; ended.match.type = "GT_RANKED"; ended.match.phase = .ended
         precondition(ended.phase == "Result", "ended matches must keep a phase so the result overview stays visible")

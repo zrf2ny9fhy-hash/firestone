@@ -769,6 +769,25 @@ final class LiveOverlay: ObservableObject {
         return panels[0]?.isVisible == true
             && panels.filter { $0.key != 0 }.allSatisfy { !$0.value.isVisible }
     }
+
+    /// Self-test for the arena mulligan left pick-rate panel (slot1) content-fit height.
+    func checkArenaMulligan(_ library: ReferenceLibraryBackend) -> Bool {
+        let bounds = CGRect(x:-12000,y:-12000,width:1152,height:720)
+        defer { present(nil,library:library) }
+        guard let run = ArenaStore.shared.current, run.counts.count > 0 else { return true }
+        state.scene = "GAMEPLAY"
+        state.match.type = "GT_UNDERGROUND_ARENA"
+        state.match.me = 2
+        state.match.phase = .mulligan
+        state.match.format = "Wild"
+        present(bounds,library:library)
+        let n = run.counts.count
+        let want = min(max(120, CGFloat(n) * 20 + 24), bounds.height - 12)
+        guard let p0 = panels[0], let p1 = panels[1] else { return false }
+        guard abs(p1.frame.height - want) < 1.5 else { print("arena mulligan left height",p1.frame.height,"want",want,"n",n); return false }
+        guard abs(p0.frame.height - (bounds.height - 12)) < 1.5 else { print("arena mulligan right height",p0.frame.height); return false }
+        return true
+    }
 }
 
 /// Live mulligan numbers: Kept% runs red (0) → yellow (50) → green (100);
