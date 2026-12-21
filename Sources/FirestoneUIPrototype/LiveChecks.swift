@@ -219,6 +219,15 @@ enum LiveChecks {
         precondition(p == CGPoint(x:593.5,y:30))
     }
 
+    static func checkCounterAttribution() {
+        // 莱恩国王 was hidden in my deck by the opponent: not in my deck list -> Opponent only.
+        precondition(!LiveOverlay.playerCounterAllowsStartOfGame("TIME_875t", mechanics:["START_OF_GAME_KEYWORD"], deckCards:["TIME_020"]))
+        // My own Start-of-Game card (布洛克斯加) is in my deck list -> stays in Player.
+        precondition(LiveOverlay.playerCounterAllowsStartOfGame("TIME_020", mechanics:["START_OF_GAME_KEYWORD"], deckCards:["TIME_020"]))
+        precondition(LiveOverlay.playerCounterAllowsStartOfGame("CATA_526", mechanics:["DEAL_DAMAGE"], deckCards:[]))
+        print("PASS: opponent-inserted 莱恩国王 attributed to Opponent counters, own TIME_020 stays Player")
+    }
+
     static func checkDeckCountAfterControlChange() {
         var m = LiveMatch()
         func send(_ s:String) { m.consume("D 00:00:00.0000000 GameState.DebugPrintPower() - " + s) }
@@ -296,6 +305,7 @@ enum LiveChecks {
 
     static func run(_ path:String?) throws {
         checkBattleWidgets()
+        checkCounterAttribution()
         checkDeckCountAfterControlChange()
         checkLadderInference()
         precondition(LiveDeck.ids.count > 1000 && LiveOverlay.related.count > 1000)

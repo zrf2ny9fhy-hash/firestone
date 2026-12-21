@@ -322,6 +322,13 @@ final class LiveOverlay: ObservableObject {
     }
 
     private(set) var widgets = [Int:TrackerCounterSeed]()
+    /// True when a Start-of-Game card belongs in MY Counters column. A card the opponent hid
+    /// in my deck (莱恩国王) has CONTROLLER=me but is NOT in my starting deck -> false.
+    static func playerCounterAllowsStartOfGame(_ id:String, mechanics:[String], deckCards:Set<String>) -> Bool {
+        guard mechanics.contains("START_OF_GAME") || mechanics.contains("START_OF_GAME_KEYWORD") else { return true }
+        return deckCards.contains(id)
+    }
+
     private(set) var effects = TrackerGlobalEffectsSeed(player:[],opponent:[])
     private func refreshWidgets() {
         var result = [Int:TrackerCounterSeed]()
@@ -374,10 +381,17 @@ final class LiveOverlay: ObservableObject {
             }
             var seen = Set<String>()
             var out = [TrackerGlobalEffectCardSeed]()
+            let myStartDeck = Set(selected?.cards.keys.map { $0 } ?? [])
             for id in ids where seen.insert(id).inserted {
                 let name = globalName(id)
                 let c = catalog[id]
                 guard isGlobalEffect(id, c) else { continue }
+                // 莱恩国王: the opponent hides it in my deck at Start of Game. It shows up in
+                // m.played[me]/entities with CONTROLLER=me, but it is not in my starting deck,
+                // so it must be attributed to the opponent's Counters column, not Player's.
+                // (Own Start-of-Game cards like 布洛克斯加 TIME_020 ARE in deck.cards and stay.)
+                let startMechs = c?.mechanics ?? []
+                if who == me, !Self.playerCounterAllowsStartOfGame(id, mechanics: startMechs, deckCards: myStartDeck) { continue }
                 out.append(TrackerGlobalEffectCardSeed(id: id, label: name, effect: effectSubtitles[id], cardID: id,
                                                        tooltip: refPlainText(c?.text).isEmpty ? effectSubtitles[id] : refPlainText(c?.text)))
             }
