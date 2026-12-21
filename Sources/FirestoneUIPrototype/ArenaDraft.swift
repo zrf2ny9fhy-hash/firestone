@@ -6,7 +6,7 @@ extension LiveMatch {
     var arenaFinished: Bool { isArena && phase == .ended && me != nil && (outcome != nil || tied) }
 }
 
-struct ArenaMetrics: Codable {
+struct ArenaMetrics: Codable, Equatable {
     var impact, drawnImpact, deckImpact, pickRate, pr6, deckWinRate: Double?
     // Keep P(6+ wins | picked) distinct from P(picked | 6+ wins).
     var highWinPickRate:Double?

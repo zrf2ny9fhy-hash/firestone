@@ -206,6 +206,27 @@ enum ArenaChecks {
         precondition(lobby.stage == .idle && lobby.metricLayer(for:pending) == nil)
         precondition(ArenaScan().metricLayer(for:pending) == nil)
         precondition(initial.metricLayer(for:pending)?.stage == .legendary)
+        let size = CGSize(width:1512,height:893)
+        precondition(ArenaScan().needsRetry(after:initial))
+        precondition(!lobby.needsRetry(after:initial))
+        precondition(lobby.stabilized(after:initial,size:size).isRewards)
+        var settled = initial
+        settled.ids = ["A","B","C"]
+        var jitter = settled
+        jitter.anchors[0].x += 0.001
+        jitter.anchors[1].y -= 0.003
+        jitter.ids[2] = nil
+        precondition(jitter.needsRetry(after:ArenaScan()))
+        let stable = jitter.stabilized(after:settled,size:size)
+        precondition(stable == settled)
+        jitter.ids[2] = "D"
+        precondition(jitter.stabilized(after:settled,size:size) == jitter)
+        let runForDisplay = DraftRun(id:"test",season:"local")
+        func rendered(_ value:ArenaScan) -> ArenaMetricLayer {
+            ArenaMetricLayer(scan:value,stats:ArenaStatsFile(),run:runForDisplay,choices:[])
+        }
+        precondition(rendered(stable) == rendered(settled) && rendered(jitter) != rendered(settled))
+        print("PASS Arena overlay: retry misses, stable geometry, changed offer, immediate reward dismissal")
         let nextOffer = empty.classify([fraction],aspect:1.77)
         precondition(nextOffer.metricLayer(for:pending)?.stage == .redraft)
         print("PASS Arena rewards and unknown screens hide metrics with cached choices, draft restores them")
@@ -232,7 +253,7 @@ enum ArenaChecks {
             let scan = vision.read(cg)
             print("stage",scan.stage,"progress",scan.progress ?? -1,"candidates",scan.ids.map { $0 ?? "–" },"positions",scan.anchors)
             if idx == 8 {
-                precondition(scan.stage == .idle && scan.metricLayer(for:pending) == nil)
+                precondition(scan.isRewards && scan.stage == .idle && scan.metricLayer(for:pending) == nil)
                 continue
             }
             if paths.count >= 4 { precondition((scan.metricLayer(for:pending) != nil) == (idx != 3)) }

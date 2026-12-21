@@ -60,25 +60,32 @@ struct ArenaMetricPanel: View {
     }
 }
 
-struct ArenaMetricLayer: View {
+struct ArenaMetricLayer: View, Equatable {
     let scan:ArenaScan
-    let stats:ArenaStatsFile
-    let run:DraftRun
-    let choices:[String]
+    let first:Bool
+    let values:[ArenaMetrics]
+    init(scan:ArenaScan,stats:ArenaStatsFile,run:DraftRun,choices:[String]) {
+        self.scan = scan
+        first = scan.stage == .legendary || (scan.stage == .pick && run.cards.isEmpty)
+        let hero = scan.stage == .hero
+        let useChoices = !hero && scan.stage != .package && choices.count == 3
+        values = scan.ids.indices.map { i in
+            let id = useChoices && choices.indices.contains(i) ? choices[i] : scan.ids[i]
+            guard let id else { return ArenaMetrics() }
+            return hero ? stats.heroMetrics(id) : stats.metrics(id,run:run)
+        }
+    }
     var body:some View {
         GeometryReader { geo in
             let w = geo.size.width, h = geo.size.height
             let hero = scan.stage == .hero
-            let first = scan.stage == .legendary || (scan.stage == .pick && run.cards.isEmpty)
             let package = scan.stage == .package
             let gap = package ? scan.spacing*h : scan.spacing*w
             let width = hero ? gap*0.49 : package ? min(w*0.37,gap*4.45) : gap*(scan.stage == .legendary ? 0.69 : first ? 0.62 : 0.46)
             let height = hero ? gap*0.18 : package ? gap*0.70 : gap*(first ? 0.16 : 0.23)
             ForEach(scan.anchors.indices,id:\.self) { i in
                 let p = scan.anchors[i]
-                let id = !hero && !package && choices.count == 3 && choices.indices.contains(i) ? choices[i] : scan.ids[i]
-                let metric = id.map { hero ? stats.heroMetrics($0) : stats.metrics($0,run:run) }
-                ArenaMetricPanel(metrics:metric ?? .init(),
+                ArenaMetricPanel(metrics:values[i],
                                  stage:hero ? .hero : package ? .package : first ? .pick : .redraft)
                     .frame(width:width,height:height)
                     .position(x:min(w-width/2,max(width/2,p.x*w)),y:min(h-height/2,p.y*h))

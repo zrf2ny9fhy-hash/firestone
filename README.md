@@ -1,6 +1,6 @@
 # Firestone for macOS
 
-v0.3.44 includes [Arena hero selection, draft overlays that wait for card positions, season recap and local score data](docs/85-ARENA-LIVE.md).
+v0.3.45 includes [Arena hero selection, stable draft overlays, season recap and local score data](docs/85-ARENA-LIVE.md).
 
 v0.3.3 connects the Constructed tracker, deck details, match history, statistics and rank chart through a local SQLite database. See the [usage, data model and checks](docs/82-CONSTRUCTED-LOCAL.md). Other sections still include prototype content.
 

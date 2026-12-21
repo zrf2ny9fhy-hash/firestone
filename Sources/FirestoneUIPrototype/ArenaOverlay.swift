@@ -2,6 +2,25 @@ import SwiftUI
 import AppKit
 
 extension ArenaScan {
+    // Confirm a dropped frame before tearing down a visible overlay. A
+    // recognized navigation event (including rewards) takes effect at once.
+    func needsRetry(after previous:ArenaScan) -> Bool {
+        if isRewards { return false }
+        if stage == .idle { return !previous.anchors.isEmpty }
+        return stage == .legendary && previous.stage != .legendary && ids.contains(nil)
+    }
+
+    func stabilized(after previous:ArenaScan, size:CGSize) -> ArenaScan {
+        guard stage == .legendary, previous.stage == stage, !anchors.isEmpty,
+              anchors.count == previous.anchors.count, ids.count == previous.ids.count,
+              zip(ids,previous.ids).allSatisfy({ $0 == nil || $0 == $1 }),
+              abs(spacing-previous.spacing)*size.width <= 4,
+              zip(anchors,previous.anchors).allSatisfy({
+                  abs($0.x-$1.x)*size.width <= 5 && abs($0.y-$1.y)*size.height <= 5
+              }) else { return self }
+        return previous
+    }
+
     // Draft logs survive navigation to rewards and the lobby. Only a visible
     // offer can supply positions for the metrics, even if choices are cached.
     func metricLayer(for book: DraftBook) -> ArenaScan? {
@@ -20,6 +39,7 @@ final class ArenaOverlay {
     private var panels = [Int:NSPanel]()
     private var scanner:ArenaVision?
     private var scan = ArenaScan()
+    private var renderedMetrics:ArenaMetricLayer?
     private var task:Task<Void,Never>?
     private var token = UUID()
     private var last = Date.distantPast
@@ -33,6 +53,7 @@ final class ArenaOverlay {
         if task != nil { task?.cancel(); task = nil; token = UUID() }
         panels.values.forEach { if $0.isVisible { $0.orderOut(nil) } }
         scan = ArenaScan()
+        renderedMetrics = nil
         key = ""
     }
     func update(area:CGRect?,state:LiveSnapshot,catalog:[String:RefCard],locked:Bool) {
@@ -52,17 +73,23 @@ final class ArenaOverlay {
         let expected = token
         DeckSelectOCR.requestPermissionIfNeeded()
         last = Date()
+        let previous = scan
         task = Task { [weak self] in
-            let value = await Task.detached(priority:.utility) {
-                guard let cg = await DeckSelectOCR.captureWindow() else { return ArenaScan() }
-                return scanner.read(cg)
-            }.value
-            guard let self,self.token == expected else { return }
-            task = nil
-            guard LiveOverlay.gameRect() == area else { hide(); return }
-            store.observe(value)
-            scan = value
-            display(area,catalog:catalog)
+            for attempt in 0...1 {
+                guard !Task.isCancelled else { return }
+                let value = await Task.detached(priority:.utility) {
+                    guard let cg = await DeckSelectOCR.captureWindow() else { return ArenaScan() }
+                    return scanner.read(cg)
+                }.value
+                guard let self,self.token == expected else { return }
+                guard LiveOverlay.gameRect() == area else { hide(); return }
+                if attempt == 0 && value.needsRetry(after:previous) { continue }
+                task = nil
+                scan = value.stabilized(after:previous,size:area.size)
+                store.observe(scan)
+                display(area,catalog:catalog)
+                return
+            }
         }
     }
     private func show<V:View>(_ id:Int,frame:CGRect,pass:Bool = false,view:V) {
@@ -73,6 +100,7 @@ final class ArenaOverlay {
             panel.backgroundColor = .clear
             panel.level = .floating
             panel.hasShadow = false
+            panel.animationBehavior = .none
             panel.hidesOnDeactivate = false
             panel.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary,.ignoresCycle]
             let host = NSHostingView(rootView:view)
@@ -81,7 +109,12 @@ final class ArenaOverlay {
         } else if let host = panel.contentView as? NSHostingView<V> { host.rootView = view }
         panel.ignoresMouseEvents = pass || locked
         if panel.frame != frame { panel.setFrame(frame,display:true) }
-        if !panel.isVisible { panel.orderFrontRegardless() }
+        if !panel.isVisible {
+            // Finish laying out the new content before reusing the window.
+            panel.contentView?.layoutSubtreeIfNeeded()
+            panel.displayIfNeeded()
+            panel.orderFrontRegardless()
+        }
     }
     private func display(_ area:CGRect,catalog:[String:RefCard]) {
         var stage = scan.stage
@@ -99,7 +132,11 @@ final class ArenaOverlay {
         let editing = stage == .discard
         let package = stage == .package
         if let layer = scan.metricLayer(for: book) {
-            show(0,frame:area,pass:true,view:ArenaMetricLayer(scan:layer,stats:store.stats,run:run,choices:book.choices))
+            let metrics = ArenaMetricLayer(scan:layer,stats:store.stats,run:run,choices:book.choices)
+            if metrics != renderedMetrics || panels[0]?.isVisible != true || panels[0]?.frame != area {
+                show(0,frame:area,pass:true,view:metrics)
+                renderedMetrics = metrics
+            }
         } else { panels[0]?.orderOut(nil) }
         // At 2x backing scale the supplied panels are 303px, 311px and 481px wide.
         let scale = min(0.80,max(0.64,height/1082))
