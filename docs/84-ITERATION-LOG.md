@@ -1,13 +1,13 @@
 # Firestone v0.3.x 迭代记录
 
 > 整理日期：2026-12-21（Asia/Hong_Kong）
-> 范围：v0.3.0 → v0.3.64（重点是本轮对话驱动的 v0.3.24 → v0.3.64；竞技场 0.3.41 → 0.3.64）
+> 范围：v0.3.0 → v0.3.65（重点是本轮对话驱动的 v0.3.24 → v0.3.65；竞技场 0.3.41 → 0.3.65）
 > 仓库：<https://github.com/zrf2ny9fhy-hash/firestone>
 
 这份文档把本轮“发现问题 → 定位根因 → 修改 → 验证 → 发布”的聊天记录整理成可追溯的迭代记录。
 版本号、commit 和发布时间均来自 git tag；实机验证来自窗口几何、截图、`--live-check` 和 `--hand-audit`。
 
-## 0. 一句话结论（v0.3.64 时点）
+## 0. 一句话结论（v0.3.65 时点）
 
 - 启动记牌器客户端默认进入 **Constructed → My Decks**
 - 结算时保留套牌概览（套牌名/段位/胜率/W-L/完整牌表），并把列位置恢复为选牌阶段的位置
@@ -20,7 +20,7 @@
 - Replays 缺名的英雄技能/英雄牌有离线中文 fallback；对手牌库里的已知牌（莱恩国王）会显示
 - v0.3.41–v0.3.46 新增 **竞技场（Arena Live）**：选牌/英雄浮窗识别、本地轮次历史、套牌评分、英雄与卡牌统计/梯度、season recap；选完30张的「做好准备」界面继续显示带☆评分牌表；规格见 docs/85-ARENA-LIVE.md
 
-## 1. 全量版本总览（v0.3.0 → v0.3.64）
+## 1. 全量版本总览（v0.3.0 → v0.3.65）
 
 | 版本 | commit | 主题 |
 |---|---|---|
@@ -75,6 +75,7 @@
 | v0.3.48 | 01b7d4f | NSEvent monitor拖拽生效；顶部职业头像+中文职业名；修 NSHostingView 尺寸回弹（默认左移生效）；未变不重绘防 hover 闪 |
 | v0.3.49 | 8331bbf | Secret helper 悬停行高亮可超出边框（scrollClipDisabled + 包边留白） |
 | v0.3.50 | e62feb3 | 战斗左右 liveColumn：ScrollView scrollClipDisabled → 悬停高亮可越出边框 |
+| v0.3.65 | 5714bb3 | 右侧记牌器被拖到屏外(y−908)不见 → 0.3.59自由移动后加回最小可见80pt clamp；重启复位 |
 | v0.3.64 | 821c9ce | 留牌阶段不再显示牌上方的 Pick rate/Impact marker（slot3 arena mulligan 禁用）；左 Pick rate 面板保留 |
 | v0.3.63 | d1f16f2 | 留牌左侧 Pick rate 插件高度=20N+24 内容高（不再整屏高留空白）；右列仍全高；加自测 |
 | v0.3.62 | 82aa43e | redraft 闪动：stabilized 扩展 .redraft；克苏恩 BE_013 圆形计数 0/4（CTHUN_ABILITY tags）铺满圆； |
@@ -635,4 +636,12 @@ dist/Firestone.app/Contents/MacOS/Firestone --backend-self-test
 
 ---
 
-*本文件由 v0.3.64 的竞技场迭代后整理并提交到 GitHub。*
+### v0.3.65 · 右侧记牌器被拖出屏幕 → 至少80pt可见
+- 用户：“右侧我的记牌器插件不见了”。`CGWindowList(.optionAll)` 查到 slot0 窗口 18628 在 (1254, −908) 251×881 → 完全在屏幕上方外面。0.3.59 按"自由移动"去掉 clamp 后，一次拖拽把右列丢出屏。
+- 修：slot0/1 保留自由移动，但 clamp 到「至少80pt在 area 内」x/y 两轴；重启(新实例 positions=0) 恢复默认。
+- 安装0.3.65后窗口回屏内：18783 (1254,127) 250×885、左侧 18784 (8,127) 250×885，均 isOnscreen。
+- 回归：live-check / arena-check / backend-self-test。
+
+---
+
+*本文件由 v0.3.65 的竞技场迭代后整理并提交到 GitHub。*
