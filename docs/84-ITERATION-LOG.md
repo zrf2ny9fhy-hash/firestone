@@ -1,24 +1,25 @@
 # Firestone v0.3.x 迭代记录
 
 > 整理日期：2026-12-21（Asia/Hong_Kong）
-> 范围：v0.3.0 → v0.3.38（重点是本轮对话驱动的 v0.3.24 → v0.3.38）
+> 范围：v0.3.0 → v0.3.39（重点是本轮对话驱动的 v0.3.24 → v0.3.39）
 > 仓库：<https://github.com/zrf2ny9fhy-hash/firestone>
 
 这份文档把本轮“发现问题 → 定位根因 → 修改 → 验证 → 发布”的聊天记录整理成可追溯的迭代记录。
 版本号、commit 和发布时间均来自 git tag；实机验证来自窗口几何、截图、`--live-check` 和 `--hand-audit`。
 
-## 0. 一句话结论（v0.3.38 时点）
+## 0. 一句话结论（v0.3.39 时点）
 
 - 启动记牌器客户端默认进入 **Constructed → My Decks**
 - 结算时保留套牌概览（套牌名/段位/胜率/W-L/完整牌表），并把列位置恢复为选牌阶段的位置
-- 记牌器列可**拖底边手动调长/调短**；设置后长度固定（不随 zone 收起/展开或内容变化）
+- **选择套牌阶段**：外框自动贴合最后一张牌的底边（切换套牌重新 fit）；也可拖底边手动调长/调短，手动后在切套牌/重进大厅前保持；重新进入或换套牌恢复自动
+- **战斗/结算阶段**：长度固定（手动设定）；不随 zone 收起/展开或内容变化
 - 手动拉短后若内容高于窗口，保持**顶部对齐**（不会居中裁切导致上方 header/低费牌消失）
 - **阿古斯传送门计数器**：开局第一道不算（显示 0）；之后每有一张传送门洗入牌库 +1
 - 地标（LOCATION）也有**回合数徽章**（记录它进场的回合）
 - 所有 overlay 的移动改为跟真实鼠标位置（`NSEvent.mouseLocation`）+ `setFrameOrigin`，不再延迟/重绘卡顿
 - Replays 缺名的英雄技能/英雄牌有离线中文 fallback；对手牌库里的已知牌（莱恩国王）会显示
 
-## 1. 全量版本总览（v0.3.0 → v0.3.38）
+## 1. 全量版本总览（v0.3.0 → v0.3.39）
 
 | 版本 | commit | 主题 |
 |---|---|---|
@@ -61,10 +62,11 @@
 | v0.3.36 | e30000b | Deck/Hand 等 zone 收起/放开立即 reflow，不再等 0.5s poll 才改窗口高度 |
 | v0.3.37 | 0272c03 | 回退自动高度/reflow：固定手动长度；修缩高后顶部被居中裁切的 bug |
 | v0.3.38 | a04ca79 | 阿古斯传送门洗入牌库计数器（开局第一道不计）；地标 LOCATION 回合徽章 |
+| v0.3.39 | f9e72ab | 仅选择套牌阶段恢复外框自动贴合底牌下边；战斗保持固定长度 |
 
 > 注：v0.3.32 的“自动高度”只是表面发布，根因在 v0.3.33 才修掉；v0.3.34 再去掉了多余 11pt 和灰色手柄。
 
-## 2. 本轮详细迭代（v0.3.24 → v0.3.38）
+## 2. 本轮详细迭代（v0.3.24 → v0.3.39）
 
 ### v0.3.24 · 结算后不消失，显示套牌概览
 
@@ -298,6 +300,21 @@
 - 实机 `--hand-audit`：`locations 41:FIR_907/2/zoneGRAVEYARD/entered7`（地标三回合前上场，round badge 正常）。
 - 回归：`checkArgusPortalCounter()` 里同一测试加 LOCATION entered 断言。
 
+### v0.3.39 · 仅选择套牌阶段自动贴合底牌
+
+**纠正**：“我说的是选择套牌阶段要改成外框自动贴合底牌下边。”
+
+- 0.3.37 把自动高度整体撤回了（所以选择套牌阶段又回到默认高度，底部留空）。
+- 0.3.39 做混合模式：
+  - **选择套牌阶段（TOURNAMENT, slot0）** 每次 `present` 用 `fitProbes[0]` 测 SwiftUI 内容高（临时
+    `sizingOptions = [.intrinsicContentSize]` → 读 `fittingSize` → 还原 `[]`），把 `heights[0]` 设为 fit
+    → 自动重排一帧 → 外框底边正好在最后一张牌下边。
+  - 选择套牌阶段首帧 display 的 `fit`=503 → 窗口 504（实测激活 HS 后 bounds 250×504）。
+  - `lobbyManualHeight`：在选牌大厅手动拖底边后不再被自动 fit 覆盖；`lastLobbyDeckCode` 变化（切换套牌）
+    或重新进入大厅时清掉手动标记并重新 auto-fit。
+  - **战斗/结算**保持0.3.37的固定长度（绝对 `heights[slot]`）；不会因 zone 展开或内容变化改窗口高度。
+  - 顶部对齐 + AppKit 底部拖拽保留。
+
 
 ## 3. 关键根因复盘
 
@@ -380,8 +397,8 @@ dist/Firestone.app/Contents/MacOS/Firestone --backend-self-test
 | `Sources/FirestoneUIPrototype/ReplayCardNames.swift` | 17 个缺失英雄技能/英雄牌的中文 fallback |
 | `Sources/FirestoneUIPrototype/PrototypeStore.swift` | 启动默认 `constructed`/`decks`；`--section`/`--tab` |
 | `Sources/FirestoneUIPrototype/LiveChecks.swift` | `--live-check` 回归（含 resize / 莱恩国王 / replay） |
-| `Info.plist` | 版本号（截至本文件为 `0.3.38` / build 41） |
+| `Info.plist` | 版本号（截至本文件为 `0.3.39` / build 42） |
 
 ---
 
-*本文件由 v0.3.38 迭代结束后的会话整理并提交到 GitHub。*
+*本文件由 v0.3.39 迭代结束后的会话整理并提交到 GitHub。*
