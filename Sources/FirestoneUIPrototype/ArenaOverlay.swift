@@ -56,6 +56,10 @@ final class ArenaOverlay {
     private var lastCatalog: [String:RefCard] = [:]
     private var deckDragMonitor: Any?
     private var draggingDeck = false
+    private var recapOffset = CGSize.zero
+    private var recapDragStartOffset = CGSize.zero
+    private var recapDragMouseStart: CGPoint?
+    private var draggingRecap = false
     private var renderedDeckSig = ""
     private var store:ArenaStore { .shared }
 
@@ -69,18 +73,22 @@ final class ArenaOverlay {
     private func handleDeckDragEvent(_ event:NSEvent) -> NSEvent? {
         switch event.type {
         case .leftMouseDown:
-            guard let p = panels[2], event.window === p else { return event }
-            draggingDeck = true
-            beginDeckDrag()
+            if let p = panels[2], event.window === p {
+                draggingDeck = true
+                beginDeckDrag()
+            } else if let p = panels[1], event.window === p {
+                draggingRecap = true
+                recapDragStartOffset = recapOffset
+                recapDragMouseStart = NSEvent.mouseLocation
+            }
             return event
         case .leftMouseDragged:
-            guard draggingDeck else { return event }
-            moveDeckDrag()
-            return nil
+            if draggingDeck { moveDeckDrag(); return nil }
+            if draggingRecap { moveRecapDrag(); return nil }
+            return event
         case .leftMouseUp:
-            guard draggingDeck else { return event }
-            draggingDeck = false
-            endDeckDrag()
+            if draggingDeck { draggingDeck = false; endDeckDrag(); return event }
+            if draggingRecap { draggingRecap = false; recapDragMouseStart = nil; return event }
             return event
         default:
             return event
@@ -100,7 +108,7 @@ final class ArenaOverlay {
         store.reload()
         self.locked = locked
         let identity = state.session+"|"+(store.current?.id ?? "")
-        if deckIdentity != identity { deckIdentity = identity; deckOffset = .zero }
+        if deckIdentity != identity { deckIdentity = identity; deckOffset = .zero; recapOffset = .zero }
         if key != identity {
             hide()
             key = identity
@@ -170,6 +178,23 @@ final class ArenaOverlay {
         let y = min(max(loY, baseY + deckOffset.height), hiY)
         return CGRect(x:x,y:y,width:w,height:h)
     }
+    private func recapFrame(area:CGRect,w:CGFloat,h:CGFloat) -> CGRect {
+        let baseX = area.minX + 8, baseY = deckTop(area) - h
+        let loX = area.minX + 4, hiX = max(loX, area.maxX - w - 4)
+        let loY = area.minY + 4, hiY = max(loY, area.maxY - h - 4)
+        let x = min(max(loX, baseX + recapOffset.width), hiX)
+        let y = min(max(loY, baseY + recapOffset.height), hiY)
+        return CGRect(x:x,y:y,width:w,height:h)
+    }
+    private func moveRecapDrag() {
+        guard let start = recapDragMouseStart else { return }
+        let m = NSEvent.mouseLocation
+        recapOffset = CGSize(width: recapDragStartOffset.width + m.x - start.x,
+                             height: recapDragStartOffset.height + m.y - start.y)
+        guard let area = lastArea, let p = panels[1] else { return }
+        let f = recapFrame(area:area,w:p.frame.width,h:p.frame.height)
+        if p.frame != f { p.setFrame(f,display:true) }
+    }
     private func beginDeckDrag() {
         deckDragStartOffset = deckOffset
         deckDragMouseStart = NSEvent.mouseLocation
@@ -219,7 +244,7 @@ final class ArenaOverlay {
             let view = ArenaRecap(book:book,catalog:catalog,close:{ [weak self] in self?.closed = true; self?.panels[1]?.orderOut(nil) })
                 .frame(width:194,height:h/scale).scaleEffect(scale)
                 .frame(width:194*scale,height:h)
-            show(1,frame:CGRect(x:area.minX+8,y:top-h,width:194*scale,height:h),view:view)
+            show(1,frame:recapFrame(area:area,w:194*scale,h:h),view:view)
         } else { panels[1]?.orderOut(nil) }
         if stage != .hero && !package && (editing || !run.cards.isEmpty) {
             let w:CGFloat = (editing ? 300 : 196)*scale
