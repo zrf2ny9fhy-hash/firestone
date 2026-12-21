@@ -108,6 +108,24 @@ final class LiveOverlay: ObservableObject {
         heights[slot] = target - autoTrackerHeight(slot: slot, area: area)
         present(area, library: library)
     }
+    // AppKit bottom-edge grip callbacks. NSEvent.mouseLocation.y grows upward, so
+    // dragging the bottom edge DOWN (smaller y) must increase the height.
+    func beginResize(slot: Int) {
+        resizingSlot = slot
+        resizeStartHeights[slot] = trackerHeight(slot: slot)
+        resizeStartMice[slot] = NSEvent.mouseLocation
+    }
+    func updateResize(slot: Int, library: ReferenceLibraryBackend) {
+        guard resizingSlot == slot, let startH = resizeStartHeights[slot],
+              let startMouse = resizeStartMice[slot] else { return }
+        let mouse = NSEvent.mouseLocation
+        setTrackerHeight(slot: slot, to: startH + startMouse.y - mouse.y, library: library)
+    }
+    func endResize(slot: Int) {
+        resizeStartHeights[slot] = nil
+        resizeStartMice[slot] = nil
+        if resizingSlot == slot { resizingSlot = nil }
+    }
 
     @Published var manualCode: String? { didSet { updatePreview() } }
     private func updatePreview() {
@@ -143,6 +161,8 @@ final class LiveOverlay: ObservableObject {
     private var reflowingHeights = false
     /// While a bottom grip is being dragged, suppress the whole-panel move gesture.
     var resizingSlot: Int?
+    private var resizeStartHeights = [Int:CGFloat]()
+    private var resizeStartMice = [Int:CGPoint]()
     private var lastArea: CGRect?
     /// Slot 0's anchor during the deck-select phase, restored when the post-match
     /// settlement overview replaces the battle columns (battle drags must not move it).
@@ -549,7 +569,27 @@ final class LiveOverlay: ObservableObject {
                 window.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary,.ignoresCycle]
                 let view = NSHostingView(rootView: LiveWidget(model:self, slot:slot).environmentObject(library).preferredColorScheme(.dark))
                 view.sizingOptions = []
-                window.contentView = view
+                // Use an AppKit container so the bottom resize grip is a real sibling NSView
+                // above the hosting view. A SwiftUI .overlay gesture lost to the column's
+                // parent simultaneous DragGesture (and a clear SwiftUI Color was not hit).
+                let container = TrackerWindowContainer(frame: NSRect(origin: .zero, size: rect.size))
+                container.autoresizingMask = [.width, .height]
+                view.frame = container.bounds
+                view.autoresizingMask = [.width, .height]
+                container.addSubview(view)
+                if slot < 2 {
+                    let grip = TrackerResizeGripView(frame: NSRect(x: 0, y: 0, width: container.bounds.width, height: 11))
+                    grip.autoresizingMask = [.width]
+                    grip.onDown = { [weak self] in self?.beginResize(slot: slot) }
+                    grip.onDrag = { [weak self, weak library] in
+                        guard let self, let library else { return }
+                        self.updateResize(slot: slot, library: library)
+                    }
+                    grip.onUp = { [weak self] in self?.endResize(slot: slot) }
+                    container.addSubview(grip)
+                    container.grip = grip
+                }
+                window.contentView = container
                 panels[slot] = window
                 // NSView.contentView is type-erased; keep the typed hosting view in a closure
                 // so we can temporarily enable intrinsic sizing (sizingOptions=[] makes
@@ -592,6 +632,7 @@ final class LiveOverlay: ObservableObject {
         state.scene = "TOURNAMENT"
         present(bounds,library:library)
         guard panels.values.filter(\.isVisible).count == 1 else { return false }
+        guard (panels[0]?.contentView as? TrackerWindowContainer)?.grip is TrackerResizeGripView else { return false }
         // Bottom-grip resizing: stored height is applied to the visible column and clamped.
         let normalH = panels[0]?.frame.height ?? 0
         setTrackerHeight(slot: 0, to: normalH + 60, library: library)
@@ -674,6 +715,33 @@ private struct LiveMulliganKeptStats: View {
     }
 }
 
+/// Bottom-edge resize grip: a real NSView sibling above the SwiftUI hosting view.
+/// A SwiftUI overlay gesture never won against the parent column's simultaneous
+/// DragGesture, and a clear SwiftUI Color wasn't hit-testable; AppKit mouse events
+/// arrive here first and are handled directly.
+final class TrackerResizeGripView: NSView {
+    var onDown: (() -> Void)?
+    var onDrag: (() -> Void)?
+    var onUp: (() -> Void)?
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func mouseDown(with event: NSEvent) { onDown?() }
+    override func mouseDragged(with event: NSEvent) { onDrag?() }
+    override func mouseUp(with event: NSEvent) { onUp?() }
+    override func resetCursorRects() {
+        addCursorRect(bounds, cursor: .resizeUpDown)
+    }
+}
+
+/// Container whose bottom 11pt is always the resize grip (AppKit origin is bottom-left).
+final class TrackerWindowContainer: NSView {
+    weak var grip: TrackerResizeGripView?
+    override func layout() {
+        super.layout()
+        grip?.frame = NSRect(x: 0, y: 0, width: bounds.width, height: 11)
+    }
+}
+
 struct LiveWidget: View {
     @ObservedObject var model: LiveOverlay
     let slot: Int
@@ -688,8 +756,6 @@ struct LiveWidget: View {
     @State private var compact = false
     @State private var dragStart: CGPoint?
     @State private var dragMouseStart: CGPoint?
-    @State private var resizeStartHeight: CGFloat?
-    @State private var resizeMouseStart: CGPoint?
     private var match: LiveMatch { model.state.match }
     private var lobby: Bool { model.state.scene == "TOURNAMENT" }
     private var own: Bool { slot == 0 }
@@ -722,10 +788,7 @@ struct LiveWidget: View {
                 }
             }
             else if slot == 2 || (slot == 1 && match.phase == .mulligan) { center }
-            else if slot < 2 {
-                column.padding(.horizontal, 12)
-                    .overlay(alignment: .bottom) { resizeHandle }
-            }
+            else if slot < 2 { column.padding(.horizontal, 12) }
         }
         .foregroundStyle(TrackerColors.blue)
         .font(FSFont.ui(12,weight:.semibold))
@@ -736,38 +799,6 @@ struct LiveWidget: View {
             pinned = nil; hovered = nil; secretHover = nil; secretPin = nil
         }
         .onChange(of: model.selected?.code) { _ in pinned = nil; hovered = nil }
-    }
-
-    /// Bottom-edge grip: drag up to lengthen, drag down to shorten this column.
-    private var resizeHandle: some View {
-        // Invisible bottom-edge hit zone: no drawn grip (outer frame stays flush with the
-        // last card), but dragging this edge still lengthens/shortens the column.
-        Color.clear
-            .frame(maxWidth: .infinity).frame(height: 11)
-            .contentShape(Rectangle())
-            .help("拖动上下调节记牌器长度")
-        .gesture(
-            DragGesture(minimumDistance: 1, coordinateSpace: .global)
-                .onChanged { _ in
-                    if resizeStartHeight == nil {
-                        model.resizingSlot = slot
-                        resizeStartHeight = model.trackerHeight(slot: slot)
-                        resizeMouseStart = NSEvent.mouseLocation
-                    }
-                    guard let startH = resizeStartHeight, let startMouse = resizeMouseStart else { return }
-                    // Bottom-edge grip: dragging DOWN must lengthen the column (top stays).
-                    // NSEvent.mouseLocation.y increases upward, so down = smaller y = +height.
-                    // Using the actual pointer position (not SwiftUI's translation) keeps the
-                    // handle glued to the cursor while the window itself changes size.
-                    let mouse = NSEvent.mouseLocation
-                    model.setTrackerHeight(slot: slot, to: startH + startMouse.y - mouse.y, library: library)
-                }
-                .onEnded { _ in
-                    resizeStartHeight = nil
-                    resizeMouseStart = nil
-                    model.resizingSlot = nil
-                }
-        )
     }
 
     private var drag: some Gesture {
