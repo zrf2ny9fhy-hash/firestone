@@ -219,6 +219,34 @@ enum LiveChecks {
         precondition(p == CGPoint(x:593.5,y:30))
     }
 
+    static func checkDeckCountAfterControlChange() {
+        var m = LiveMatch()
+        func send(_ s:String) { m.consume("D 00:00:00.0000000 GameState.DebugPrintPower() - " + s) }
+        send("CREATE_GAME")
+        m.me = 1; m.format = "Standard"
+        let deck = LiveDeck(name:"control test",code:"test",cards:["A":2],format:"Standard")
+        for id in [10,11] {
+            send("FULL_ENTITY - Creating ID=\(id) CardID=A")
+            send("tag=CONTROLLER value=1"); send("tag=CARDTYPE value=MINION"); send("tag=ZONE value=DECK")
+        }
+        precondition(m.remaining(deck) == ["A":2])
+        send("TAG_CHANGE Entity=10 tag=ZONE value=HAND")
+        precondition(m.remaining(deck) == ["A":1])
+        // 黑暗贿赂: the drawn card is given to the opponent -> CONTROLLER changes 1 -> 2.
+        send("TAG_CHANGE Entity=[entityName=A id=10 zone=HAND zonePos=1 cardId=A player=1] tag=CONTROLLER value=2")
+        precondition(m.remaining(deck) == ["A":1], "card handed to opponent must still be subtracted from our deck")
+        // An opponent card with the same name must not be subtracted from our counts.
+        send("FULL_ENTITY - Creating ID=99 CardID=A")
+        send("tag=CONTROLLER value=2"); send("tag=CARDTYPE value=MINION"); send("tag=ZONE value=HAND")
+        precondition(m.remaining(deck) == ["A":1])
+        // A generated card shuffled into our deck (传送门) is not in deck.cards; it must not
+        // make remaining() return nil (which used to blank the whole deck into Unknown).
+        send("FULL_ENTITY - Creating ID=60 CardID=B")
+        send("tag=CONTROLLER value=1"); send("tag=CARDTYPE value=SPELL"); send("tag=CREATOR value=39"); send("tag=ZONE value=DECK")
+        precondition(m.remaining(deck) == ["A":1,"B":1], "generated card in deck must keep known deck list")
+        print("PASS: deck counts survive 黑暗贿赂 control transfer and generated portal")
+    }
+
     static func checkLadderInference() {
         func r(_ rank:String,_ stars:Int?) -> LadderReading { .init(format:"Standard",rank:rank,stars:stars) }
         func p(_ rank:String,_ stars:Int?,_ won:Bool,_ streak:Int=0) -> LadderReading? {
@@ -268,6 +296,7 @@ enum LiveChecks {
 
     static func run(_ path:String?) throws {
         checkBattleWidgets()
+        checkDeckCountAfterControlChange()
         checkLadderInference()
         precondition(LiveDeck.ids.count > 1000 && LiveOverlay.related.count > 1000)
         var match = LiveMatch()

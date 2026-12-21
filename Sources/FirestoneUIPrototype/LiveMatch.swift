@@ -103,6 +103,9 @@ struct LiveEntity: Equatable {
     var exhausted = false, frozen = false, cannotAttack = false
     var enteredDuringMulligan = false
     var knownReturn = false
+    /// Sticky: this entity has belonged to me. When 黑暗贿赂 (or a similar effect) hands a
+    /// drawn card to the opponent, CONTROLLER changes but the card is still out of our deck.
+    var wasMine = false
     var generated = false, concealed = false
     var isCard: Bool { !["GAME","PLAYER","ENCHANTMENT","HERO","HERO_POWER"].contains(type) }
 }
@@ -237,6 +240,7 @@ struct LiveMatch {
                 masked.insert(id)
                 if masked.count == 1 && (id == 1 || id == 2) { me = 3-id }
                 else { me = nil }
+                markEntitiesInMyDeck()
             }
             reconcileOpponentName()
             return
@@ -311,6 +315,7 @@ struct LiveMatch {
             } else if tag == "STEP" && value == "BEGIN_MULLIGAN" {
                 phase = .mulligan
                 if me == nil && masked.isEmpty && localCandidates.count == 1 { me = localCandidates.first }
+                markEntitiesInMyDeck()
                 if let me {
                     for (id,e) in entities where e.owner == me && e.zone == "HAND" && !e.card.isEmpty &&
                         !e.generated && !e.concealed && e.card != "GAME_005" {
@@ -403,7 +408,14 @@ struct LiveMatch {
         if e.type == "HERO" && e.zone == "PLAY" && !e.heroClass.isEmpty && e.owner > 0 {
             classes[e.owner] = e.heroClass
         }
+        if let me, e.owner == me { e.wasMine = true }
         entities[id] = e
+    }
+
+    private mutating func markEntitiesInMyDeck() {
+        guard let me else { return }
+        // At the moment me becomes known, cards dealt to me may already be in HAND, not DECK.
+        for (id, x) in entities where x.owner == me { entities[id]?.wasMine = true }
     }
 
     func cards(_ player: Int, _ zone: String) -> [LiveEntity] {
@@ -428,10 +440,19 @@ struct LiveMatch {
         }
         // Never invent a card from a conflicting deck selection.
         var counts = deck.cards
-        for e in entities.values where e.owner == me && !e.generated && e.isCard && !e.original.isEmpty &&
+        for e in entities.values where e.wasMine && !e.generated && e.isCard && !e.original.isEmpty &&
             ["HAND","PLAY","SECRET","GRAVEYARD","REMOVEDFROMGAME","SETASIDE"].contains(e.zone) {
             if let n = counts[e.original], n > 0 { counts[e.original] = n-1 }
         }
-        return counts.values.reduce(0,+) == cards(me,"DECK").count ? counts.filter { $0.value > 0 } : nil
+        // Extra cards can be shuffled into the deck (e.g. 第二道阿古斯传送门 TIME_020t3,
+        // 或 generated copies). They are not in deck.cards, so a strict equality used to
+        // return nil and turn the WHOLE deck listing into Unknown. Fold in any known library
+        // cards, then allow unknown leftovers (shown as Unknown) instead of discarding counts.
+        let deckCount = library.count
+        if counts.values.reduce(0,+) < deckCount {
+            let known = Dictionary(grouping: library.filter { !$0.card.isEmpty }, by: \.card).mapValues(\.count)
+            for (card,n) in known { counts[card] = max(counts[card] ?? 0, n) }
+        }
+        return counts.values.reduce(0,+) <= deckCount ? counts.filter { $0.value > 0 } : nil
     }
 }

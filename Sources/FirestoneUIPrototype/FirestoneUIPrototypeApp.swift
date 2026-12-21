@@ -63,6 +63,32 @@ struct FirestoneUIPrototypeApp: App {
                 }
             }
             print("turn",m.turn,"round",max(1,(m.turn+1)/2),"me",m.me ?? -1,"first",m.firstPlayer ?? -1)
+            if i+3 < CommandLine.arguments.count, let me=m.me,
+               var deck=LiveDeck.decode(CommandLine.arguments[i+3],name:"audit") {
+                let rem=m.remaining(deck)
+                print("deckCount",m.cards(me,"DECK").count,"remainingSum",rem.map { $0.values.reduce(0,+) } ?? -1,
+                      "remainingNil",rem==nil,"deckOrigin",deck.cards.values.reduce(0,+))
+                let lib=m.cards(me,"DECK")
+                print("deckEnts", m.entities.filter { $0.value.owner == me && $0.value.zone == "DECK" }.map { "\($0.key):\($0.value.card)/\($0.value.original)/\($0.value.type)/gen\($0.value.generated)" }.joined(separator:" | "))
+                print("libKnown",lib.filter { !$0.card.isEmpty }.count,"libConcealed",lib.filter{$0.concealed}.count,
+                      "libKnownReturn",lib.filter{$0.knownReturn}.count,"libEmpty",lib.filter{$0.card.isEmpty}.count)
+                // Diagnostic copy of the fallback calculation in remaining(_:).
+                var counts = deck.cards
+                for e in m.entities.values where e.wasMine && !e.generated && e.isCard && !e.original.isEmpty &&
+                    ["HAND","PLAY","SECRET","GRAVEYARD","REMOVEDFROMGAME","SETASIDE"].contains(e.zone) {
+                    if let n = counts[e.original], n > 0 { counts[e.original] = n-1 }
+                }
+                print("fallbackRawSum", counts.values.reduce(0,+), "diff", counts.values.reduce(0,+) - m.cards(me,"DECK").count)
+                print("counts", counts.filter { $0.value > 0 }.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator:" "))
+                let used = m.entities.values.filter { $0.owner == me && ["HAND","PLAY","SECRET","GRAVEYARD","REMOVEDFROMGAME","SETASIDE"].contains($0.zone) }
+                print("usedEntities", used.count, "noOriginal", used.filter { $0.original.isEmpty }.count, "generated", used.filter{$0.generated}.count)
+                print("wasMine", used.filter{$0.wasMine}.count, "ownerNeMe", used.filter{$0.owner == me}.count)
+                let allUsed = m.entities.values.filter { ["HAND","PLAY","SECRET","GRAVEYARD","REMOVEDFROMGAME","SETASIDE"].contains($0.zone) && !$0.generated && $0.isCard && !$0.original.isEmpty }
+                print("onlyWasMine", allUsed.filter{$0.wasMine && $0.owner != me}.map { "\($0.card)/\($0.original)/\($0.zone)/\($0.type)/gen\($0.generated)" }.joined(separator:" | "))
+                print("onlyOwner", allUsed.filter{$0.owner == me && !$0.wasMine}.map { "\($0.card)/\($0.original)/\($0.zone)/\($0.type)/gen\($0.generated)" }.joined(separator:" | "))
+                for e in used where e.original.isEmpty || e.generated { print("  suspect zone", e.zone, "card", e.card, "type", e.type, "orig", e.original, "gen", e.generated) }
+                for id in [52,51] { if let e = m.entities[id] { print("entity",id,e.owner,e.zone,e.card,e.original,e.wasMine,e.generated,e.isCard) } }
+            }
             for (i,h) in m.opponentHand.enumerated() {
                 let e = m.entities[h.entityID]
                 print(i,"eid",h.entityID,"entered",h.turn,"round",h.round,"M",h.fromMulligan == true,"pos",e?.position ?? -1,"card",e?.card ?? "", "handCount",m.opponentHand.count)
