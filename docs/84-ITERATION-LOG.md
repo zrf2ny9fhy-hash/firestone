@@ -1,13 +1,13 @@
 # Firestone v0.3.x 迭代记录
 
 > 整理日期：2026-12-21（Asia/Hong_Kong）
-> 范围：v0.3.0 → v0.3.53（重点是本轮对话驱动的 v0.3.24 → v0.3.53；竞技场 0.3.41 → 0.3.53）
+> 范围：v0.3.0 → v0.3.54（重点是本轮对话驱动的 v0.3.24 → v0.3.54；竞技场 0.3.41 → 0.3.54）
 > 仓库：<https://github.com/zrf2ny9fhy-hash/firestone>
 
 这份文档把本轮“发现问题 → 定位根因 → 修改 → 验证 → 发布”的聊天记录整理成可追溯的迭代记录。
 版本号、commit 和发布时间均来自 git tag；实机验证来自窗口几何、截图、`--live-check` 和 `--hand-audit`。
 
-## 0. 一句话结论（v0.3.53 时点）
+## 0. 一句话结论（v0.3.54 时点）
 
 - 启动记牌器客户端默认进入 **Constructed → My Decks**
 - 结算时保留套牌概览（套牌名/段位/胜率/W-L/完整牌表），并把列位置恢复为选牌阶段的位置
@@ -20,7 +20,7 @@
 - Replays 缺名的英雄技能/英雄牌有离线中文 fallback；对手牌库里的已知牌（莱恩国王）会显示
 - v0.3.41–v0.3.46 新增 **竞技场（Arena Live）**：选牌/英雄浮窗识别、本地轮次历史、套牌评分、英雄与卡牌统计/梯度、season recap；选完30张的「做好准备」界面继续显示带☆评分牌表；规格见 docs/85-ARENA-LIVE.md
 
-## 1. 全量版本总览（v0.3.0 → v0.3.53）
+## 1. 全量版本总览（v0.3.0 → v0.3.54）
 
 | 版本 | commit | 主题 |
 |---|---|---|
@@ -75,6 +75,7 @@
 | v0.3.48 | 01b7d4f | NSEvent monitor拖拽生效；顶部职业头像+中文职业名；修 NSHostingView 尺寸回弹（默认左移生效）；未变不重绘防 hover 闪 |
 | v0.3.49 | 8331bbf | Secret helper 悬停行高亮可超出边框（scrollClipDisabled + 包边留白） |
 | v0.3.50 | e62feb3 | 战斗左右 liveColumn：ScrollView scrollClipDisabled → 悬停高亮可越出边框 |
+| v0.3.54 | fc5e08f | 留牌阶段两侧持续 auto-fit（首帧数据未齐导致过小锁定） |
 | v0.3.53 | 05f55a8 | 左侧 Season Recap 面板也可拖动（recapOffset + monitor） |
 | v0.3.52 | 361a305 | Counters/global effect 图标改用 CardArtView 大图（克苏恩 BE_013 等） |
 | v0.3.51 | 8b6ca6c | 对手回合计时黄线从右往左镜像（我方仍左→右） |
@@ -541,4 +542,13 @@ dist/Firestone.app/Contents/MacOS/Firestone --backend-self-test
 
 ---
 
-*本文件由 v0.3.53 的竞技场迭代后整理并提交到 GitHub。*
+### v0.3.54 · 留牌阶段两侧默认显示全
+- 用户截图：mulligan 时左侧 ArenaDeckPanel(discard:true) 只到「7 羁押装置」、右侧 own column 的 Deck(26) 只显示4行。
+- 根因：phase-entry auto-fit 只做一次；进入 mulligan 时首帧数据未齐（hand/deck entities 尚未 parse）→ 锁定了过小高度。
+- 修复：`present` 里 slot<2 的 fit 条件加 `mulliganShould = state.scene=="GAMEPLAY" && state.match.phase == .mulligan`（每次 present都测 fittingSize，变了才改 heights），左右两侧（slot0/1）都是。其它 phase 仍按「切阶段 fit 一次，阶段内固定」。
+- 另：留牌第4张 克苏恩的子嗣(BE_014) 的 Impact 为 – 是本地无样本（上一局 deck 没带它），不是识别失败。
+- 回归：`--arena-check` / `--live-check` / `--backend-self-test`。
+
+---
+
+*本文件由 v0.3.54 的竞技场迭代后整理并提交到 GitHub。*
