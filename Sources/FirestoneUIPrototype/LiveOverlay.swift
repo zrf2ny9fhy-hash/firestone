@@ -139,6 +139,7 @@ final class LiveOverlay: ObservableObject {
     var heights = [Int:CGFloat]()
     /// Measured ideal content height (NSHostingView.fittingSize) per slot.
     private var fittingHeights = [Int:CGFloat]()
+    private var fitProbes = [Int: () -> CGFloat]()
     private var reflowingHeights = false
     /// While a bottom grip is being dragged, suppress the whole-panel move gesture.
     var resizingSlot: Int?
@@ -550,15 +551,28 @@ final class LiveOverlay: ObservableObject {
                 view.sizingOptions = []
                 window.contentView = view
                 panels[slot] = window
+                // NSView.contentView is type-erased; keep the typed hosting view in a closure
+                // so we can temporarily enable intrinsic sizing (sizingOptions=[] makes
+                // fittingSize report 0) just long enough to measure the SwiftUI content height.
+                fitProbes[slot] = { [weak view] in
+                    guard let view else { return 0 }
+                    view.sizingOptions = [.intrinsicContentSize]
+                    view.layoutSubtreeIfNeeded()
+                    let fit = view.fittingSize.height
+                    view.sizingOptions = []
+                    view.layoutSubtreeIfNeeded()
+                    return fit
+                }
             }
             window.ignoresMouseEvents = locked || slot == 3
             if draggingSlot != slot, window.frame != rect.integral { window.setFrame(rect.integral,display:true) }
             if !window.isVisible { window.orderFrontRegardless() }
             // Auto-fit columns (and the mulligan center overview) to the real SwiftUI
             // content height: window height = measured content + 11pt bottom grip.
-            if slot < 2, let host = window.contentView {
-                host.layoutSubtreeIfNeeded()
-                let fit = host.fittingSize.height
+            if slot < 2, let probe = fitProbes[slot] {
+                // The probe briefly enables intrinsic sizing to read fittingSize, then
+                // restores manual sizing (sizingOptions=[] reports fittingSize 0).
+                let fit = probe()
                 if fit.isFinite, fit > 1, abs((fittingHeights[slot] ?? -1) - fit) > 0.5 {
                     fittingHeights[slot] = fit
                     fittingChanged = true
@@ -580,8 +594,8 @@ final class LiveOverlay: ObservableObject {
         guard panels.values.filter(\.isVisible).count == 1 else { return false }
         // Bottom-grip resizing: stored height is applied to the visible column and clamped.
         let normalH = panels[0]?.frame.height ?? 0
-        setTrackerHeight(slot: 0, to: normalH - 60, library: library)
-        guard abs((panels[0]?.frame.height ?? 0) - (normalH - 60)) < 1.5 else { return false }
+        setTrackerHeight(slot: 0, to: normalH + 60, library: library)
+        guard abs((panels[0]?.frame.height ?? 0) - (normalH + 60)) < 1.5 else { return false }
         setTrackerHeight(slot: 0, to: normalH, library: library)
         heights[0] = nil
         present(bounds,library:library)
