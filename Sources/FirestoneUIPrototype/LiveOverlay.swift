@@ -86,6 +86,23 @@ final class LiveOverlay: ObservableObject {
         if changed && !MyDecksStore.shared.save(all) { syncedMyDecksSignature = "" }
     }
 
+    private func resolvedTrackerHeight(slot: Int, area: CGRect) -> CGFloat {
+        let defaultH = min(790, area.height * 0.79)
+        guard let stored = heights[slot] else { return defaultH }
+        let maxH = max(120, area.height - 12)
+        return min(max(stored, 120), maxH)
+    }
+    func trackerHeight(slot: Int) -> CGFloat {
+        let area = lastArea ?? Self.gameRect()
+        guard let area, area.height > 0 else { return heights[slot] ?? 706 }
+        return resolvedTrackerHeight(slot: slot, area: area)
+    }
+    func setTrackerHeight(slot: Int, to value: CGFloat, library: ReferenceLibraryBackend) {
+        guard let area = lastArea ?? Self.gameRect() else { return }
+        heights[slot] = min(max(value, 120), max(120, area.height - 12))
+        present(area, library: library)
+    }
+
     @Published var manualCode: String? { didSet { updatePreview() } }
     private func updatePreview() {
         guard state.scene == "TOURNAMENT", let deck = selected else { previewTotals = nil; return }
@@ -110,6 +127,12 @@ final class LiveOverlay: ObservableObject {
     // NOT @Published: dragging updates this on every mouse move. Publishing caused every
     // LiveWidget (both columns + every circle) to re-evaluate on each move -> visible lag.
     var positions = [Int:CGPoint]()
+    /// Per-column user-resized height (slot 0/1). Kept for the whole session so the
+    /// deck-select, battle and post-match settlement columns share the same length.
+    var heights = [Int:CGFloat]()
+    /// While a bottom grip is being dragged, suppress the whole-panel move gesture.
+    var resizingSlot: Int?
+    private var lastArea: CGRect?
     /// Slot 0's anchor during the deck-select phase, restored when the post-match
     /// settlement overview replaces the battle columns (battle drags must not move it).
     private var deckSelectAnchor = CGPoint.zero
@@ -438,14 +461,17 @@ final class LiveOverlay: ObservableObject {
     /// Move an existing panel immediately during a drag without invalidating SwiftUI views.
     func movePanelBy(slot: Int, dx: CGFloat, dy: CGFloat) {
         guard let panel = panels[slot] else { return }
-        var frame = panel.frame
-        frame.origin.x += dx
-        frame.origin.y += dy
-        panel.setFrame(frame, display: true)
+        // Origin-only move: setFrame(display:true) re-laid-out/redrew the whole hosting
+        // view on every mouse event and visibly lagged behind the pointer.
+        var origin = panel.frame.origin
+        origin.x += dx
+        origin.y += dy
+        panel.setFrameOrigin(origin)
     }
 
     func present(_ area: CGRect?, library: ReferenceLibraryBackend) {
         if area == nil || locked || state.phase.isEmpty || (detailSlot == 6 && state.match.secretIDs().isEmpty) || detailSlot.map({hidden.contains($0)}) == true { detail?.orderOut(nil) }
+        if let area { lastArea = area }
         let current = Set(0...7).union(widgets.keys)
         for (key,panel) in panels where !current.contains(key) && panel.isVisible { panel.orderOut(nil) }
         for slot in current.sorted() {
@@ -460,9 +486,11 @@ final class LiveOverlay: ObservableObject {
                 continue
             }
             let w = min(250,max(175,area.width*0.18))
-            let h = min(790,area.height*0.79)
+            let defaultH = min(790,area.height*0.79)
+            let h = resolvedTrackerHeight(slot: slot, area: area)
             let anchor = positions[slot] ?? .zero
-            var rect = CGRect(x:slot == 0 ? area.maxX-w-8 : area.minX+8, y:area.midY-h/2, width:w,height:h)
+            // Top stays put when the bottom grip resizes the column.
+            var rect = CGRect(x:slot == 0 ? area.maxX-w-8 : area.minX+8, y:area.midY+defaultH/2-h, width:w,height:h)
             if slot == 1 && !battle { rect.size.width = min(330,area.width*0.28) }
             if slot == 2 {
                 let width = min(area.width-2*w-24, battle ? 300 : 450)
@@ -524,6 +552,13 @@ final class LiveOverlay: ObservableObject {
         state.scene = "TOURNAMENT"
         present(bounds,library:library)
         guard panels.values.filter(\.isVisible).count == 1 else { return false }
+        // Bottom-grip resizing: stored height is applied to the visible column and clamped.
+        let normalH = panels[0]?.frame.height ?? 0
+        setTrackerHeight(slot: 0, to: normalH - 60, library: library)
+        guard abs((panels[0]?.frame.height ?? 0) - (normalH - 60)) < 1.5 else { return false }
+        setTrackerHeight(slot: 0, to: normalH, library: library)
+        heights[0] = nil
+        present(bounds,library:library)
         state.scene = "GAMEPLAY"
         state.match.type = "GT_RANKED"
         state.match.me = 1
@@ -612,6 +647,8 @@ struct LiveWidget: View {
     @State private var ascending = false
     @State private var compact = false
     @State private var dragStart: CGPoint?
+    @State private var dragMouseStart: CGPoint?
+    @State private var resizeStartHeight: CGFloat?
     private var match: LiveMatch { model.state.match }
     private var lobby: Bool { model.state.scene == "TOURNAMENT" }
     private var own: Bool { slot == 0 }
@@ -644,7 +681,10 @@ struct LiveWidget: View {
                 }
             }
             else if slot == 2 || (slot == 1 && match.phase == .mulligan) { center }
-            else if slot < 2 { column.padding(.horizontal, 12) }
+            else if slot < 2 {
+                column.padding(.horizontal, 12)
+                    .overlay(alignment: .bottom) { resizeHandle }
+            }
         }
         .foregroundStyle(TrackerColors.blue)
         .font(FSFont.ui(12,weight:.semibold))
@@ -657,17 +697,53 @@ struct LiveWidget: View {
         .onChange(of: model.selected?.code) { _ in pinned = nil; hovered = nil }
     }
 
+    /// Bottom-edge grip: drag up to lengthen, drag down to shorten this column.
+    private var resizeHandle: some View {
+        ZStack {
+            Color.clear
+            Capsule().fill(TrackerColors.blue.opacity(0.55)).frame(width: 34, height: 4)
+        }
+        .frame(maxWidth: .infinity).frame(height: 11)
+        .contentShape(Rectangle())
+        .help("拖动上下调节记牌器长度")
+        .gesture(
+            DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                .onChanged { value in
+                    if resizeStartHeight == nil {
+                        model.resizingSlot = slot
+                        resizeStartHeight = model.trackerHeight(slot: slot)
+                    }
+                    let target = (resizeStartHeight ?? 0) - value.translation.height
+                    model.setTrackerHeight(slot: slot, to: target, library: library)
+                }
+                .onEnded { _ in
+                    resizeStartHeight = nil
+                    model.resizingSlot = nil
+                }
+        )
+    }
+
     private var drag: some Gesture {
         DragGesture(minimumDistance: 3, coordinateSpace: .global)
-            .onChanged { event in
-                let start = dragStart ?? model.positions[slot] ?? .zero
-                if dragStart == nil { dragStart = start; model.draggingSlot = slot }
+            .onChanged { _ in
+                if model.resizingSlot != nil { return }
+                // Follow the actual mouse location in Cocoa screen coordinates. Using
+                // SwiftUI's drag translation lagged/jittered once this window itself moved.
+                let mouse = NSEvent.mouseLocation
+                if dragStart == nil {
+                    dragStart = model.positions[slot] ?? .zero
+                    dragMouseStart = mouse
+                    model.draggingSlot = slot
+                }
+                guard let start = dragStart, let mouseStart = dragMouseStart else { return }
                 let old = model.positions[slot] ?? .zero
-                let next = CGPoint(x:start.x+event.translation.width,y:start.y-event.translation.height)
+                let next = CGPoint(x: start.x + mouse.x - mouseStart.x,
+                                   y: start.y + mouse.y - mouseStart.y)
                 model.positions[slot] = next
                 model.movePanelBy(slot: slot, dx: next.x-old.x, dy: next.y-old.y)
             }.onEnded { _ in
                 dragStart = nil
+                dragMouseStart = nil
                 model.draggingSlot = nil
             }
     }
