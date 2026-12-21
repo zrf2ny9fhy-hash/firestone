@@ -1,13 +1,13 @@
 # Firestone v0.3.x 迭代记录
 
 > 整理日期：2026-12-21（Asia/Hong_Kong）
-> 范围：v0.3.0 → v0.3.60（重点是本轮对话驱动的 v0.3.24 → v0.3.60；竞技场 0.3.41 → 0.3.60）
+> 范围：v0.3.0 → v0.3.62（重点是本轮对话驱动的 v0.3.24 → v0.3.62；竞技场 0.3.41 → 0.3.62）
 > 仓库：<https://github.com/zrf2ny9fhy-hash/firestone>
 
 这份文档把本轮“发现问题 → 定位根因 → 修改 → 验证 → 发布”的聊天记录整理成可追溯的迭代记录。
 版本号、commit 和发布时间均来自 git tag；实机验证来自窗口几何、截图、`--live-check` 和 `--hand-audit`。
 
-## 0. 一句话结论（v0.3.60 时点）
+## 0. 一句话结论（v0.3.62 时点）
 
 - 启动记牌器客户端默认进入 **Constructed → My Decks**
 - 结算时保留套牌概览（套牌名/段位/胜率/W-L/完整牌表），并把列位置恢复为选牌阶段的位置
@@ -20,7 +20,7 @@
 - Replays 缺名的英雄技能/英雄牌有离线中文 fallback；对手牌库里的已知牌（莱恩国王）会显示
 - v0.3.41–v0.3.46 新增 **竞技场（Arena Live）**：选牌/英雄浮窗识别、本地轮次历史、套牌评分、英雄与卡牌统计/梯度、season recap；选完30张的「做好准备」界面继续显示带☆评分牌表；规格见 docs/85-ARENA-LIVE.md
 
-## 1. 全量版本总览（v0.3.0 → v0.3.60）
+## 1. 全量版本总览（v0.3.0 → v0.3.62）
 
 | 版本 | commit | 主题 |
 |---|---|---|
@@ -75,6 +75,8 @@
 | v0.3.48 | 01b7d4f | NSEvent monitor拖拽生效；顶部职业头像+中文职业名；修 NSHostingView 尺寸回弹（默认左移生效）；未变不重绘防 hover 闪 |
 | v0.3.49 | 8331bbf | Secret helper 悬停行高亮可超出边框（scrollClipDisabled + 包边留白） |
 | v0.3.50 | e62feb3 | 战斗左右 liveColumn：ScrollView scrollClipDisabled → 悬停高亮可越出边框 |
+| v0.3.62 | 82aa43e | redraft 闪动：stabilized 扩展 .redraft；克苏恩 BE_013 圆形计数 0/4（CTHUN_ABILITY tags）铺满圆； |
+| v0.3.61 | 82aa43e | redraft 2x 锚点用大标题+卡名框；arena ended 隐藏 settlementColumn 只留 ArenaDeckPanel；Counters 图标 32金边； |
 | v0.3.60 | 3ca76c5 | 删除“战吼+两次”全局效果启发式（误抓荒芜之地乱斗打手） |
 | v0.3.59 | d108e06 | 左右记牌器自由移动：slot0/1 去掉 area clamp（全高列纵向只13pt空间→不能动） |
 | v0.3.58 | abb8415 | 右侧 live 列(slot0)不再可拉长拉短（只 slot1 留 grip；setTrackerHeight(0) no-op） |
@@ -606,4 +608,15 @@ dist/Firestone.app/Contents/MacOS/Firestone --backend-self-test
 
 ---
 
-*本文件由 v0.3.60 的竞技场迭代后整理并提交到 GitHub。*
+### v0.3.61 · redraft 锚点（2x 真实输入）/ 结算单记牌器 / 图标
+- 真实运行 `screencapture -l` 是 3024×1786(2x)，OCR 把顶部小字「选择新卡牌」当 heading → gap太小→candidates nil→回退 y .305（盖卡）。
+- 改：redraft 选最长文字标题；x 容差 .70gap、候选score排序并跳过 pickrate/impact/PR 标签；anchor x=卡名框 midX，y=nameMid+gap*aspect*.78，median统一。蒸汽守卫 OCR→唯一1字差 lookup→TTN_468。
+- Arena ended: hide LiveOverlay settlementColumn（带胜率）当 isArena&&!run.finished&&cards>=30；只留 ArenaDeckPanel（战士☆–）。
+
+### v0.3.62 · 重选评分条闪动 + 克苏恩圆形 0/4 计数
+- “位置基本对了，但是会闪动” → ArenaScan.stabilized 原仅 .legendary；扩展 .redraft（5px内沿用上次 scan → ArenaMetricLayer 不重建）。
+- “克苏恩要用圆形计数插件且计数、盛满圆圈不要留白，类似构筑模式” → LiveMatch.counters 收 CTHUN_ABILITY1..4_USED；counterItems 当套牌含 BE_013/已打/场上有 → TrackerKnownCounterWidget value "used/4"；widget 的 cardID 图由 DeckbuilderTileBanner → CardArtView(height:58).frame(58).clipShape(Circle()) scaledToFill；isGlobalEffect 排除 BE_013。
+
+---
+
+*本文件由 v0.3.62 的竞技场迭代后整理并提交到 GitHub。*
