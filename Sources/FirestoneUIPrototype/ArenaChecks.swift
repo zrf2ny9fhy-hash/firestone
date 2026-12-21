@@ -175,6 +175,29 @@ enum ArenaChecks {
         precondition(heroStats.heroMetrics("Priest").pickRate == 0 && heroStats.heroMetrics("Priest").pr6 == nil)
         precondition(heroStats.heroMetrics("Druid").pickRate == nil)
         let empty = ArenaVision(catalog:[:])
+        let legend = ArenaVision.Line(text:"为你的套牌选择一个传说团队：",box:CGRect(x:0.294,y:0.147,width:0.225,height:0.03))
+        let initial = empty.classify([legend],aspect:1.693)
+        precondition(initial.stage == .legendary && initial.anchors.count == 3)
+        precondition(abs(initial.anchors[1].x - 0.409) < 0.004 && abs(initial.anchors[1].y - 0.57) < 0.01)
+        let prior = root.appendingPathComponent("legacy")
+        let previous = ArenaStore(root:prior)
+        var old = LiveSnapshot(scene:"DRAFT",session:state.session)
+        old.arenaMessages = [.init(time:"23:02:00",event:.draft(header))]
+        old.arenaCount = 1
+        previous.consume(old,catalog:[:])
+        previous.observe(ArenaScan(stage:.redraft))
+        precondition(previous.book.redrafting)
+        let restored = ArenaStore(root:prior)
+        precondition(!restored.book.redrafting && restored.current?.heroClass == "Mage")
+        restored.observe(ArenaScan(stage:.legendary,ids:["A","B","C"]))
+        old.arenaMessages = [.init(time:"23:02:05",event:.draft("Client chooses: First (B)"))]
+        old.arenaCount += 1
+        restored.consume(old,catalog:[:])
+        precondition(restored.current?.first == "B" && restored.book.replacements.isEmpty)
+        restored.observe(ArenaScan(stage:.redraft))
+        let valid = ArenaStore(root:prior)
+        precondition(valid.book.redrafting && valid.current?.first == "B")
+        print("PASS legendary group: isolated from loss redraft, previous flag repaired, first pick retained")
         let title = ArenaVision.Line(text:"Choose a Hero",box:CGRect(x:0.31,y:0.15,width:0.20,height:0.03))
         let ribbons = ["Demon Hunter","Unknown","Death Knight"].enumerated().map { offset,name in
             ArenaVision.Line(text:name,box:CGRect(x:0.20+Double(offset)*0.16,y:0.44,width:0.1,height:0.02))
@@ -197,7 +220,17 @@ enum ArenaChecks {
             guard let cg = NSImage(contentsOfFile:path)?.cgImage(forProposedRect:nil,context:nil,hints:nil) else { throw CocoaError(.fileReadCorruptFile) }
             let scan = vision.read(cg)
             print("stage",scan.stage,"progress",scan.progress ?? -1,"candidates",scan.ids.map { $0 ?? "–" },"positions",scan.anchors)
-            if idx >= 4 {
+            if idx == 6 || idx == 7 {
+                precondition(scan.stage == .legendary && scan.ids == ["BE_055","BE_557","BE_013"])
+                let xs = [792.0,1245,1690]
+                let bottom = idx == 6 ? 850.0 : 964.0
+                for i in 0..<3 {
+                    let x = scan.anchors[i].x*CGFloat(cg.width)
+                    let y = scan.anchors[i].y*CGFloat(cg.height)
+                    let gap = y - scan.spacing*CGFloat(cg.width)*0.08 - bottom
+                    precondition(abs(x-xs[i]) < 4 && gap > 8 && gap < 38)
+                }
+            } else if idx >= 4 {
                 precondition(scan.stage == .hero && scan.ids == ["Warrior","Priest","Druid"])
                 precondition(scan.anchors.count == 3)
                 let expected = idx == 4 ? [0.214,0.445,0.671] : [0.247,0.412,0.572]

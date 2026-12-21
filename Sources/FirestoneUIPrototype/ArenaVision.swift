@@ -1,7 +1,7 @@
 import Vision
 import AppKit
 
-enum ArenaStage:String { case idle, hero, pick, redraft, package, discard }
+enum ArenaStage:String { case idle, hero, legendary, pick, redraft, package, discard }
 struct ArenaScan:Equatable {
     var stage = ArenaStage.idle
     var progress:Int?
@@ -58,7 +58,45 @@ struct ArenaVision {
             let b = o.boundingBox
             return Line(text:t.string,box:.init(x:b.minX,y:1-b.maxY,width:b.width,height:b.height))
         }
-        return classify(lines,aspect:CGFloat(cg.width)/CGFloat(cg.height))
+        var scan = classify(lines,aspect:CGFloat(cg.width)/CGFloat(cg.height))
+        if scan.stage == .legendary {
+            let pitch = scan.spacing*CGFloat(cg.width)
+            for i in scan.anchors.indices {
+                if let x = gemCenter(cg,anchor:scan.anchors[i],pitch:pitch) {
+                    scan.anchors[i].x = x
+                }
+            }
+        }
+        return scan
+    }
+
+    /// The orange rarity gem is centered on the card, even when the name
+    /// ribbon is asymmetric. Only refine the estimate inside a small patch.
+    private func gemCenter(_ image:CGImage,anchor:CGPoint,pitch:CGFloat) -> CGFloat? {
+        let side = pitch*0.16
+        let width = CGFloat(image.width)
+        let box = CGRect(x:anchor.x*width-side/2,
+                         y:anchor.y*CGFloat(image.height)-pitch*0.615-side/2,
+                         width:side,height:side).integral
+        let n = 48
+        guard let crop = image.cropping(to:box),
+              let ctx = CGContext(data:nil,width:n,height:n,bitsPerComponent:8,bytesPerRow:n*4,
+                                  space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.noneSkipLast.rawValue),
+              let bytes = ctx.data?.assumingMemoryBound(to:UInt8.self) else { return nil }
+        ctx.draw(crop,in:CGRect(x:0,y:0,width:n,height:n))
+        var columns = [Int](repeating:0,count:n)
+        for y in 0..<n {
+            for x in 0..<n {
+                let p = (y*n+x)*4
+                let r = Int(bytes[p]), g = Int(bytes[p+1]), b = Int(bytes[p+2])
+                if r > 160 && g > 45 && r-g > 48 && g-b > 34 && b < 95 { columns[x] += 1 }
+            }
+        }
+        let solid = columns.indices.filter { columns[$0] >= 6 }
+        guard let lo = solid.first, let hi = solid.last, (6...24).contains(hi-lo),
+              solid.count*2 > hi-lo else { return nil }
+        let center = box.minX + box.width*CGFloat(lo+hi+1)/CGFloat(2*n)
+        return abs(center-anchor.x*width) < pitch*0.055 ? center/width : nil
     }
     private static let heroClasses = [
         "战士":"Warrior","萨满祭司":"Shaman","萨满":"Shaman","潜行者":"Rogue","盗贼":"Rogue",
@@ -97,6 +135,44 @@ struct ArenaVision {
         }
         return scan.ids.compactMap({$0}).count >= 2 ? scan : ArenaScan()
     }
+    /// The three legendary group cards sit on a common baseline. Title height
+    /// varies with OCR, so measure the row from the card name ribbons instead.
+    private func legendaryScan(_ heading:Line, lines:[Line], aspect:CGFloat) -> ArenaScan {
+        let title = heading.box
+        let chinese = heading.name.contains("传说") || heading.name.contains("傳說")
+        let pitch = chinese ? title.width * 8.63 / CGFloat(heading.name.count) : title.height * 8.5 / aspect
+        guard pitch > 0.06, pitch < 0.4 else { return ArenaScan() }
+        let center = title.midX + (chinese ? pitch*0.014 : 0)
+        let rowY = title.midY + 0.91*pitch*aspect
+        var scan = ArenaScan(stage:.legendary,spacing:pitch,heading:CGPoint(x:center,y:title.midY))
+        var ribbons = [CGPoint]()
+        for slot in -1...1 {
+            let x = center + CGFloat(slot)*pitch
+            // Vision can split a long name around punctuation. Match the whole
+            // ribbon before considering any card ID, never a shorter prefix.
+            let words = lines.filter {
+                abs($0.box.midX-x) < pitch*0.40 &&
+                abs($0.box.midY-rowY) < pitch*aspect*0.115 &&
+                $0.name.contains(where:\.isLetter)
+            }.sorted { $0.box.minX < $1.box.minX }
+            let id = lookup(words.map(\.name).joined())
+            scan.ids.append(id)
+            if id != nil {
+                let box = words.reduce(CGRect.null) { $0.union($1.box) }
+                if abs(box.midX-x) < pitch*0.10 { ribbons.append(CGPoint(x:box.midX-CGFloat(slot)*pitch,y:box.midY)) }
+            }
+        }
+        let midX = ribbons.isEmpty ? center : ribbons.map(\.x).reduce(0,+)/CGFloat(ribbons.count)
+        let midY = ribbons.isEmpty ? rowY : ribbons.map(\.y).sorted()[ribbons.count/2]
+        // Card bottoms are 0.59 pitches below their ribbons. Leave a small
+        // gap above the one-row panel, whose half-height is 0.08 pitches.
+        let y = midY + pitch*aspect*0.72
+        for slot in -1...1 {
+            scan.anchors.append(CGPoint(x:midX+CGFloat(slot)*pitch,y:y))
+        }
+        return scan
+    }
+
     func classify(_ lines:[Line],aspect:CGFloat) -> ArenaScan {
         var result = ArenaScan()
         let top = lines.filter { $0.box.midY < 0.55 }
@@ -127,9 +203,12 @@ struct ArenaVision {
             result.stage = .discard
             return result
         }
-        let redraft = find(["draftanewcard","补选","重新选牌","选取新卡牌","选择新卡牌","选择一张新","选择新的卡牌","为你的套牌选择","为你的套牌选取"])
+        if let h = find(["传说团队","傳說團隊","legendarygroup","legendaryteam","legendarypackage"]) {
+            return legendaryScan(h,lines:lines,aspect:aspect)
+        }
+        let redraft = find(["draftanewcard","补选","重新选牌","选取新卡牌","选择新卡牌","选择一张新","选择新的卡牌"])
             ?? top.first { $0.text.contains("/5") && $0.box.midY < 0.36 }
-        guard let h = redraft ?? find(["chooseacard","挑选一张牌","选择一张卡牌","选择一张牌","选择卡牌","选择一张卡","挑选卡牌","选取一张牌"]) else { return result }
+        guard let h = redraft ?? find(["chooseacard","挑选一张牌","选择一张卡牌","选择一张牌","选择卡牌","选择一张卡","挑选卡牌","选取一张牌","为你的套牌选择","为你的套牌选取"]) else { return result }
         result.stage = redraft == nil ? .pick : .redraft
         if let slash = h.text.firstIndex(of:"/") { result.progress = h.text[..<slash].last(where:\.isNumber)?.wholeNumberValue }
         let b = h.box

@@ -87,7 +87,7 @@ final class ArenaOverlay {
         let top = area.minY+height-9
         let editing = stage == .discard
         let package = stage == .package
-        if stage == .hero || stage == .pick || stage == .redraft || package {
+        if stage == .hero || stage == .legendary || stage == .pick || stage == .redraft || package {
             var layer = scan
             if layer.stage == .idle {
                 layer.stage = stage

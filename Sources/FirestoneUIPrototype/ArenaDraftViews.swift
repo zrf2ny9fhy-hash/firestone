@@ -69,10 +69,10 @@ struct ArenaMetricLayer: View {
         GeometryReader { geo in
             let w = geo.size.width, h = geo.size.height
             let hero = scan.stage == .hero
-            let first = scan.stage == .pick && run.cards.isEmpty
+            let first = scan.stage == .legendary || (scan.stage == .pick && run.cards.isEmpty)
             let package = scan.stage == .package
             let gap = package ? scan.spacing*h : scan.spacing*w
-            let width = hero ? gap*0.49 : package ? min(w*0.37,gap*4.45) : gap*(first ? 0.62 : 0.46)
+            let width = hero ? gap*0.49 : package ? min(w*0.37,gap*4.45) : gap*(scan.stage == .legendary ? 0.69 : first ? 0.62 : 0.46)
             let height = hero ? gap*0.18 : package ? gap*0.70 : gap*(first ? 0.16 : 0.23)
             ForEach(scan.anchors.indices,id:\.self) { i in
                 let p = scan.anchors[i]

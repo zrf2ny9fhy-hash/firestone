@@ -309,7 +309,7 @@ final class ArenaStore: ObservableObject {
             book.replacements = []
             changed = true
         }
-        if scan.stage == .pick || scan.stage == .redraft {
+        if scan.stage == .legendary || scan.stage == .pick || scan.stage == .redraft {
             let offer = ids.count == 3 ? ids : nil
             if book.observedOffer != offer {
                 book.observedOffer = offer
@@ -323,6 +323,17 @@ final class ArenaStore: ObservableObject {
         if FileManager.default.fileExists(atPath:url.path) {
             do { book = try JSONDecoder().decode(DraftBook.self,from:Data(contentsOf:url)) }
             catch { self.error = "Arena history unreadable" }
+        }
+        // 0.3.42 classified the Chinese first-pick header as a redraft.
+        // Only undo that flag on a pristine run without any redraft evidence.
+        if book.redrafting, book.redraftID == nil, book.replacements.isEmpty,
+           let i = book.runs.firstIndex(where:{$0.id == book.active}),
+           book.runs[i].games.isEmpty, book.runs[i].cards.isEmpty, book.runs[i].first == nil,
+           book.runs[i].picks?.isEmpty != false {
+            book.redrafting = false
+            book.runs[i].mode = "Arena"
+            book.observedOffer = nil
+            save()
         }
         stats.local = ArenaLocalStats(book:book,aliases:[:])
         reload()
