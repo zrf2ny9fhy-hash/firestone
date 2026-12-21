@@ -984,6 +984,10 @@ struct LiveWidget: View {
                               onTap: { key, _ in pinned = pinned == key ? nil : key })
                 .frame(maxWidth: .infinity)
         }
+            // Like the old vertical stack (and the deck overview), the ScrollView must
+            // not clip: the hovered row scales to 1.10 with a glow and should be allowed
+            // to overhang the column border on both the left and right columns.
+            .scrollClipDisabledIfAvailable()
             .coordinateSpace(name: "trackerBattle")
             .onPreferenceChange(TrackerActiveRowMidYKey.self) { y in
                 rowMid = y
