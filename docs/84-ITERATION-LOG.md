@@ -1,13 +1,13 @@
 # Firestone v0.3.x 迭代记录
 
 > 整理日期：2026-12-21（Asia/Hong_Kong）
-> 范围：v0.3.0 → v0.3.55（重点是本轮对话驱动的 v0.3.24 → v0.3.55；竞技场 0.3.41 → 0.3.55）
+> 范围：v0.3.0 → v0.3.56（重点是本轮对话驱动的 v0.3.24 → v0.3.56；竞技场 0.3.41 → 0.3.56）
 > 仓库：<https://github.com/zrf2ny9fhy-hash/firestone>
 
 这份文档把本轮“发现问题 → 定位根因 → 修改 → 验证 → 发布”的聊天记录整理成可追溯的迭代记录。
 版本号、commit 和发布时间均来自 git tag；实机验证来自窗口几何、截图、`--live-check` 和 `--hand-audit`。
 
-## 0. 一句话结论（v0.3.55 时点）
+## 0. 一句话结论（v0.3.56 时点）
 
 - 启动记牌器客户端默认进入 **Constructed → My Decks**
 - 结算时保留套牌概览（套牌名/段位/胜率/W-L/完整牌表），并把列位置恢复为选牌阶段的位置
@@ -20,7 +20,7 @@
 - Replays 缺名的英雄技能/英雄牌有离线中文 fallback；对手牌库里的已知牌（莱恩国王）会显示
 - v0.3.41–v0.3.46 新增 **竞技场（Arena Live）**：选牌/英雄浮窗识别、本地轮次历史、套牌评分、英雄与卡牌统计/梯度、season recap；选完30张的「做好准备」界面继续显示带☆评分牌表；规格见 docs/85-ARENA-LIVE.md
 
-## 1. 全量版本总览（v0.3.0 → v0.3.55）
+## 1. 全量版本总览（v0.3.0 → v0.3.56）
 
 | 版本 | commit | 主题 |
 |---|---|---|
@@ -75,6 +75,7 @@
 | v0.3.48 | 01b7d4f | NSEvent monitor拖拽生效；顶部职业头像+中文职业名；修 NSHostingView 尺寸回弹（默认左移生效）；未变不重绘防 hover 闪 |
 | v0.3.49 | 8331bbf | Secret helper 悬停行高亮可超出边框（scrollClipDisabled + 包边留白） |
 | v0.3.50 | e62feb3 | 战斗左右 liveColumn：ScrollView scrollClipDisabled → 悬停高亮可越出边框 |
+| v0.3.56 | 5911aae | 重选新卡：评分条改为用卡名 OCR 框定位到卡牌正下方；修 OCR 费用前缀/缺前缀 → END_033 |
 | v0.3.55 | e31434f | 战斗左右列 ScrollView 加 scrollDisabled(true)：滚轮不再上下滑动 |
 | v0.3.54 | fc5e08f | 留牌阶段两侧持续 auto-fit（首帧数据未齐导致过小锁定） |
 | v0.3.53 | 05f55a8 | 左侧 Season Recap 面板也可拖动（recapOffset + monitor） |
@@ -559,4 +560,13 @@ dist/Firestone.app/Contents/MacOS/Firestone --backend-self-test
 
 ---
 
-*本文件由 v0.3.55 的竞技场迭代后整理并提交到 GitHub。*
+### v0.3.56 · 重选新卡位置 + 第三张卡识别
+- 用户截图：重选「为你的套牌选择新卡牌（1/5）」时 3 块（Drawn/Deck Impact + Pick rate/PR 6+）叠在卡面中间；要求“调整到卡牌正下方”。
+- 原 formula redraft：gap=b.height*10/aspect, y=b.midY+gap*aspect*1.595（靠标题高度猜→会落在卡中）。
+- 改：用该槽 OCR 卡名框 `anchorY = nameBox.midY + gap*aspect*0.62`，再取 3 个 y 的 median 统一（本次 .7704）；redraft only（普通 pick 不动）。
+- 没识别：第三张 OCR 读成「3 ：蜿变幼龙」(*3蜿变幼龙*)，`lookup` 不过。修 lookup：去 leading digits，唯一 suffix match → `END_033 先觉蜿变幼龙`。arena-check 对截图现在 candidates ["CORE_DMF_067","WW_334","END_033"]，三 anchor y 一致 .7704。
+- 回归：arena-check（合成 + 真实截图）、live-check、backend-self-test。
+
+---
+
+*本文件由 v0.3.56 的竞技场迭代后整理并提交到 GitHub。*
