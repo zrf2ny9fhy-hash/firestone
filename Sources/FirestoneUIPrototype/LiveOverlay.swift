@@ -664,7 +664,11 @@ final class LiveOverlay: ObservableObject {
             // other phases fit once when entering the phase, then keep that length fixed.
             if slot < 2, let probe = fitProbes[slot] {
                 let lobbyShould = state.scene == "TOURNAMENT" && slot == 0 && !lobbyManualHeight
-                if phaseFitPending || lobbyShould {
+                // The first mulligan frame can arrive before all hand/deck entities are parsed;
+                // the phase-entry fit then locks a too-small height. Keep fitting during the
+                // short mulligan phase (both sides) so the list/deck column shows fully.
+                let mulliganShould = state.scene == "GAMEPLAY" && state.match.phase == .mulligan
+                if phaseFitPending || lobbyShould || mulliganShould {
                     let fit = probe()
                     if fit.isFinite, fit > 1 {
                         let maxH = max(120, area.height - 12)
