@@ -19,6 +19,7 @@ struct LiveSnapshot {
         switch match.phase {
         case .mulligan: return "Starting Hand"
         case .battle: return "Battle"
+        case .ended: return "Result"
         default: return ""
         }
     }

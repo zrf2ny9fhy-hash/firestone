@@ -1,6 +1,11 @@
 import SwiftUI
 import AppKit
 
+struct LiveSettlement {
+    let totals: TrackerStatTotals?
+    let rankLabel: String
+}
+
 @MainActor
 final class LiveOverlay: ObservableObject {
     static let shared = LiveOverlay()
@@ -24,6 +29,7 @@ final class LiveOverlay: ObservableObject {
     private var liveDeck: DeckSummary?
     var liveSummary: DeckSummary? { liveDeck }
     @Published private(set) var ladder: LadderReading?
+    @Published private(set) var settlement: LiveSettlement?
     @Published private(set) var writeFailed = false
     private var epoch = UUID()
     private var scanning = false
@@ -85,6 +91,21 @@ final class LiveOverlay: ObservableObject {
         guard state.scene == "TOURNAMENT", let deck = selected else { previewTotals = nil; return }
         previewTotals = TrackerStatDatabase.shared.modeTotals(deckID:"live-"+deck.code,mode:ladder?.format ?? deck.format)
     }
+    /// After the match end, fill the result overview with the *settled* data:
+    /// totals from the DB (the game is flushed before present), and the rank from
+    /// LocalGame.effectiveAfter (actual after reading or LadderInferenceEngine prediction).
+    private func updateSettlement() {
+        guard state.scene == "GAMEPLAY", state.match.phase == .ended,
+              let game = LocalHistory.shared.games.first(where: { $0.id == state.gameKey }) else {
+            settlement = nil
+            return
+        }
+        let totals = TrackerStatDatabase.shared.modeTotals(deckID: game.deck.id, mode: game.deck.format)
+        let before = LadderReading(format: game.deck.format, rank: game.deck.rank, stars: game.deck.stars)
+        let after = game.effectiveAfter ?? before
+        settlement = LiveSettlement(totals: totals, rankLabel: after.localized)
+    }
+
     @Published var hidden = Set<Int>()
     // NOT @Published: dragging updates this on every mouse move. Publishing caused every
     // LiveWidget (both columns + every circle) to re-evaluate on each move -> visible lag.
@@ -136,11 +157,15 @@ final class LiveOverlay: ObservableObject {
                     state = next
                     refreshWidgets()
                     capture(next)
+                    // Flush before present so the result overview already has this game's
+                    // settled W/L + rank, with no flash of pre-match totals.
+                    if !pending.isEmpty { flushGames() }
                     updatePreview()
                     syncRecognizedDecksToMyDecks()
                 }
                 let area = enabled && !state.phase.isEmpty ? Self.gameRect() : nil
                 present(area, library: library)
+                // Retry any writes that failed before present.
                 if !pending.isEmpty { flushGames() }
                 if enabled, state.scene == "TOURNAMENT", area != nil, !scanning,
                    Date().timeIntervalSince(lastDeckOCR) >= (ladder?.rank == nil || postKey != nil ? 0.65 : 1.6) {
@@ -207,7 +232,7 @@ final class LiveOverlay: ObservableObject {
             }
         }
         writeFailed = !pending.isEmpty
-        if changed { LocalHistory.shared.reload(); updatePreview() }
+        if changed { LocalHistory.shared.reload(); updatePreview(); updateSettlement() }
     }
 
     func summary(_ m:LiveMatch, _ deck:LiveDeck?, session:String, sample:LobbySample?) -> DeckSummary {
@@ -225,6 +250,7 @@ final class LiveOverlay: ObservableObject {
 
     private func capture(_ next:LiveSnapshot) {
         let match = next.match
+        if next.scene != "GAMEPLAY" || match.phase != .ended { settlement = nil }
         let db = TrackerStatDatabase.shared
         for game in next.completed {
             let deck = summary(game.match,game.deck,session:next.session,sample:db.lastSample)
@@ -415,11 +441,12 @@ final class LiveOverlay: ObservableObject {
         for (key,panel) in panels where !current.contains(key) && panel.isVisible { panel.orderOut(nil) }
         for slot in current.sorted() {
             let battle = state.match.phase == .battle && state.scene == "GAMEPLAY"
+            let mulligan = state.match.phase == .mulligan && state.scene == "GAMEPLAY"
             let hasSecrets = !state.match.secretIDs().isEmpty && ["Wild","Standard"].contains(state.match.format) && state.match.me.flatMap { state.match.hero(3-$0) }?.isEmpty == false
             guard slot != 7 || !effects.player.isEmpty || !effects.opponent.isEmpty,
                   slot != 6 || hasSecrets, let area, !state.phase.isEmpty, !hidden.contains(slot),
-                  slot == 0 || battle || (slot == 1 && state.scene == "GAMEPLAY")
-                    || (slot == 3 && state.match.phase == .mulligan && state.scene == "GAMEPLAY") else {
+                  slot == 0 || battle || (slot == 1 && mulligan)
+                    || (slot == 3 && mulligan) else {
                 panels[slot]?.orderOut(nil)
                 continue
             }
@@ -518,7 +545,9 @@ final class LiveOverlay: ObservableObject {
         guard panels.values.filter(\.isVisible).allSatisfy(\.ignoresMouseEvents) else { return false }
         state.match.phase = .ended
         present(bounds,library:library)
-        return panels.values.allSatisfy { !$0.isVisible }
+        // The result screen keeps only the own-column overview (slot0) visible.
+        return panels[0]?.isVisible == true
+            && panels.filter { $0.key != 0 }.allSatisfy { !$0.value.isVisible }
     }
 }
 
@@ -636,6 +665,7 @@ struct LiveWidget: View {
 
     @ViewBuilder private var column: some View {
         if lobby, let deck = model.selected { lobbyColumn(deck) }
+        else if match.phase == .ended, let deck = model.selected { settlementColumn(deck) }
         else if !lobby, let player { liveColumn(player) }
         else { legacyColumn }
     }
@@ -643,8 +673,18 @@ struct LiveWidget: View {
     /// Tournament deck-select screen: right-side flat decklist like Firestone's overlay
     /// (winrate row, cost/name/count list — no "Choose Your Deck" prompt or zone headers).
     private func lobbyColumn(_ deck: LiveDeck) -> some View {
+        deckOverviewColumn(deck, totals: model.previewTotals,
+                           rankText: model.ladder?.localized ?? "识别中…")
+    }
+
+    private func settlementColumn(_ deck: LiveDeck) -> some View {
+        deckOverviewColumn(deck, totals: model.settlement?.totals,
+                           rankText: model.settlement?.rankLabel ?? "结算中…")
+    }
+
+    /// Shared by the deck-select lobby and the win/loss result screen (same layout).
+    private func deckOverviewColumn(_ deck: LiveDeck, totals: TrackerStatTotals?, rankText: String) -> some View {
         let rows = zones.first?.cards ?? []
-        let totals = model.previewTotals
         return VStack(spacing: 0) {
             let rateText = (totals?.games ?? 0) > 0 ? (totals?.winRateLabel ?? "–") : "–"
             let winText = "\(totals?.wins ?? 0)"
@@ -652,7 +692,7 @@ struct LiveWidget: View {
             HStack(spacing: 0) {
                 VStack(alignment:.leading,spacing:0) {
                     Text(deck.name).font(FSFont.ui(11, weight: .semibold)).foregroundStyle(TrackerColors.blue)
-                    Text(model.ladder?.localized ?? "识别中…").font(FSFont.ui(10)).foregroundStyle(TrackerColors.gold)
+                    Text(rankText).font(FSFont.ui(10)).foregroundStyle(TrackerColors.gold)
                 }
                     .lineLimit(1).minimumScaleFactor(0.62)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 5)
@@ -847,7 +887,7 @@ struct LiveWidget: View {
     }
 
     private var zones:[TrackerZoneSeed] {
-        if lobby {
+        if lobby || match.phase == .ended {
             guard let deck = model.selected else { return [] }
             return [zone("Deck",deck.cards,total:deck.cards.values.reduce(0,+))]
         }
