@@ -853,12 +853,17 @@ struct LiveWidget: View {
                 Text(slot == 1 ? "Deck mulligan overview" : "Starting Hand · Personal history" + (samples > 0 ? " · \(samples) 局" : ""))
                     .foregroundStyle(FS.accent)
                     .frame(maxWidth:.infinity).contentShape(Rectangle()).gesture(drag)
-                HStack {
+                // Match the data columns (left 54, flexible card, right 49; spacing 8) so the
+                // Kept% header sits over the percentages and Impact over the impact values,
+                // instead of all three headers being packed into equal thirds.
+                HStack(spacing: 8) {
                     ForEach(0..<3,id:\.self) { i in
                         Button(["Kept%","Cost","Impact"][i] + (sort == i ? (ascending ? " ↑" : " ↓") : "")) {
                             ascending = sort == i ? !ascending : i == 1
                             sort = i
-                        }.frame(maxWidth:.infinity)
+                        }
+                        .frame(width: i == 1 ? nil : (i == 0 ? 54 : 49))
+                        .frame(maxWidth: i == 1 ? .infinity : nil)
                     }
                 }.buttonStyle(.plain)
                 ScrollView(showsIndicators:false) {
