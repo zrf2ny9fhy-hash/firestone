@@ -922,7 +922,9 @@ struct LiveWidget: View {
                         .overlay(Circle().stroke(TrackerColors.blue,lineWidth:1.5))
                         .opacity(e.entered > 0 ? 1 : 0)
                         // Board minions: top-center of the card (arrow-indicated), unlike hand cards.
-                        .position(x:geo.size.width/2 + x*geo.size.height*0.13, y:geo.size.height*0.325)
+                        // 0.125 (not 0.13): measured 5-minion row on the screenshot has centres
+                        // ~111pt apart at h=894; with 0.13 the edge badges 1 & 4 sat ~5-10pt outward.
+                        .position(x:geo.size.width/2 + x*geo.size.height*0.125, y:geo.size.height*0.325)
                 }
             }
         }
