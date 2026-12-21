@@ -110,6 +110,10 @@ final class LiveOverlay: ObservableObject {
     // NOT @Published: dragging updates this on every mouse move. Publishing caused every
     // LiveWidget (both columns + every circle) to re-evaluate on each move -> visible lag.
     var positions = [Int:CGPoint]()
+    /// Slot 0's anchor during the deck-select phase, restored when the post-match
+    /// settlement overview replaces the battle columns (battle drags must not move it).
+    private var deckSelectAnchor = CGPoint.zero
+    private var settlementPositionGame: String?
     /// The currently dragged panel: present() must not reset its frame while the gesture
     /// is moving the NSWindow directly (otherwise the 0.5s loop fights the drag -> jitter).
     var draggingSlot: Int?
@@ -154,6 +158,7 @@ final class LiveOverlay: ObservableObject {
                         ocrCode = nil
                         lobbyEntered = Date()
                     }
+                    if state.scene == "TOURNAMENT" { deckSelectAnchor = positions[0] ?? .zero }
                     state = next
                     refreshWidgets()
                     capture(next)
@@ -250,6 +255,10 @@ final class LiveOverlay: ObservableObject {
 
     private func capture(_ next:LiveSnapshot) {
         let match = next.match
+        if next.scene == "GAMEPLAY", match.phase == .ended, settlementPositionGame != next.gameKey {
+            settlementPositionGame = next.gameKey
+            positions[0] = deckSelectAnchor
+        }
         if next.scene != "GAMEPLAY" || match.phase != .ended { settlement = nil }
         let db = TrackerStatDatabase.shared
         for game in next.completed {
@@ -880,7 +889,7 @@ struct LiveWidget: View {
             let ref = model.catalog[id]
             return TrackerCardSeed(name:ref?.name ?? id,cost:ref?.cost ?? 0,count:n,
                                    marker: generated.contains(id) ? "gift" : nil)
-        }.sorted { ($0.cost,$0.name) < ($1.cost,$1.name) }
+        }.sorted(by: trackerCardDisplayOrder)
         let unknown = total-counts.values.reduce(0,+)
         if unknown > 0 { rows.append(.init(name:"Unknown card",cost:0,count:unknown,marker:nil)) }
         return TrackerZoneSeed(id:name,label:name,total:total,cards:rows,shaded:shaded,showTotal:true)
@@ -916,7 +925,7 @@ struct LiveWidget: View {
                 let mark = key == "GRAVEYARD" && e.type == "MINION" ? "skull" : e.generated ? "gift" : nil
                 return TrackerCardSeed(name:ref?.name ?? e.card,cost:ref?.cost ?? 0,count:group.count,marker:mark)
             }
-            rows.sort { ($0.cost,$0.name) < ($1.cost,$1.name) }
+            rows.sort(by: trackerCardDisplayOrder)
             if cards.count > visible.count {
                 rows.append(.init(name:"Unknown card",cost:0,count:cards.count-visible.count,marker:nil))
             }

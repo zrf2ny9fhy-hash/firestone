@@ -1015,6 +1015,25 @@ private struct TrackerGlobalEffectsBlock: View {
     }
 }
 
+/// The four Argus portal spells all cost 0 and their Chinese names contain the ordinals
+/// 第一 / 第二 / 第三 / 最后. Plain name sorting puts 第三 before 第二 (Unicode order),
+/// which breaks the storyline sequence. Sort equal-cost cards by that sequence.
+private func argusPortalChainPosition(_ name: String) -> Int {
+    switch name {
+    case "第一道阿古斯传送门": return 1
+    case "第二道阿古斯传送门": return 2
+    case "第三道阿古斯传送门": return 3
+    case "最后一道阿古斯传送门": return 4
+    default: return 0
+    }
+}
+func trackerCardDisplayOrder(_ a: TrackerCardSeed, _ b: TrackerCardSeed) -> Bool {
+    if a.cost != b.cost { return a.cost < b.cost }
+    let ao = argusPortalChainPosition(a.name), bo = argusPortalChainPosition(b.name)
+    if ao != bo { return ao < bo }
+    return a.name < b.name
+}
+
 struct TrackerZoneBlock: View {
     @EnvironmentObject private var refLib: ReferenceLibraryBackend
     let zone: TrackerZoneSeed

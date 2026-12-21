@@ -91,6 +91,10 @@ struct FirestoneUIPrototypeApp: App {
                 for id in [52,51] { if let e = m.entities[id] { print("entity",id,e.owner,e.zone,e.card,e.original,e.wasMine,e.generated,e.isCard) } }
             }
             if let me=m.me {
+                print("counters", m.counters.map { "\($0.key):\($0.value)" }.sorted().joined(separator:" | "))
+                let gy = m.cards(me,"GRAVEYARD")
+                let groups = Dictionary(grouping: gy) { "\($0.card)|type=\($0.type)|gen=\($0.generated)" }
+                print("otherRows", gy.count, groups.map { "\($0.key)=\($0.value.count)" }.sorted().joined(separator:" | "))
                 for (i,e) in m.cards(3-me,"PLAY").filter({ $0.type == "MINION" }).enumerated() {
                     print("oppBoard",i,"card",e.card,"entered",e.entered,"round",max(1,(e.entered+1)/2),"owner",e.owner,"type",e.type,"pos",e.position,"gen",e.generated)
                 }

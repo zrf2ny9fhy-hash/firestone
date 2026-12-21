@@ -243,6 +243,11 @@ enum LiveChecks {
         // My own Start-of-Game card (布洛克斯加) is in my deck list -> stays in Player.
         precondition(LiveOverlay.playerCounterAllowsStartOfGame("TIME_020", mechanics:["START_OF_GAME_KEYWORD"], deckCards:["TIME_020"]))
         precondition(LiveOverlay.playerCounterAllowsStartOfGame("CATA_526", mechanics:["DEAL_DAMAGE"], deckCards:[]))
+        let portals = ["第三道阿古斯传送门", "第一道阿古斯传送门", "最后一道阿古斯传送门", "第二道阿古斯传送门"]
+            .map { TrackerCardSeed(name: $0, cost: 0, count: 1, marker: nil) }
+            .sorted(by: trackerCardDisplayOrder).map(\.name)
+        precondition(portals == ["第一道阿古斯传送门", "第二道阿古斯传送门", "第三道阿古斯传送门", "最后一道阿古斯传送门"],
+                     "Argus portal chain must sort 1 → 2 → 3 → last, not by Unicode name order")
         print("PASS: opponent-inserted 莱恩国王 attributed to Opponent counters, own TIME_020 stays Player")
     }
 
