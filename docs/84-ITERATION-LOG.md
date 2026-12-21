@@ -1,13 +1,13 @@
 # Firestone v0.3.x 迭代记录
 
 > 整理日期：2026-12-21（Asia/Hong_Kong）
-> 范围：v0.3.0 → v0.3.49（重点是本轮对话驱动的 v0.3.24 → v0.3.49；竞技场 0.3.41 → 0.3.49）
+> 范围：v0.3.0 → v0.3.50（重点是本轮对话驱动的 v0.3.24 → v0.3.50；竞技场 0.3.41 → 0.3.50）
 > 仓库：<https://github.com/zrf2ny9fhy-hash/firestone>
 
 这份文档把本轮“发现问题 → 定位根因 → 修改 → 验证 → 发布”的聊天记录整理成可追溯的迭代记录。
 版本号、commit 和发布时间均来自 git tag；实机验证来自窗口几何、截图、`--live-check` 和 `--hand-audit`。
 
-## 0. 一句话结论（v0.3.49 时点）
+## 0. 一句话结论（v0.3.50 时点）
 
 - 启动记牌器客户端默认进入 **Constructed → My Decks**
 - 结算时保留套牌概览（套牌名/段位/胜率/W-L/完整牌表），并把列位置恢复为选牌阶段的位置
@@ -20,7 +20,7 @@
 - Replays 缺名的英雄技能/英雄牌有离线中文 fallback；对手牌库里的已知牌（莱恩国王）会显示
 - v0.3.41–v0.3.46 新增 **竞技场（Arena Live）**：选牌/英雄浮窗识别、本地轮次历史、套牌评分、英雄与卡牌统计/梯度、season recap；选完30张的「做好准备」界面继续显示带☆评分牌表；规格见 docs/85-ARENA-LIVE.md
 
-## 1. 全量版本总览（v0.3.0 → v0.3.49）
+## 1. 全量版本总览（v0.3.0 → v0.3.50）
 
 | 版本 | commit | 主题 |
 |---|---|---|
@@ -74,6 +74,7 @@
 | v0.3.47 | b0c0d21 | ArenaDeckPanel 可拖动（draft+ready）；默认位置左移40pt |
 | v0.3.48 | 01b7d4f | NSEvent monitor拖拽生效；顶部职业头像+中文职业名；修 NSHostingView 尺寸回弹（默认左移生效）；未变不重绘防 hover 闪 |
 | v0.3.49 | 8331bbf | Secret helper 悬停行高亮可超出边框（scrollClipDisabled + 包边留白） |
+| v0.3.50 | 待填 | 战斗左右 liveColumn：ScrollView scrollClipDisabled → 悬停高亮可越出边框 |
 
 > 注：v0.3.32 的“自动高度”只是表面发布，根因在 v0.3.33 才修掉；v0.3.34 再去掉了多余 11pt 和灰色手柄。
 
@@ -508,4 +509,11 @@ dist/Firestone.app/Contents/MacOS/Firestone --backend-self-test
 
 ---
 
-*本文件由 v0.3.49 的竞技场迭代后整理并提交到 GitHub。*
+### v0.3.50 · 战斗左右列悬停高亮出框
+- 用户：“左右侧鼠标移上去要能超出边框（和构筑对战记牌器一样）”。0.3.40 给 `liveColumn` 加了 ScrollView（顶对齐）但没关 clip → hover 1.10 scale + glow 被列边框裁。
+- 修复：`liveColumn` 的 ScrollView 加 `.scrollClipDisabledIfAvailable()`（左右两列共用此函数，一起修好）。
+- 回归：`--arena-check` / `--live-check` / `--backend-self-test`。
+
+---
+
+*本文件由 v0.3.50 的竞技场迭代后整理并提交到 GitHub。*
