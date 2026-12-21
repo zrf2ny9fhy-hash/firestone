@@ -607,8 +607,17 @@ final class LiveOverlay: ObservableObject {
                 let y = CGFloat(i/4)*72
                 rect = CGRect(x:area.minX+w+16+x,y:slot >= 20 ? area.maxY-105-y : area.minY+20+y,width:60,height:70)
             }
-            rect.origin.x = min(area.maxX-rect.width,max(area.minX,rect.minX+anchor.x))
-            rect.origin.y = min(area.maxY-rect.height,max(area.minY,rect.minY+anchor.y))
+            if slot < 2 {
+                // The columns can move freely (the user drag places them anywhere,
+                // including partly outside the game area). A near-full-height column
+                // otherwise has almost no vertical room. Restarting the app resets
+                // `positions` to the default if a window is moved off-screen.
+                rect.origin.x = rect.minX + anchor.x
+                rect.origin.y = rect.minY + anchor.y
+            } else {
+                rect.origin.x = min(area.maxX-rect.width,max(area.minX,rect.minX+anchor.x))
+                rect.origin.y = min(area.maxY-rect.height,max(area.minY,rect.minY+anchor.y))
+            }
             let window: NSPanel
             if let existing = panels[slot] { window = existing }
             else {
