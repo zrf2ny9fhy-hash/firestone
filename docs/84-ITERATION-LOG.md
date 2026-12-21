@@ -1,25 +1,25 @@
 # Firestone v0.3.x 迭代记录
 
 > 整理日期：2026-12-21（Asia/Hong_Kong）
-> 范围：v0.3.0 → v0.3.39（重点是本轮对话驱动的 v0.3.24 → v0.3.39）
+> 范围：v0.3.0 → v0.3.40（重点是本轮对话驱动的 v0.3.24 → v0.3.40）
 > 仓库：<https://github.com/zrf2ny9fhy-hash/firestone>
 
 这份文档把本轮“发现问题 → 定位根因 → 修改 → 验证 → 发布”的聊天记录整理成可追溯的迭代记录。
 版本号、commit 和发布时间均来自 git tag；实机验证来自窗口几何、截图、`--live-check` 和 `--hand-audit`。
 
-## 0. 一句话结论（v0.3.39 时点）
+## 0. 一句话结论（v0.3.40 时点）
 
 - 启动记牌器客户端默认进入 **Constructed → My Decks**
 - 结算时保留套牌概览（套牌名/段位/胜率/W-L/完整牌表），并把列位置恢复为选牌阶段的位置
 - **选择套牌阶段**：外框自动贴合最后一张牌的底边（切换套牌重新 fit）；也可拖底边手动调长/调短，手动后在切套牌/重进大厅前保持；重新进入或换套牌恢复自动
-- **战斗/结算阶段**：长度固定（手动设定）；不随 zone 收起/展开或内容变化
-- 手动拉短后若内容高于窗口，保持**顶部对齐**（不会居中裁切导致上方 header/低费牌消失）
+- **进入战斗等新阶段时**：按当时内容做一次 auto-fit（两列），之后该阶段内长度固定；不随 zone 收起/展开或内容变化
+- 战斗列包在 ScrollView 里 → 内容高于窗口时从**顶部**开始显示（header 不再被居中裁切），并且可以滚动
 - **阿古斯传送门计数器**：开局第一道不算（显示 0）；之后每有一张传送门洗入牌库 +1
 - 地标（LOCATION）也有**回合数徽章**（记录它进场的回合）
 - 所有 overlay 的移动改为跟真实鼠标位置（`NSEvent.mouseLocation`）+ `setFrameOrigin`，不再延迟/重绘卡顿
 - Replays 缺名的英雄技能/英雄牌有离线中文 fallback；对手牌库里的已知牌（莱恩国王）会显示
 
-## 1. 全量版本总览（v0.3.0 → v0.3.39）
+## 1. 全量版本总览（v0.3.0 → v0.3.40）
 
 | 版本 | commit | 主题 |
 |---|---|---|
@@ -63,10 +63,11 @@
 | v0.3.37 | 0272c03 | 回退自动高度/reflow：固定手动长度；修缩高后顶部被居中裁切的 bug |
 | v0.3.38 | a04ca79 | 阿古斯传送门洗入牌库计数器（开局第一道不计）；地标 LOCATION 回合徽章 |
 | v0.3.39 | f9e72ab | 仅选择套牌阶段恢复外框自动贴合底牌下边；战斗保持固定长度 |
+| v0.3.40 | 8135e8b | 阶段切入时 auto-fit 两列；战斗列改 ScrollView 顶对齐（修 header 被居中裁切） |
 
 > 注：v0.3.32 的“自动高度”只是表面发布，根因在 v0.3.33 才修掉；v0.3.34 再去掉了多余 11pt 和灰色手柄。
 
-## 2. 本轮详细迭代（v0.3.24 → v0.3.39）
+## 2. 本轮详细迭代（v0.3.24 → v0.3.40）
 
 ### v0.3.24 · 结算后不消失，显示套牌概览
 
@@ -315,6 +316,27 @@
   - **战斗/结算**保持0.3.37的固定长度（绝对 `heights[slot]`）；不会因 zone 展开或内容变化改窗口高度。
   - 顶部对齐 + AppKit 底部拖拽保留。
 
+### v0.3.40 · 战斗列顶部恢复 + 阶段切入 auto-fit
+
+**反馈**：“战斗阶段记牌器还是有问题”（截图显示战斗列从 0 激活/1 波涛形塑 开始、顶部包头皮条没显示），
+随后“上边部分显示不全”。
+
+- 证据：0.3.39 战斗实测右列窗口 251×478 —— 这是选牌阶段 auto-fit 的 `heights[0]` 被原样带进战斗；
+  战斗内容（windowbar/identity/胜率/deck list）通常更高 → 被截断；且 0.3.37 改的
+  `VStack+Spacer` 结果仍是居中裁切。
+- 用多色分段最小渲染实验验证：`VStack{content;Spacer}` + `.frame(maxWidth:.infinity,alignment:.top)`、
+  `.frame(maxHeight:.infinity,alignment:.top)`、ZStack 全部把溢出内容**居中**（图中 GGBB 中段）；只有
+  GeometryReader / 固定高度 / ScrollView 才把顶部显示出来（RRRR GGGG）。但 GeometryReader 会让
+  `fittingSize` 失效，所以选 **ScrollView**（`deckOverviewColumn` 早已用，fittingSize 正常）。
+- 修复：
+  - `liveColumn` 的 `TrackerColumnView` 改为 `ScrollView(.vertical, showsIndicators:false) { ... }`
+    → 顶部对齐 + 空间不足时可滚动；保留 `coordinateSpace("trackerBattle")` / onPreferenceChange / drag。
+  - 新增 `lastFitPhaseKey` / `phaseFitPending`：scene/phase 变化时（TOURNAMENT→GAMEPLAY|mulligan→battle→ended）
+    给 **slot0+slot1** 做一次 `fitProbes` 内容高度测量并设 `heights[slot] = clamp(fit)`；递归 present 一帧后
+    设回 false。之后该阶段不再因内容/toggle 改高度。
+  - 选牌阶段仍每次自动 fit（手动拖过后暂不自动，切套牌/重进大厅恢复）。
+  - battle 的 fit 从 lobby 的 478 修正为完整内容高（≤ area.height−12），截断修复。
+
 
 ## 3. 关键根因复盘
 
@@ -397,8 +419,8 @@ dist/Firestone.app/Contents/MacOS/Firestone --backend-self-test
 | `Sources/FirestoneUIPrototype/ReplayCardNames.swift` | 17 个缺失英雄技能/英雄牌的中文 fallback |
 | `Sources/FirestoneUIPrototype/PrototypeStore.swift` | 启动默认 `constructed`/`decks`；`--section`/`--tab` |
 | `Sources/FirestoneUIPrototype/LiveChecks.swift` | `--live-check` 回归（含 resize / 莱恩国王 / replay） |
-| `Info.plist` | 版本号（截至本文件为 `0.3.39` / build 42） |
+| `Info.plist` | 版本号（截至本文件为 `0.3.40` / build 43） |
 
 ---
 
-*本文件由 v0.3.39 迭代结束后的会话整理并提交到 GitHub。*
+*本文件由 v0.3.40 迭代结束后的会话整理并提交到 GitHub。*
