@@ -595,7 +595,9 @@ final class LiveOverlay: ObservableObject {
                               y:area.midY + (slot == 4 ? delta : -delta) - 35,
                               width:58,height:70)
             }
-            if slot == 6 { rect = CGRect(x:area.minX+w+15,y:area.maxY-470,width:227,height:420) }
+            // Secret helper: 18pt wider on each side than its 227pt border so the
+            // hovered row's scaled highlight can overflow the border (not be clipped).
+            if slot == 6 { rect = CGRect(x:area.minX+w+15-18,y:area.maxY-470,width:227+36,height:420) }
             // Default battle layout: Counters panel sits to the left of the hero.
             if slot == 7 { rect = CGRect(x:area.minX + area.width * 0.176 - 135, y:area.minY + area.height * 0.127,width:270,height:170) }
             if slot >= 10 {
@@ -838,7 +840,10 @@ struct LiveWidget: View {
                             state:.init(secretCount:match.secretIDs().count,observations:match.observations),
                             hoveredId:$secretHover,pinnedId:$secretPin,
                             externalDetail: { id,y in model.showDetail(slot:slot,mid:y,ref:id.flatMap { model.catalog[$0] }) })
-                    }.coordinateSpace(name:"liveSecrets").simultaneousGesture(drag)
+                            .padding(.horizontal,18)
+                    }
+                    .scrollClipDisabledIfAvailable()
+                    .coordinateSpace(name:"liveSecrets").simultaneousGesture(drag)
                 }
             }
             else if slot == 2 || (slot == 1 && match.phase == .mulligan) { center }
