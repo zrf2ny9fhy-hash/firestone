@@ -86,9 +86,9 @@ final class LiveOverlay: ObservableObject {
         if changed && !MyDecksStore.shared.save(all) { syncedMyDecksSignature = "" }
     }
 
-    private let resizeGripHeight: CGFloat = 11
     private func autoTrackerHeight(slot: Int, area: CGRect) -> CGFloat {
-        if let fitting = fittingHeights[slot] { return fitting + resizeGripHeight }
+        // Exactly the measured content height so the frame bottom is flush with the last card.
+        if let fitting = fittingHeights[slot] { return fitting }
         return min(790, area.height * 0.79)
     }
     private func resolvedTrackerHeight(slot: Int, area: CGRect) -> CGFloat {
@@ -740,13 +740,12 @@ struct LiveWidget: View {
 
     /// Bottom-edge grip: drag up to lengthen, drag down to shorten this column.
     private var resizeHandle: some View {
-        ZStack {
-            Color.clear
-            Capsule().fill(TrackerColors.blue.opacity(0.55)).frame(width: 34, height: 4)
-        }
-        .frame(maxWidth: .infinity).frame(height: 11)
-        .contentShape(Rectangle())
-        .help("拖动上下调节记牌器长度")
+        // Invisible bottom-edge hit zone: no drawn grip (outer frame stays flush with the
+        // last card), but dragging this edge still lengthens/shortens the column.
+        Color.clear
+            .frame(maxWidth: .infinity).frame(height: 11)
+            .contentShape(Rectangle())
+            .help("拖动上下调节记牌器长度")
         .gesture(
             DragGesture(minimumDistance: 1, coordinateSpace: .global)
                 .onChanged { _ in
