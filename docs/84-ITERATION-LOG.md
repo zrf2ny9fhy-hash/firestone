@@ -421,6 +421,18 @@ dist/Firestone.app/Contents/MacOS/Firestone --backend-self-test
 | `Sources/FirestoneUIPrototype/LiveChecks.swift` | `--live-check` 回归（含 resize / 莱恩国王 / replay） |
 | `Info.plist` | 版本号（截至本文件为 `0.3.40` / build 43） |
 
+## 7. v0.3.40 结算阶段实机验收（2026-12-21 13:16）
+
+- 13:16:15 本局 COMPLETE，watcher 自动把 0.3.39 换成 0.3.40 后进入结算画面。
+- 结算 overlay：**250×588 @ (1254,126)**，只有 slot0；由 phase-entry auto-fit 从战斗高度重新 fit 到结算牌表高度。
+- 头部显示：**自定义 德鲁伊2 / 标准 · 钻石 5 · 1★ / 33.3% / 1/2**。
+- 下方 20 行完整牌表（0 费「激活」→ 10 费「火光之龙菲莱克」）；顶部正常，底边正好贴最后一张牌。
+- DB 对照一致：
+  - 最新 `constructed_games`：`won=true`
+  - `ladder_lobby`：`Diamond 5 1★`，`afterKey=Hearthstone_2026_12_21_07_32_05-13:08:40.9442020`
+  - `deck_mode_stats` 汇总 1 胜 / 2 负 → 33.3%（modeTotals 跨段位累计）
+- 结论：**结算阶段显示未发现问题**。
+
 ---
 
 *本文件由 v0.3.40 迭代结束后的会话整理并提交到 GitHub。*
