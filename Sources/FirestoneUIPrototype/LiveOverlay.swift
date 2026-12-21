@@ -905,7 +905,8 @@ struct LiveWidget: View {
                         .frame(width:23,height:23).background(TrackerColors.panel,in:Circle())
                         .overlay(Circle().stroke(TrackerColors.blue,lineWidth:1.5))
                         .opacity(e.entered > 0 ? 1 : 0)
-                        .position(x:geo.size.width/2+x*geo.size.height*0.13-geo.size.height*0.065,y:geo.size.height*0.485)
+                        // Board minions: top-center of the card (arrow-indicated), unlike hand cards.
+                        .position(x:geo.size.width/2 + x*geo.size.height*0.13, y:geo.size.height*0.325)
                 }
             }
         }
