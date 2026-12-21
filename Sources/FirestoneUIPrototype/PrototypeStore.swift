@@ -16,7 +16,8 @@ final class PrototypeStore: ObservableObject {
 
     init() {
         let args = CommandLine.arguments
-        var start = AppSection.profile
+        // Launch on the tracker client's Constructed › My Decks landing page.
+        var start = AppSection.constructed
         if let index = args.firstIndex(of: "--section"), args.indices.contains(index + 1),
            let parsed = AppSection(rawValue: args[index + 1]) {
             start = parsed
