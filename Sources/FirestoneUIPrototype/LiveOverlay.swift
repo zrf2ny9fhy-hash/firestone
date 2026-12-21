@@ -418,7 +418,7 @@ final class LiveOverlay: ObservableObject {
             let hasSecrets = !state.match.secretIDs().isEmpty && ["Wild","Standard"].contains(state.match.format) && state.match.me.flatMap { state.match.hero(3-$0) }?.isEmpty == false
             guard slot != 7 || !effects.player.isEmpty || !effects.opponent.isEmpty,
                   slot != 6 || hasSecrets, let area, !state.phase.isEmpty, !hidden.contains(slot),
-                  slot == 0 || battle || ((slot == 1 || slot == 2) && state.scene == "GAMEPLAY")
+                  slot == 0 || battle || (slot == 1 && state.scene == "GAMEPLAY")
                     || (slot == 3 && state.match.phase == .mulligan && state.scene == "GAMEPLAY") else {
                 panels[slot]?.orderOut(nil)
                 continue
@@ -494,7 +494,9 @@ final class LiveOverlay: ObservableObject {
         state.match.entities[25] = LiveEntity(owner:2, position:1, entered:1, zone:"HAND")
         state.match.phase = .mulligan
         present(bounds,library:library)
-        guard panels.values.filter(\.isVisible).count == 4, panels[3]?.isVisible == true else { return false }
+        // The per-card overlay (slot3) replaces the redundant Starting Hand list panel (slot2).
+        guard panels.values.filter(\.isVisible).count == 3, panels[3]?.isVisible == true,
+              panels[2]?.isVisible != true else { return false }
         state.match.phase = .battle
         present(bounds,library:library)
         guard panels.values.filter(\.isVisible).count == 6, panels[3]?.ignoresMouseEvents == true,
