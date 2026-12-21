@@ -1,13 +1,13 @@
 # Firestone v0.3.x 迭代记录
 
 > 整理日期：2026-12-21（Asia/Hong_Kong）
-> 范围：v0.3.0 → v0.3.63（重点是本轮对话驱动的 v0.3.24 → v0.3.63；竞技场 0.3.41 → 0.3.63）
+> 范围：v0.3.0 → v0.3.64（重点是本轮对话驱动的 v0.3.24 → v0.3.64；竞技场 0.3.41 → 0.3.64）
 > 仓库：<https://github.com/zrf2ny9fhy-hash/firestone>
 
 这份文档把本轮“发现问题 → 定位根因 → 修改 → 验证 → 发布”的聊天记录整理成可追溯的迭代记录。
 版本号、commit 和发布时间均来自 git tag；实机验证来自窗口几何、截图、`--live-check` 和 `--hand-audit`。
 
-## 0. 一句话结论（v0.3.63 时点）
+## 0. 一句话结论（v0.3.64 时点）
 
 - 启动记牌器客户端默认进入 **Constructed → My Decks**
 - 结算时保留套牌概览（套牌名/段位/胜率/W-L/完整牌表），并把列位置恢复为选牌阶段的位置
@@ -20,7 +20,7 @@
 - Replays 缺名的英雄技能/英雄牌有离线中文 fallback；对手牌库里的已知牌（莱恩国王）会显示
 - v0.3.41–v0.3.46 新增 **竞技场（Arena Live）**：选牌/英雄浮窗识别、本地轮次历史、套牌评分、英雄与卡牌统计/梯度、season recap；选完30张的「做好准备」界面继续显示带☆评分牌表；规格见 docs/85-ARENA-LIVE.md
 
-## 1. 全量版本总览（v0.3.0 → v0.3.63）
+## 1. 全量版本总览（v0.3.0 → v0.3.64）
 
 | 版本 | commit | 主题 |
 |---|---|---|
@@ -75,6 +75,7 @@
 | v0.3.48 | 01b7d4f | NSEvent monitor拖拽生效；顶部职业头像+中文职业名；修 NSHostingView 尺寸回弹（默认左移生效）；未变不重绘防 hover 闪 |
 | v0.3.49 | 8331bbf | Secret helper 悬停行高亮可超出边框（scrollClipDisabled + 包边留白） |
 | v0.3.50 | e62feb3 | 战斗左右 liveColumn：ScrollView scrollClipDisabled → 悬停高亮可越出边框 |
+| v0.3.64 | 821c9ce | 留牌阶段不再显示牌上方的 Pick rate/Impact marker（slot3 arena mulligan 禁用）；左 Pick rate 面板保留 |
 | v0.3.63 | d1f16f2 | 留牌左侧 Pick rate 插件高度=20N+24 内容高（不再整屏高留空白）；右列仍全高；加自测 |
 | v0.3.62 | 82aa43e | redraft 闪动：stabilized 扩展 .redraft；克苏恩 BE_013 圆形计数 0/4（CTHUN_ABILITY tags）铺满圆； |
 | v0.3.61 | 82aa43e | redraft 2x 锚点用大标题+卡名框；arena ended 隐藏 settlementColumn 只留 ArenaDeckPanel；Counters 图标 32金边； |
@@ -627,4 +628,11 @@ dist/Firestone.app/Contents/MacOS/Firestone --backend-self-test
 
 ---
 
-*本文件由 v0.3.63 的竞技场迭代后整理并提交到 GitHub。*
+### v0.3.64 · 留牌阶段去掉上方 Pick rate/Impact 小框
+- 用户：“另外检查选取起始手牌…展示起始手牌的上方有没有 pick and impacts 的叠层” → 确实有：LiveOverlay slot3 markers 用 ArenaMetricPanel(stage:.pick)（Impact/Pick rate/PR6+）画在起手牌上方。
+- 修：present 的 slot3 条件加 `&& !state.match.isArena` → arena mulligan 不显示 marker；左 Pick rate 面板(slot1)保留；构筑 mulligan 的 Kept%/Impact 不动。
+- 自测：checkArenaMulligan 加断言 `panels[3]?.isVisible != true`。live-check / arena-check / backend-self-test PASS。
+
+---
+
+*本文件由 v0.3.64 的竞技场迭代后整理并提交到 GitHub。*
