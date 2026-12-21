@@ -1,22 +1,24 @@
 # Firestone v0.3.x 迭代记录
 
 > 整理日期：2026-12-21（Asia/Hong_Kong）
-> 范围：v0.3.0 → v0.3.37（重点是本轮对话驱动的 v0.3.24 → v0.3.37）
+> 范围：v0.3.0 → v0.3.38（重点是本轮对话驱动的 v0.3.24 → v0.3.38）
 > 仓库：<https://github.com/zrf2ny9fhy-hash/firestone>
 
 这份文档把本轮“发现问题 → 定位根因 → 修改 → 验证 → 发布”的聊天记录整理成可追溯的迭代记录。
 版本号、commit 和发布时间均来自 git tag；实机验证来自窗口几何、截图、`--live-check` 和 `--hand-audit`。
 
-## 0. 一句话结论（v0.3.37 时点）
+## 0. 一句话结论（v0.3.38 时点）
 
 - 启动记牌器客户端默认进入 **Constructed → My Decks**
 - 结算时保留套牌概览（套牌名/段位/胜率/W-L/完整牌表），并把列位置恢复为选牌阶段的位置
 - 记牌器列可**拖底边手动调长/调短**；设置后长度固定（不随 zone 收起/展开或内容变化）
 - 手动拉短后若内容高于窗口，保持**顶部对齐**（不会居中裁切导致上方 header/低费牌消失）
+- **阿古斯传送门计数器**：开局第一道不算（显示 0）；之后每有一张传送门洗入牌库 +1
+- 地标（LOCATION）也有**回合数徽章**（记录它进场的回合）
 - 所有 overlay 的移动改为跟真实鼠标位置（`NSEvent.mouseLocation`）+ `setFrameOrigin`，不再延迟/重绘卡顿
 - Replays 缺名的英雄技能/英雄牌有离线中文 fallback；对手牌库里的已知牌（莱恩国王）会显示
 
-## 1. 全量版本总览（v0.3.0 → v0.3.37）
+## 1. 全量版本总览（v0.3.0 → v0.3.38）
 
 | 版本 | commit | 主题 |
 |---|---|---|
@@ -58,10 +60,11 @@
 | v0.3.35 | 5311a58 | 战斗底边 resize 改用 AppKit NSView grip（SwiftUI overlay 手势被父 simultaneouslyDrag 抢） |
 | v0.3.36 | e30000b | Deck/Hand 等 zone 收起/放开立即 reflow，不再等 0.5s poll 才改窗口高度 |
 | v0.3.37 | 0272c03 | 回退自动高度/reflow：固定手动长度；修缩高后顶部被居中裁切的 bug |
+| v0.3.38 | a04ca79 | 阿古斯传送门洗入牌库计数器（开局第一道不计）；地标 LOCATION 回合徽章 |
 
 > 注：v0.3.32 的“自动高度”只是表面发布，根因在 v0.3.33 才修掉；v0.3.34 再去掉了多余 11pt 和灰色手柄。
 
-## 2. 本轮详细迭代（v0.3.24 → v0.3.37）
+## 2. 本轮详细迭代（v0.3.24 → v0.3.38）
 
 ### v0.3.24 · 结算后不消失，显示套牌概览
 
@@ -265,6 +268,36 @@
   - `liveColumn` 改为 `VStack(spacing:0) { TrackerColumnView(...); Spacer(minLength:0) }
     .frame(maxWidth:.infinity, alignment:.top)`，确保内容超出窗口时**顶部对齐**，只裁底部。
 
+### v0.3.38 · 阿古斯传送门计数器 + 地标回合徽章
+
+**反馈 1**：“阿古斯传送门的结算插件，每有一张传送门洗入牌库加一，开局洗入牌库的不算在内，开局为0，然后加一。”
+
+- 机制：奇闻只把 **第一道阿古斯传送门 (TIME_020t2)** 放进初始牌库；之后第二道 t3 → 第三道 t4 →
+  最后一道 t5 来自前一张传送门召唤的恶魔的亡语“洗入你的牌库”。所以初始第一道不算，计数从 0 开始，
+  局内每次洗入 +1（通常 0 → 1 → 2 → 3）。
+- 日志证据（12:59:04）：`FULL_ENTITY Creating ID=162 CardID=` → `tag=ZONE value=DECK` →
+  `tag=CONTROLLER value=1` → `SHOW_ENTITY 162 CardID=TIME_020t3` → `HIDE_ENTITY` → `SHUFFLE_DECK PlayerID=1`。
+- `LiveMatch`：
+  - `argusPortalShuffles: [Int:Int]`、`pendingArgusPortalDeck: Set<Int>`、`argusPortalIDs = TIME_020t2…t5`。
+  - `ZONE→DECK` 且 `phase == .battle`：若 card 已是传送门 → +1；若 card 空 → pending id（等 SHOW 再判断）。
+  - `SHOW_ENTITY` 设 card 后，若 `e.zone == DECK` 且 pending 且 card 是传送门 → +1。开局（phase 非 battle）的
+    第一道无论在 DECK、被塞纳留斯之斧抽到（ZONE=HAND）还是 SHOW 都不计。
+  - 实机 `--hand-audit 13:00:00` 输出 `argusPortalShuffles 1=1`（12:59:04 洗入第二道后）。
+- `LiveOverlay.counterItems(player)` 在「有 TIME_020 系列实体 or 自己选牌含 TIME_020 or 计数>0」时加
+  `TrackerCounterSeed(id:"argus-portal", label:"Argus Portals", value:"\(count)", cardID:"TIME_020t2")`，
+  显示在 Counters 圆标里（开局 0 也显示；非阿古斯套牌不显示）。
+- 回归 `checkArgusPortalCounter()`：开局第一道不计；battle 的未知→ZONE DECK→SHOW TIME_020t3 →
+  1；第三道 → 2。
+
+**反馈 2**（截图）：1 耐久地标没有回合数徽章 → “地标也要计算回合数”。
+
+- 根因：`LiveMatch` 设置 `entered` 的条件是 `value == "PLAY" && e.entered == 0 && e.type == "MINION"`；
+  而 `markers` 的对手场面数组是 `cards(3-me,"PLAY").filter { $0.type == "MINION" }` → LOCATION 被排除。
+- 修复：`ZONE→PLAY` 的 entered 条件加入 `|| e.type == "LOCATION"`（并在 CARDTYPE 从后到 LOCATION 时补 entered
+  的边界）；`markers` 的 board 过滤加入 `|| $0.type == "LOCATION"`（徽章位置数组也包含地标，避免其余随从 index 偏移）。
+- 实机 `--hand-audit`：`locations 41:FIR_907/2/zoneGRAVEYARD/entered7`（地标三回合前上场，round badge 正常）。
+- 回归：`checkArgusPortalCounter()` 里同一测试加 LOCATION entered 断言。
+
 
 ## 3. 关键根因复盘
 
@@ -347,8 +380,8 @@ dist/Firestone.app/Contents/MacOS/Firestone --backend-self-test
 | `Sources/FirestoneUIPrototype/ReplayCardNames.swift` | 17 个缺失英雄技能/英雄牌的中文 fallback |
 | `Sources/FirestoneUIPrototype/PrototypeStore.swift` | 启动默认 `constructed`/`decks`；`--section`/`--tab` |
 | `Sources/FirestoneUIPrototype/LiveChecks.swift` | `--live-check` 回归（含 resize / 莱恩国王 / replay） |
-| `Info.plist` | 版本号（截至本文件为 `0.3.37` / build 40） |
+| `Info.plist` | 版本号（截至本文件为 `0.3.38` / build 41） |
 
 ---
 
-*本文件由 v0.3.37 迭代结束后的会话整理并提交到 GitHub。*
+*本文件由 v0.3.38 迭代结束后的会话整理并提交到 GitHub。*
