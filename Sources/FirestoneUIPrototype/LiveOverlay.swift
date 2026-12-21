@@ -657,12 +657,9 @@ struct LiveWidget: View {
         if own {
             title = match.displayNames[player] ?? "Player"
         } else {
-            let cls = match.classes[player].map(refClassLabel) ?? ""
-            let tag = match.displayNames[player] ?? match.accountIDs[player] ?? ""
-            if cls.isEmpty && tag.isEmpty { title = "Opponent" }
-            else if cls.isEmpty { title = tag }
-            else if tag.isEmpty { title = cls }
-            else { title = "\(cls) \(tag)" }
+            // Opponent identity row: show/copy only their Hearthstone ID (BattleTag),
+            // never the class prefix (was "Rogue 郭斯宇#5702").
+            title = match.displayNames[player] ?? "Opponent"
         }
         return TrackerColumnView(side: side, isPlayer: own,
                                  deck: own ? model.liveSummary : nil,
