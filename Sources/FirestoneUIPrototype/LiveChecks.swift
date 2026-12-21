@@ -154,15 +154,19 @@ enum LiveChecks {
         tag(21,"ZONE_POSITION","2")
         tag(21,"ZONE","HAND")
         precondition(m.opponentHand.map(\.round) == [1,2])
+        precondition(m.opponentHand.map { $0.fromMulligan == true } == [true,false])
         tag(21,"ZONE_POSITION","1")
         tag(20,"ZONE_POSITION","2")
         precondition(m.opponentHand.map(\.round) == [2,1])
+        precondition(m.opponentHand.map { $0.fromMulligan == true } == [false,true])
         tag(20,"ZONE","PLAY")
         tag(1,"TURN","8")
         tag(20,"ZONE","HAND")
         tag(20,"ZONE_POSITION","2")
         precondition(m.opponentHand.map(\.round) == [2,4])
+        precondition(m.opponentHand.map { $0.fromMulligan == true } == [false,false])
         precondition(m.opponentHandEntries.map(\.turn) == [1,3,8])
+        precondition(m.opponentHandEntries.map { $0.fromMulligan == true } == [true,false,false])
         for (id,type) in [(30,"HERO"),(31,"MINION"),(32,"HERO_POWER")] {
             tag(id,"CONTROLLER","1")
             tag(id,"CARDTYPE",type)
@@ -192,6 +196,15 @@ enum LiveChecks {
         precondition(m.attack(1) == 6)
         send("CREATE_GAME")
         precondition(m.opponentHandEntries.isEmpty && m.attack(1) == 0)
+        // Prepare-created throwaway entities (FULL_ENTITY CardID=, no CARDTYPE) must not be counted
+        // as phantom Unknown cards in Board/Other, while unknown hidden HAND cards stay counted.
+        send("FULL_ENTITY - Creating ID=88 CardID=")
+        send("tag=CONTROLLER value=2"); send("tag=ZONE value=PLAY")
+        send("TAG_CHANGE Entity=88 tag=ZONE value=GRAVEYARD")
+        precondition(m.cards(2,"PLAY").isEmpty && m.cards(2,"GRAVEYARD").isEmpty)
+        send("FULL_ENTITY - Creating ID=89 CardID=")
+        send("tag=CONTROLLER value=2"); send("tag=ZONE value=HAND")
+        precondition(m.cards(2,"HAND").count == 1)
         for size in [CGSize(width:1512,height:866),CGSize(width:1920,height:1080),CGSize(width:1024,height:768)] {
             for n in 1...12 {
                 var previous:CGFloat = 0

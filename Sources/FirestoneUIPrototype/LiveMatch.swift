@@ -89,6 +89,9 @@ struct LiveDeckLog {
 struct OpponentHandEntry: Codable, Equatable {
     let entityID: Int
     let turn: Int
+    /// True when this card was in hand at the end of the mulligan (Firestone shows "M",
+    /// not a turn number, for the starting hand). Optional keeps old LocalGame JSON decodable.
+    var fromMulligan: Bool? = nil
     var round: Int { max(1,(turn+1)/2) }
 }
 
@@ -98,6 +101,7 @@ struct LiveEntity: Equatable {
     var progress = 0, goal = 0
     var heroClass = ""
     var exhausted = false, frozen = false, cannotAttack = false
+    var enteredDuringMulligan = false
     var knownReturn = false
     var generated = false, concealed = false
     var isCard: Bool { !["GAME","PLAYER","ENCHANTMENT","HERO","HERO_POWER"].contains(type) }
@@ -151,7 +155,8 @@ struct LiveMatch {
         guard let me else { return [] }
         return entities.filter { $0.value.owner == 3-me && $0.value.zone == "HAND" }
             .sorted { ($0.value.position,$0.key) < ($1.value.position,$1.key) }
-            .map { OpponentHandEntry(entityID:$0.key, turn:$0.value.entered) }
+            .map { OpponentHandEntry(entityID:$0.key, turn:$0.value.entered,
+                                    fromMulligan: $0.value.enteredDuringMulligan ? true : nil) }
     }
 
     func attack(_ player:Int) -> Int {
@@ -355,7 +360,12 @@ struct LiveMatch {
         switch tag {
         case "ZONE":
             if value != e.zone {
-                if value == "HAND" { e.entered = max(1,turn) }
+                if value == "HAND" {
+                    e.entered = max(1,turn)
+                    // Anything already entering hand before the battle phase is starting-hand
+                    // material (including mulligan replacements); later returns reset this.
+                    e.enteredDuringMulligan = phase != .battle
+                }
                 if value == "DECK" { e.knownReturn = e.owner == me && !e.card.isEmpty && ["HAND","PLAY","GRAVEYARD"].contains(e.zone) }
                 if value == "SECRET" || e.zone == "SECRET" {
                     secretTriggered = true
@@ -397,8 +407,12 @@ struct LiveMatch {
     }
 
     func cards(_ player: Int, _ zone: String) -> [LiveEntity] {
-        entities.filter { $0.value.owner == player && $0.value.zone == zone && $0.value.isCard }
-            .sorted { ($0.value.position,$0.key) < ($1.value.position,$1.key) }.map(\.value)
+        entities.filter { $0.value.owner == player && $0.value.zone == zone && $0.value.isCard
+            // Prepare/other effects create throwaway FULL_ENTITYs with no CardID and no CARDTYPE
+            // (e.g. 坑道地卜师's 87/88/89). They are not real cards once they leave HAND/DECK,
+            // but used to be counted as a phantom Unknown card in Board/Other.
+            && (zone == "HAND" || zone == "DECK" || !($0.value.type.isEmpty && $0.value.card.isEmpty))
+        }.sorted { ($0.value.position,$0.key) < ($1.value.position,$1.key) }.map(\.value)
     }
 
     func visible(_ player: Int, _ zone: String) -> [String] {

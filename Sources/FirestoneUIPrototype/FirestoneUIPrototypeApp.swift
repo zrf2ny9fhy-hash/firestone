@@ -52,6 +52,23 @@ struct FirestoneUIPrototypeApp: App {
                 exit(0)
             } catch { print(error.localizedDescription); exit(1) }
         }
+        if let i = CommandLine.arguments.firstIndex(of:"--hand-audit") {
+            let file = i+1 < CommandLine.arguments.count ? CommandLine.arguments[i+1] : "/Applications/Hearthstone/Logs/Hearthstone_2026_12_21_07_32_05/Power.log"
+            let cutoff = i+2 < CommandLine.arguments.count ? CommandLine.arguments[i+2] : nil
+            var m = LiveMatch()
+            if let text = try? String(contentsOfFile:file,encoding:.utf8) {
+                for line in text.split(separator:"\n") {
+                    if let cutoff, line.count >= 10, line[line.index(line.startIndex,offsetBy:2)..<line.index(line.startIndex,offsetBy:10)] > cutoff { break }
+                    if line.contains("GameState.DebugPrintPower()") { m.consume(String(line)) }
+                }
+            }
+            print("turn",m.turn,"round",max(1,(m.turn+1)/2),"me",m.me ?? -1,"first",m.firstPlayer ?? -1)
+            for (i,h) in m.opponentHand.enumerated() {
+                let e = m.entities[h.entityID]
+                print(i,"eid",h.entityID,"entered",h.turn,"round",h.round,"M",h.fromMulligan == true,"pos",e?.position ?? -1,"card",e?.card ?? "", "handCount",m.opponentHand.count)
+            }
+            exit(0)
+        }
         if CommandLine.arguments.contains("--ladder-audit") {
             let f = DateFormatter(); f.dateFormat = "MM-dd HH:mm"
             for g in LocalHistory.shared.games.reversed() {
