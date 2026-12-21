@@ -1228,7 +1228,7 @@ struct TrackerGlobalEffectPanel: View {
 
     private func effectRow(_ e: TrackerGlobalEffectCardSeed, isPlayer: Bool) -> some View {
         HStack(spacing: 4) {
-            DeckbuilderTileBanner(cardID: e.cardID)
+            CardArtView(cardID: e.cardID, height: 28)
                 .frame(width: 28, height: 28).clipShape(Circle())
                 .overlay(Circle().stroke(Color(hex: 0xAEB6D2).opacity(0.75), lineWidth: 1))
             VStack(alignment: .leading, spacing: 0) {
