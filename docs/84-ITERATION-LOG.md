@@ -1,21 +1,22 @@
 # Firestone v0.3.x 迭代记录
 
 > 整理日期：2026-12-21（Asia/Hong_Kong）
-> 范围：v0.3.0 → v0.3.36（重点是本轮对话驱动的 v0.3.24 → v0.3.36）
+> 范围：v0.3.0 → v0.3.37（重点是本轮对话驱动的 v0.3.24 → v0.3.37）
 > 仓库：<https://github.com/zrf2ny9fhy-hash/firestone>
 
 这份文档把本轮“发现问题 → 定位根因 → 修改 → 验证 → 发布”的聊天记录整理成可追溯的迭代记录。
 版本号、commit 和发布时间均来自 git tag；实机验证来自窗口几何、截图、`--live-check` 和 `--hand-audit`。
 
-## 0. 一句话结论（v0.3.36 时点）
+## 0. 一句话结论（v0.3.37 时点）
 
 - 启动记牌器客户端默认进入 **Constructed → My Decks**
 - 结算时保留套牌概览（套牌名/段位/胜率/W-L/完整牌表），并把列位置恢复为选牌阶段的位置
-- 记牌器列（选牌、战斗、结算）**自动贴合最后一张牌的底边**，仍可拖底边手动调长/调短
+- 记牌器列可**拖底边手动调长/调短**；设置后长度固定（不随 zone 收起/展开或内容变化）
+- 手动拉短后若内容高于窗口，保持**顶部对齐**（不会居中裁切导致上方 header/低费牌消失）
 - 所有 overlay 的移动改为跟真实鼠标位置（`NSEvent.mouseLocation`）+ `setFrameOrigin`，不再延迟/重绘卡顿
 - Replays 缺名的英雄技能/英雄牌有离线中文 fallback；对手牌库里的已知牌（莱恩国王）会显示
 
-## 1. 全量版本总览（v0.3.0 → v0.3.34）
+## 1. 全量版本总览（v0.3.0 → v0.3.37）
 
 | 版本 | commit | 主题 |
 |---|---|---|
@@ -56,10 +57,11 @@
 | v0.3.34 | be0ed56 | 精确贴底：去掉 +11pt 与灰色手柄线；保留透明的底边拖动区 |
 | v0.3.35 | 5311a58 | 战斗底边 resize 改用 AppKit NSView grip（SwiftUI overlay 手势被父 simultaneouslyDrag 抢） |
 | v0.3.36 | e30000b | Deck/Hand 等 zone 收起/放开立即 reflow，不再等 0.5s poll 才改窗口高度 |
+| v0.3.37 | 0272c03 | 回退自动高度/reflow：固定手动长度；修缩高后顶部被居中裁切的 bug |
 
 > 注：v0.3.32 的“自动高度”只是表面发布，根因在 v0.3.33 才修掉；v0.3.34 再去掉了多余 11pt 和灰色手柄。
 
-## 2. 本轮详细迭代（v0.3.24 → v0.3.36）
+## 2. 本轮详细迭代（v0.3.24 → v0.3.37）
 
 ### v0.3.24 · 结算后不消失，显示套牌概览
 
@@ -243,6 +245,26 @@
 - 另外 `checkWindows` 增加 `container.hitTest(底部5pt) is TrackerResizeGripView` 断言，
   确保 AppKit 底部 resize 命中区在窗口里真的可 hit。
 
+> 注：0.3.32–0.3.36 的“自动内容高度 + delta + 立即 reflow”在 v0.3.37 已按用户要求撤销。
+
+### v0.3.37 · 回到固定长度；拉短后保留顶部
+
+**反馈**：“上拉之后上边也不见了”“这个改回之前的长度不变吧”。
+
+- 根因 1：v0.3.36 的 immediate reflow 使收起/展开 zone 会立刻改窗口高度（auto+delta），
+  不是用户想要的“长度不变”。
+- 根因 2：`liveColumn` 用 `.frame(maxHeight: .infinity, alignment: .top)` 包裹 `TrackerColumnView`；
+  当手动拉短后的窗口高度小于内容高度时，SwiftUI 把溢出的 child **居中裁切** →
+  截图右侧从 `布洛克斯加的奋战`（2 费）开始，顶部 header 和 0/1 费牌都不见了（左列内容正好≤窗口所以正常）。
+- 修正：
+  - **回退 auto-fit/delta/reflow**：`heights[slot]` 改回绝对高度；`resolvedTrackerHeight` 直接
+    `heights[slot] ?? min(790, area.height*0.79)`，clamp 120…area.height−12；设置后长度固定，
+    zone 收起/展开、内容变化不再改窗口高度。删除 `fittingHeights / fitProbes / reflowingHeights /
+    trackerReflowRequest` 及其调用。
+  - 保留 v0.3.35 的 AppKit 底部拖拽（手动调长/短仍工作）。
+  - `liveColumn` 改为 `VStack(spacing:0) { TrackerColumnView(...); Spacer(minLength:0) }
+    .frame(maxWidth:.infinity, alignment:.top)`，确保内容超出窗口时**顶部对齐**，只裁底部。
+
 
 ## 3. 关键根因复盘
 
@@ -325,8 +347,8 @@ dist/Firestone.app/Contents/MacOS/Firestone --backend-self-test
 | `Sources/FirestoneUIPrototype/ReplayCardNames.swift` | 17 个缺失英雄技能/英雄牌的中文 fallback |
 | `Sources/FirestoneUIPrototype/PrototypeStore.swift` | 启动默认 `constructed`/`decks`；`--section`/`--tab` |
 | `Sources/FirestoneUIPrototype/LiveChecks.swift` | `--live-check` 回归（含 resize / 莱恩国王 / replay） |
-| `Info.plist` | 版本号（截至本文件为 `0.3.36` / build 39） |
+| `Info.plist` | 版本号（截至本文件为 `0.3.37` / build 40） |
 
 ---
 
-*本文件由 v0.3.36 迭代结束后的会话整理并提交到 GitHub。*
+*本文件由 v0.3.37 迭代结束后的会话整理并提交到 GitHub。*
