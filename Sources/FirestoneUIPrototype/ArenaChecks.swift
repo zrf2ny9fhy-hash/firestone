@@ -198,6 +198,17 @@ enum ArenaChecks {
         let valid = ArenaStore(root:prior)
         precondition(valid.book.redrafting && valid.current?.first == "B")
         print("PASS legendary group: isolated from loss redraft, previous flag repaired, first pick retained")
+        var pending = valid.book
+        pending.choices = ["A","B","C"]
+        let rewards = ArenaVision.Line(text:"最佳奖励",box:CGRect(x:0.4,y:0.36,width:0.2,height:0.05))
+        let fraction = ArenaVision.Line(text:"2/5",box:CGRect(x:0.4,y:0.15,width:0.1,height:0.03))
+        let lobby = empty.classify([rewards,fraction],aspect:1.77)
+        precondition(lobby.stage == .idle && lobby.metricLayer(for:pending) == nil)
+        precondition(ArenaScan().metricLayer(for:pending) == nil)
+        precondition(initial.metricLayer(for:pending)?.stage == .legendary)
+        let nextOffer = empty.classify([fraction],aspect:1.77)
+        precondition(nextOffer.metricLayer(for:pending)?.stage == .redraft)
+        print("PASS Arena rewards and unknown screens hide metrics with cached choices, draft restores them")
         let title = ArenaVision.Line(text:"Choose a Hero",box:CGRect(x:0.31,y:0.15,width:0.20,height:0.03))
         let ribbons = ["Demon Hunter","Unknown","Death Knight"].enumerated().map { offset,name in
             ArenaVision.Line(text:name,box:CGRect(x:0.20+Double(offset)*0.16,y:0.44,width:0.1,height:0.02))
@@ -220,6 +231,11 @@ enum ArenaChecks {
             guard let cg = NSImage(contentsOfFile:path)?.cgImage(forProposedRect:nil,context:nil,hints:nil) else { throw CocoaError(.fileReadCorruptFile) }
             let scan = vision.read(cg)
             print("stage",scan.stage,"progress",scan.progress ?? -1,"candidates",scan.ids.map { $0 ?? "–" },"positions",scan.anchors)
+            if idx == 8 {
+                precondition(scan.stage == .idle && scan.metricLayer(for:pending) == nil)
+                continue
+            }
+            if paths.count >= 4 { precondition((scan.metricLayer(for:pending) != nil) == (idx != 3)) }
             if idx == 6 || idx == 7 {
                 precondition(scan.stage == .legendary && scan.ids == ["BE_055","BE_557","BE_013"])
                 let xs = [792.0,1245,1690]

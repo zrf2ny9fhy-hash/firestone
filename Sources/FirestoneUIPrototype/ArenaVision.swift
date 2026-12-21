@@ -179,6 +179,8 @@ struct ArenaVision {
         func find(_ keys:[String]) -> Line? {
             top.first { line in keys.contains { line.name.contains($0) } }
         }
+        // Ignore progress fractions and other background labels on rewards.
+        if find(["最佳奖励","最佳獎勵","bestrewards","toprewards"]) != nil { return result }
         if let h = find(["选择英雄","选择一位英雄","选择你的英雄","选择一个英雄","chooseahero","chooseyourhero","choosehero","pickahero"]) {
             return heroScan(h,lines:lines,aspect:aspect)
         }

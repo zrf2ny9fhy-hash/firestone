@@ -1,6 +1,20 @@
 import SwiftUI
 import AppKit
 
+extension ArenaScan {
+    // Draft logs survive navigation to rewards and the lobby. Only a visible
+    // offer can supply positions for the metrics, even if choices are cached.
+    func metricLayer(for book: DraftBook) -> ArenaScan? {
+        guard stage != .idle, stage != .discard, !anchors.isEmpty,
+              anchors.count == ids.count else { return nil }
+        var layer = self
+        if stage == .pick && (book.redrafting || book.awaitingRedraft) {
+            layer.stage = .redraft
+        }
+        return layer
+    }
+}
+
 @MainActor
 final class ArenaOverlay {
     private var panels = [Int:NSPanel]()
@@ -73,29 +87,18 @@ final class ArenaOverlay {
         var stage = scan.stage
         let book = store.book
         let run = store.current ?? DraftRun(id:"",season:book.season)
-        // An authoritative snapshot or an explicit prompt wins over the loss count.
         if stage == .idle && book.editing { stage = .discard }
-        if stage == .pick && (book.redrafting || book.awaitingRedraft) { stage = .redraft }
-        let hasOffer = !run.hero.isEmpty && run.cards.count < 30 && !run.finished
-        if stage == .idle && (hasOffer || book.choices.count == 3 || (book.redrafting && book.replacements.count < 5 && run.cards.count >= 30)) {
-            stage = book.redrafting ? .redraft : .pick
-        }
-        let visible = stage != .idle || (!run.cards.isEmpty && run.cards.count < 30 && !run.finished)
+        // The recap and deck may remain visible outside the choice screen.
+        let drafting = !run.finished && run.cards.count < 30 && (!run.hero.isEmpty || !run.cards.isEmpty)
+        let visible = stage != .idle || drafting || book.choices.count == 3 ||
+            (book.redrafting && book.replacements.count < 5 && run.cards.count >= 30)
         guard visible else { panels.values.forEach { $0.orderOut(nil) }; return }
         let fullscreen = NSScreen.screens.contains { area.contains($0.frame.insetBy(dx:1,dy:1)) }
         let height = area.height - (fullscreen ? 0 : 28)
         let top = area.minY+height-9
         let editing = stage == .discard
         let package = stage == .package
-        if stage == .hero || stage == .legendary || stage == .pick || stage == .redraft || package {
-            var layer = scan
-            if layer.stage == .idle {
-                layer.stage = stage
-                layer.spacing = height*0.267/area.width
-                layer.anchors = [-1.0,0.0,1.0].map { CGPoint(x:0.5+($0*0.267-0.135)*height/area.width,y:0.69) }
-                layer.ids = [nil,nil,nil]
-            }
-            layer.stage = stage
+        if let layer = scan.metricLayer(for: book) {
             show(0,frame:area,pass:true,view:ArenaMetricLayer(scan:layer,stats:store.stats,run:run,choices:book.choices))
         } else { panels[0]?.orderOut(nil) }
         // At 2x backing scale the supplied panels are 303px, 311px and 481px wide.
