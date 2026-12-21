@@ -574,7 +574,7 @@ final class LiveOverlay: ObservableObject {
             guard slot != 7 || !effects.player.isEmpty || !effects.opponent.isEmpty,
                   slot != 6 || hasSecrets, let area, !state.phase.isEmpty, !hidden.contains(slot),
                   slot == 0 || battle || (slot == 1 && mulligan)
-                    || (slot == 3 && mulligan) else {
+                    || (slot == 3 && mulligan && !state.match.isArena) else {
                 panels[slot]?.orderOut(nil)
                 continue
             }
@@ -786,6 +786,8 @@ final class LiveOverlay: ObservableObject {
         guard let p0 = panels[0], let p1 = panels[1] else { return false }
         guard abs(p1.frame.height - want) < 1.5 else { print("arena mulligan left height",p1.frame.height,"want",want,"n",n); return false }
         guard abs(p0.frame.height - (bounds.height - 12)) < 1.5 else { print("arena mulligan right height",p0.frame.height); return false }
+        // No per-card Pick rate/Impact marker overlay above the arena starting-hand cards.
+        guard panels[3]?.isVisible != true else { print("arena mulligan slot3 marker still visible"); return false }
         return true
     }
 }
