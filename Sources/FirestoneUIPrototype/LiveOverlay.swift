@@ -969,7 +969,12 @@ struct LiveWidget: View {
                     let n = ordered.count
                     if n > 0 {
                         let h = geo.size.height
-                        let left = h * 0.23, total = h * 0.945
+                        let total = h * 0.945
+                        // The HS starting cards are centered on screen (measured: 492/738/1039pt
+                        // on 1512x894 with avg centre 756 = width/2). Firestone's old fixed
+                        // left=23vh was ~128pt too far left in this window; center the same
+                        // 94.5vh-wide 3/4-column band instead.
+                        let left = (geo.size.width - total) / 2
                         let col = total / CGFloat(n)
                         let boxWidth = min(166, max(90, col - 16))
                         let centerY = h * 0.22 + h * 0.08 - 17
