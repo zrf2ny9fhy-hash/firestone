@@ -907,6 +907,12 @@ struct LiveWidget: View {
 
     @ViewBuilder private var column: some View {
         if lobby, let deck = model.selected { lobbyColumn(deck) }
+        else if match.phase == .ended, match.isArena,
+                let run = ArenaStore.shared.current, !run.finished, run.cards.count >= 30 {
+            // Arena已由 ArenaOverlay 的 ArenaDeckPanel（战士 ☆–）显示牌表；
+            // 这里再画 settlementColumn（带胜率的 deckOverview）会先后出现两个记牌器。
+            EmptyView()
+        }
         else if match.phase == .ended, let deck = model.selected { settlementColumn(deck) }
         else if !lobby, let player { liveColumn(player) }
         else { legacyColumn }

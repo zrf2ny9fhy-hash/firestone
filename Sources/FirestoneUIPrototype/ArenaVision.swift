@@ -51,6 +51,12 @@ struct ArenaVision {
             let suffix = names.lazy.filter { $0.key.hasSuffix(stripped) }.prefix(2).map(\.value)
             if suffix.count == 1 { return suffix.first }
         }
+        if stripped.count >= 4 {
+            let fuzzy = names.lazy.filter { k,_ in
+                k.count == stripped.count && zip(k,stripped).filter { $0 != $1 }.count == 1
+            }.prefix(2).map(\.value)
+            if fuzzy.count == 1 { return fuzzy.first }   // 蒸汔守卫 → 蒸汽守卫 TTN_468
+        }
         guard key.count >= 9 else { return nil }
         let matches = names.lazy.filter { k,_ in
             k.count == key.count && zip(k,key).filter { $0 != $1 }.count == 1
@@ -219,11 +225,29 @@ struct ArenaVision {
         if let h = find(["传说团队","傳說團隊","legendarygroup","legendaryteam","legendarypackage"]) {
             return legendaryScan(h,lines:lines,aspect:aspect)
         }
-        let redraft = find(["draftanewcard","补选","重新选牌","选取新卡牌","选择新卡牌","选择一张新","选择新的卡牌"])
-            ?? top.first { $0.text.contains("/5") && $0.box.midY < 0.36 }
-        guard let h = redraft ?? find(["chooseacard","挑选一张牌","选择一张卡牌","选择一张牌","选择卡牌","选择一张卡","挑选卡牌","选取一张牌","为你的套牌选择","为你的套牌选取"]) else { return result }
+        let redraftKeys = ["draftanewcard","补选","重新选牌","选取新卡牌","选择新卡牌","选择一张新","选择新的卡牌"]
+        let redraftLines = top.filter { l in
+            redraftKeys.contains { l.name.contains($0) } || l.text.contains("/5")
+        }
+        // The small top strip "选择新卡牌" and the big heading both match the dictionary.
+        // Picking whichever came first made the geometry depend on OCR order: the small
+        // strip gave a tiny gap → no card-name candidates → anchors fell back to 0.30
+        // (on top of the card). Prefer the largest heading (fallback: longest text).
+        let redraft = redraftLines.max { a,b in
+            if a.name.count != b.name.count { return a.name.count < b.name.count }
+            return a.box.height < b.box.height
+        }
+        let pickHeading = find(["chooseacard","挑选一张牌","选择一张卡牌","选择一张牌","选择卡牌","选择一张卡","挑选卡牌","选取一张牌","为你的套牌选择","为你的套牌选取"])
+        guard let h = redraft ?? pickHeading else { return result }
         result.stage = redraft == nil ? .pick : .redraft
-        if let slash = h.text.firstIndex(of:"/") { result.progress = h.text[..<slash].last(where:\.isNumber)?.wholeNumberValue }
+        if redraft != nil {
+            if let slashLine = redraftLines.first(where: { $0.text.contains("/") }),
+               let slash = slashLine.text.firstIndex(of:"/") {
+                result.progress = slashLine.text[..<slash].last(where:\.isNumber)?.wholeNumberValue
+            }
+        } else if let slash = h.text.firstIndex(of:"/") {
+            result.progress = h.text[..<slash].last(where:\.isNumber)?.wholeNumberValue
+        }
         let b = h.box
         result.heading = CGPoint(x:b.midX,y:b.midY)
         let english = h.name.first?.isASCII == true
@@ -232,20 +256,37 @@ struct ArenaVision {
         let y = min(0.94,b.midY+gap*aspect*(redraft == nil ? 1.60 : 1.595))
         for i in -1...1 {
             let x = b.midX + CGFloat(i)*gap - (redraft == nil ? 0 : gap*0.06)
+            // The big redraft heading's x only approximates card centres (the OCR box is
+            // offset by the trailing "（1/5）"); allow a wider x window for redraft.
+            let xTol = gap * (redraft == nil ? 0.30 : 0.70)
             let candidates = lines.filter {
                 let offset = ($0.box.midY-b.midY)/(gap*aspect)
-                return abs($0.box.midX-x) < gap*0.30 && offset > 0.51 && offset < 1.28 && $0.name.count >= 2
-            }.sorted { abs(($0.box.midY-b.midY)/(gap*aspect)-0.83) < abs(($1.box.midY-b.midY)/(gap*aspect)-0.83) }
-            result.ids.append(candidates.lazy.compactMap { lookup($0.name) }.first)
-            var ay = y
-            if redraft != nil {
-                // The title-height estimate put the redraft metric panels on top of the
-                // card artwork. Anchor them just below the card instead: the card-name
-                // text box is a fixed landmark on the card face.
-                let chosen = candidates.first { lookup($0.name) != nil } ?? candidates.first
-                if let box = chosen?.box { ay = min(0.94, box.midY + gap*aspect*0.62) }
+                return abs($0.box.midX-x) < xTol && offset > 0.51 && offset < 1.28 && $0.name.count >= 2
+            }.sorted { u,v in
+                func score(_ l: ArenaVision.Line) -> CGFloat {
+                    let offset = (l.box.midY-b.midY)/(gap*aspect)
+                    return abs(l.box.midX-x)/xTol + abs(offset-0.83)
+                }
+                return score(u) < score(v)
             }
-            result.anchors.append(CGPoint(x:x,y:ay))
+            if redraft != nil {
+                // score order is best; skip stale metric label candidates (pickrate/PR6+/
+                // impact) that the wider x window can also catch.
+                let chosen = candidates.first { l in
+                    let n = l.name
+                    return !n.contains("rate") && !n.contains("impact") && !n.hasPrefix("pr")
+                } ?? candidates.first
+                if let best = chosen {
+                    result.ids.append(lookup(best.name))
+                    result.anchors.append(CGPoint(x:best.box.midX, y:min(0.94,best.box.midY+gap*aspect*0.78)))
+                } else {
+                    result.ids.append(nil)
+                    result.anchors.append(CGPoint(x:x,y:y))
+                }
+            } else {
+                result.ids.append(candidates.lazy.compactMap { lookup($0.name) }.first)
+                result.anchors.append(CGPoint(x:x,y:y))
+            }
         }
         if redraft != nil {
             let ys = result.anchors.map(\.y).sorted()
