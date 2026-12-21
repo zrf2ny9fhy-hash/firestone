@@ -1,13 +1,13 @@
 # Firestone v0.3.x 迭代记录
 
 > 整理日期：2026-12-21（Asia/Hong_Kong）
-> 范围：v0.3.0 → v0.3.45（重点是本轮对话驱动的 v0.3.24 → v0.3.45；竞技场 0.3.41 → 0.3.45）
+> 范围：v0.3.0 → v0.3.46（重点是本轮对话驱动的 v0.3.24 → v0.3.46；竞技场 0.3.41 → 0.3.46）
 > 仓库：<https://github.com/zrf2ny9fhy-hash/firestone>
 
 这份文档把本轮“发现问题 → 定位根因 → 修改 → 验证 → 发布”的聊天记录整理成可追溯的迭代记录。
 版本号、commit 和发布时间均来自 git tag；实机验证来自窗口几何、截图、`--live-check` 和 `--hand-audit`。
 
-## 0. 一句话结论（v0.3.45 时点）
+## 0. 一句话结论（v0.3.46 时点）
 
 - 启动记牌器客户端默认进入 **Constructed → My Decks**
 - 结算时保留套牌概览（套牌名/段位/胜率/W-L/完整牌表），并把列位置恢复为选牌阶段的位置
@@ -18,9 +18,9 @@
 - 地标（LOCATION）也有**回合数徽章**（记录它进场的回合）
 - 所有 overlay 的移动改为跟真实鼠标位置（`NSEvent.mouseLocation`）+ `setFrameOrigin`，不再延迟/重绘卡顿
 - Replays 缺名的英雄技能/英雄牌有离线中文 fallback；对手牌库里的已知牌（莱恩国王）会显示
-- v0.3.41–v0.3.45 新增 **竞技场（Arena Live）**：选牌/英雄浮窗识别、本地轮次历史、套牌评分、英雄与卡牌统计/梯度、season recap；规格见 docs/85-ARENA-LIVE.md
+- v0.3.41–v0.3.46 新增 **竞技场（Arena Live）**：选牌/英雄浮窗识别、本地轮次历史、套牌评分、英雄与卡牌统计/梯度、season recap；选完30张的「做好准备」界面继续显示带☆评分牌表；规格见 docs/85-ARENA-LIVE.md
 
-## 1. 全量版本总览（v0.3.0 → v0.3.45）
+## 1. 全量版本总览（v0.3.0 → v0.3.46）
 
 | 版本 | commit | 主题 |
 |---|---|---|
@@ -70,6 +70,7 @@
 | v0.3.43 | e7adacb | 传说团队居中（橙色宝石校准）、首选与补选区分/纠错 |
 | v0.3.44 | c9f0336 | 奖励页隐藏选牌数据；等待识别出位置再显示，不再预画占位 |
 | v0.3.45 | e2ff857 | 缺帧稳定性（复查/沿用位置）、奖励页立即隐藏、无变化跳过重绘 |
+| v0.3.46 | 4334791 | 选好30张套牌后（竞技场「做好准备」界面）继续显示带☆评分的 ArenaDeckPanel |
 
 > 注：v0.3.32 的“自动高度”只是表面发布，根因在 v0.3.33 才修掉；v0.3.34 再去掉了多余 11pt 和灰色手柄。
 
@@ -475,6 +476,16 @@ dist/Firestone.app/Contents/MacOS/Firestone --backend-self-test
 - 传说团队首次识别缺牌名时再读一次；已显示数据条时偶发空帧先复查一次；同一组牌小幅定位波动沿用原位置。
 - 识别到奖励页立即隐藏数据条；内容与位置都未变化时跳过视图更新，避免闪动/冗余重绘。
 
+### v0.3.46 · 选好套牌后仍显示带评分的竞技场记牌器
+- 反馈：“选好套牌这个阶段应该也能显示记牌器才对，沿用选牌阶段带评分的记牌器。”
+- 根因：选完30张后仍处于 DRAFT 场景、`state.drafting=true`（area 已传入），但 `ArenaOverlay.display` 的
+  `visible` 里 `drafting = cards.count < 30` 已为 false，`choices` 又空 → 隐藏所有面板。
+- 修复：加 `readyAfterDraft = stage == .idle && !book.redrafting && !run.finished && cards.count >= 30` →
+  该状态 visible。只显示右侧 `ArenaDeckPanel`（与选牌阶段同组件，顶部 ☆ 分数 + 牌表）；该状态隐藏 Season Recap。
+  开始对局时 `state.drafting=false` → area nil → hide；轮次 finished 后不显示。
+- 实机：0.3.46 安装后「做好准备 0-0」界面右侧已出现 30 张牌表 + `☆ –`（本地 score 无可用输入时为 –，与选牌阶段一致）。
+- 回归：`--arena-check`、`--live-check`、`--backend-self-test` 全通过。
+
 ---
 
-*本文件由 v0.3.45 的竞技场迭代后整理并提交到 GitHub。*
+*本文件由 v0.3.46 的竞技场迭代后整理并提交到 GitHub。*
