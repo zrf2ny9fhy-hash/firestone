@@ -969,11 +969,11 @@ struct LiveWidget: View {
                     let n = ordered.count
                     if n > 0 {
                         let h = geo.size.height
-                        let total = h * 0.945
-                        // The HS starting cards are centered on screen (measured: 492/738/1039pt
-                        // on 1512x894 with avg centre 756 = width/2). Firestone's old fixed
-                        // left=23vh was ~128pt too far left in this window; center the same
-                        // 94.5vh-wide 3/4-column band instead.
+                        // Arrow-measured 3-card centres: 487 / 755 / 1027pt on 1512x894
+                        // (centred at 756 = width/2, column pitch 270pt = 0.302h).
+                        // So for 3 cards the band is 3*.302h = .907h, not Firestone's
+                        // .945h (which is still right for a 4-card hand).
+                        let total = h * (n == 3 ? 0.907 : 0.945)
                         let left = (geo.size.width - total) / 2
                         let col = total / CGFloat(n)
                         let boxWidth = min(166, max(90, col - 16))

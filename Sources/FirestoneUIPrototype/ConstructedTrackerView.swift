@@ -915,13 +915,13 @@ struct TrackerColumnView: View {
             HStack(spacing: 4) {
                 Text(topName).font(FSFont.ui(12, weight: .semibold)).foregroundStyle(TrackerColors.blue)
                     .lineLimit(1).minimumScaleFactor(0.75)
+                Spacer(minLength: 0)
                 Button {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(topName, forType: .string)
                 } label: {
                     Image(systemName: "doc.on.doc").font(.system(size: 11, weight: .semibold)).foregroundStyle(TrackerColors.blue)
                 }.buttonStyle(.plain)
-                Spacer(minLength: 0)
             }
             .padding(.horizontal, 5).frame(maxWidth: .infinity, alignment: .leading)
             .frame(height: 27)
