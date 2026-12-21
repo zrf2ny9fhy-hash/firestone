@@ -46,6 +46,14 @@ final class ArenaOverlay {
     private var closed = false
     private var key = ""
     private var locked = false
+    /// Right-side scored deck tracker: user drag offset from its default position.
+    /// Shared across the draft -> ready -> back-to-draft screens of the same run.
+    private var deckOffset = CGSize.zero
+    private var deckDragStartOffset = CGSize.zero
+    private var deckDragMouseStart: CGPoint?
+    private var deckIdentity = ""
+    private var lastArea: CGRect?
+    private var lastCatalog: [String:RefCard] = [:]
     private var store:ArenaStore { .shared }
 
     func invalidate() { scanner = nil; key = "" }
@@ -61,6 +69,7 @@ final class ArenaOverlay {
         store.reload()
         self.locked = locked
         let identity = state.session+"|"+(store.current?.id ?? "")
+        if deckIdentity != identity { deckIdentity = identity; deckOffset = .zero }
         if key != identity {
             hide()
             key = identity
@@ -116,7 +125,36 @@ final class ArenaOverlay {
             panel.orderFrontRegardless()
         }
     }
+    private func deckTop(_ area:CGRect) -> CGFloat {
+        let fullscreen = NSScreen.screens.contains { area.contains($0.frame.insetBy(dx:1,dy:1)) }
+        let height = area.height - (fullscreen ? 0 : 28)
+        return area.minY + height - 9
+    }
+    private func deckFrame(area:CGRect,w:CGFloat,h:CGFloat) -> CGRect {
+        // Default sits 40pt left of the previous flush-right position; drag offset adds on top.
+        let baseX = area.maxX - w - 9 - 40, baseY = deckTop(area) - h
+        let loX = area.minX + 4, hiX = max(loX, area.maxX - w - 4)
+        let loY = area.minY + 4, hiY = max(loY, area.maxY - h - 4)
+        let x = min(max(loX, baseX + deckOffset.width), hiX)
+        let y = min(max(loY, baseY + deckOffset.height), hiY)
+        return CGRect(x:x,y:y,width:w,height:h)
+    }
+    private func beginDeckDrag() {
+        deckDragStartOffset = deckOffset
+        deckDragMouseStart = NSEvent.mouseLocation
+    }
+    private func moveDeckDrag() {
+        guard let start = deckDragMouseStart else { return }
+        let m = NSEvent.mouseLocation
+        deckOffset = CGSize(width: deckDragStartOffset.width + m.x - start.x,
+                            height: deckDragStartOffset.height + m.y - start.y)
+        guard let area = lastArea, let p = panels[2] else { return }
+        let f = deckFrame(area:area,w:p.frame.width,h:p.frame.height)
+        if p.frame != f { p.setFrame(f,display:true) }
+    }
+    private func endDeckDrag() { deckDragMouseStart = nil }
     private func display(_ area:CGRect,catalog:[String:RefCard]) {
+        lastArea = area; lastCatalog = catalog
         var stage = scan.stage
         let book = store.book
         let run = store.current ?? DraftRun(id:"",season:book.season)
@@ -154,9 +192,12 @@ final class ArenaOverlay {
         if stage != .hero && !package && (editing || !run.cards.isEmpty) {
             let w:CGFloat = (editing ? 300 : 196)*scale
             let h = min(height-18,(CGFloat(max(1,run.counts.count))*(editing ? 20 : 22)+46)*scale)
-            let view = ArenaDeckPanel(run:run,stats:store.stats,catalog:catalog,discard:editing)
+            let view = ArenaDeckPanel(run:run,stats:store.stats,catalog:catalog,discard:editing,
+                                      onDragStart: { [weak self] in self?.beginDeckDrag() },
+                                      onDragMove: { [weak self] in self?.moveDeckDrag() },
+                                      onDragEnd: { [weak self] in self?.endDeckDrag() })
                 .frame(width:w/scale,height:h/scale).scaleEffect(scale)
-            show(2,frame:CGRect(x:area.maxX-w-9,y:top-h,width:w,height:h),view:view)
+            show(2,frame:deckFrame(area:area,w:w,h:h),view:view)
         } else { panels[2]?.orderOut(nil) }
     }
 }

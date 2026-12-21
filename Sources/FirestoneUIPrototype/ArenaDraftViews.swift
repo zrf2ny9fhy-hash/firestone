@@ -99,8 +99,14 @@ struct ArenaDeckPanel:View {
     let stats:ArenaStatsFile
     let catalog:[String:RefCard]
     let discard:Bool
+    // Drag-to-move hooks (Arena overlay passes window-moving closures; mulligan's
+    // discard panel leaves the defaults so it stays in place).
+    var onDragStart: () -> Void = {}
+    var onDragMove: () -> Void = {}
+    var onDragEnd: () -> Void = {}
     @State private var sort = 2
     @State private var ascending = false
+    @State private var dragActive = false
     private var ids:[String] {
         let counts = run.counts
         let column = discard ? sort : 1
@@ -162,6 +168,20 @@ struct ArenaDeckPanel:View {
             }.font(FSFont.ui(11)).frame(width:geo.size.width,height:geo.size.height,alignment:.top)
                 .background(Color(hex:discard ? 0x08081D : 0x10101F))
         }
+        .contentShape(Rectangle())
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 3, coordinateSpace: .global)
+                .onChanged { _ in
+                    guard !discard else { return }
+                    if !dragActive { dragActive = true; onDragStart() }
+                    onDragMove()
+                }
+                .onEnded { _ in
+                    guard dragActive else { return }
+                    dragActive = false
+                    onDragEnd()
+                }
+        )
     }
 }
 
