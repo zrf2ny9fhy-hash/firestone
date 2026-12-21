@@ -274,6 +274,31 @@ enum LiveChecks {
         print("PASS: deck counts survive 黑暗贿赂 control transfer and generated portal")
     }
 
+    static func checkHiddenKingLlaneInDeck() {
+        var m = LiveMatch()
+        func send(_ s: String) { m.consume("D 00:00:00.0000000 GameState.DebugPrintPower() - " + s) }
+        send("CREATE_GAME")
+        m.me = 1; m.format = "Standard"
+        let deck = LiveDeck(name: "llane test", code: "test", cards: ["A": 2], format: "Standard")
+        for id in [10, 11] {
+            send("FULL_ENTITY - Creating ID=\(id) CardID=A")
+            send("tag=CONTROLLER value=1"); send("tag=CARDTYPE value=MINION"); send("tag=ZONE value=DECK")
+        }
+        // Keep one truly unknown hidden deck card so remaining() must use its fallback path.
+        send("FULL_ENTITY - Creating ID=77 CardID=")
+        send("tag=CONTROLLER value=1"); send("tag=ZONE value=DECK")
+        // The opponent's known TIME_875t starts a trigger that creates an empty-CardID card in our deck.
+        send("FULL_ENTITY - Creating ID=59 CardID=TIME_875t")
+        send("tag=CONTROLLER value=2"); send("tag=CARDTYPE value=MINION"); send("tag=ZONE value=DECK")
+        send("BLOCK_START BlockType=TRIGGER Entity=[entityName=莱恩国王 id=59 zone=DECK zonePos=0 cardId=TIME_875t player=2] EffectIndex=0")
+        send("FULL_ENTITY - Creating ID=74 CardID=")
+        send("tag=ZONE value=DECK"); send("tag=CONTROLLER value=1"); send("tag=ENTITY_ID value=74")
+        send("SHUFFLE_DECK PlayerID=1"); send("BLOCK_END")
+        let rem = m.remaining(deck)
+        precondition(rem == ["A": 2, "TIME_875t": 1], "hidden 莱恩国王 copy must merge into known deck instead of Unknown")
+        print("PASS: hidden 莱恩国王 shuffled into my deck is attributed from the trigger source")
+    }
+
     static func checkLadderInference() {
         func r(_ rank:String,_ stars:Int?) -> LadderReading { .init(format:"Standard",rank:rank,stars:stars) }
         func p(_ rank:String,_ stars:Int?,_ won:Bool,_ streak:Int=0) -> LadderReading? {
@@ -326,6 +351,7 @@ enum LiveChecks {
         checkTimerProgress()
         checkCounterAttribution()
         checkDeckCountAfterControlChange()
+        checkHiddenKingLlaneInDeck()
         checkLadderInference()
         precondition(LiveDeck.ids.count > 1000 && LiveOverlay.related.count > 1000)
         var match = LiveMatch()

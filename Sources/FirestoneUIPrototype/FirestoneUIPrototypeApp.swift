@@ -82,6 +82,7 @@ struct FirestoneUIPrototypeApp: App {
                 print("counts", counts.filter { $0.value > 0 }.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator:" "))
                 let used = m.entities.values.filter { $0.owner == me && ["HAND","PLAY","SECRET","GRAVEYARD","REMOVEDFROMGAME","SETASIDE"].contains($0.zone) }
                 print("usedEntities", used.count, "noOriginal", used.filter { $0.original.isEmpty }.count, "generated", used.filter{$0.generated}.count)
+                print("usedDetails", used.filter { !$0.generated }.map { "\($0.card)/\($0.original)/\($0.zone)/\($0.type)" }.joined(separator:" | "))
                 print("wasMine", used.filter{$0.wasMine}.count, "ownerNeMe", used.filter{$0.owner == me}.count)
                 let allUsed = m.entities.values.filter { ["HAND","PLAY","SECRET","GRAVEYARD","REMOVEDFROMGAME","SETASIDE"].contains($0.zone) && !$0.generated && $0.isCard && !$0.original.isEmpty }
                 print("onlyWasMine", allUsed.filter{$0.wasMine && $0.owner != me}.map { "\($0.card)/\($0.original)/\($0.zone)/\($0.type)/gen\($0.generated)" }.joined(separator:" | "))

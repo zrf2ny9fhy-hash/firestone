@@ -144,6 +144,7 @@ struct LiveMatch {
     var activePlayer: Int? { firstPlayer.map { turn % 2 == 1 ? $0 : 3-$0 } }
     private var blockDepth = 0
     private var playID: Int?
+    private var blockSourceCard: String?
     private var secretsAtPlay = Set<Int>()
     private var secretTriggered = false
     var observations = [String]()
@@ -270,6 +271,15 @@ struct LiveMatch {
         guard serial > 0, phase != .ended || s.contains("tag=PLAYSTATE ") else { return }
         if !s.hasPrefix("tag=") { focus = nil }
         if s.hasPrefix("BLOCK_START") {
+            if blockDepth == 0 {
+                // The block header's cardId= can be empty before the entity is revealed, so
+                // prefer the already-known card on the block source entity (GameState stream).
+                blockSourceCard = entity(s).flatMap { entities[$0]?.card }.flatMap { $0.isEmpty ? nil : $0 }
+                if blockSourceCard == nil, let r = s.range(of: "cardId=") {
+                    let card = String(s[r.upperBound...].prefix { $0 != " " && $0 != "]" })
+                    if !card.isEmpty { blockSourceCard = card }
+                }
+            }
             if s.hasPrefix("BLOCK_START BlockType=PLAY ") && blockDepth == 0 {
                 playID = entity(s)
                 secretsAtPlay = secretIDs()
@@ -280,7 +290,7 @@ struct LiveMatch {
         }
         if s == "BLOCK_END" {
             blockDepth = max(0,blockDepth-1)
-            if blockDepth == 0 { completePlay() }
+            if blockDepth == 0 { completePlay(); blockSourceCard = nil }
             return
         }
         if s.hasPrefix("Player EntityID="), let id = number(s,"EntityID="), let player = number(s,"PlayerID=") {
@@ -300,6 +310,13 @@ struct LiveMatch {
                     e.card = value
                     e.concealed = false
                     if e.original.isEmpty { e.original = value }
+                } else if s.hasPrefix("FULL_ENTITY"), blockSourceCard == "TIME_875t" {
+                    // 莱恩国王 (TIME_875t) shuffles a hidden copy into the opponent's deck with
+                    // an empty CardID (e.g. 10:27:02 id74). It is only revealed later when drawn.
+                    // Use the trigger block's source card so the deck row shows 莱恩国王, not
+                    // Unknown. Do not do this for other hidden cards: the log truly lacks IDs.
+                    e.card = "TIME_875t"
+                    if e.original.isEmpty { e.original = "TIME_875t" }
                 }
             }
             entities[id] = e
