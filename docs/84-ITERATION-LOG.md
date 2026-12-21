@@ -1,13 +1,13 @@
 # Firestone v0.3.x 迭代记录
 
 > 整理日期：2026-12-21（Asia/Hong_Kong）
-> 范围：v0.3.0 → v0.3.51（重点是本轮对话驱动的 v0.3.24 → v0.3.51；竞技场 0.3.41 → 0.3.51）
+> 范围：v0.3.0 → v0.3.52（重点是本轮对话驱动的 v0.3.24 → v0.3.52；竞技场 0.3.41 → 0.3.52）
 > 仓库：<https://github.com/zrf2ny9fhy-hash/firestone>
 
 这份文档把本轮“发现问题 → 定位根因 → 修改 → 验证 → 发布”的聊天记录整理成可追溯的迭代记录。
 版本号、commit 和发布时间均来自 git tag；实机验证来自窗口几何、截图、`--live-check` 和 `--hand-audit`。
 
-## 0. 一句话结论（v0.3.51 时点）
+## 0. 一句话结论（v0.3.52 时点）
 
 - 启动记牌器客户端默认进入 **Constructed → My Decks**
 - 结算时保留套牌概览（套牌名/段位/胜率/W-L/完整牌表），并把列位置恢复为选牌阶段的位置
@@ -20,7 +20,7 @@
 - Replays 缺名的英雄技能/英雄牌有离线中文 fallback；对手牌库里的已知牌（莱恩国王）会显示
 - v0.3.41–v0.3.46 新增 **竞技场（Arena Live）**：选牌/英雄浮窗识别、本地轮次历史、套牌评分、英雄与卡牌统计/梯度、season recap；选完30张的「做好准备」界面继续显示带☆评分牌表；规格见 docs/85-ARENA-LIVE.md
 
-## 1. 全量版本总览（v0.3.0 → v0.3.51）
+## 1. 全量版本总览（v0.3.0 → v0.3.52）
 
 | 版本 | commit | 主题 |
 |---|---|---|
@@ -75,6 +75,7 @@
 | v0.3.48 | 01b7d4f | NSEvent monitor拖拽生效；顶部职业头像+中文职业名；修 NSHostingView 尺寸回弹（默认左移生效）；未变不重绘防 hover 闪 |
 | v0.3.49 | 8331bbf | Secret helper 悬停行高亮可超出边框（scrollClipDisabled + 包边留白） |
 | v0.3.50 | e62feb3 | 战斗左右 liveColumn：ScrollView scrollClipDisabled → 悬停高亮可越出边框 |
+| v0.3.52 | 361a305 | Counters/global effect 图标改用 CardArtView 大图（克苏恩 BE_013 等） |
 | v0.3.51 | 8b6ca6c | 对手回合计时黄线从右往左镜像（我方仍左→右） |
 
 > 注：v0.3.32 的“自动高度”只是表面发布，根因在 v0.3.33 才修掉；v0.3.34 再去掉了多余 11pt 和灰色手柄。
@@ -524,4 +525,12 @@ dist/Firestone.app/Contents/MacOS/Firestone --backend-self-test
 
 ---
 
-*本文件由 v0.3.51 的竞技场迭代后整理并提交到 GitHub。*
+### v0.3.52 · Counters/global-effect 图标用大图
+- 用户发来 44×74 的小圆截图：“这个最好对应克苏恩的大图”。
+- 该图是 `TrackerGlobalEffectPanel.effectRow` 的 28×28 圆形：原先用 `DeckbuilderTileBanner(cardID:)`（256×59 的牌库横幅图截圆，Be_013 的裁块看起来是橙糊）。
+- 改为 `CardArtView(cardID:e.cardID,height:28).frame(28×28).clipShape(Circle())`（256x 卡 art，本地 MetaCardArtStore 或 zero-to-heroes 256x 回退）；保留圆形描边。`克苏恩，帝国之眼` = BE_013（10费古神，属 global effect）。
+- 回归：`--arena-check` / `--live-check` / `--backend-self-test`。
+
+---
+
+*本文件由 v0.3.52 的竞技场迭代后整理并提交到 GitHub。*
