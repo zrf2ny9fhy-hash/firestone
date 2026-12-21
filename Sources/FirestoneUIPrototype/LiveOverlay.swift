@@ -101,6 +101,7 @@ final class LiveOverlay: ObservableObject {
         guard let area = lastArea ?? Self.gameRect() else { return }
         let maxH = max(120, area.height - 12)
         heights[slot] = min(max(value, 120), maxH)
+        if state.scene == "TOURNAMENT", slot == 0 { lobbyManualHeight = true }
         present(area, library: library)
     }
     // AppKit bottom-edge grip callbacks. NSEvent.mouseLocation.y grows upward, so
@@ -150,6 +151,12 @@ final class LiveOverlay: ObservableObject {
     /// drag, the length stays fixed; expanding/collapsing zones or other content
     /// changes do not alter it. nil -> default height.
     var heights = [Int:CGFloat]()
+    /// Deck-select stage only: measured SwiftUI content height + fit probe + whether the
+    /// user manually dragged the lobby column since the selected deck last changed.
+    private var lobbyFittingHeight: CGFloat = 0
+    private var fitProbes = [Int: () -> CGFloat]()
+    private var lobbyManualHeight = false
+    private var lastLobbyDeckCode: String?
     /// While a bottom grip is being dragged, suppress the whole-panel move gesture.
     var resizingSlot: Int?
     private var resizeStartHeights = [Int:CGFloat]()
@@ -504,8 +511,21 @@ final class LiveOverlay: ObservableObject {
     func present(_ area: CGRect?, library: ReferenceLibraryBackend) {
         if area == nil || locked || state.phase.isEmpty || (detailSlot == 6 && state.match.secretIDs().isEmpty) || detailSlot.map({hidden.contains($0)}) == true { detail?.orderOut(nil) }
         if let area { lastArea = area }
+        if let area {
+            if state.scene == "TOURNAMENT" {
+                let code = selected?.code ?? ""
+                if code != lastLobbyDeckCode {
+                    lastLobbyDeckCode = code
+                    lobbyManualHeight = false
+                }
+            } else if lastLobbyDeckCode != nil {
+                lastLobbyDeckCode = nil
+                lobbyManualHeight = false
+            }
+        }
         let current = Set(0...7).union(widgets.keys)
         for (key,panel) in panels where !current.contains(key) && panel.isVisible { panel.orderOut(nil) }
+        var lobbyFitChanged = false
         for slot in current.sorted() {
             let battle = state.match.phase == .battle && state.scene == "GAMEPLAY"
             let mulligan = state.match.phase == .mulligan && state.scene == "GAMEPLAY"
@@ -591,11 +611,41 @@ final class LiveOverlay: ObservableObject {
                 }
                 window.contentView = container
                 panels[slot] = window
+                if slot == 0 {
+                    // Deck-select auto-fit: sizingOptions=[] reports fittingSize 0, so briefly
+                    // enable intrinsic sizing to read the ideal content height, then restore.
+                    fitProbes[0] = { [weak view] in
+                        guard let view else { return 0 }
+                        view.sizingOptions = [.intrinsicContentSize]
+                        view.layoutSubtreeIfNeeded()
+                        let fit = view.fittingSize.height
+                        view.sizingOptions = []
+                        view.layoutSubtreeIfNeeded()
+                        return fit
+                    }
+                }
             }
             window.ignoresMouseEvents = locked || slot == 3
             if draggingSlot != slot, window.frame != rect.integral { window.setFrame(rect.integral,display:true) }
             if !window.isVisible { window.orderFrontRegardless() }
+            // Only the deck-select phase auto-fits: outer frame bottom = last card bottom
+            // (exact measured SwiftUI content height). Battle/settlement keep a fixed length.
+            if state.scene == "TOURNAMENT", slot == 0, let probe = fitProbes[0] {
+                let fit = probe()
+                if fit.isFinite, fit > 1 {
+                    lobbyFittingHeight = fit
+                    if !lobbyManualHeight {
+                        let maxH = max(120, area.height - 12)
+                        let target = min(max(fit, 120), maxH)
+                        if abs((heights[0] ?? -1) - target) > 0.5 {
+                            heights[0] = target
+                            lobbyFitChanged = true
+                        }
+                    }
+                }
+            }
         }
+        if lobbyFitChanged, let area { present(area, library: library) }
     }
 
     func checkWindows(_ library: ReferenceLibraryBackend) -> Bool {
