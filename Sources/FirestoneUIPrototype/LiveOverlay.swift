@@ -86,15 +86,11 @@ final class LiveOverlay: ObservableObject {
         if changed && !MyDecksStore.shared.save(all) { syncedMyDecksSignature = "" }
     }
 
-    private func autoTrackerHeight(slot: Int, area: CGRect) -> CGFloat {
-        // Exactly the measured content height so the frame bottom is flush with the last card.
-        if let fitting = fittingHeights[slot] { return fitting }
-        return min(790, area.height * 0.79)
-    }
     private func resolvedTrackerHeight(slot: Int, area: CGRect) -> CGFloat {
+        let defaultH = min(790, area.height * 0.79)
         let maxH = max(120, area.height - 12)
-        let wanted = autoTrackerHeight(slot: slot, area: area) + (heights[slot] ?? 0)
-        return min(max(wanted, 120), maxH)
+        guard let stored = heights[slot] else { return defaultH }
+        return min(max(stored, 120), maxH)
     }
     func trackerHeight(slot: Int) -> CGFloat {
         let area = lastArea ?? Self.gameRect()
@@ -104,16 +100,7 @@ final class LiveOverlay: ObservableObject {
     func setTrackerHeight(slot: Int, to value: CGFloat, library: ReferenceLibraryBackend) {
         guard let area = lastArea ?? Self.gameRect() else { return }
         let maxH = max(120, area.height - 12)
-        let target = min(max(value, 120), maxH)
-        heights[slot] = target - autoTrackerHeight(slot: slot, area: area)
-        present(area, library: library)
-    }
-    /// A local SwiftUI expand/collapse toggle changed the column content height:
-    /// re-measure immediately instead of waiting for the 0.5s poll (which caused a
-    /// visible freeze then jump when opening/closing Deck, Hand, Other, etc.).
-    func reflowContentHeight(library: ReferenceLibraryBackend) {
-        guard draggingSlot == nil, resizingSlot == nil else { return }
-        guard let area = Self.gameRect() ?? lastArea else { return }
+        heights[slot] = min(max(value, 120), maxH)
         present(area, library: library)
     }
     // AppKit bottom-edge grip callbacks. NSEvent.mouseLocation.y grows upward, so
@@ -159,14 +146,10 @@ final class LiveOverlay: ObservableObject {
     // NOT @Published: dragging updates this on every mouse move. Publishing caused every
     // LiveWidget (both columns + every circle) to re-evaluate on each move -> visible lag.
     var positions = [Int:CGPoint]()
-    /// Per-column user height delta from the automatic content-fit height (slot 0/1).
-    /// Kept for the whole session so deck-select, battle and settlement columns share
-    /// the same adjustment. The base follows the actual SwiftUI content height.
+    /// Per-column user-set height (absolute, slot 0/1). Once set by the bottom-edge
+    /// drag, the length stays fixed; expanding/collapsing zones or other content
+    /// changes do not alter it. nil -> default height.
     var heights = [Int:CGFloat]()
-    /// Measured ideal content height (NSHostingView.fittingSize) per slot.
-    private var fittingHeights = [Int:CGFloat]()
-    private var fitProbes = [Int: () -> CGFloat]()
-    private var reflowingHeights = false
     /// While a bottom grip is being dragged, suppress the whole-panel move gesture.
     var resizingSlot: Int?
     private var resizeStartHeights = [Int:CGFloat]()
@@ -513,7 +496,6 @@ final class LiveOverlay: ObservableObject {
         if let area { lastArea = area }
         let current = Set(0...7).union(widgets.keys)
         for (key,panel) in panels where !current.contains(key) && panel.isVisible { panel.orderOut(nil) }
-        var fittingChanged = false
         for slot in current.sorted() {
             let battle = state.match.phase == .battle && state.scene == "GAMEPLAY"
             let mulligan = state.match.phase == .mulligan && state.scene == "GAMEPLAY"
@@ -599,38 +581,10 @@ final class LiveOverlay: ObservableObject {
                 }
                 window.contentView = container
                 panels[slot] = window
-                // NSView.contentView is type-erased; keep the typed hosting view in a closure
-                // so we can temporarily enable intrinsic sizing (sizingOptions=[] makes
-                // fittingSize report 0) just long enough to measure the SwiftUI content height.
-                fitProbes[slot] = { [weak view] in
-                    guard let view else { return 0 }
-                    view.sizingOptions = [.intrinsicContentSize]
-                    view.layoutSubtreeIfNeeded()
-                    let fit = view.fittingSize.height
-                    view.sizingOptions = []
-                    view.layoutSubtreeIfNeeded()
-                    return fit
-                }
             }
             window.ignoresMouseEvents = locked || slot == 3
             if draggingSlot != slot, window.frame != rect.integral { window.setFrame(rect.integral,display:true) }
             if !window.isVisible { window.orderFrontRegardless() }
-            // Auto-fit columns (and the mulligan center overview) to the real SwiftUI
-            // content height: window height = measured content + 11pt bottom grip.
-            if slot < 2, let probe = fitProbes[slot] {
-                // The probe briefly enables intrinsic sizing to read fittingSize, then
-                // restores manual sizing (sizingOptions=[] reports fittingSize 0).
-                let fit = probe()
-                if fit.isFinite, fit > 1, abs((fittingHeights[slot] ?? -1) - fit) > 0.5 {
-                    fittingHeights[slot] = fit
-                    fittingChanged = true
-                }
-            }
-        }
-        if fittingChanged, !reflowingHeights {
-            reflowingHeights = true
-            present(area, library: library)
-            reflowingHeights = false
         }
     }
 
@@ -770,13 +724,6 @@ struct LiveWidget: View {
     private var lobby: Bool { model.state.scene == "TOURNAMENT" }
     private var own: Bool { slot == 0 }
     private var player: Int? { match.me.map { own ? $0 : 3-$0 } }
-    private func requestContentReflow() {
-        // Let SwiftUI apply the open/closed state first, then immediately re-measure.
-        DispatchQueue.main.async { [model, library] in
-            model.reflowContentHeight(library: library)
-        }
-    }
-
     var body: some View {
         Group {
             if let item = model.widgets[slot] {
@@ -806,7 +753,6 @@ struct LiveWidget: View {
             else if slot == 2 || (slot == 1 && match.phase == .mulligan) { center }
             else if slot < 2 { column.padding(.horizontal, 12) }
         }
-        .environment(\.trackerReflowRequest, { requestContentReflow() })
         .foregroundStyle(TrackerColors.blue)
         .font(FSFont.ui(12,weight:.semibold))
         .onChange(of: model.state.phase + String(match.serial) + model.state.session) { _ in
@@ -924,17 +870,20 @@ struct LiveWidget: View {
             // never the class prefix (was "Rogue 郭斯宇#5702").
             title = match.displayNames[player] ?? "Opponent"
         }
-        return TrackerColumnView(side: side, isPlayer: own,
-                                 deck: own ? model.liveSummary : nil,
-                                 record: own ? model.record : nil,
-                                 topName: title,
-                                 highlightedNames: highlighted,
-                                 focusRowKey: pinned ?? hovered,
-                                 onHover: { key, _, inside in
-                                     if inside { hovered = key } else if hovered == key { hovered = nil }
-                                 },
-                                 onTap: { key, _ in pinned = pinned == key ? nil : key })
-            .frame(maxHeight: .infinity, alignment: .top)
+        return VStack(spacing: 0) {
+            TrackerColumnView(side: side, isPlayer: own,
+                              deck: own ? model.liveSummary : nil,
+                              record: own ? model.record : nil,
+                              topName: title,
+                              highlightedNames: highlighted,
+                              focusRowKey: pinned ?? hovered,
+                              onHover: { key, _, inside in
+                                  if inside { hovered = key } else if hovered == key { hovered = nil }
+                              },
+                              onTap: { key, _ in pinned = pinned == key ? nil : key })
+            Spacer(minLength: 0)
+        }
+            .frame(maxWidth: .infinity, alignment: .top)
             .coordinateSpace(name: "trackerBattle")
             .onPreferenceChange(TrackerActiveRowMidYKey.self) { y in
                 rowMid = y
@@ -951,7 +900,7 @@ struct LiveWidget: View {
                 Image(systemName:"flame.fill").foregroundStyle(FS.accent)
                 Text(lobby ? "Choose Your Deck" : player.flatMap { match.displayNames[$0] } ?? (own ? "Player" : "Opponent")).lineLimit(1)
                 Spacer()
-                Button { withAnimation(.easeOut(duration:0.15)) { compact.toggle() }; requestContentReflow() } label: {
+                Button { withAnimation(.easeOut(duration:0.15)) { compact.toggle() } } label: {
                     Image(systemName:compact ? "plus" : "minus")
                 }
                 Button { model.hidden.insert(slot) } label: { Image(systemName:"xmark") }

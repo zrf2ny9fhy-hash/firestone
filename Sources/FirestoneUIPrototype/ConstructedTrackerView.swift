@@ -1,15 +1,5 @@
 import AppKit
 
-fileprivate struct TrackerReflowRequestKey: EnvironmentKey {
-    static let defaultValue: () -> Void = {}
-}
-extension EnvironmentValues {
-    /// Called after a local expand/collapse toggle changes the column content height.
-    var trackerReflowRequest: () -> Void {
-        get { self[TrackerReflowRequestKey.self] }
-        set { self[TrackerReflowRequestKey.self] = newValue }
-    }
-}
 import SwiftUI
 
 enum TrackerColors {
@@ -1006,11 +996,10 @@ private struct TrackerWindowBar: View {
 
 private struct TrackerGlobalEffectsBlock: View {
     let effects: [String]
-    @Environment(\.trackerReflowRequest) private var reflowRequest
     @State private var open = true
     var body: some View {
         VStack(spacing: 1) {
-            Button { open.toggle(); reflowRequest() } label: {
+            Button { open.toggle() } label: {
                 ZStack {
                     Text("Global effects (\(effects.count))").font(FSFont.ui(13)).foregroundStyle(TrackerColors.blue)
                     HStack { Spacer(); Image(systemName: open ? "chevron.down" : "chevron.up").font(.system(size: 9, weight: .bold)).foregroundStyle(TrackerColors.blue) }
@@ -1053,12 +1042,11 @@ struct TrackerZoneBlock: View {
     let focusRowKey: String?
     let onHover: (String, String, Bool) -> Void
     let onTap: (String, String) -> Void
-    @Environment(\.trackerReflowRequest) private var reflowRequest
     @State private var open = true
 
     var body: some View {
         VStack(spacing: 2) {
-            Button { open.toggle(); reflowRequest() } label: {
+            Button { open.toggle() } label: {
                 ZStack {
                     Text(zone.showsTotal ? "\(zone.label) (\(zone.total))" : zone.label)
                         .font(FSFont.ui(14)).foregroundStyle(TrackerColors.blue)
