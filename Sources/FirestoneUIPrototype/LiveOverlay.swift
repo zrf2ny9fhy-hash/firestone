@@ -649,6 +649,7 @@ struct LiveWidget: View {
     @State private var dragStart: CGPoint?
     @State private var dragMouseStart: CGPoint?
     @State private var resizeStartHeight: CGFloat?
+    @State private var resizeMouseStart: CGPoint?
     private var match: LiveMatch { model.state.match }
     private var lobby: Bool { model.state.scene == "TOURNAMENT" }
     private var own: Bool { slot == 0 }
@@ -708,16 +709,23 @@ struct LiveWidget: View {
         .help("拖动上下调节记牌器长度")
         .gesture(
             DragGesture(minimumDistance: 1, coordinateSpace: .global)
-                .onChanged { value in
+                .onChanged { _ in
                     if resizeStartHeight == nil {
                         model.resizingSlot = slot
                         resizeStartHeight = model.trackerHeight(slot: slot)
+                        resizeMouseStart = NSEvent.mouseLocation
                     }
-                    let target = (resizeStartHeight ?? 0) - value.translation.height
-                    model.setTrackerHeight(slot: slot, to: target, library: library)
+                    guard let startH = resizeStartHeight, let startMouse = resizeMouseStart else { return }
+                    // Bottom-edge grip: dragging DOWN must lengthen the column (top stays).
+                    // NSEvent.mouseLocation.y increases upward, so down = smaller y = +height.
+                    // Using the actual pointer position (not SwiftUI's translation) keeps the
+                    // handle glued to the cursor while the window itself changes size.
+                    let mouse = NSEvent.mouseLocation
+                    model.setTrackerHeight(slot: slot, to: startH + startMouse.y - mouse.y, library: library)
                 }
                 .onEnded { _ in
                     resizeStartHeight = nil
+                    resizeMouseStart = nil
                     model.resizingSlot = nil
                 }
         )
