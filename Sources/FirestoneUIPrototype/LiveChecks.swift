@@ -194,6 +194,9 @@ enum LiveChecks {
         tag(30,"ATK","0")
         tag(1,"TURN","9")
         precondition(m.attack(1) == 6)
+        // Directly summoned opponent minion (no HAND visit) gets the summon turn recorded.
+        tag(40,"CONTROLLER","2"); tag(40,"CARDTYPE","MINION"); tag(40,"ZONE","PLAY")
+        precondition(m.cards(2,"PLAY").filter { $0.type == "MINION" }.contains { $0.entered == 9 })
         send("CREATE_GAME")
         precondition(m.opponentHandEntries.isEmpty && m.attack(1) == 0)
         // Prepare-created throwaway entities (FULL_ENTITY CardID=, no CARDTYPE) must not be counted

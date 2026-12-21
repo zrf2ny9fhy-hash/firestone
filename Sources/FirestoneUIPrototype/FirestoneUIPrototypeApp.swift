@@ -89,6 +89,14 @@ struct FirestoneUIPrototypeApp: App {
                 for e in used where e.original.isEmpty || e.generated { print("  suspect zone", e.zone, "card", e.card, "type", e.type, "orig", e.original, "gen", e.generated) }
                 for id in [52,51] { if let e = m.entities[id] { print("entity",id,e.owner,e.zone,e.card,e.original,e.wasMine,e.generated,e.isCard) } }
             }
+            if let me=m.me {
+                for (i,e) in m.cards(3-me,"PLAY").filter({ $0.type == "MINION" }).enumerated() {
+                    print("oppBoard",i,"card",e.card,"entered",e.entered,"round",max(1,(e.entered+1)/2),"owner",e.owner,"type",e.type,"pos",e.position,"gen",e.generated)
+                }
+                for (i,e) in m.cards(me,"PLAY").filter({ $0.type == "MINION" }).enumerated() {
+                    print("myBoard",i,"card",e.card,"entered",e.entered,"round",max(1,(e.entered+1)/2),"owner",e.owner,"type",e.type,"pos",e.position,"gen",e.generated)
+                }
+            }
             for (i,h) in m.opponentHand.enumerated() {
                 let e = m.entities[h.entityID]
                 print(i,"eid",h.entityID,"entered",h.turn,"round",h.round,"M",h.fromMulligan == true,"pos",e?.position ?? -1,"card",e?.card ?? "", "handCount",m.opponentHand.count)

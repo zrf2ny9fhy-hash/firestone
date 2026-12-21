@@ -365,6 +365,11 @@ struct LiveMatch {
         switch tag {
         case "ZONE":
             if value != e.zone {
+                if value == "PLAY" && e.entered == 0 && e.type == "MINION" {
+                    // Summoned directly to the board (e.g. 第三道阿古斯传送门 gives the opponent
+                    // 奔逃的愤怒卫士): no HAND visit, so record the turn it was summoned.
+                    e.entered = max(1,turn)
+                }
                 if value == "HAND" {
                     e.entered = max(1,turn)
                     // Anything already entering hand before the battle phase is starting-hand
