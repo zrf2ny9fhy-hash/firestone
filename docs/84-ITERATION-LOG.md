@@ -1,13 +1,13 @@
 # Firestone v0.3.x 迭代记录
 
 > 整理日期：2026-12-21（Asia/Hong_Kong）
-> 范围：v0.3.0 → v0.3.40（重点是本轮对话驱动的 v0.3.24 → v0.3.40）
+> 范围：v0.3.0 → v0.3.45（重点是本轮对话驱动的 v0.3.24 → v0.3.45；竞技场 0.3.41 → 0.3.45）
 > 仓库：<https://github.com/zrf2ny9fhy-hash/firestone>
 
 这份文档把本轮“发现问题 → 定位根因 → 修改 → 验证 → 发布”的聊天记录整理成可追溯的迭代记录。
 版本号、commit 和发布时间均来自 git tag；实机验证来自窗口几何、截图、`--live-check` 和 `--hand-audit`。
 
-## 0. 一句话结论（v0.3.40 时点）
+## 0. 一句话结论（v0.3.45 时点）
 
 - 启动记牌器客户端默认进入 **Constructed → My Decks**
 - 结算时保留套牌概览（套牌名/段位/胜率/W-L/完整牌表），并把列位置恢复为选牌阶段的位置
@@ -18,8 +18,9 @@
 - 地标（LOCATION）也有**回合数徽章**（记录它进场的回合）
 - 所有 overlay 的移动改为跟真实鼠标位置（`NSEvent.mouseLocation`）+ `setFrameOrigin`，不再延迟/重绘卡顿
 - Replays 缺名的英雄技能/英雄牌有离线中文 fallback；对手牌库里的已知牌（莱恩国王）会显示
+- v0.3.41–v0.3.45 新增 **竞技场（Arena Live）**：选牌/英雄浮窗识别、本地轮次历史、套牌评分、英雄与卡牌统计/梯度、season recap；规格见 docs/85-ARENA-LIVE.md
 
-## 1. 全量版本总览（v0.3.0 → v0.3.40）
+## 1. 全量版本总览（v0.3.0 → v0.3.45）
 
 | 版本 | commit | 主题 |
 |---|---|---|
@@ -64,6 +65,11 @@
 | v0.3.38 | a04ca79 | 阿古斯传送门洗入牌库计数器（开局第一道不计）；地标 LOCATION 回合徽章 |
 | v0.3.39 | f9e72ab | 仅选择套牌阶段恢复外框自动贴合底牌下边；战斗保持固定长度 |
 | v0.3.40 | 8135e8b | 阶段切入时 auto-fit 两列；战斗列改 ScrollView 顶对齐（修 header 被居中裁切） |
+| v0.3.41 | 3c04631 | Arena 选牌/英雄浮窗（OCR），Arena.log 本地轮次、套牌评分、Season Recap、--arena-check |
+| v0.3.42 | 34a6a25 | Arena 英雄 Pick rate / PR 6+；本地对局/抽牌样本、Impact/胜率渐变、六胜率、arena-stats 接口 |
+| v0.3.43 | e7adacb | 传说团队居中（橙色宝石校准）、首选与补选区分/纠错 |
+| v0.3.44 | c9f0336 | 奖励页隐藏选牌数据；等待识别出位置再显示，不再预画占位 |
+| v0.3.45 | e2ff857 | 缺帧稳定性（复查/沿用位置）、奖励页立即隐藏、无变化跳过重绘 |
 
 > 注：v0.3.32 的“自动高度”只是表面发布，根因在 v0.3.33 才修掉；v0.3.34 再去掉了多余 11pt 和灰色手柄。
 
@@ -435,4 +441,40 @@ dist/Firestone.app/Contents/MacOS/Firestone --backend-self-test
 
 ---
 
-*本文件由 v0.3.40 迭代结束后的会话整理并提交到 GitHub。*
+## 8. v0.3.41 → v0.3.45 · 竞技场 Arena Live
+
+详细规格/数据接口/验证范围见 **[85-ARENA-LIVE.md](85-ARENA-LIVE.md)**（每个版本都同步更新）。此段是只写给迭代文档的摘要。
+
+- 新文件：`ArenaDraft.swift`、`ArenaVision.swift`、`ArenaDraftViews.swift`、`ArenaOverlay.swift`、`ArenaLocalStats.swift`、`ArenaChecks.swift`、`Resources/ReferenceLibrary/arena_heroes.json`、`docs/85-ARENA-LIVE.md`。
+- 开关：Live Tracker → Constructed & Arena overlays。用 macOS 屏幕录制权限识别选牌画面（只在本地处理、读完即删）；`--arena-check` 做竞技场测试，另跑 `--live-check` / `--integration-check` / `--backend-self-test`。
+
+### v0.3.41 · Arena 选牌叠层 + 本地轮次/评分 + Season Recap
+- 从 Arena.log 读取英雄、牌组 ID、选择记录、牌组快照；候选由三选一逐次补到五张；移除牌表由后续日志或开局手牌/牌库校正。
+- 画面识别显示选牌叠层：首选 Impact / Pick rate / PR 6+，普通选牌/补选两行四项，连带牌按列表行定位；牌表按费排序、同卡合并，移除阶段可点击表头排序。
+- 竞技场起手及战斗复用构筑记牌器；胜负、对手职业、首选传说牌、评分进入本地竞技场历史（不写构筑胜率/段位）；客户端 Arena → Runs。
+- Season Recap 按 12/11/10/9/6–8/3–5/0–2 胜分组；上部只统计已结束轮次，下部可看当前轮；season/all time 切换；客户端 New season；可选数据文件 season 覆盖。
+- 本地 `arena-runs.json`；可选 `arena-stats.json` 接口。评分用职业基准 + 平均 Deck Impact（按每张实际副本计权），缺输入留空。
+
+### v0.3.42 · 英雄选取率 / PR6 + 本地统计与 Impact 渐变
+- 选择英雄时在三位英雄名字下各显示 Pick rate / PR 6+（按职业、切皮肤不影响）；此阶段隐藏其它选牌面板，数据条允许点击穿透。
+- `arena-runs.json` 记录本赛季选项/对局：英雄与卡牌 pick rate 以完整识别组为分母，仅确认选中后计；同画面连续识别不重复累计；相对包入手不算主动选取。
+- 每场非平局保存己方牌组/抽牌记录；仅完整 30 张牌表计入职业基准；Drawn/Deck Impact = 带/抽到该牌的胜率 − 职业基准（百分点，仅相关非因果）。
+- 六胜率：英雄按该职业 Six-win 已结束 Underground 轮次占比；卡牌按每轮至多一次；普通/进行中/无法确认结束的轮次不计。
+- 颜色梯度：pick rate/pr6 ≥50% 绿色，<50% 黄→红；Impact 正=绿、零=黄、负=绝对值向红；无样本蓝灰短横线（区别于 0%）。
+- 数据接口扩展：`heroes`、`aliases`、`classes`、`cards`、`scopes`；支持 games/wins/decksWithCard/decksWithCardThenWin、drawn/drawnThenWin/drawnWinRate、deckWinRate 等。
+
+### v0.3.43 · 传说团队居中 + 首选/补选区分
+- “传说团队”单独识别为首选。按牌名横幅确定条高，再用每张牌橙色宝石校准水平中心；宝石不清楚时回退牌名定位。
+- 旧版误记的补选标记仅在当前轮还没有首选/牌表/对局/补选记录时清除。
+
+### v0.3.44 · 隐藏奖励页选牌数据 / 等可见再显示
+- “最佳奖励”页不显示底部三块选牌数据；进入选牌时等画面识别出位置后直接在目标处显示。
+- 只保留日志候选牌或尚未识别到画面时不再预先绘制三块占位；赛季回顾/牌表仍按原条件显示。
+
+### v0.3.45 · 缺帧稳定性 / 减少重绘
+- 传说团队首次识别缺牌名时再读一次；已显示数据条时偶发空帧先复查一次；同一组牌小幅定位波动沿用原位置。
+- 识别到奖励页立即隐藏数据条；内容与位置都未变化时跳过视图更新，避免闪动/冗余重绘。
+
+---
+
+*本文件由 v0.3.45 的竞技场迭代后整理并提交到 GitHub。*

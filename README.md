@@ -4,7 +4,7 @@ v0.3.45 includes [Arena hero selection, stable draft overlays, season recap and 
 
 v0.3.3 connects the Constructed tracker, deck details, match history, statistics and rank chart through a local SQLite database. See the [usage, data model and checks](docs/82-CONSTRUCTED-LOCAL.md). Other sections still include prototype content.
 
-See the [v0.3.x iteration log](docs/84-ITERATION-LOG.md) for the change-by-change history (v0.3.0 → v0.3.34).
+See the [v0.3.x iteration log](docs/84-ITERATION-LOG.md) for the change-by-change history (v0.3.0 → v0.3.45).
 
 Build with `./build-app.sh` and open `dist/Firestone.app`. The live tracker reads Hearthstone logs. Lobby recognition also needs Screen Recording permission for the game window.
 
