@@ -147,6 +147,12 @@ struct FirestoneDeckCardRow: View {
         .offset(y: emphasized ? -2 : 0)
         .animation(.easeOut(duration: 0.12), value: emphasized)
         .zIndex(emphasized ? 9 : 0)
+        // Hit-test the ORIGINAL full row, not the scaled/offset render. Attaching onHover
+        // inside the transform let the bottom edge of the row move out from under the cursor:
+        // hover flipped off → animation collapsed → cursor was inside again → off/on loop.
+        // That made 灵魂献祭 (and whichever row the cursor fell into) jitter every few frames.
+        .frame(height: height)
+        .contentShape(Rectangle())
         .onHover { inside in
             hovering = inside
             onHoverChange(inside)
