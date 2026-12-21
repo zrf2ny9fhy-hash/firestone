@@ -11,7 +11,7 @@ extension ArenaScan {
     }
 
     func stabilized(after previous:ArenaScan, size:CGSize) -> ArenaScan {
-        guard stage == .legendary, previous.stage == stage, !anchors.isEmpty,
+        guard (stage == .legendary || stage == .redraft), previous.stage == stage, !anchors.isEmpty,
               anchors.count == previous.anchors.count, ids.count == previous.ids.count,
               zip(ids,previous.ids).allSatisfy({ $0 == nil || $0 == $1 }),
               abs(spacing-previous.spacing)*size.width <= 4,

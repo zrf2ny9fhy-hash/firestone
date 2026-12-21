@@ -433,6 +433,17 @@ final class LiveOverlay: ObservableObject {
         for (id,e) in match.entities.sorted(by:{$0.key<$1.key}) where e.owner == player && e.zone == "SECRET" && e.goal > 0 && !e.card.isEmpty && !e.concealed {
             items.append(.init(id:"quest-\(id)",label:"Quest",value:"\(e.progress)/\(e.goal)",cardID:e.card,icon:nil,tooltip:catalog[e.card]?.name))
         }
+        // 克苏恩，帝国之眼 BE_013: the game exposes CTHUN_ABILITY1..4_USED tags on the
+        // player entity. Show the progress as a circular numeric counter widget (like
+        // the constructed-mode counters), 0..4.
+        let cthunUsed = (1...4).filter { (match.counters[player]?["CTHUN_ABILITY\($0)_USED"] ?? 0) > 0 }.count
+        let hasCthun = (player == match.me && selected?.cards.keys.contains("BE_013") == true)
+            || (match.played[player] ?? []).contains("BE_013")
+            || match.entities.values.contains { $0.owner == player && $0.card == "BE_013" }
+        if hasCthun {
+            items.append(.init(id:"cthun",label:"克苏恩，帝国之眼",value:"\(cthunUsed)/4",cardID:"BE_013",icon:nil,
+                tooltip:"本局已触发克苏恩技能 \(cthunUsed)/4（触发全部4个后 BE_013 技能效果变为四倍）"))
+        }
         // Argus portal settlement counter: every portal shuffled into the deck after game start +1;
         // the opening 第一道阿古斯传送门 is not counted (it starts at 0).
         let hasArgus = match.argusPortalShuffles[player, default: 0] > 0
@@ -482,6 +493,7 @@ final class LiveOverlay: ObservableObject {
         func globalName(_ id: String) -> String { catalog[id]?.name ?? fallbackNames[id] ?? id }
         func globalText(_ c: RefCard?) -> String { refPlainText(c?.text).lowercased() }
         func isGlobalEffect(_ id: String, _ c: RefCard?) -> Bool {
+            if id == "BE_013" { return false }  // shown as the circular numeric C'Thun counter instead
             if effectSubtitles[id] != nil { return true }
             if let mech = c?.mechanics, mech.contains("START_OF_GAME") || mech.contains("START_OF_GAME_KEYWORD") { return true }
             let text = globalText(c)
