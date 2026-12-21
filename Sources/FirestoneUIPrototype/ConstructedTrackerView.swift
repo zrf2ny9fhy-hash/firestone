@@ -1313,12 +1313,14 @@ struct TrackerTimerPanel: View {
             HStack(alignment: .top, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(timer.playerTurnTime).font(FSFont.ui(13, weight: .semibold)).monospacedDigit().foregroundStyle(.white)
-                    timerProgressLine
+                    if let progress = timer.playerTurnProgress { timerProgressLine(progress) }
+                    else { Color.clear.frame(height: 3) }
                     Text(timer.playerTotalTime).font(FSFont.ui(12, weight: .semibold)).monospacedDigit().foregroundStyle(.white)
                 }.frame(maxWidth: .infinity, alignment: .leading)
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(timer.opponentTurnTime).font(FSFont.ui(13, weight: .semibold)).monospacedDigit().foregroundStyle(.white)
-                    timerProgressLine
+                    if let progress = timer.opponentTurnProgress { timerProgressLine(progress) }
+                    else { Color.clear.frame(height: 3) }
                     Text(timer.opponentTotalTime).font(FSFont.ui(12, weight: .semibold)).monospacedDigit().foregroundStyle(.white)
                 }.frame(maxWidth: .infinity, alignment: .trailing)
             }.frame(width: 212)
@@ -1328,12 +1330,13 @@ struct TrackerTimerPanel: View {
         .shadow(color: .black.opacity(0.6), radius: 6)
     }
 
-    /// Each side has its own line, always drawn left-to-right (33% yellow).
-    private var timerProgressLine: some View {
+    /// Only the active side has a line: it starts empty at the beginning of that turn and
+    /// grows left-to-right as elapsed seconds approach the 75s Hearthstone turn limit.
+    private func timerProgressLine(_ progress:Double) -> some View {
         GeometryReader { g in
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.white.opacity(0.2)).frame(height: 2)
-                Capsule().fill(Color(hex: 0xF7A633)).frame(width: g.size.width * 0.33, height: 2)
+                Capsule().fill(Color(hex: 0xF7A633)).frame(width: max(2, g.size.width * progress), height: 2)
             }
         }.frame(height: 3)
     }

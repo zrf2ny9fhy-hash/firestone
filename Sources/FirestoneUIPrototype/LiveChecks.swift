@@ -222,6 +222,21 @@ enum LiveChecks {
         precondition(p == CGPoint(x:593.5,y:30))
     }
 
+    static func checkTimerProgress() {
+        let seed = TrackerTimerSeed(turn:1,turnTime:"00:31",playerName:"P",opponentName:"O",
+            playerTurnTime:"–",opponentTurnTime:"00:06",playerTotalTime:"00:25",opponentTotalTime:"00:06",playerWentFirst:false)
+        precondition(seed.playerTurnProgress == nil)
+        guard let p = seed.opponentTurnProgress else { preconditionFailure("no active timer progress") }
+        precondition(abs(p - 6.0/75.0) < 0.0001)
+        let atStart = TrackerTimerSeed(turn:1,turnTime:"00:00",playerName:"P",opponentName:"O",
+            playerTurnTime:"00:00",opponentTurnTime:"–",playerTotalTime:"00:00",opponentTotalTime:"00:00",playerWentFirst:false)
+        precondition(atStart.playerTurnProgress == 0)
+        let atEnd = TrackerTimerSeed(turn:1,turnTime:"01:30",playerName:"P",opponentName:"O",
+            playerTurnTime:"01:30",opponentTurnTime:"–",playerTotalTime:"01:30",opponentTotalTime:"00:00",playerWentFirst:false)
+        precondition(atEnd.playerTurnProgress == 1)
+        print("PASS: timer progress grows from 0 / 75s on active side only")
+    }
+
     static func checkCounterAttribution() {
         // 莱恩国王 was hidden in my deck by the opponent: not in my deck list -> Opponent only.
         precondition(!LiveOverlay.playerCounterAllowsStartOfGame("TIME_875t", mechanics:["START_OF_GAME_KEYWORD"], deckCards:["TIME_020"]))
@@ -308,6 +323,7 @@ enum LiveChecks {
 
     static func run(_ path:String?) throws {
         checkBattleWidgets()
+        checkTimerProgress()
         checkCounterAttribution()
         checkDeckCountAfterControlChange()
         checkLadderInference()

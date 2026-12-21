@@ -90,6 +90,20 @@ struct TrackerTimerSeed: Codable, Hashable {
         let t = playerTurnTime.trimmingCharacters(in: .whitespaces)
         return !(t.isEmpty || t == "–" || t == "-")
     }
+
+    /// Hearthstone gives each turn 75 seconds. The orange bar shows the active side's
+    /// elapsed turn time growing from 0 → full as that turn runs.
+    static let turnTimeLimitSeconds = 75
+    private static func seconds(_ text:String) -> Int? {
+        let parts = text.split(separator: ":").compactMap { Int($0) }
+        guard parts.count == 2 else { return nil }
+        return parts[0] * 60 + parts[1]
+    }
+    var playerTurnSeconds: Int? { Self.seconds(playerTurnTime) }
+    var opponentTurnSeconds: Int? { Self.seconds(opponentTurnTime) }
+    func progress(seconds:Int) -> Double { min(1, max(0, Double(seconds) / Double(Self.turnTimeLimitSeconds))) }
+    var playerTurnProgress: Double? { playerTurnSeconds.map(progress) }
+    var opponentTurnProgress: Double? { opponentTurnSeconds.map(progress) }
 }
 
 /// One known / triggered counter instance. An entry is present only when the tracker
