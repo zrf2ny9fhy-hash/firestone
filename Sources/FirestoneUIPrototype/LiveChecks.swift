@@ -279,6 +279,13 @@ enum LiveChecks {
         print("PASS: deck counts survive 黑暗贿赂 control transfer and generated portal")
     }
 
+    static func checkReplayCardNames() {
+        precondition(ReplayCardNames.fallback["JAIL_EVENT_101hp"] == "坍缩之星")
+        precondition(ReplayCardNames.fallback["HERO_10cbp"] == "恶魔之爪")
+        precondition(ReplayCardNames.fallback.count == 17)
+        print("PASS: replay fallback names resolve hero powers such as JAIL_EVENT_101hp → 坍缩之星")
+    }
+
     static func checkHiddenKingLlaneInDeck() {
         var m = LiveMatch()
         func send(_ s: String) { m.consume("D 00:00:00.0000000 GameState.DebugPrintPower() - " + s) }
@@ -357,6 +364,7 @@ enum LiveChecks {
         checkCounterAttribution()
         checkDeckCountAfterControlChange()
         checkHiddenKingLlaneInDeck()
+        checkReplayCardNames()
         checkLadderInference()
         precondition(LiveDeck.ids.count > 1000 && LiveOverlay.related.count > 1000)
         var match = LiveMatch()
