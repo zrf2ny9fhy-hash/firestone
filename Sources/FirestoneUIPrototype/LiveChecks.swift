@@ -72,6 +72,7 @@ enum LiveChecks {
         m.type = "GT_RANKED"
         m.format = "Standard"
         m.classes = [1:"DEMONHUNTER",2:"DEATHKNIGHT"]
+        m.opponentHandEntries = [.init(entityID:42,turn:1),.init(entityID:42,turn:7)]
         m.turn = 8
         m.firstPlayer = 2
         m.outcome = true
@@ -97,6 +98,11 @@ enum LiveChecks {
         let game = LocalGame(.init(key:key+m.startStamp,match:m,deck:deck),deck:d)
         let ok = db.persist(game) && db.persist(game)
         precondition(ok && db.history().count == 1)
+        precondition(db.history().first?.opponentHandEntries == m.opponentHandEntries)
+        var legacy = try! JSONSerialization.jsonObject(with:JSONEncoder().encode(game)) as! [String:Any]
+        legacy.removeValue(forKey:"opponentHandEntries")
+        let old = try! JSONDecoder().decode(LocalGame.self,from:JSONSerialization.data(withJSONObject:legacy))
+        precondition(old.opponentHandEntries == nil)
         let bad = LobbySample(reading:.init(format:"Wild",rank:"Gold 3"),deckCode:nil,afterKey:game.id,observed:Date())
         let badSaved = db.saveLobby(bad,settling:game)
         precondition(badSaved && db.history().first?.after == nil)
@@ -129,7 +135,79 @@ enum LiveChecks {
         print("PASS: Standard + Wild 0-3 stars, lobby, midnight, duplicate, format conflict, post-game, SQLite, deck filters, coin, chart and replay")
     }
 
+    static func checkBattleWidgets() {
+        var m = LiveMatch()
+        func send(_ s:String) { m.consume("D 00:00:00.0000000 GameState.DebugPrintPower() - "+s) }
+        func tag(_ id:Int,_ name:String,_ value:String) {
+            send("TAG_CHANGE Entity=\(id) tag=\(name) value=\(value)")
+        }
+        send("CREATE_GAME")
+        m.me = 1
+        m.firstPlayer = 2
+        tag(20,"CONTROLLER","2")
+        tag(20,"ZONE","HAND")
+        tag(20,"ZONE_POSITION","1")
+        tag(1,"STEP","MAIN_READY")
+        tag(1,"TURN","3")
+        tag(21,"ZONE","HAND")
+        tag(21,"CONTROLLER","2")
+        tag(21,"ZONE_POSITION","2")
+        tag(21,"ZONE","HAND")
+        precondition(m.opponentHand.map(\.round) == [1,2])
+        tag(21,"ZONE_POSITION","1")
+        tag(20,"ZONE_POSITION","2")
+        precondition(m.opponentHand.map(\.round) == [2,1])
+        tag(20,"ZONE","PLAY")
+        tag(1,"TURN","8")
+        tag(20,"ZONE","HAND")
+        tag(20,"ZONE_POSITION","2")
+        precondition(m.opponentHand.map(\.round) == [2,4])
+        precondition(m.opponentHandEntries.map(\.turn) == [1,3,8])
+        for (id,type) in [(30,"HERO"),(31,"MINION"),(32,"HERO_POWER")] {
+            tag(id,"CONTROLLER","1")
+            tag(id,"CARDTYPE",type)
+            tag(id,"ZONE","PLAY")
+        }
+        tag(31,"ATK","3")
+        precondition(m.attack(1) == 3)
+        tag(30,"ATK","1")
+        tag(32,"EXHAUSTED","1")
+        precondition(m.attack(1) == 4 && m.attack(2) == 0)
+        tag(30,"EXHAUSTED","1")
+        precondition(m.attack(1) == 3)
+        tag(30,"EXHAUSTED","0")
+        tag(33,"CONTROLLER","1")
+        tag(33,"CARDTYPE","WEAPON")
+        tag(33,"ZONE","PLAY")
+        tag(33,"ATK","3")
+        tag(30,"ATK","4")
+        precondition(m.attack(1) == 7)
+        for status in ["FROZEN","CANT_ATTACK"] {
+            tag(30,status,"1")
+            precondition(m.attack(1) == 3)
+            tag(30,status,"0")
+        }
+        tag(30,"ATK","0")
+        tag(1,"TURN","9")
+        precondition(m.attack(1) == 6)
+        send("CREATE_GAME")
+        precondition(m.opponentHandEntries.isEmpty && m.attack(1) == 0)
+        for size in [CGSize(width:1512,height:866),CGSize(width:1920,height:1080),CGSize(width:1024,height:768)] {
+            for n in 1...12 {
+                var previous:CGFloat = 0
+                for i in 0..<n {
+                    let p = OpponentHandLayout.corner(index:i,count:n,size:size)
+                    precondition(p.x > previous && p.x < size.width && p.y > 0 && p.y < size.height*0.08)
+                    previous = p.x
+                }
+            }
+        }
+        let p = OpponentHandLayout.corner(index:0,count:5,size:CGSize(width:1512,height:866))
+        precondition(p == CGPoint(x:593.5,y:30))
+    }
+
     static func run(_ path:String?) throws {
+        checkBattleWidgets()
         precondition(LiveDeck.ids.count > 1000 && LiveOverlay.related.count > 1000)
         var match = LiveMatch()
         func send(_ body:String) { match.consume("D 00:00:00.0000000 GameState.DebugPrintPower() - "+body) }

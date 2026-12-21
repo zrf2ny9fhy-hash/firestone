@@ -34,6 +34,7 @@ struct LocalGame: Codable, Identifiable {
     let opening: [Int:String]
     let kept: [String:Bool]
     let events: [MatchEvent]
+    let opponentHandEntries: [OpponentHandEntry]?
     let counters: [Int:[String:Int]]
     let elapsed: [Int:Int]
     var after: LadderReading?
@@ -61,6 +62,7 @@ struct LocalGame: Codable, Identifiable {
         opening = m.opening
         kept = m.decisions
         events = m.events
+        opponentHandEntries = m.opponentHandEntries
         counters = m.counters
         elapsed = m.elapsed
     }

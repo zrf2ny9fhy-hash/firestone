@@ -1,9 +1,55 @@
 import SwiftUI
 
-/// Opponent card "entered hand round" markers, anchored to the replay board image.
-/// Hand cards: top-left corner. Board minions: top-center border.
-/// Anchors are normalized to the original 1315×700 background and transformed with
-/// the same scaledToFill math the board background uses, so they stay attached.
+/// Offsets from the top center of the game content in a 1732px-high reference
+/// viewport. The opponent fan tightens with hand size, independently of aspect ratio.
+enum OpponentHandLayout {
+    private static let corners: [[(CGFloat,CGFloat)]] = [
+        [],
+        [(-88,110)],
+        [(-176,102),(-3,111)],
+        [(-247,87),(-79,111),(94,104)],
+        [(-312,63),(-163,99),(-7,111),(160,96)],
+        [(-325,60),(-206,91),(-84,109),(42,110),(171,96)],
+        [(-332,54),(-232,83),(-132,103),(-29,112),(76,106),(181,90)],
+        [(-337,46),(-256,72),(-168,95),(-81,110),(6,112),(96,104),(189,88)]
+    ]
+
+    static func corner(index:Int, count:Int, size:CGSize) -> CGPoint {
+        guard (0..<count).contains(index) else { return .zero }
+        let scale = min(size.height, size.width * 0.75) / 1732
+        let x, y: CGFloat
+        if count < corners.count {
+            (x,y) = corners[count][index]
+        } else {
+            // Interpolate the tighter fan along its curved edge for larger hands.
+            let t = CGFloat(index) / CGFloat(count-1)
+            let spread = 1 - 7 / CGFloat(count)
+            x = -337 - 50 * spread + (526 + 100 * spread) * t - 31 * t * (1-t)
+            y = 112 - (x+28)*(x+28)*0.00068 - spread*12
+        }
+        return CGPoint(x:size.width/2 + x*scale, y:y*scale)
+    }
+}
+
+struct OpponentHandBadges: View {
+    let hand: [OpponentHandEntry]
+
+    var body: some View {
+        GeometryReader { geo in
+            let diameter = min(23,max(10,geo.size.height * 0.0265),geo.size.height * 0.31 / CGFloat(max(1,hand.count)))
+            ForEach(Array(hand.enumerated()),id:\.element.entityID) { i,entry in
+                Text("\(entry.round)").font(FSFont.ui(diameter*0.52,weight:.semibold))
+                    .monospacedDigit().lineLimit(1).minimumScaleFactor(0.65)
+                    .foregroundStyle(TrackerColors.blue)
+                    .frame(width:diameter,height:diameter).background(TrackerColors.panel,in:Circle())
+                    .overlay(Circle().stroke(TrackerColors.blue,lineWidth:1.5))
+                    .position(OpponentHandLayout.corner(index:i,count:hand.count,size:geo.size))
+            }
+        }.allowsHitTesting(false)
+    }
+}
+
+/// The preview board is a fixed, scaled-to-fill image.
 struct TrackerOpponentEntryMarkers: View {
     let entries: TrackerOpponentEntryTurnsSeed
     let boardSize: CGSize
@@ -12,10 +58,13 @@ struct TrackerOpponentEntryMarkers: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            ForEach(entries.hand) { e in
-                marker(e, kind: "hand")
-                    .position(screenPoint(e))
-            }
+            let scale = max(boardSize.width / Self.sourceSize.width, boardSize.height / Self.sourceSize.height)
+            let height = Self.sourceSize.height * scale
+            OpponentHandBadges(hand:entries.hand.sorted { $0.x < $1.x }.enumerated().map {
+                OpponentHandEntry(entityID:$0.offset,turn:$0.element.enteredTurn)
+            })
+            .frame(width:Self.sourceSize.width * scale,height:height)
+            .offset(x:(boardSize.width-Self.sourceSize.width*scale)/2,y:(boardSize.height-height)/2)
             ForEach(entries.board) { e in
                 marker(e, kind: "board")
                     .position(screenPoint(e))

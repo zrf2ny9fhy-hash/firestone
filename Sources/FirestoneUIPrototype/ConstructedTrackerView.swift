@@ -866,14 +866,15 @@ struct TrackerRateRow: View {
     var body:some View {
         HStack(spacing:4) {
             Text(label).font(FSFont.ui(11)).foregroundStyle(TrackerColors.blue)
+                .truncationMode(.tail).help(label)
             Spacer(minLength:0)
             Text(rate.map { String(format:"%.1f%%",$0) } ?? "—")
-                .font(FSFont.ui(12,weight:.semibold)).foregroundStyle(.white)
+                .font(FSFont.ui(12,weight:.semibold)).foregroundStyle(.white).fixedSize()
             HStack(spacing:0) {
                 Text(wins.map(String.init) ?? "—").foregroundStyle(TrackerColors.win)
                 Text(" / ").foregroundStyle(TrackerColors.blue)
                 Text(losses.map(String.init) ?? "—").foregroundStyle(TrackerColors.loss)
-            }.font(FSFont.ui(11,weight:.semibold)).frame(minWidth:42,alignment:.trailing)
+            }.font(FSFont.ui(11,weight:.semibold)).fixedSize().frame(minWidth:42,alignment:.trailing)
         }
         .lineLimit(1).minimumScaleFactor(0.8).monospacedDigit()
         .padding(.horizontal,5).frame(height:23).background(Color(hex:0x121733))
@@ -944,17 +945,17 @@ struct TrackerColumnView: View {
     }
 
     @ViewBuilder private var playerStatRows: some View {
-        if deck != nil {
-            TrackerRateRow(label:"Deck's winrate",rate:record.flatMap { $0.games > 0 ? $0.winRate : nil },
+        if let deck {
+            TrackerRateRow(label:deck.deckName,rate:record.flatMap { $0.games > 0 ? $0.winRate : nil },
                            wins:record?.wins,losses:record?.losses)
             if let label = side.matchupLabel {
                 TrackerRateRow(label:label,rate:side.matchupWinRate,wins:side.matchupWins,losses:side.matchupLosses)
             }
-            if let record {
+            if record != nil {
                 HStack(spacing: 4) {
                     Text("Recognized rank").font(FSFont.ui(11)).foregroundStyle(TrackerColors.blue)
                     Spacer(minLength: 0)
-                    Text(deck?.rankLabel ?? record.rank).font(FSFont.ui(11, weight: .semibold)).foregroundStyle(TrackerColors.blue)
+                    Text(deck.rankLabel).font(FSFont.ui(11, weight: .semibold)).foregroundStyle(TrackerColors.blue)
                 }.padding(.horizontal, 5).frame(height: 21).background(Color(hex: 0x0E122B))
             }
         }

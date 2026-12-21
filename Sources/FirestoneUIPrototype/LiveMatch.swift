@@ -85,11 +85,19 @@ struct LiveDeckLog {
     }
 }
 
+// Log IDs are local to one match. Never store the identity of a hidden card.
+struct OpponentHandEntry: Codable, Equatable {
+    let entityID: Int
+    let turn: Int
+    var round: Int { max(1,(turn+1)/2) }
+}
+
 struct LiveEntity: Equatable {
     var owner = 0, position = 0, entered = 0, attack = 0
     var zone = "", card = "", type = "", original = ""
     var progress = 0, goal = 0
     var heroClass = ""
+    var exhausted = false, frozen = false, cannotAttack = false
     var knownReturn = false
     var generated = false, concealed = false
     var isCard: Bool { !["GAME","PLAYER","ENCHANTMENT","HERO","HERO_POWER"].contains(type) }
@@ -138,8 +146,32 @@ struct LiveMatch {
             e.owner != me && e.owner > 0 && e.zone == "SECRET" && e.goal == 0 && e.isCard ? id : nil
         })
     }
+    var opponentHandEntries = [OpponentHandEntry]()
+    var opponentHand: [OpponentHandEntry] {
+        guard let me else { return [] }
+        return entities.filter { $0.value.owner == 3-me && $0.value.zone == "HAND" }
+            .sorted { ($0.value.position,$0.key) < ($1.value.position,$1.key) }
+            .map { OpponentHandEntry(entityID:$0.key, turn:$0.value.entered) }
+    }
+
     func attack(_ player:Int) -> Int {
-        cards(player,"PLAY").filter { ["MINION","WEAPON"].contains($0.type) }.reduce(0) { $0 + $1.attack }
+        var minions = 0, weapon = 0
+        var hero: LiveEntity?
+        for e in entities.values where e.owner == player && e.zone == "PLAY" {
+            switch e.type {
+            case "MINION": minions += max(0,e.attack)
+            case "WEAPON": weapon = max(weapon,e.attack)
+            case "HERO": hero = e
+            default: break
+            }
+        }
+        // HERO.ATK already includes the equipped weapon and active skill buffs.
+        // Off turn the weapon sleeps, so retain its printed board contribution.
+        guard let hero else { return minions + weapon }
+        if hero.frozen || hero.cannotAttack { return minions }
+        if let activePlayer, activePlayer != player { return minions + weapon }
+        if hero.exhausted { return minions }
+        return minions + (hero.attack > 0 || activePlayer != nil ? max(0,hero.attack) : weapon)
     }
     private func logDate(_ line:String) -> Date {
         let fields = line.dropFirst(2).prefix(8).split(separator:":").compactMap { Int($0) }
@@ -287,6 +319,8 @@ struct LiveMatch {
                         decisions[card] = (decisions[card] ?? false) || zone == "HAND"
                     }
                 }
+                // Snapshot kept cards only, after both players finish mulligan.
+                opponentHandEntries = opponentHand
                 phase = .battle
                 started = logDate(line)
             } else if tag == "TURN", let n = Int(value), turn != n {
@@ -316,11 +350,12 @@ struct LiveMatch {
         guard s.hasPrefix("tag=") || s.hasPrefix("TAG_CHANGE ") || s.hasPrefix("HIDE_ENTITY "),
               let id = focus ?? entity(s) else { return }
         var e = entities[id] ?? LiveEntity()
+        let oldZone = e.zone, oldOwner = e.owner
         if s.hasPrefix("HIDE_ENTITY") { e.concealed = true }
         switch tag {
         case "ZONE":
             if value != e.zone {
-                if value == "HAND" { e.entered = turn }
+                if value == "HAND" { e.entered = max(1,turn) }
                 if value == "DECK" { e.knownReturn = e.owner == me && !e.card.isEmpty && ["HAND","PLAY","GRAVEYARD"].contains(e.zone) }
                 if value == "SECRET" || e.zone == "SECRET" {
                     secretTriggered = true
@@ -343,8 +378,17 @@ struct LiveMatch {
         case "CLASS": e.heroClass = value
         case "CARDTYPE": e.type = value
         case "CREATOR": e.generated = value != "0"
+        case "EXHAUSTED": e.exhausted = value == "1"
+        case "FROZEN": e.frozen = value == "1"
+        case "CANT_ATTACK": e.cannotAttack = value == "1"
         case "ATK": e.attack = Int(value) ?? 0
         default: return
+        }
+        if e.zone == "HAND", oldZone != "HAND" || e.owner != oldOwner {
+            if oldOwner != 0 && e.owner != oldOwner { e.entered = max(1,turn) }
+            if phase == .battle, let me, e.owner == 3-me {
+                opponentHandEntries.append(.init(entityID:id, turn:e.entered))
+            }
         }
         if e.type == "HERO" && e.zone == "PLAY" && !e.heroClass.isEmpty && e.owner > 0 {
             classes[e.owner] = e.heroClass

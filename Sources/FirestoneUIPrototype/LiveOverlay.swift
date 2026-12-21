@@ -13,6 +13,7 @@ final class LiveOverlay: ObservableObject {
         return [:]
     }()
     @Published var state = LiveSnapshot()
+    @Published private(set) var gameTitleHeight: CGFloat = 0
     @Published var rates = [String:TrackerStatDatabase.OpeningRate]()
     @Published var matchup: TrackerStatTotals?
     @Published var previewTotals: TrackerStatTotals?
@@ -420,7 +421,12 @@ final class LiveOverlay: ObservableObject {
                 let y = battle ? area.minY + area.height * 0.183 : area.maxY - height - 32
                 rect = CGRect(x:x,y:y,width:width,height:height)
             }
-            if slot == 3 { rect = area }
+            if slot == 3 {
+                rect = area
+                let fullscreen = NSScreen.screens.contains { area.contains($0.frame.insetBy(dx:1,dy:1)) }
+                let inset: CGFloat = fullscreen ? 0 : 28
+                if gameTitleHeight != inset { gameTitleHeight = inset }
+            }
             if slot == 4 || slot == 5 {
                 let delta = area.height * 0.24
                 rect = CGRect(x:area.midX+area.height*0.495-29,
@@ -700,7 +706,7 @@ struct LiveWidget: View {
                 }.padding(6).background(Color(hex:0x1A2140))
                 if own, !lobby, let r = model.record {
                     HStack {
-                        Text("Deck's winrate")
+                        Text(model.selected?.name ?? r.deckName).lineLimit(1).minimumScaleFactor(0.8)
                         Spacer()
                         Text(r.wins+r.losses > 0 ? r.winRateLabel : "–")
                         Text("\(r.wins)").foregroundStyle(TrackerColors.win)
@@ -890,19 +896,8 @@ struct LiveWidget: View {
     @ViewBuilder private var markers: some View {
         if let me = match.me {
             GeometryReader { geo in
-                let hand = match.cards(3-me,"HAND")
-                // Arrow-calibrated: bottom-left corners of the fan. Spacing scales with the
-                // measured fan width and the y baseline follows the fan's curved lower edge.
-                let gap = geo.size.width * 0.455 / CGFloat(max(1, hand.count))
-                ForEach(Array(hand.enumerated()),id:\.offset) { i,e in
-                    let x = CGFloat(i)-CGFloat(hand.count-1)/2
-                    let markerX = geo.size.width * 0.5 + x * gap - gap * 0.5
-                    let markerY = geo.size.height * (0.119 + 0.0111 * x - 0.00495 * x * x)
-                    Text(e.entered > 0 ? "\((e.entered+1)/2)" : "–")
-                        .frame(width:23,height:23).background(TrackerColors.panel,in:Circle())
-                        .overlay(Circle().stroke(TrackerColors.blue,lineWidth:1.5))
-                        .position(x: markerX, y: markerY)
-                }
+                OpponentHandBadges(hand:match.opponentHand)
+                    .padding(.top,model.gameTitleHeight)
                 let board = match.cards(3-me,"PLAY").filter { $0.type == "MINION" }
                 ForEach(Array(board.enumerated()),id:\.offset) { i,e in
                     let x = CGFloat(i)-CGFloat(board.count-1)/2
