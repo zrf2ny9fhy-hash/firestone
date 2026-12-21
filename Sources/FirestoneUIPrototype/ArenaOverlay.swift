@@ -123,8 +123,13 @@ final class ArenaOverlay {
         if stage == .idle && book.editing { stage = .discard }
         // The recap and deck may remain visible outside the choice screen.
         let drafting = !run.finished && run.cards.count < 30 && (!run.hero.isEmpty || !run.cards.isEmpty)
+        // After the final pick, the arena "准备好" screen (wins/losses/开始) is still
+        // the DRAFT scene with scan.stage idle and a complete 30-card deck. Keep showing
+        // the scored deck tracker there too (until the run ends or a game starts).
+        let readyAfterDraft = stage == .idle && !book.redrafting && !run.finished && run.cards.count >= 30
         let visible = stage != .idle || drafting || book.choices.count == 3 ||
-            (book.redrafting && book.replacements.count < 5 && run.cards.count >= 30)
+            (book.redrafting && book.replacements.count < 5 && run.cards.count >= 30) ||
+            readyAfterDraft
         guard visible else { panels.values.forEach { $0.orderOut(nil) }; return }
         let fullscreen = NSScreen.screens.contains { area.contains($0.frame.insetBy(dx:1,dy:1)) }
         let height = area.height - (fullscreen ? 0 : 28)
@@ -140,7 +145,7 @@ final class ArenaOverlay {
         } else { panels[0]?.orderOut(nil) }
         // At 2x backing scale the supplied panels are 303px, 311px and 481px wide.
         let scale = min(0.80,max(0.64,height/1082))
-        if stage != .hero && !closed && !editing && !package {
+        if stage != .hero && !closed && !editing && !package && !readyAfterDraft {
             let h = min(425*scale,height-15)
             let view = ArenaRecap(book:book,catalog:catalog,close:{ [weak self] in self?.closed = true; self?.panels[1]?.orderOut(nil) })
                 .frame(width:194,height:h/scale).scaleEffect(scale)
