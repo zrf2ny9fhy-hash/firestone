@@ -416,9 +416,11 @@ final class LiveOverlay: ObservableObject {
             if slot == 2 {
                 let width = min(area.width-2*w-24, battle ? 300 : 450)
                 let height: CGFloat = battle ? 105 : 209
-                // Default battle layout: the Turn/Round timer sits to the right of the hero.
-                let x = battle ? area.minX + area.width * 0.818 - width / 2 : area.midX - width / 2
-                let y = battle ? area.minY + area.height * 0.183 : area.maxY - height - 32
+                // Default battle layout from the user's Turn-5 screenshot: the timer panel sits
+                // lower-left over the hero-power area (centre ≈ 1108,793pt on the 1512×982 screen):
+                // 0.7335·width and 0.0914·height instead of the old 0.818 / 0.183 anchors.
+                let x = battle ? area.minX + area.width * 0.7335 - width / 2 : area.midX - width / 2
+                let y = battle ? area.minY + area.height * 0.0914 : area.maxY - height - 32
                 rect = CGRect(x:x,y:y,width:width,height:height)
             }
             if slot == 3 {
