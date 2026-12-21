@@ -1,13 +1,13 @@
 # Firestone v0.3.x 迭代记录
 
 > 整理日期：2026-12-21（Asia/Hong_Kong）
-> 范围：v0.3.0 → v0.3.35（重点是本轮对话驱动的 v0.3.24 → v0.3.35）
+> 范围：v0.3.0 → v0.3.36（重点是本轮对话驱动的 v0.3.24 → v0.3.36）
 > 仓库：<https://github.com/zrf2ny9fhy-hash/firestone>
 
 这份文档把本轮“发现问题 → 定位根因 → 修改 → 验证 → 发布”的聊天记录整理成可追溯的迭代记录。
 版本号、commit 和发布时间均来自 git tag；实机验证来自窗口几何、截图、`--live-check` 和 `--hand-audit`。
 
-## 0. 一句话结论（v0.3.35 时点）
+## 0. 一句话结论（v0.3.36 时点）
 
 - 启动记牌器客户端默认进入 **Constructed → My Decks**
 - 结算时保留套牌概览（套牌名/段位/胜率/W-L/完整牌表），并把列位置恢复为选牌阶段的位置
@@ -55,10 +55,11 @@
 | v0.3.33 | b4ce55c | 修 `sizingOptions=[]` 导致 fittingSize=0；切换套牌会重新自动贴合 |
 | v0.3.34 | be0ed56 | 精确贴底：去掉 +11pt 与灰色手柄线；保留透明的底边拖动区 |
 | v0.3.35 | 5311a58 | 战斗底边 resize 改用 AppKit NSView grip（SwiftUI overlay 手势被父 simultaneouslyDrag 抢） |
+| v0.3.36 | e30000b | Deck/Hand 等 zone 收起/放开立即 reflow，不再等 0.5s poll 才改窗口高度 |
 
 > 注：v0.3.32 的“自动高度”只是表面发布，根因在 v0.3.33 才修掉；v0.3.34 再去掉了多余 11pt 和灰色手柄。
 
-## 2. 本轮详细迭代（v0.3.24 → v0.3.35）
+## 2. 本轮详细迭代（v0.3.24 → v0.3.36）
 
 ### v0.3.24 · 结算后不消失，显示套牌概览
 
@@ -225,6 +226,23 @@
 - `beginResize` 先设 `resizingSlot` → 父 SwiftUI drag 的 onChanged 看到非 nil 就 return，两者不再打架。
 - `checkWindows` 加断言：slot0 的 contentView 是 `TrackerWindowContainer` 且 `grip is TrackerResizeGripView`。
 
+### v0.3.36 · Zone 收起/放开不再卡顿
+
+**反馈**：“这个记牌器 deck，hand 等收起放开有卡顿。”
+
+- 根因：`TrackerZoneBlock.open` 是局部 `@State`；toggle 后 SwiftUI 内容立刻变了，但窗口自动高度只在
+  下一次 0.5s poll 的 `present` 中重新测 fitting → 先停顿、再突然跳到新高度，看起来就是卡顿。
+- 新增 Environment 闭包：`trackerReflowRequest`（`TrackerReflowRequestKey`，默认空操作）：
+  - `TrackerZoneBlock` 的 `Button { open.toggle(); reflowRequest() }`
+  - `TrackerGlobalEffectsBlock` 的全局效果收起/放开同样触发
+  - `legacyColumn` 的 compact 按钮也触发
+  - `LiveWidget` 在最外层注入 `.environment(\.trackerReflowRequest, { requestContentReflow() })`；
+    `requestContentReflow()` 用 `DispatchQueue.main.async` 等本帧 SwiftUI 状态生效后调用
+    `model.reflowContentHeight(library:)` → `present` → `fitProbe` → 立刻改窗口高度
+    （不再等 0.5s poll）。
+- 另外 `checkWindows` 增加 `container.hitTest(底部5pt) is TrackerResizeGripView` 断言，
+  确保 AppKit 底部 resize 命中区在窗口里真的可 hit。
+
 
 ## 3. 关键根因复盘
 
@@ -307,8 +325,8 @@ dist/Firestone.app/Contents/MacOS/Firestone --backend-self-test
 | `Sources/FirestoneUIPrototype/ReplayCardNames.swift` | 17 个缺失英雄技能/英雄牌的中文 fallback |
 | `Sources/FirestoneUIPrototype/PrototypeStore.swift` | 启动默认 `constructed`/`decks`；`--section`/`--tab` |
 | `Sources/FirestoneUIPrototype/LiveChecks.swift` | `--live-check` 回归（含 resize / 莱恩国王 / replay） |
-| `Info.plist` | 版本号（截至本文件为 `0.3.35` / build 38） |
+| `Info.plist` | 版本号（截至本文件为 `0.3.36` / build 39） |
 
 ---
 
-*本文件由 v0.3.35 迭代结束后的会话整理并提交到 GitHub。*
+*本文件由 v0.3.36 迭代结束后的会话整理并提交到 GitHub。*
