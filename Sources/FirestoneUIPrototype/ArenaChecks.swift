@@ -70,16 +70,24 @@ enum ArenaChecks {
         }
         let header = "DraftManager.OnChoicesAndContents - Draft Deck ID: 42, Hero Card = HERO_08"
         let card = "DraftManager.OnChoicesAndContents - Draft deck contains card "
-        batch([.draft("DraftManager.OnBegin - Got new draft deck with ID: 42"),.draft(header),
-               .draft("Client chooses: First (A)"),.draft(header),.draft(card+"A"),.draft(card+"B"),.draft(card+"A")])
+        batch([.draft("DraftManager.OnBegin - Got new draft deck with ID: 42")])
+        let heroScreen = ArenaScan(stage:.hero,ids:["Priest","Mage","Druid"])
+        store.observe(heroScreen)
+        store.observe(heroScreen)
+        batch([.draft(header)])
+        store.observe(ArenaScan(stage:.pick,ids:["A","B","C"]))
+        batch([.draft("Client chooses: First (A)"),.draft(header),.draft(card+"A"),.draft(card+"B"),.draft(card+"A")])
         let run = store.current!
         precondition(run.heroClass == "Mage" && run.first == "A" && run.counts == ["A":2,"B":1])
+        precondition(store.stats.heroMetrics("Mage").pickRate == 100 && store.stats.heroMetrics("Druid").pickRate == 0)
+        precondition(store.stats.metrics("A",run:run).pickRate == 100 && store.stats.metrics("B",run:run).pickRate == 0)
+        precondition(run.picks?.count == 1 && store.stats.heroMetrics("Mage").pr6 == nil)
         var stats = ArenaStatsFile()
         precondition(stats.score(run) == nil)
         stats.classes = ["Mage":50]
-        stats.cards["A"] = .init(games:100,wins:60)
+        stats.cards = ["A":.init(games:100,wins:60)]
         precondition(stats.score(run) == nil)
-        stats.cards["B"] = .init(deckImpact:-5)
+        stats.cards?["B"] = .init(deckImpact:-5)
         precondition(stats.score(run) == 55 && stats.metrics("A",run:run).deckImpact == 10)
         try JSONEncoder().encode(stats).write(to:root.appendingPathComponent("arena-stats.json"))
         store.reload()
@@ -103,13 +111,76 @@ enum ArenaChecks {
         }
         batch([.game(m,"third")])
         precondition(store.current?.finished == true)
+        precondition(store.stats.heroMetrics("Mage").pr6 == 0)
+        var book = DraftBook()
+        var finished = run
+        finished.mode = "Underground"
+        finished.games = (0..<9).map { i in
+            let deck = Array(repeating:i < 6 ? "A" : "B",count:30)
+            return ArenaOutcome(key:String(i),won:i < 6,opponent:"Druid",deck:deck,draws:i < 6 ? ["A","A"] : ["B"])
+        }
+        var active = run
+        active.id = "ongoing"
+        active.mode = "Underground"
+        active.games = [ArenaOutcome(key:"active",won:false,opponent:"Druid",deck:Array(repeating:"B",count:30),draws:["B"])]
+        book.runs = [active,finished]
+        var computed = ArenaStatsFile()
+        computed.local = ArenaLocalStats(book:book,aliases:[:])
+        let positive = computed.metrics("A",run:finished), negative = computed.metrics("B",run:finished)
+        precondition(positive.deckImpact == 40 && positive.drawnImpact == 40)
+        precondition(negative.deckImpact == -60 && negative.drawnImpact == -60)
+        precondition(positive.pr6 == 100 && computed.heroMetrics("Mage").pr6 == 100)
+        precondition(computed.heroMetrics("Mage").pickRate == 100)
+        book.season = "new"
+        computed.local = ArenaLocalStats(book:book,aliases:[:])
+        precondition(computed.metrics("A",run:finished).deckImpact == nil)
+        print("PASS local Arena statistics: offers, class, deck snapshots, drawn cards, completed runs, season reset")
         let loaded = ArenaStore(root:root)
         loaded.consume(state,catalog:[:])
         precondition(loaded.current == store.current && loaded.book.runs.count == 1)
         let season = loaded.book.season
         loaded.beginSeason()
         precondition(loaded.book.season != season && loaded.book.runs.first?.season == season)
+        let sample = try JSONDecoder().decode(ArenaStatsFile.self,from:Data(#"""
+        {
+          "classes":{"Mage":50,"Arena/Mage":52},
+          "cards":{
+            "A":{"drawn":200,"drawnThenWin":113,"decksWithCard":200,"decksWithCardThenWin":100},
+            "B":{"drawn":0,"drawnThenWin":0,"games":0,"wins":0},
+            "C":{"drawn":4,"drawnThenWin":0,"pickRate":101,"pr6":-1}
+          }
+        }
+        """#.utf8))
+        let a = sample.metrics("A",run:run)
+        precondition(a.drawnImpact == 4.5 && a.deckImpact == -2 && a.displayedImpact == -2)
+        let b = sample.metrics("B",run:run)
+        precondition(b.drawnImpact == nil && b.deckImpact == nil)
+        let c = sample.metrics("C",run:run)
+        precondition(c.drawnImpact == -52 && c.pickRate == nil && c.pr6 == nil)
+        var missing = sample
+        missing.classes = nil
+        precondition(missing.metrics("A",run:run).drawnImpact == nil)
+        func green(_ color:Color) -> CGFloat { NSColor(color).usingColorSpace(.sRGB)!.greenComponent }
+        precondition(ArenaMetricColor.rate(50) == ArenaMetricColor.rate(100))
+        precondition(ArenaMetricColor.rate(50) == ArenaMetricColor.impact(0.01))
+        precondition(ArenaMetricColor.rate(49.9) != ArenaMetricColor.rate(50))
+        precondition(green(ArenaMetricColor.rate(0)) < green(ArenaMetricColor.rate(25)))
+        precondition(green(ArenaMetricColor.rate(25)) < green(ArenaMetricColor.rate(49)))
+        precondition(green(ArenaMetricColor.impact(-8)) < green(ArenaMetricColor.impact(-1)))
+        precondition(green(ArenaMetricColor.impact(-1)) < green(ArenaMetricColor.impact(0)))
+        precondition(ArenaMetricColor.rate(nil) != ArenaMetricColor.rate(0))
+        print("PASS Arena rates: class baseline, draw/deck deltas, zero samples, 50% boundary and color gradients")
+        let heroStats = try JSONDecoder().decode(ArenaStatsFile.self,from:Data(#"{"heroes":{"Warrior":{"pickRate":42,"pr6":12.5},"Priest":{"pickRate":0,"pr6":109}}}"#.utf8))
+        precondition(heroStats.heroMetrics("Warrior").pickRate == 42 && heroStats.heroMetrics("Warrior").pr6 == 12.5)
+        precondition(heroStats.heroMetrics("Priest").pickRate == 0 && heroStats.heroMetrics("Priest").pr6 == nil)
+        precondition(heroStats.heroMetrics("Druid").pickRate == nil)
         let empty = ArenaVision(catalog:[:])
+        let title = ArenaVision.Line(text:"Choose a Hero",box:CGRect(x:0.31,y:0.15,width:0.20,height:0.03))
+        let ribbons = ["Demon Hunter","Unknown","Death Knight"].enumerated().map { offset,name in
+            ArenaVision.Line(text:name,box:CGRect(x:0.20+Double(offset)*0.16,y:0.44,width:0.1,height:0.02))
+        }
+        let partial = empty.classify([title]+ribbons,aspect:1.7)
+        precondition(partial.stage == .hero && partial.ids == ["Demon Hunter",nil,"Death Knight"])
         for (label,stage) in [("选择一张卡牌",ArenaStage.pick),("为你的套牌选择一张新卡牌 (2/5)",.redraft),("包含的卡牌",.package),("从套牌中移除5张牌",.discard),("选择英雄",.idle)] {
             let scan = empty.classify([.init(text:label,box:.init(x:0.35,y:0.18,width:0.2,height:0.03))],aspect:1.77)
             precondition(scan.stage == stage)
@@ -126,7 +197,15 @@ enum ArenaChecks {
             guard let cg = NSImage(contentsOfFile:path)?.cgImage(forProposedRect:nil,context:nil,hints:nil) else { throw CocoaError(.fileReadCorruptFile) }
             let scan = vision.read(cg)
             print("stage",scan.stage,"progress",scan.progress ?? -1,"candidates",scan.ids.map { $0 ?? "–" },"positions",scan.anchors)
-            if paths.count == 4 {
+            if idx >= 4 {
+                precondition(scan.stage == .hero && scan.ids == ["Warrior","Priest","Druid"])
+                precondition(scan.anchors.count == 3)
+                let expected = idx == 4 ? [0.214,0.445,0.671] : [0.247,0.412,0.572]
+                let expectedY = idx == 4 ? 0.912 : 0.565
+                for i in 0..<3 {
+                    precondition(abs(scan.anchors[i].x-expected[i]) < 0.012 && abs(scan.anchors[i].y-expectedY) < 0.012)
+                }
+            } else if paths.count >= 4 {
                 precondition(scan.stage == [ArenaStage.pick,.redraft,.package,.discard][idx])
                 if idx < 3 {
                     let expected = [[0.21,0.51,0.81],[0.15,0.46,0.77],[0.83,0.83,0.83]]

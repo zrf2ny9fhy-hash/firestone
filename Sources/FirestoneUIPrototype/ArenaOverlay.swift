@@ -87,7 +87,7 @@ final class ArenaOverlay {
         let top = area.minY+height-9
         let editing = stage == .discard
         let package = stage == .package
-        if stage == .pick || stage == .redraft || package {
+        if stage == .hero || stage == .pick || stage == .redraft || package {
             var layer = scan
             if layer.stage == .idle {
                 layer.stage = stage
@@ -100,13 +100,13 @@ final class ArenaOverlay {
         } else { panels[0]?.orderOut(nil) }
         // At 2x backing scale the supplied panels are 303px, 311px and 481px wide.
         let scale = min(0.80,max(0.64,height/1082))
-        if !closed && !editing && !package {
+        if stage != .hero && !closed && !editing && !package {
             let h = min(425*scale,height-15)
             let view = ArenaRecap(book:book,catalog:catalog,close:{ [weak self] in self?.closed = true; self?.panels[1]?.orderOut(nil) })
                 .frame(width:194,height:h/scale).scaleEffect(scale)
             show(1,frame:CGRect(x:area.minX+8,y:top-h,width:194*scale,height:h),view:view)
         } else { panels[1]?.orderOut(nil) }
-        if !package && (editing || !run.cards.isEmpty) {
+        if stage != .hero && !package && (editing || !run.cards.isEmpty) {
             let w:CGFloat = (editing ? 300 : 196)*scale
             let h = min(height-18,(CGFloat(max(1,run.counts.count))*(editing ? 20 : 22)+46)*scale)
             let view = ArenaDeckPanel(run:run,stats:store.stats,catalog:catalog,discard:editing)

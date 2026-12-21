@@ -55,8 +55,8 @@ struct ArenaCardStatsView: View {
                         Text(String(format: "%.1f%%", row.drawnWR)).frame(width: 90, alignment: .trailing)
                         Text(String(format: "%.1f%%", row.pickDelta)).foregroundStyle(row.pickDelta >= 0 ? FS.win : FS.text).frame(width: 110, alignment: .trailing)
                         Text(row.totalOffered.formatted()).frame(width: 100, alignment: .trailing)
-                        Text(String(format: "%.1f%%", row.pickRate)).frame(width: 90, alignment: .trailing)
-                        Text(String(format: "%.1f%%", row.pickRate6Plus)).frame(width: 115, alignment: .trailing)
+                        Text(String(format: "%.1f%%", row.pickRate)).foregroundStyle(ArenaMetricColor.rate(row.pickRate)).frame(width: 90, alignment: .trailing)
+                        Text(String(format: "%.1f%%", row.pickRate6Plus)).foregroundStyle(ArenaMetricColor.rate(row.pickRate6Plus)).frame(width: 115, alignment: .trailing)
                     }
                     .font(FSFont.ui(13)).monospacedDigit().foregroundStyle(FS.textBright)
                     .padding(.horizontal, 14).frame(height: 36)

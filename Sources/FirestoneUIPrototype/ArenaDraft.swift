@@ -11,13 +11,38 @@ struct ArenaMetrics: Codable {
     // Keep P(6+ wins | picked) distinct from P(picked | 6+ wins).
     var highWinPickRate:Double?
     var games, wins: Int?
+    var drawn, drawnThenWin, decksWithCard, decksWithCardThenWin: Int?
+    var drawnWinRate: Double?
+
+    static func percent(_ value: Double?) -> Double? {
+        value.flatMap { (0...100).contains($0) ? $0 : nil }
+    }
+
+    static func rate(_ wins:Int?, _ games:Int?) -> Double? {
+        guard let games, let wins, games > 0, (0...games).contains(wins) else { return nil }
+        return 100 * Double(wins) / Double(games)
+    }
+
     var winRate: Double? {
-        if let games, let wins, games > 0, (0...games).contains(wins) { return 100*Double(wins)/Double(games) }
-        return deckWinRate.flatMap { (0...100).contains($0) ? $0 : nil }
+        Self.rate(decksWithCardThenWin,decksWithCard) ?? Self.rate(wins,games) ?? Self.percent(deckWinRate)
+    }
+    var drawRate: Double? {
+        Self.rate(drawnThenWin,drawn) ?? Self.percent(drawnWinRate)
+    }
+    // Single-column offers can have their own package-level impact.
+    var displayedImpact:Double? { impact ?? deckImpact }
+
+}
+
+struct ArenaHeroRates: Codable {
+    var pickRate, pr6:Double?
+    var metrics:ArenaMetrics {
+        ArenaMetrics(pickRate:ArenaMetrics.percent(pickRate),pr6:ArenaMetrics.percent(pr6))
     }
 }
 
 protocol ArenaStatsProviding {
+    func heroMetrics(_ heroClass:String) -> ArenaMetrics
     func metrics(_ id:String, run:DraftRun) -> ArenaMetrics
     func score(_ run:DraftRun) -> Double?
 }
@@ -25,23 +50,49 @@ protocol ArenaStatsProviding {
 // Percent units for rates, percentage points for differences. Canonical IDs
 // allow golden, reprinted and signature variants to share a single sample.
 struct ArenaStatsFile: Codable, ArenaStatsProviding {
+    enum CodingKeys:String,CodingKey { case season,aliases,heroes,cards,classes,scopes }
+    var local = ArenaLocalStats()
     var season: String?
     var aliases: [String:String]?
-    var cards: [String:ArenaMetrics] = [:]
+    var heroes: [String:ArenaHeroRates]?
+    var cards: [String:ArenaMetrics]?
     var classes: [String:Double]?
     var scopes: [String:[String:ArenaMetrics]]?
+    func heroMetrics(_ heroClass:String) -> ArenaMetrics {
+        var m = heroes?[heroClass]?.metrics ?? ArenaMetrics()
+        m.fillRates(from:local.heroes[heroClass])
+        return m
+    }
+    private func baseline(_ run:DraftRun) -> Double? {
+        ArenaMetrics.percent(classes?[run.mode+"/"+run.heroClass] ?? classes?[run.heroClass])
+    }
     func metrics(_ id:String,run:DraftRun) -> ArenaMetrics {
         let key = aliases?[id] ?? id
         let scope = run.mode+"/"+run.heroClass
-        var metric = scopes?[scope]?[key] ?? cards[key] ?? ArenaMetrics()
-        if let base = classes?[scope] ?? classes?[run.heroClass], let rate = metric.winRate {
-            metric.deckImpact = rate-base
+        var metric = scopes?[scope]?[key] ?? cards?[key] ?? ArenaMetrics()
+        metric.pickRate = ArenaMetrics.percent(metric.pickRate)
+        metric.pr6 = ArenaMetrics.percent(metric.pr6)
+        // Use the same class baseline for both differences, in percentage points.
+        if let base = baseline(run) {
+            if let rate = metric.winRate { metric.deckImpact = rate-base }
+            if let rate = metric.drawRate { metric.drawnImpact = rate-base }
+        }
+        let byClass = local.cards[run.heroClass]?[key]
+        metric.fillRates(from:byClass)
+        let sample = run.games.isEmpty && run.mode == "Arena" ? byClass : local.cards[scope]?[key]
+        if metric.winRate == nil && metric.deckImpact == nil {
+            metric.deckWinRate = sample?.winRate
+            metric.deckImpact = sample?.deckImpact
+        }
+        if metric.drawRate == nil && metric.drawnImpact == nil {
+            metric.drawnWinRate = sample?.drawRate
+            metric.drawnImpact = sample?.drawnImpact
         }
         return metric
     }
     func score(_ run:DraftRun) -> Double? {
         guard !run.cards.isEmpty else { return nil }
-        let base = classes?[run.mode+"/"+run.heroClass] ?? classes?[run.heroClass]
+        let base = baseline(run)
         var sum = 0.0
         for id in run.cards {
             let m = metrics(id,run:run)
@@ -57,6 +108,8 @@ struct ArenaOutcome: Codable, Equatable {
     var key:String
     var won:Bool?
     var opponent:String
+    var deck:[String]?
+    var draws:[String]?
 }
 
 struct DraftRun: Identifiable, Codable, Equatable {
@@ -67,6 +120,8 @@ struct DraftRun: Identifiable, Codable, Equatable {
     var hero = ""
     var heroClass = "Unknown"
     var first:String?
+    var heroOffer:[String]?
+    var picks:[ArenaPick]?
     var cards = [String]()
     var score:Double?
     var games = [ArenaOutcome]()
@@ -102,6 +157,7 @@ struct DraftBook: Codable {
     var replacements = [String]()
     var redraftID:String?
     var choices = [String]()
+    var observedOffer:[String]?
     var current:DraftRun? { runs.first { $0.id == active } }
     var editing:Bool { redrafting && ((current?.cards.count ?? 0) >= 35 || ((current?.cards.count ?? 0) > 30 && replacements.count >= 5)) }
     var awaitingRedraft:Bool {
@@ -112,6 +168,7 @@ struct DraftBook: Codable {
     mutating func start(_ id:String, date:Date) {
         guard !id.isEmpty, active != id else { return }
         active = id
+        observedOffer = nil
         redrafting = false
         replacements = []
         redraftID = nil
@@ -134,6 +191,7 @@ struct DraftBook: Codable {
             }
             if line.contains("SetDraftMode - NO_ACTIVE_DRAFT") {
                 active = nil
+                observedOffer = nil
                 choices = []
                 redrafting = false
                 redraftID = nil
@@ -147,6 +205,7 @@ struct DraftBook: Codable {
             if let raw = after("Got new redraft deck with ID:") {
                 if active == nil { start(identifier(raw),date:date) }
                 redrafting = true
+                observedOffer = nil
                 redraftID = identifier(raw)
                 replacements = []
                 choices = []
@@ -175,7 +234,13 @@ struct DraftBook: Codable {
             } else if let raw = after("Client chooses: ") {
                 let id = identifier(raw)
                 guard !id.isEmpty else { return }
-                if id.hasPrefix("HERO_") { runs[i].setHero(id); return }
+                if id.hasPrefix("HERO_") { runs[i].setHero(id); choices = []; return }
+                let offered = choices.count == 3 ? choices : observedOffer ?? []
+                if offered.count == 3, offered.contains(id) {
+                    if runs[i].picks == nil { runs[i].picks = [] }
+                    runs[i].picks?.append(.init(offered:offered,selected:id))
+                }
+                observedOffer = nil
                 choices = []
                 if redrafting {
                     if replacements.count < 5 { replacements.append(id) }
@@ -207,8 +272,12 @@ struct DraftBook: Codable {
             redraftID = nil
             replacements = []
             choices = []
+            observedOffer = nil
             if m.arenaFinished && !runs[i].games.contains(where:{$0.key == key}) {
-                runs[i].games.append(.init(key:key,won:m.outcome,opponent:refClassLabel(m.classes[3-me] ?? "Unknown")))
+                let deck = runs[i].cards.count == 30 ? runs[i].cards : nil
+                let draws = m.events.filter { $0.player == me && $0.action == "Draw" }.map(\.card)
+                runs[i].games.append(.init(key:key,won:m.outcome,opponent:refClassLabel(m.classes[3-me] ?? "Unknown"),
+                                           deck:deck,draws:draws))
             }
         }
     }
@@ -227,13 +296,27 @@ final class ArenaStore: ObservableObject {
     var url:URL { root.appendingPathComponent("arena-runs.json") }
     var current:DraftRun? { book.current }
     func observe(_ scan:ArenaScan) {
-        guard scan.stage == .redraft || scan.stage == .discard,
-              let i = book.runs.firstIndex(where:{$0.id == book.active}),
-              !book.runs[i].finished, !book.redrafting else { return }
-        book.runs[i].mode = "Underground"
-        book.redrafting = true
-        book.replacements = []
-        save()
+        guard let i = book.runs.firstIndex(where:{$0.id == book.active}), !book.runs[i].finished else { return }
+        let ids = scan.ids.compactMap { $0 }
+        var changed = false
+        if scan.stage == .hero && ids.count == 3 && book.runs[i].hero.isEmpty && book.runs[i].heroOffer != ids {
+            book.runs[i].heroOffer = ids
+            changed = true
+        }
+        if (scan.stage == .redraft || scan.stage == .discard) && !book.redrafting {
+            book.runs[i].mode = "Underground"
+            book.redrafting = true
+            book.replacements = []
+            changed = true
+        }
+        if scan.stage == .pick || scan.stage == .redraft {
+            let offer = ids.count == 3 ? ids : nil
+            if book.observedOffer != offer {
+                book.observedOffer = offer
+                changed = true
+            }
+        }
+        if changed { save() }
     }
     init(root:URL) {
         self.root = root
@@ -241,6 +324,7 @@ final class ArenaStore: ObservableObject {
             do { book = try JSONDecoder().decode(DraftBook.self,from:Data(contentsOf:url)) }
             catch { self.error = "Arena history unreadable" }
         }
+        stats.local = ArenaLocalStats(book:book,aliases:[:])
         reload()
     }
     func reload() {
@@ -250,6 +334,7 @@ final class ArenaStore: ObservableObject {
         modified = stamp
         stats = (try? JSONDecoder().decode(ArenaStatsFile.self,from:Data(contentsOf:file))) ?? ArenaStatsFile()
         if let season = stats.season,!season.isEmpty { book.season = season }
+        stats.local = ArenaLocalStats(book:book,aliases:stats.aliases ?? [:])
         if let i = book.runs.firstIndex(where:{$0.id == book.active}), !book.runs[i].finished,
            let value = provider.score(book.runs[i]) {
             book.runs[i].score = value
@@ -259,6 +344,7 @@ final class ArenaStore: ObservableObject {
     func beginSeason() {
         guard stats.season == nil else { return }
         book.season = UUID().uuidString
+        stats.local = ArenaLocalStats()
         save()
     }
     func save() {
@@ -292,11 +378,13 @@ final class ArenaStore: ObservableObject {
                 if next.runs[i].first == nil, !next.redrafting, next.runs[i].cards.count <= 5 {
                     next.runs[i].first = next.runs[i].cards.first { catalog[$0]?.rarity?.uppercased() == "LEGENDARY" }
                 }
-                if next.runs[i].cards.count <= 30 && (!next.redrafting || next.runs[i].cards.count == 30) {
+                // Freeze the draft-time estimate before this run contributes results.
+                if next.runs[i].games.isEmpty && next.runs[i].cards.count <= 30 {
                     next.runs[i].score = provider.score(next.runs[i])
                 }
             }
             book = next
+            stats.local = ArenaLocalStats(book:next,aliases:stats.aliases ?? [:])
             dirty = true
         }
         if dirty { save() }

@@ -6,13 +6,32 @@ private let arenaGreen = Color(hex:0x62FF30)
 private let arenaRed = Color(hex:0xFF3434)
 private let arenaDark = Color(hex:0x101530)
 
+enum ArenaMetricColor {
+    // A mid-point of -1 pp leaves small negatives amber and large ones red.
+    private static func warning(_ strength:Double) -> Color {
+        Color(red:1,green:(220-168*strength)/255,blue:(35+17*strength)/255)
+    }
+    static func rate(_ value:Double?) -> Color {
+        guard let value = ArenaMetrics.percent(value) else { return arenaBlue }
+        return value >= 50 ? arenaGreen : warning(1-value/50)
+    }
+    static func impact(_ value:Double?) -> Color {
+        guard let value else { return arenaBlue }
+        if value > 0 { return arenaGreen }
+        return warning(1-1/(1-value))
+    }
+}
+
 struct ArenaMetricPanel: View {
     let metrics:ArenaMetrics
     let stage:ArenaStage
+    private var singleRow:Bool { stage == .hero || stage == .pick }
     var body: some View {
         Group {
-            if stage == .pick {
-                row([("Impact",metrics.impact ?? metrics.deckImpact,false),("Pick rate",metrics.pickRate,true),("PR 6+",metrics.pr6,true)])
+            if stage == .hero {
+                row([("Pick rate",metrics.pickRate,true),("PR 6+",metrics.pr6,true)])
+            } else if stage == .pick {
+                row([("Impact",metrics.displayedImpact,false),("Pick rate",metrics.pickRate,true),("PR 6+",metrics.pr6,true)])
             } else if stage == .redraft {
                 VStack(spacing:0) {
                     row([("Drawn Impact",metrics.drawnImpact,false),("Deck Impact",metrics.deckImpact,false)])
@@ -23,7 +42,7 @@ struct ArenaMetricPanel: View {
                 row([("Drawn Impact",metrics.drawnImpact,false),("Deck Impact",metrics.deckImpact,false),
                      ("Pick rate",metrics.pickRate,true),("PR 6+",metrics.pr6,true)])
             }
-        }.background(arenaDark,in:RoundedRectangle(cornerRadius:stage == .pick ? 11 : 8))
+        }.background(arenaDark,in:RoundedRectangle(cornerRadius:singleRow ? 11 : 8))
     }
     private func row(_ values:[(String,Double?,Bool)]) -> some View {
         HStack(spacing:0) {
@@ -31,10 +50,10 @@ struct ArenaMetricPanel: View {
                 let (name,value,rate) = values[i]
                 if i > 0 { Rectangle().fill(arenaBlue.opacity(0.8)).frame(width:0.65).padding(.vertical,5) }
                 VStack(spacing:1) {
-                    Text(name).font(FSFont.ui(stage == .pick ? 11 : 9)).foregroundStyle(arenaBlue.opacity(0.83))
+                    Text(name).font(FSFont.ui(singleRow ? 11 : 9)).foregroundStyle(arenaBlue.opacity(0.83))
                     Text(value.map { String(format:rate ? "%.1f%%" : "%.2f",$0) } ?? "–")
-                        .font(FSFont.ui(stage == .pick ? 14 : 11))
-                        .foregroundStyle(rate ? arenaGold : value == nil ? arenaBlue : (value ?? 0) < 0 ? arenaRed : arenaGreen)
+                        .font(FSFont.ui(singleRow ? 14 : 11))
+                        .foregroundStyle(rate ? ArenaMetricColor.rate(value) : ArenaMetricColor.impact(value))
                 }.lineLimit(1).minimumScaleFactor(0.65).frame(maxWidth:.infinity,maxHeight:.infinity)
             }
         }
@@ -49,16 +68,18 @@ struct ArenaMetricLayer: View {
     var body:some View {
         GeometryReader { geo in
             let w = geo.size.width, h = geo.size.height
+            let hero = scan.stage == .hero
             let first = scan.stage == .pick && run.cards.isEmpty
             let package = scan.stage == .package
             let gap = package ? scan.spacing*h : scan.spacing*w
-            let width = package ? min(w*0.37,gap*4.45) : gap*(first ? 0.62 : 0.46)
-            let height = package ? gap*0.70 : gap*(first ? 0.16 : 0.23)
+            let width = hero ? gap*0.49 : package ? min(w*0.37,gap*4.45) : gap*(first ? 0.62 : 0.46)
+            let height = hero ? gap*0.18 : package ? gap*0.70 : gap*(first ? 0.16 : 0.23)
             ForEach(scan.anchors.indices,id:\.self) { i in
                 let p = scan.anchors[i]
-                let id = !package && choices.count == 3 && choices.indices.contains(i) ? choices[i] : scan.ids[i]
-                ArenaMetricPanel(metrics:id.map { stats.metrics($0,run:run) } ?? .init(),
-                                 stage:package ? .package : first ? .pick : .redraft)
+                let id = !hero && !package && choices.count == 3 && choices.indices.contains(i) ? choices[i] : scan.ids[i]
+                let metric = id.map { hero ? stats.heroMetrics($0) : stats.metrics($0,run:run) }
+                ArenaMetricPanel(metrics:metric ?? .init(),
+                                 stage:hero ? .hero : package ? .package : first ? .pick : .redraft)
                     .frame(width:width,height:height)
                     .position(x:min(w-width/2,max(width/2,p.x*w)),y:min(h-height/2,p.y*h))
             }
@@ -80,7 +101,7 @@ struct ArenaDeckPanel:View {
         func number(_ id:String) -> Double? {
             if column == 1 { return catalog[id]?.cost.map(Double.init) }
             let metric = stats.metrics(id,run:run)
-            return column == 0 ? metric.pickRate : metric.impact ?? metric.deckImpact
+            return column == 0 ? metric.pickRate : metric.displayedImpact
         }
         return counts.keys.sorted { a,b in
             let x = number(a), y = number(b)
@@ -116,15 +137,15 @@ struct ArenaDeckPanel:View {
                             HStack(spacing:0) {
                                 if discard {
                                     Text(m.pickRate.map { String(format:"%.1f%%",$0) } ?? "–").frame(width:66)
-                                        .foregroundStyle(m.pickRate.map { mulliganKeptRateColor($0) } ?? arenaBlue)
+                                        .foregroundStyle(ArenaMetricColor.rate(m.pickRate))
                                 }
                                 FirestoneDeckCardRow(artID:id,cost:c?.cost ?? 0,name:c?.name ?? id,count:count[id] ?? 1,
                                     isLegendary:c?.rarity?.uppercased() == "LEGENDARY" && count[id] == 1,
                                     rarity:c?.rarity,height:h,compactArena:true)
                                 if discard {
-                                    let impact = m.impact ?? m.deckImpact
+                                    let impact = m.displayedImpact
                                     Text(impact.map { String(format:"%.2f",$0) } ?? "–").frame(width:66)
-                                        .foregroundStyle(impact.map { $0 < 0 ? arenaRed : arenaGreen } ?? arenaBlue)
+                                        .foregroundStyle(ArenaMetricColor.impact(impact))
                                 }
                             }.frame(height:h).background(discard ? Color(hex:0x08081D) : .clear)
                             .help(c?.name ?? id)

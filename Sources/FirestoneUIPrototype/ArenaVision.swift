@@ -1,7 +1,7 @@
 import Vision
 import AppKit
 
-enum ArenaStage:String { case idle, pick, redraft, package, discard }
+enum ArenaStage:String { case idle, hero, pick, redraft, package, discard }
 struct ArenaScan:Equatable {
     var stage = ArenaStage.idle
     var progress:Int?
@@ -60,11 +60,51 @@ struct ArenaVision {
         }
         return classify(lines,aspect:CGFloat(cg.width)/CGFloat(cg.height))
     }
+    private static let heroClasses = [
+        "战士":"Warrior","萨满祭司":"Shaman","萨满":"Shaman","潜行者":"Rogue","盗贼":"Rogue",
+        "圣骑士":"Paladin","猎人":"Hunter","德鲁伊":"Druid","术士":"Warlock","法师":"Mage",
+        "牧师":"Priest","恶魔猎手":"Demon Hunter","死亡骑士":"Death Knight"
+    ]
+    private static let labels:[String:String] = {
+        var map = heroClasses
+        for name in heroClasses.values { map[normalize(name)] = name }
+        return map
+    }()
+
+    // The class ribbons stay aligned even when the selected hero skin changes.
+    // Measure the fan from the heading to the ribbons, independent of window chrome.
+    private func heroScan(_ heading:Line, lines:[Line], aspect:CGFloat) -> ArenaScan {
+        let title = heading.box
+        let labels = lines.filter {
+            Self.labels[$0.name] != nil && $0.box.midY > title.midY + 0.08
+        }
+        guard let row = labels.max(by: { a,b in
+            func count(_ l:Line) -> Int { labels.filter { abs($0.box.midY-l.box.midY) < 0.025 }.count }
+            return count(a) < count(b)
+        }) else { return ArenaScan() }
+        let pitch = (row.box.midY-title.midY)/aspect/1.05
+        guard pitch > 0.08 && pitch < 0.34 else { return ArenaScan() }
+        var scan = ArenaScan(stage:.hero)
+        scan.heading = CGPoint(x:title.midX,y:title.midY)
+        scan.spacing = pitch
+        let y = row.box.midY + pitch*aspect*0.41
+        for slot in -1...1 {
+            let x = title.midX + CGFloat(slot)*pitch
+            let matches = labels.filter { abs($0.box.midX-x) < pitch*0.30 && abs($0.box.midY-row.box.midY) < 0.025 }
+            let label = matches.count == 1 ? matches.first : nil
+            scan.anchors.append(CGPoint(x:label?.box.midX ?? x,y:y))
+            scan.ids.append(label.flatMap { Self.labels[$0.name] })
+        }
+        return scan.ids.compactMap({$0}).count >= 2 ? scan : ArenaScan()
+    }
     func classify(_ lines:[Line],aspect:CGFloat) -> ArenaScan {
         var result = ArenaScan()
         let top = lines.filter { $0.box.midY < 0.55 }
         func find(_ keys:[String]) -> Line? {
             top.first { line in keys.contains { line.name.contains($0) } }
+        }
+        if let h = find(["选择英雄","选择一位英雄","选择你的英雄","选择一个英雄","chooseahero","chooseyourhero","choosehero","pickahero"]) {
+            return heroScan(h,lines:lines,aspect:aspect)
         }
         if let h = find(["includedcards","包含的卡牌","包含卡牌","附带卡牌","包含以下卡牌","包含的牌","配套卡牌"]) {
             result.stage = .package

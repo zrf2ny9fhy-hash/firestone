@@ -733,7 +733,7 @@ final class LiveOverlay: ObservableObject {
 
 /// Live mulligan numbers: Kept% runs red (0) → yellow (50) → green (100);
 /// Impact is green when positive and red when negative.
-func mulliganKeptRateColor(_ value: Double) -> Color {
+private func mulliganKeptRateColor(_ value: Double) -> Color {
     let v = min(100, max(0, value))
     let low = (r: 255.0, g: 71.0, b: 71.0), mid = (r: 242.0, g: 210.0, b: 80.0), high = (r: 97.0, g: 255.0, b: 71.0)
     let a: (r: Double, g: Double, b: Double), b: (r: Double, g: Double, b: Double), t: Double
