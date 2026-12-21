@@ -418,7 +418,8 @@ final class LiveOverlay: ObservableObject {
             let hasSecrets = !state.match.secretIDs().isEmpty && ["Wild","Standard"].contains(state.match.format) && state.match.me.flatMap { state.match.hero(3-$0) }?.isEmpty == false
             guard slot != 7 || !effects.player.isEmpty || !effects.opponent.isEmpty,
                   slot != 6 || hasSecrets, let area, !state.phase.isEmpty, !hidden.contains(slot),
-                  slot == 0 || battle || ((slot == 1 || slot == 2) && state.scene == "GAMEPLAY") else {
+                  slot == 0 || battle || ((slot == 1 || slot == 2) && state.scene == "GAMEPLAY")
+                    || (slot == 3 && state.match.phase == .mulligan && state.scene == "GAMEPLAY") else {
                 panels[slot]?.orderOut(nil)
                 continue
             }
@@ -493,7 +494,7 @@ final class LiveOverlay: ObservableObject {
         state.match.entities[25] = LiveEntity(owner:2, position:1, entered:1, zone:"HAND")
         state.match.phase = .mulligan
         present(bounds,library:library)
-        guard panels.values.filter(\.isVisible).count == 3 else { return false }
+        guard panels.values.filter(\.isVisible).count == 4, panels[3]?.isVisible == true else { return false }
         state.match.phase = .battle
         present(bounds,library:library)
         guard panels.values.filter(\.isVisible).count == 6, panels[3]?.ignoresMouseEvents == true,
@@ -516,6 +517,45 @@ final class LiveOverlay: ObservableObject {
         state.match.phase = .ended
         present(bounds,library:library)
         return panels.values.allSatisfy { !$0.isVisible }
+    }
+}
+
+/// Live mulligan numbers: Kept% runs red (0) → yellow (50) → green (100);
+/// Impact is green when positive and red when negative.
+private func mulliganKeptRateColor(_ value: Double) -> Color {
+    let v = min(100, max(0, value))
+    let low = (r: 255.0, g: 71.0, b: 71.0), mid = (r: 242.0, g: 210.0, b: 80.0), high = (r: 97.0, g: 255.0, b: 71.0)
+    let a: (r: Double, g: Double, b: Double), b: (r: Double, g: Double, b: Double), t: Double
+    if v < 50 { a = low; b = mid; t = v / 50 }
+    else { a = mid; b = high; t = (v - 50) / 50 }
+    return Color(red: (a.r + (b.r - a.r) * t) / 255, green: (a.g + (b.g - a.g) * t) / 255,
+                 blue: (a.b + (b.b - a.b) * t) / 255)
+}
+private func mulliganImpactColor(_ value: Double) -> Color { value >= 0 ? TrackerColors.win : TrackerColors.loss }
+
+private struct LiveMulliganKeptStats: View {
+    let rate: TrackerStatDatabase.OpeningRate?
+    let width: CGFloat
+    var body: some View {
+        HStack(spacing: 0) {
+            VStack(spacing: 0) {
+                Text("Kept%").font(FSFont.ui(10)).foregroundStyle(TrackerColors.blue)
+                Text(rate.map { String(format: "%.1f%%", $0.kept) } ?? "–")
+                    .font(FSFont.ui(12, weight: .semibold)).monospacedDigit()
+                    .foregroundStyle(rate.map { mulliganKeptRateColor($0.kept) } ?? TrackerColors.blue)
+            }.frame(maxWidth: .infinity)
+            Rectangle().fill(Color.white.opacity(0.12)).frame(width: 1, height: 26)
+            VStack(spacing: 0) {
+                Text("Impact").font(FSFont.ui(10)).foregroundStyle(TrackerColors.blue)
+                Text(rate?.impact.map { String(format: "%.2f", $0) } ?? "–")
+                    .font(FSFont.ui(12, weight: .semibold)).monospacedDigit()
+                    .foregroundStyle(rate?.impact.map { mulliganImpactColor($0) } ?? TrackerColors.blue)
+            }.frame(maxWidth: .infinity)
+        }
+        .padding(.vertical, 3).frame(width: width)
+        .background(Color(hex: 0x10142F), in: RoundedRectangle(cornerRadius: 4))
+        .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.white.opacity(0.15), lineWidth: 1))
+        .shadow(color: .black.opacity(0.45), radius: 2)
     }
 }
 
@@ -868,11 +908,15 @@ struct LiveWidget: View {
                     let rate = model.rates[id]
                     let card = model.catalog[id]
                     HStack {
-                        Text(rate.map { String(format:"%.1f%%",$0.kept) } ?? "–").frame(width:54)
+                        Text(rate.map { String(format:"%.1f%%",$0.kept) } ?? "–")
+                            .foregroundStyle(rate.map { mulliganKeptRateColor($0.kept) } ?? TrackerColors.blue)
+                            .frame(width:54)
                         FirestoneDeckCardRow(artID:id,cost:card?.cost ?? 0,name:card?.name ?? id,
                             count:slot == 1 ? model.selected?.cards[id] ?? 1 : match.opening.values.filter{$0 == id}.count,
                             isLegendary:card?.rarity?.uppercased()=="LEGENDARY",rarity:card?.rarity,height:25)
-                        Text(rate?.impact.map { String(format:"%+.1f",$0) } ?? "–").frame(width:49)
+                        Text(rate?.impact.map { String(format:"%+.1f",$0) } ?? "–")
+                            .foregroundStyle(rate?.impact.map { mulliganImpactColor($0) } ?? TrackerColors.blue)
+                            .frame(width:49)
                     }.help("Opening hands: \(rate?.games ?? 0)")
                 }
                 }
@@ -914,19 +958,41 @@ struct LiveWidget: View {
     @ViewBuilder private var markers: some View {
         if let me = match.me {
             GeometryReader { geo in
-                OpponentHandBadges(hand:match.opponentHand)
-                    .padding(.top,model.gameTitleHeight)
-                let board = match.cards(3-me,"PLAY").filter { $0.type == "MINION" }
-                ForEach(Array(board.enumerated()),id:\.offset) { i,e in
-                    let x = CGFloat(i)-CGFloat(board.count-1)/2
-                    Text("\((e.entered+1)/2)")
-                        .frame(width:23,height:23).background(TrackerColors.panel,in:Circle())
-                        .overlay(Circle().stroke(TrackerColors.blue,lineWidth:1.5))
-                        .opacity(e.entered > 0 ? 1 : 0)
-                        // Board minions: top-center of the card (arrow-indicated), unlike hand cards.
-                        // 0.125 (not 0.13): measured 5-minion row on the screenshot has centres
-                        // ~111pt apart at h=894; with 0.13 the edge badges 1 & 4 sat ~5-10pt outward.
-                        .position(x:geo.size.width/2 + x*geo.size.height*0.125, y:geo.size.height*0.325)
+                if match.phase == .mulligan {
+                    // Per-starting-card Kept% / Impact headers, positioned like Firestone's
+                    // constructed-mulligan-hand widget: container left 23vh, top 22vh,
+                    // width 94.5vh, 3/4 equal columns (header bottom at 30vh).
+                    let ordered = match.opening.sorted {
+                        let a = match.entities[$0.key]?.position ?? 0, b = match.entities[$1.key]?.position ?? 0
+                        return a == b ? $0.key < $1.key : a < b
+                    }.map(\.value)
+                    let n = ordered.count
+                    if n > 0 {
+                        let h = geo.size.height
+                        let left = h * 0.23, total = h * 0.945
+                        let col = total / CGFloat(n)
+                        let boxWidth = min(166, max(90, col - 16))
+                        let centerY = h * 0.22 + h * 0.08 - 17
+                        ForEach(Array(ordered.enumerated()), id:\.offset) { i, card in
+                            LiveMulliganKeptStats(rate: model.rates[card], width: boxWidth)
+                                .position(x: left + (CGFloat(i) + 0.5) * col, y: centerY)
+                        }
+                    }
+                } else {
+                    OpponentHandBadges(hand:match.opponentHand)
+                        .padding(.top,model.gameTitleHeight)
+                    let board = match.cards(3-me,"PLAY").filter { $0.type == "MINION" }
+                    ForEach(Array(board.enumerated()),id:\.offset) { i,e in
+                        let x = CGFloat(i)-CGFloat(board.count-1)/2
+                        Text("\((e.entered+1)/2)")
+                            .frame(width:23,height:23).background(TrackerColors.panel,in:Circle())
+                            .overlay(Circle().stroke(TrackerColors.blue,lineWidth:1.5))
+                            .opacity(e.entered > 0 ? 1 : 0)
+                            // Board minions: top-center of the card (arrow-indicated), unlike hand cards.
+                            // 0.125 (not 0.13): measured 5-minion row on the screenshot has centres
+                            // ~111pt apart at h=894; with 0.13 the edge badges 1 & 4 sat ~5-10pt outward.
+                            .position(x:geo.size.width/2 + x*geo.size.height*0.125, y:geo.size.height*0.325)
+                    }
                 }
             }
         }
