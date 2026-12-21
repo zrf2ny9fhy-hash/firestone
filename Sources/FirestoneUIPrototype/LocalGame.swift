@@ -38,13 +38,28 @@ struct LocalGame: Codable, Identifiable {
     let counters: [Int:[String:Int]]
     let elapsed: [Int:Int]
     var after: LadderReading?
+    // Local-only inference from the pre-match rank + result when lobby OCR missed the
+    // post-match (or next pre-match) reading. Optional so existing stored JSON still decodes.
+    var ladderInference: LadderPrediction? = nil
+    var inferredBefore: LadderReading? = nil
     var ended: Date { started.addingTimeInterval(Double(duration ?? 0)) }
     var result: String { won.map { $0 ? "Win" : "Loss" } ?? "Tie" }
-    var rank: String { after?.rank ?? deck.rank }
-    var currentStars:Int? { after == nil ? deck.stars : after?.stars }
+    var effectiveAfter: LadderReading? { after ?? ladderInference?.reading }
+    var isAfterInferred: Bool { after == nil && ladderInference != nil }
+    var rank: String { effectiveAfter?.rank ?? deck.rank }
+    var currentStars:Int? {
+        if let a = effectiveAfter { return a.stars }
+        return deck.stars
+    }
     var currentLabel:String { LadderReading.label(rank,stars:currentStars) }
+    var beforeLabel: String {
+        if let b = inferredBefore, let r = b.rank { return LadderReading.label(r, stars: b.stars) }
+        return deck.rankLabel
+    }
     var progression: String {
-        currentLabel == deck.rankLabel ? currentLabel : deck.rankLabel + " → " + currentLabel
+        var text = currentLabel == beforeLabel ? currentLabel : beforeLabel + " → " + currentLabel
+        if isAfterInferred { text += "（推断）" }
+        return text
     }
 
     init(_ game:FinishedMatch, deck:DeckSummary) {
@@ -91,9 +106,11 @@ extension TrackerStatDatabase {
     }
 
     func history() -> [LocalGame] {
-        rows("SELECT payload FROM constructed_games").compactMap {
+        var games = rows("SELECT payload FROM constructed_games").compactMap {
             try? JSONDecoder().decode(LocalGame.self,from:Data($0.utf8))
         }.sorted { $0.started > $1.started }
+        LadderInferenceEngine.annotate(&games)
+        return games
     }
 
     var lastSample: LobbySample? {

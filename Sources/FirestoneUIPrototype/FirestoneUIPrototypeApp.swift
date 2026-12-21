@@ -52,6 +52,17 @@ struct FirestoneUIPrototypeApp: App {
                 exit(0)
             } catch { print(error.localizedDescription); exit(1) }
         }
+        if CommandLine.arguments.contains("--ladder-audit") {
+            let f = DateFormatter(); f.dateFormat = "MM-dd HH:mm"
+            for g in LocalHistory.shared.games.reversed() {
+                let inf = g.ladderInference
+                let verdict = inf?.matchedObservation.map { $0 ? "verified" : "conflict" } ?? "unverified"
+                print(f.string(from:g.started), g.won == true ? "W" : "L", g.progression,
+                      "afterObserved=" + (g.after != nil ? "yes" : "no"),
+                      "rule=" + (inf?.rule ?? "-"), "streak=" + String(inf?.winStreakBefore ?? 0), verdict)
+            }
+            exit(0)
+        }
         if let index = CommandLine.arguments.firstIndex(of:"--journal-check") {
             let db = TrackerStatDatabase(path:":memory:")
             do {

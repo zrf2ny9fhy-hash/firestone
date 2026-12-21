@@ -206,8 +206,56 @@ enum LiveChecks {
         precondition(p == CGPoint(x:593.5,y:30))
     }
 
+    static func checkLadderInference() {
+        func r(_ rank:String,_ stars:Int?) -> LadderReading { .init(format:"Standard",rank:rank,stars:stars) }
+        func p(_ rank:String,_ stars:Int?,_ won:Bool,_ streak:Int=0) -> LadderReading? {
+            LadderInferenceEngine.predict(after:r(rank,stars),won:won,winStreakBefore:streak)?.reading
+        }
+        // Star progression and promotion/demotion boundaries.
+        precondition(p("Diamond 5",1,true) == r("Diamond 5",2))
+        precondition(p("Diamond 5",2,true) == r("Diamond 4",0))
+        precondition(p("Diamond 4",0,false) == r("Diamond 5",2))
+        precondition(p("Diamond 6",0,false) == r("Diamond 7",2))
+        precondition(p("Diamond 5",0,false) == r("Diamond 5",0)) // rank floor
+        precondition(p("Bronze 10",0,false) == r("Bronze 10",0))
+        precondition(p("Diamond 1",2,true) == r("Diamond 1",3))
+        precondition(p("Diamond 1",3,true) == r("Legend",nil))
+        precondition(p("Legend",nil,true)?.rank == "Legend")
+        precondition(p("Legend",nil,true)?.stars == nil)
+        // Win-streak bonus applies below Diamond 5 only.
+        precondition(p("Diamond 6",3,true,2) == r("Diamond 5",2))
+        precondition(p("Diamond 5",2,true,2) == r("Diamond 4",0))
+        precondition(p("Diamond 4",0,true,2) == r("Diamond 4",1))
+        precondition(LadderInferenceEngine.equivalent(r("Diamond 5",3), r("Diamond 4",0)))
+        // Annotation: a missing after becomes an inference; a next observed before verifies it.
+        let deck: [String:Any] = ["id":"live-test","deckName":"Test","archetype":"","heroClass":"Mage","format":"Standard","rank":"Diamond 5","totalGames":0,"totalWins":0,"daysAgo":0,"usedLabel":"","cards":[],"replays":[],"stars":2]
+        func game(_ id:String,_ t:Double,_ won:Bool,_ rank:String,_ stars:Int?,_ after:LadderReading?) -> LocalGame {
+            var d = deck; d["rank"] = rank; d["stars"] = stars ?? NSNull()
+            var o: [String:Any] = ["id":id,"deck":d,"type":"GT_RANKED","opponent":"Mage","me":1,"turns":5,"first":true,"won":won,"started":t,"opening":[:],"kept":[:],"events":[],"counters":[:],"elapsed":[:],"duration":10]
+            if let after { o["after"] = ["format":after.format,"rank":after.rank as Any,"stars":after.stars as Any] }
+            return try! JSONDecoder().decode(LocalGame.self, from:JSONSerialization.data(withJSONObject:o))
+        }
+        var games:[LocalGame] = [game("g1",0,false,"Diamond 5",2,nil), game("g2",10,true,"Unknown",nil,r("Diamond 5",2)), game("g3",20,true,"Unknown",nil,nil)]
+        LadderInferenceEngine.annotate(&games)
+        precondition(games[0].ladderInference?.reading == r("Diamond 5",1))
+        precondition(games[0].isAfterInferred && games[0].currentStars == 1)
+        precondition(games[1].inferredBefore == r("Diamond 5",1))
+        precondition(games[1].ladderInference?.reading == r("Diamond 5",2))
+        precondition(games[1].ladderInference?.matchedObservation == true)
+        // The 2-game chain verified that the first game's D5 1★ inference agrees with the second OCR after.
+        precondition(games[1].after == r("Diamond 5",2))
+        precondition(games[1].progression == "Diamond 5 · 1★ → Diamond 5 · 2★")
+        // With after observed, a conflicting prediction is recorded but never overrides OCR.
+        var conflict:[LocalGame] = [game("c1",0,true,"Diamond 5",2,r("Diamond 5",2))]
+        LadderInferenceEngine.annotate(&conflict)
+        precondition(conflict[0].rank == "Diamond 5" && conflict[0].currentStars == 2)
+        precondition(conflict[0].ladderInference?.matchedObservation == false)
+        print("PASS: ladder inference (stars, floors, win streak, Legend, OCR verification)")
+    }
+
     static func run(_ path:String?) throws {
         checkBattleWidgets()
+        checkLadderInference()
         precondition(LiveDeck.ids.count > 1000 && LiveOverlay.related.count > 1000)
         var match = LiveMatch()
         func send(_ body:String) { match.consume("D 00:00:00.0000000 GameState.DebugPrintPower() - "+body) }
