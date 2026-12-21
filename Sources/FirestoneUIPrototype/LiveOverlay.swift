@@ -108,6 +108,14 @@ final class LiveOverlay: ObservableObject {
         heights[slot] = target - autoTrackerHeight(slot: slot, area: area)
         present(area, library: library)
     }
+    /// A local SwiftUI expand/collapse toggle changed the column content height:
+    /// re-measure immediately instead of waiting for the 0.5s poll (which caused a
+    /// visible freeze then jump when opening/closing Deck, Hand, Other, etc.).
+    func reflowContentHeight(library: ReferenceLibraryBackend) {
+        guard draggingSlot == nil, resizingSlot == nil else { return }
+        guard let area = Self.gameRect() ?? lastArea else { return }
+        present(area, library: library)
+    }
     // AppKit bottom-edge grip callbacks. NSEvent.mouseLocation.y grows upward, so
     // dragging the bottom edge DOWN (smaller y) must increase the height.
     func beginResize(slot: Int) {
@@ -632,7 +640,9 @@ final class LiveOverlay: ObservableObject {
         state.scene = "TOURNAMENT"
         present(bounds,library:library)
         guard panels.values.filter(\.isVisible).count == 1 else { return false }
-        guard (panels[0]?.contentView as? TrackerWindowContainer)?.grip is TrackerResizeGripView else { return false }
+        guard let container = panels[0]?.contentView as? TrackerWindowContainer,
+              container.grip is TrackerResizeGripView,
+              container.hitTest(NSPoint(x: container.bounds.width / 2, y: 5)) is TrackerResizeGripView else { return false }
         // Bottom-grip resizing: stored height is applied to the visible column and clamped.
         let normalH = panels[0]?.frame.height ?? 0
         setTrackerHeight(slot: 0, to: normalH + 60, library: library)
@@ -760,6 +770,12 @@ struct LiveWidget: View {
     private var lobby: Bool { model.state.scene == "TOURNAMENT" }
     private var own: Bool { slot == 0 }
     private var player: Int? { match.me.map { own ? $0 : 3-$0 } }
+    private func requestContentReflow() {
+        // Let SwiftUI apply the open/closed state first, then immediately re-measure.
+        DispatchQueue.main.async { [model, library] in
+            model.reflowContentHeight(library: library)
+        }
+    }
 
     var body: some View {
         Group {
@@ -790,6 +806,7 @@ struct LiveWidget: View {
             else if slot == 2 || (slot == 1 && match.phase == .mulligan) { center }
             else if slot < 2 { column.padding(.horizontal, 12) }
         }
+        .environment(\.trackerReflowRequest, { requestContentReflow() })
         .foregroundStyle(TrackerColors.blue)
         .font(FSFont.ui(12,weight:.semibold))
         .onChange(of: model.state.phase + String(match.serial) + model.state.session) { _ in
@@ -934,7 +951,7 @@ struct LiveWidget: View {
                 Image(systemName:"flame.fill").foregroundStyle(FS.accent)
                 Text(lobby ? "Choose Your Deck" : player.flatMap { match.displayNames[$0] } ?? (own ? "Player" : "Opponent")).lineLimit(1)
                 Spacer()
-                Button { withAnimation(.easeOut(duration:0.15)) { compact.toggle() } } label: {
+                Button { withAnimation(.easeOut(duration:0.15)) { compact.toggle() }; requestContentReflow() } label: {
                     Image(systemName:compact ? "plus" : "minus")
                 }
                 Button { model.hidden.insert(slot) } label: { Image(systemName:"xmark") }
