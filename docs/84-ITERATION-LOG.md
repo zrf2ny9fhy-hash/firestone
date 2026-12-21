@@ -1,13 +1,13 @@
 # Firestone v0.3.x 迭代记录
 
 > 整理日期：2026-12-21（Asia/Hong_Kong）
-> 范围：v0.3.0 → v0.3.56（重点是本轮对话驱动的 v0.3.24 → v0.3.56；竞技场 0.3.41 → 0.3.56）
+> 范围：v0.3.0 → v0.3.57（重点是本轮对话驱动的 v0.3.24 → v0.3.57；竞技场 0.3.41 → 0.3.57）
 > 仓库：<https://github.com/zrf2ny9fhy-hash/firestone>
 
 这份文档把本轮“发现问题 → 定位根因 → 修改 → 验证 → 发布”的聊天记录整理成可追溯的迭代记录。
 版本号、commit 和发布时间均来自 git tag；实机验证来自窗口几何、截图、`--live-check` 和 `--hand-audit`。
 
-## 0. 一句话结论（v0.3.56 时点）
+## 0. 一句话结论（v0.3.57 时点）
 
 - 启动记牌器客户端默认进入 **Constructed → My Decks**
 - 结算时保留套牌概览（套牌名/段位/胜率/W-L/完整牌表），并把列位置恢复为选牌阶段的位置
@@ -20,7 +20,7 @@
 - Replays 缺名的英雄技能/英雄牌有离线中文 fallback；对手牌库里的已知牌（莱恩国王）会显示
 - v0.3.41–v0.3.46 新增 **竞技场（Arena Live）**：选牌/英雄浮窗识别、本地轮次历史、套牌评分、英雄与卡牌统计/梯度、season recap；选完30张的「做好准备」界面继续显示带☆评分牌表；规格见 docs/85-ARENA-LIVE.md
 
-## 1. 全量版本总览（v0.3.0 → v0.3.56）
+## 1. 全量版本总览（v0.3.0 → v0.3.57）
 
 | 版本 | commit | 主题 |
 |---|---|---|
@@ -75,6 +75,7 @@
 | v0.3.48 | 01b7d4f | NSEvent monitor拖拽生效；顶部职业头像+中文职业名；修 NSHostingView 尺寸回弹（默认左移生效）；未变不重绘防 hover 闪 |
 | v0.3.49 | 8331bbf | Secret helper 悬停行高亮可超出边框（scrollClipDisabled + 包边留白） |
 | v0.3.50 | e62feb3 | 战斗左右 liveColumn：ScrollView scrollClipDisabled → 悬停高亮可越出边框 |
+| v0.3.57 | 794cc1c | 留牌全高/Deck unknown放宽/滚轮禁用/🎁顺序稳定4连修 |
 | v0.3.56 | 5911aae | 重选新卡：评分条改为用卡名 OCR 框定位到卡牌正下方；修 OCR 费用前缀/缺前缀 → END_033 |
 | v0.3.55 | e31434f | 战斗左右列 ScrollView 加 scrollDisabled(true)：滚轮不再上下滑动 |
 | v0.3.54 | fc5e08f | 留牌阶段两侧持续 auto-fit（首帧数据未齐导致过小锁定） |
@@ -569,4 +570,13 @@ dist/Firestone.app/Contents/MacOS/Firestone --backend-self-test
 
 ---
 
-*本文件由 v0.3.56 的竞技场迭代后整理并提交到 GitHub。*
+### v0.3.57 · 留牌显示全 / 牌库识别 / 滚轮 / 礼物标志
+- “左右两侧记牌器鼠标滚轮…不需要” → `ArenaDeckPanel` 的 ScrollView 加 `.scrollDisabled(true)`。
+- “留牌阶段两侧仍显示不全” → 0.3.54 的 `fitProbes` 对 mulligan 的 GeometryReader/ScrollView 只量到极小值→clamp120。改为 mulligan 阶段直接把 slot0/1 height = area.height−12（全高显示）。
+- “右侧牌库无法识别 Unknown27” → redraft 后 `run.cards` 32 vs game deck27；`remaining` 的 `<=` 检查返回 nil。放宽：计数不一致也返回 best-effort counts（zone unknown=max(0,..)）。
+- “火焰试炼的礼物标志上下交替” → `trackerCardDisplayOrder` 同 cost/name 返回相等（Swift sort不稳定 + Dict顺序变化 → 两条同名牌swap）。加 marker/count 的 tie-break（nil<"gift"）→ 顺序稳定。
+- 回归：arena-check / live-check / backend-self-test。
+
+---
+
+*本文件由 v0.3.57 的竞技场迭代后整理并提交到 GitHub。*
