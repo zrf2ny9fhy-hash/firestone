@@ -910,28 +910,39 @@ struct TrackerColumnView: View {
     }
 
     private var trackerIdentityRow: some View {
-        HStack(spacing: 4) {
-            Text(topName).font(FSFont.ui(12, weight: .semibold)).foregroundStyle(TrackerColors.blue)
-                .lineLimit(1).minimumScaleFactor(0.75)
-            Button {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(topName, forType: .string)
-            } label: {
-                Image(systemName: "doc.on.doc").font(.system(size: 11, weight: .semibold)).foregroundStyle(TrackerColors.blue)
-            }.buttonStyle(.plain)
-            Spacer(minLength: 0)
+        // Three bordered cells, like the reference top bar: identity+copy | hand | deck.
+        HStack(spacing: 0) {
+            HStack(spacing: 4) {
+                Text(topName).font(FSFont.ui(12, weight: .semibold)).foregroundStyle(TrackerColors.blue)
+                    .lineLimit(1).minimumScaleFactor(0.75)
+                Button {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(topName, forType: .string)
+                } label: {
+                    Image(systemName: "doc.on.doc").font(.system(size: 11, weight: .semibold)).foregroundStyle(TrackerColors.blue)
+                }.buttonStyle(.plain)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 5).frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: 27)
+            .background(Color(hex: 0x1A2140).opacity(0.95))
+            .overlay(Rectangle().stroke(Color(hex: 0x46537E), lineWidth: 1))
+
             HStack(spacing: 3) {
                 Image(systemName: "rectangle.stack.fill").font(.system(size: 11)).foregroundStyle(TrackerColors.blue)
                 Text("\(side.handCount)").font(FSFont.ui(12, weight: .bold)).monospacedDigit().foregroundStyle(.white)
-            }.frame(width: 37)
+            }.frame(width: 52, height: 27)
+            .background(Color(hex: 0x1A2140).opacity(0.95))
+            .overlay(Rectangle().stroke(Color(hex: 0x46537E), lineWidth: 1))
+
             HStack(spacing: 3) {
                 Image(systemName: "square.stack.3d.up.fill").font(.system(size: 11)).foregroundStyle(TrackerColors.blue)
                 Text("\(side.deckCount)").font(FSFont.ui(12, weight: .bold)).monospacedDigit().foregroundStyle(.white)
-            }.frame(width: 42)
+            }.frame(width: 52, height: 27)
+            .background(Color(hex: 0x1A2140).opacity(0.95))
+            .overlay(Rectangle().stroke(Color(hex: 0x46537E), lineWidth: 1))
         }
-        .padding(.horizontal, 4).frame(height: 27)
-        .background(Color(hex: 0x1A2140).opacity(0.95))
-        .overlay(Rectangle().stroke(Color(hex: 0x46537E), lineWidth: 1))
+        .frame(height: 27)
     }
 
     private func localDatabaseRow(_ record: TrackerStatRecord) -> some View {
