@@ -971,11 +971,12 @@ struct LiveWidget: View {
                     let n = ordered.count
                     if n > 0 {
                         let h = geo.size.height
-                        // Arrow-measured 3-card centres: 487 / 755 / 1027pt on 1512x894
-                        // (centred at 756 = width/2, column pitch 270pt = 0.302h).
-                        // So for 3 cards the band is 3*.302h = .907h, not Firestone's
-                        // .945h (which is still right for a 4-card hand).
-                        let total = h * (n == 3 ? 0.907 : 0.945)
+                        // Measured against the real cards (1512x894):
+                        // 3 cards: centres 487/755/1027pt, pitch 270pt → .907h.
+                        // 4 cards: header pitch was 211.5pt but the card pitch is about
+                        // 207pt, so the outer headers were ~7pt too far out; .925h
+                        // (pitch .23125h≈206.7pt) aligns all four.
+                        let total = h * (n == 3 ? 0.907 : (n == 4 ? 0.925 : 0.945))
                         let left = (geo.size.width - total) / 2
                         let col = total / CGFloat(n)
                         let boxWidth = min(166, max(90, col - 16))
