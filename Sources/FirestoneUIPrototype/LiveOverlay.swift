@@ -99,6 +99,7 @@ final class LiveOverlay: ObservableObject {
         return resolvedTrackerHeight(slot: slot, area: area)
     }
     func setTrackerHeight(slot: Int, to value: CGFloat, library: ReferenceLibraryBackend) {
+        guard slot != 0 else { return }   // right-side tracker is not resizable
         guard let area = lastArea ?? Self.gameRect() else { return }
         let maxH = max(120, area.height - 12)
         heights[slot] = min(max(value, 120), maxH)
@@ -628,7 +629,9 @@ final class LiveOverlay: ObservableObject {
                 view.frame = container.bounds
                 view.autoresizingMask = [.width, .height]
                 container.addSubview(view)
-                if slot < 2 {
+                if slot == 1 {
+                    // Right-side tracker (slot0) must not be resizable by dragging its
+                    // bottom edge. Only the opponent column keeps the resize grip.
                     let grip = TrackerResizeGripView(frame: NSRect(x: 0, y: 0, width: container.bounds.width, height: 11))
                     grip.autoresizingMask = [.width]
                     grip.onDown = { [weak self] in self?.beginResize(slot: slot) }
@@ -698,13 +701,11 @@ final class LiveOverlay: ObservableObject {
         present(bounds,library:library)
         guard panels.values.filter(\.isVisible).count == 1 else { return false }
         guard let container = panels[0]?.contentView as? TrackerWindowContainer,
-              container.grip is TrackerResizeGripView,
-              container.hitTest(NSPoint(x: container.bounds.width / 2, y: 5)) is TrackerResizeGripView else { return false }
-        // Bottom-grip resizing: stored height is applied to the visible column and clamped.
+              container.grip == nil else { return false }
+        // Right-side tracker is not resizable: no grip, and setTrackerHeight is a no-op.
         let normalH = panels[0]?.frame.height ?? 0
         setTrackerHeight(slot: 0, to: normalH + 60, library: library)
-        guard abs((panels[0]?.frame.height ?? 0) - (normalH + 60)) < 1.5 else { return false }
-        setTrackerHeight(slot: 0, to: normalH, library: library)
+        guard abs((panels[0]?.frame.height ?? 0) - normalH) < 1.5 else { return false }
         heights[0] = nil
         present(bounds,library:library)
         state.scene = "GAMEPLAY"
@@ -720,6 +721,7 @@ final class LiveOverlay: ObservableObject {
         present(bounds,library:library)
         guard panels.values.filter(\.isVisible).count == 6, panels[3]?.ignoresMouseEvents == true,
               panels[0]?.ignoresMouseEvents == false else { return false }
+        guard (panels[1]?.contentView as? TrackerWindowContainer)?.grip is TrackerResizeGripView else { return false }
         state.match.format = "Standard"
         state.match.entities[26] = LiveEntity(owner:2,zone:"PLAY",type:"HERO",heroClass:"MAGE")
         state.match.entities[27] = LiveEntity(owner:2,zone:"SECRET")
