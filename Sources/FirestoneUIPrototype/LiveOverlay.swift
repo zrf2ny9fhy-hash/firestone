@@ -694,7 +694,7 @@ final class LiveOverlay: ObservableObject {
                 // ArenaDeckPanel(discard:true) pick-rate table: fit its content so its
                 // bottom sits at the last row's bottom (a full-height panel left a huge
                 // blank area below the list). Rows are h<=19 with 1pt spacing → 20*N+24.
-                let n = model.selected?.cards.count ?? 0
+                let n = selected?.cards.count ?? 0
                 let leftContentH: CGFloat = n > 0 ? CGFloat(n) * 20 + 24 : area.height - 12
                 let target = slot == 1 ? max(120, min(area.height - 12, leftContentH)) : max(120, area.height - 12)
                 if abs((heights[slot] ?? -1) - target) > 0.5 {
