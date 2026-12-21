@@ -398,6 +398,16 @@ final class LiveOverlay: ObservableObject {
         for (id,e) in match.entities.sorted(by:{$0.key<$1.key}) where e.owner == player && e.zone == "SECRET" && e.goal > 0 && !e.card.isEmpty && !e.concealed {
             items.append(.init(id:"quest-\(id)",label:"Quest",value:"\(e.progress)/\(e.goal)",cardID:e.card,icon:nil,tooltip:catalog[e.card]?.name))
         }
+        // Argus portal settlement counter: every portal shuffled into the deck after game start +1;
+        // the opening 第一道阿古斯传送门 is not counted (it starts at 0).
+        let hasArgus = match.argusPortalShuffles[player, default: 0] > 0
+            || match.entities.values.contains { $0.owner == player && $0.card.hasPrefix("TIME_020") }
+            || (player == match.me && selected?.cards.keys.contains(where: { $0.hasPrefix("TIME_020") }) == true)
+        if hasArgus {
+            let count = match.argusPortalShuffles[player] ?? 0
+            items.append(.init(id:"argus-portal",label:"Argus Portals",value:"\(count)",cardID:"TIME_020t2",icon:nil,
+                               tooltip:"阿古斯传送门洗入牌库计数：开局已带的第一道不计（从0开始），之后每洗入一张+1"))
+        }
         return items
     }
 
@@ -1164,7 +1174,7 @@ struct LiveWidget: View {
                 } else {
                     OpponentHandBadges(hand:match.opponentHand)
                         .padding(.top,model.gameTitleHeight)
-                    let board = match.cards(3-me,"PLAY").filter { $0.type == "MINION" }
+                    let board = match.cards(3-me,"PLAY").filter { $0.type == "MINION" || $0.type == "LOCATION" }
                     ForEach(Array(board.enumerated()),id:\.offset) { i,e in
                         let x = CGFloat(i)-CGFloat(board.count-1)/2
                         Text("\((e.entered+1)/2)")

@@ -63,6 +63,8 @@ struct FirestoneUIPrototypeApp: App {
                 }
             }
             print("turn",m.turn,"round",max(1,(m.turn+1)/2),"me",m.me ?? -1,"first",m.firstPlayer ?? -1)
+            print("argusPortalShuffles", m.argusPortalShuffles.map { "\($0.key)=\($0.value)" }.sorted().joined(separator:", "))
+            print("locations", m.entities.filter { $0.value.type == "LOCATION" || $0.value.card == "FIR_907" }.map { "\($0.key):\($0.value.card)/\($0.value.owner)/zone\($0.value.zone)/entered\($0.value.entered)" }.sorted().joined(separator:" | "))
             if i+3 < CommandLine.arguments.count, let me=m.me,
                var deck=LiveDeck.decode(CommandLine.arguments[i+3],name:"audit") {
                 let rem=m.remaining(deck)

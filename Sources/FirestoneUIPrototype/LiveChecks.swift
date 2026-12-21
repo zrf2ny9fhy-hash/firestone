@@ -279,6 +279,39 @@ enum LiveChecks {
         print("PASS: deck counts survive 黑暗贿赂 control transfer and generated portal")
     }
 
+    static func checkArgusPortalCounter() {
+        var m = LiveMatch(); m.me = 1
+        func send(_ s: String) { m.consume("D 00:00:00.0000000 GameState.DebugPrintPower() - " + s) }
+        send("CREATE_GAME")
+        // 开局：第一道阿古斯传送门已在牌库（phase 还是 waiting/mulligan），不算。
+        send("FULL_ENTITY - Creating ID=14 CardID=")
+        send("tag=ZONE value=DECK"); send("tag=CONTROLLER value=1")
+        send("SHOW_ENTITY - Updating Entity=14 CardID=TIME_020t2")
+        send("tag=CARDTYPE value=SPELL"); send("tag=ZONE value=DECK")
+        precondition((m.argusPortalShuffles[1] ?? 0) == 0, "opening portal must not count")
+        m.phase = .battle; m.turn = 2
+        // A revealed opening portal (drawn by 塞纳留斯之斧) still must not count.
+        send("SHOW_ENTITY - Updating Entity=14 CardID=TIME_020t2")
+        send("tag=ZONE value=HAND")
+        precondition((m.argusPortalShuffles[1] ?? 0) == 0, "opening portal shed by draw must not count")
+        // Battle shuffle: unknown entity enters DECK, then SHOW reveals 第二道 → +1.
+        send("FULL_ENTITY - Creating ID=162 CardID=")
+        send("tag=ZONE value=DECK"); send("tag=CONTROLLER value=1"); send("tag=ENTITY_ID value=162")
+        precondition((m.argusPortalShuffles[1] ?? 0) == 0, "unknown full entity must wait for the reveal")
+        send("SHOW_ENTITY - Updating Entity=162 CardID=TIME_020t3")
+        send("tag=CONTROLLER value=1"); send("tag=CARDTYPE value=SPELL"); send("tag=ZONE value=DECK")
+        precondition((m.argusPortalShuffles[1] ?? 0) == 1, "battle-shuffled 第二道 portal must count 1")
+        // Next portal via known card zone change → +1.
+        send("FULL_ENTITY - Creating ID=163 CardID=TIME_020t4")
+        send("tag=CONTROLLER value=1"); send("tag=CARDTYPE value=SPELL"); send("tag=ZONE value=DECK")
+        precondition((m.argusPortalShuffles[1] ?? 0) == 2, "battle-shuffled 第三道 portal must count 2")
+        // Location round badge: LOCATION entering PLAY records entered turn.
+        send("FULL_ENTITY - Creating ID=41 CardID=FIR_907")
+        send("tag=CONTROLLER value=2"); send("tag=CARDTYPE value=LOCATION"); send("tag=ZONE value=PLAY")
+        precondition(m.entities[41]?.entered == 2, "LOCATION entering PLAY must record its turn for the round badge")
+        print("PASS: Argus portal counter (opening excluded, battle shuffles +1) + LOCATION turn badge")
+    }
+
     static func checkReplayCardNames() {
         precondition(ReplayCardNames.fallback["JAIL_EVENT_101hp"] == "坍缩之星")
         precondition(ReplayCardNames.fallback["HERO_10cbp"] == "恶魔之爪")
@@ -369,6 +402,7 @@ enum LiveChecks {
         checkCounterAttribution()
         checkDeckCountAfterControlChange()
         checkHiddenKingLlaneInDeck()
+        checkArgusPortalCounter()
         checkReplayCardNames()
         checkLadderInference()
         precondition(LiveDeck.ids.count > 1000 && LiveOverlay.related.count > 1000)

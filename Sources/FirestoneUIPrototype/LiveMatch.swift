@@ -127,6 +127,11 @@ struct LiveMatch {
     var firstPlayer: Int?
     var elapsed = [Int:Int]()
     var played = [Int:[String]]()
+    /// Count of Argus portals shuffled into each player's deck after the game started.
+    /// The opening 「第一道阿古斯传送门」 (already in the deck during mulligan) is not counted.
+    var argusPortalShuffles = [Int:Int]()
+    private var pendingArgusPortalDeck = Set<Int>()
+    static let argusPortalIDs: Set<String> = ["TIME_020t2","TIME_020t3","TIME_020t4","TIME_020t5"]
     var opening = [Int:String]()
     var decisions = [String:Bool]()
     var outcome: Bool?
@@ -310,6 +315,11 @@ struct LiveMatch {
                     e.card = value
                     e.concealed = false
                     if e.original.isEmpty { e.original = value }
+                    if phase == .battle, e.zone == "DECK", pendingArgusPortalDeck.contains(id),
+                       LiveMatch.argusPortalIDs.contains(value) {
+                        pendingArgusPortalDeck.remove(id)
+                        argusPortalShuffles[e.owner, default: 0] += 1
+                    }
                 } else if s.hasPrefix("FULL_ENTITY"), blockSourceCard == "TIME_875t" {
                     // 莱恩国王 (TIME_875t) shuffles a hidden copy into the opponent's deck with
                     // an empty CardID (e.g. 10:27:02 id74). It is only revealed later when drawn.
@@ -382,9 +392,10 @@ struct LiveMatch {
         switch tag {
         case "ZONE":
             if value != e.zone {
-                if value == "PLAY" && e.entered == 0 && e.type == "MINION" {
+                if value == "PLAY" && e.entered == 0 && (e.type == "MINION" || e.type == "LOCATION") {
                     // Summoned directly to the board (e.g. 第三道阿古斯传送门 gives the opponent
                     // 奔逃的愤怒卫士): no HAND visit, so record the turn it was summoned.
+                    // Locations (地标) also get a round badge showing the turn they were played.
                     e.entered = max(1,turn)
                 }
                 if value == "HAND" {
@@ -394,6 +405,16 @@ struct LiveMatch {
                     e.enteredDuringMulligan = phase != .battle
                 }
                 if value == "DECK" { e.knownReturn = e.owner == me && !e.card.isEmpty && ["HAND","PLAY","GRAVEYARD"].contains(e.zone) }
+                if value == "DECK", phase == .battle {
+                    // 下一道传送门的洗入先以空 CardID 创建 (FULL_ENTITY → tag ZONE=DECK →
+                    // tag CONTROLLER → SHOW_ENTITY TIME_020t3)。未知时挂起，SHOW 时再计数；
+                    // phase 非 battle 的开局第一道在牌库中，不会被计入。
+                    if LiveMatch.argusPortalIDs.contains(e.card) {
+                        argusPortalShuffles[e.owner, default: 0] += 1
+                    } else if e.card.isEmpty {
+                        pendingArgusPortalDeck.insert(id)
+                    }
+                }
                 if value == "SECRET" || e.zone == "SECRET" {
                     secretTriggered = true
                     observations = []
@@ -413,7 +434,9 @@ struct LiveMatch {
         case "QUEST_PROGRESS": e.progress = Int(value) ?? 0
         case "REVEALED": if value == "1" && e.zone == "DECK" && e.owner == me { e.knownReturn = true }
         case "CLASS": e.heroClass = value
-        case "CARDTYPE": e.type = value
+        case "CARDTYPE":
+            e.type = value
+            if e.type == "LOCATION", e.zone == "PLAY", e.entered == 0 { e.entered = max(1,turn) }
         case "CREATOR": e.generated = value != "0"
         case "EXHAUSTED": e.exhausted = value == "1"
         case "FROZEN": e.frozen = value == "1"
