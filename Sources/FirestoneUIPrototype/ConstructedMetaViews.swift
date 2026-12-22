@@ -26,21 +26,30 @@ struct ConstructedMetaDecksView: View {
 
     private var metaList: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                menu($backend.format, options: backend.formatOptions, width: 90)
-                menu($backend.patch, options: backend.patchOptions, width: 100)
-                menu($backend.rank, options: backend.rankOptions, width: 140)
-                menu($backend.heroClass, options: backend.heroClassOptions, width: 110)
-                menu($backend.archetype, options: backend.archetypeOptions, width: 145)
-                menu($backend.minGames, options: backend.minGamesOptions, width: 100)
-                menu($backend.dust, options: backend.dustOptions, width: 120)
-                Spacer()
-                Toggle(isOn: $backend.conservativeWinrate) {
-                    Text("保守胜率估计").font(FSFont.ui(13)).foregroundStyle(FS.textDim)
-                }.toggleStyle(.switch).tint(FS.accentDeep)
-            }
-.zIndex(100)
-            Text(backend.sourceLabel).font(FSFont.ui(11)).foregroundStyle(FS.textDim)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 10) {
+                    menu($backend.format, options: backend.formatOptions, width: 196)
+                    menu($backend.patch, options: backend.patchOptions, width: 170)
+                    menu($backend.rank, options: backend.rankOptions, width: 150)
+                    menu($backend.heroClass, options: backend.heroClassOptions, width: 180)
+                    menu($backend.archetype, options: backend.archetypeOptions, width: 170)
+                    menu($backend.minGames, options: backend.minGamesOptions, width: 150)
+                }
+                HStack(spacing: 10) {
+                    menu($backend.dust, options: backend.dustOptions, width: 170)
+                    Text("选择卡牌").font(FSFont.ui(13)).foregroundStyle(FS.tabInactive)
+                        .padding(.horizontal, 10).frame(width: 150, height: 30, alignment: .leading)
+                        .background(Color.white.opacity(0.08)).overlay(Rectangle().stroke(FS.lineStrong, lineWidth: 1))
+                    Spacer()
+                    Toggle(isOn: $backend.conservativeWinrate) {
+                        Text("保守胜率估计").font(FSFont.ui(13)).foregroundStyle(FS.textDim)
+                    }.toggleStyle(.switch).tint(FS.accentDeep)
+                }
+                HStack {
+                    Spacer()
+                    Text(backend.sourceLabel).font(FSFont.ui(11)).foregroundStyle(FS.textDim)
+                }
+            }.zIndex(100)
 
             if let error = backend.loadError {
                 Text(error).foregroundStyle(FS.loss).padding(.top, 40)
@@ -50,12 +59,12 @@ struct ConstructedMetaDecksView: View {
                 FSPageScroll {
                     VStack(spacing: 6) {
                         HStack(spacing: 0) {
-                            Text("职业").frame(width: 125, alignment: .leading)
+                            Text("职业").frame(width: 95, alignment: .leading)
                             Text("套牌类型").frame(maxWidth: .infinity, alignment: .leading)
-                            Text("消耗").frame(width: 80, alignment: .trailing)
-                            Text("胜率").frame(width: 85, alignment: .trailing)
-                            Text("对局").frame(width: 70, alignment: .trailing).padding(.trailing, 18)
-                            Text("卡牌").frame(width: 130, alignment: .leading)
+                            Text("胜率").frame(width: 130, alignment: .trailing)
+                            Text("对局").frame(width: 110, alignment: .trailing)
+                            Text("消耗").frame(width: 120, alignment: .trailing)
+                            Text("卡牌").frame(width: 380, alignment: .leading)
                         }
                         .font(FSFont.ui(14, weight: .medium)).foregroundStyle(FS.textDim)
                         .padding(.horizontal, 16).frame(height: 34)
@@ -92,22 +101,19 @@ struct ConstructedMetaDecksView: View {
 
     private func metaRow(_ row: MetaDeckRow) -> some View {
         HStack(spacing: 0) {
-            HStack(spacing: 10) {
-                classView(row.heroClass, size: 45)
-                Text(row.heroClass).font(FSFont.ui(12)).foregroundStyle(FS.text)
-            }.frame(width: 125, alignment: .leading)
+            classView(row.heroClass, size: 45).frame(width: 95, alignment: .leading)
             Text(row.archetype).font(FSFont.ui(15)).foregroundStyle(FS.textBright).frame(maxWidth: .infinity, alignment: .leading)
-            Text("\(row.cost)  ◈").font(FSFont.ui(14)).monospacedDigit().foregroundStyle(FS.text).frame(width: 80, alignment: .trailing)
-            Text(row.winrateLabel).font(FSFont.ui(14, weight: .semibold)).monospacedDigit().foregroundStyle(FS.accent).frame(width: 85, alignment: .trailing)
-            Text("\(row.games)").font(FSFont.ui(14)).monospacedDigit().foregroundStyle(FS.text).frame(width: 70, alignment: .trailing).padding(.trailing, 18)
+            Text(row.winrateLabel).font(FSFont.ui(14, weight: .semibold)).monospacedDigit().foregroundStyle(FS.accent).frame(width: 130, alignment: .trailing)
+            Text("\(row.games)").font(FSFont.ui(14)).monospacedDigit().foregroundStyle(FS.text).frame(width: 110, alignment: .trailing)
+            Text("\(row.cost)  🪙").font(FSFont.ui(14)).monospacedDigit().foregroundStyle(FS.text).frame(width: 120, alignment: .trailing)
             HStack(spacing: -8) {
-                ForEach(Array(row.detail.coreCards.prefix(4))) { card in
-                    if let ref = refLib.card(named: card.name) {
-                        CardArtView(cardID: ref.id, height: 29).frame(width: 29, height: 29)
-                            .clipShape(Circle()).overlay(Circle().stroke(FS.win.opacity(0.8), lineWidth: 1))
-                    }
+                ForEach(Array(row.detail.coreCards.prefix(10))) { card in
+                    let artID = refLib.card(named: card.name)?.id
+                        ?? (card.id.contains("-") ? String(card.id[card.id.index(after: card.id.firstIndex(of: "-")!)...]) : card.id)
+                    CardArtView(cardID: artID, height: 32).frame(width: 32, height: 32)
+                        .clipShape(Circle()).overlay(Circle().stroke(FS.win.opacity(0.8), lineWidth: 1))
                 }
-            }.frame(width: 130, alignment: .leading)
+            }.frame(width: 380, alignment: .leading)
         }
         .padding(.horizontal, 16).frame(height: 78)
         .background(FS.surface.opacity(0.36), in: RoundedRectangle(cornerRadius: 3))

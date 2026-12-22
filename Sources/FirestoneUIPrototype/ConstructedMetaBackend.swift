@@ -41,29 +41,30 @@ final class ConstructedMetaBackend: ObservableObject {
     @Published var isLoading = false
     @Published var loadError: String?
     @Published var sourceLabel = ""
-    @Published var format = "Standard"
-    @Published var patch = "Last patch"
-    @Published var rank = "Top 2000 legend"
-    @Published var heroClass = "All classes"
-    @Published var archetype = "All archetypes"
-    @Published var minGames = "200 games"
-    @Published var dust = "All dusts"
+    @Published var format = "标准模式"
+    @Published var patch = "最新补丁"
+    @Published var rank = "传说前2000"
+    @Published var heroClass = "所有职业"
+    @Published var archetype = "所有类型"
+    @Published var minGames = "200 场对局"
+    @Published var dust = "不限奥术之尘"
     @Published var conservativeWinrate = false
 
-    let formatOptions = ["Standard", "Wild"]
-    let minGamesOptions = ["200 games", "300 games", "400 games"]
-    let dustOptions = ["All dusts", "≤ 5000 dust", "≤ 10000 dust", "≤ 20000 dust"]
-    let patchOptions = ["Last patch", "Past 7 days", "Past 30 days"]
-    let rankOptions = ["Top 2000 legend", "Top 500 legend", "Legend", "Diamond"]
+    let formatOptions = ["标准模式", "狂野模式"]
+    let minGamesOptions = ["200 场对局", "300 场对局", "400 场对局"]
+    let dustOptions = ["不限奥术之尘", "≤ 5000 奥术之尘", "≤ 10000 奥术之尘", "≤ 20000 奥术之尘"]
+    let patchOptions = ["最新补丁", "过去 7 天", "过去 30 天"]
+    let rankOptions = ["传说前2000", "传说前500", "传说", "钻石"]
 
-    var heroClassOptions: [String] { ["All classes"] + Array(Set(rows.map { $0.heroClass })).sorted() }
-    var archetypeOptions: [String] { ["All archetypes"] + Array(Set(rows.map { $0.archetype })).sorted() }
+    var heroClassOptions: [String] { ["所有职业"] + Array(Set(rows.map { $0.heroClass })).sorted() }
+    var archetypeOptions: [String] { ["所有类型"] + Array(Set(rows.map { $0.archetype })).sorted() }
 
     var filteredRows: [MetaDeckRow] {
-        rows.filter { row in
-            (format == "All formats" || row.detail.format == format)
-                && (heroClass == "All classes" || row.heroClass == heroClass)
-                && (archetype == "All archetypes" || row.archetype == archetype)
+        let fmt = format == "标准模式" ? "Standard" : (format == "狂野模式" ? "Wild" : format)
+        return rows.filter { row in
+            (formatOptions.contains(format) || row.detail.format == fmt)
+                && (heroClass == "所有职业" || row.heroClass == heroClass)
+                && (archetype == "所有类型" || row.archetype == archetype)
                 && row.games >= Self.minimumGames(for: minGames)
                 && dustMatches(row.cost)
         }
@@ -72,9 +73,9 @@ final class ConstructedMetaBackend: ObservableObject {
 
     private func dustMatches(_ cost: Int) -> Bool {
         switch dust {
-        case "≤ 5000 dust": return cost <= 5000
-        case "≤ 10000 dust": return cost <= 10000
-        case "≤ 20000 dust": return cost <= 20000
+        case "≤ 5000 奥术之尘": return cost <= 5000
+        case "≤ 10000 奥术之尘": return cost <= 10000
+        case "≤ 20000 奥术之尘": return cost <= 20000
         default: return true
         }
     }
@@ -120,7 +121,7 @@ final class ConstructedMetaBackend: ObservableObject {
 
     private func apply(_ snapshot: MetaDeckSnapshot, suffix: String) {
         rows = snapshot.decks
-        sourceLabel = "Firestone official meta · \(snapshot.lastUpdated.prefix(10)) · \(snapshot.dataPoints.formatted()) data points" + (suffix.isEmpty ? "" : " · cached")
+        sourceLabel = "最近更新 \(snapshot.lastUpdated.prefix(10)) - 总对局数 \(snapshot.dataPoints.formatted())" + (suffix.isEmpty ? "" : " · cached")
     }
 
     /// Optional HTTP(S) API: GET a MetaDeckSnapshot-shaped JSON

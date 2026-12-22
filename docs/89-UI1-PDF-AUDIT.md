@@ -79,3 +79,10 @@
 3. pass3：按 P45 实测比例改回 0.124/0.117/0.136/0.087（第一行/第二行同构）。
    - 第3轮截图显示比例接近参考，搜索框占位符为「搜索套牌…」，无多余摘要/按钮。
 4. 仍未动：整体壁纸、字体大小、左侧 icon 风格、toolbar 右图标、精确 y 位置；constructed其它页面本体未改。
+
+## v0.4.4 — 环境套牌 P48–59 对齐 step 2
+- ConstructedMetaBackend 筛选项/默认值中文化+映射：标准模式/狂野模式、最新补丁、传说前2000…、所有职业/所有类型/200 场对局/不限奥术之尘/≤…奥术之尘。
+- ConstructedMetaDecksView filter 改 PDF 两行：row1 format/patch/rank/class/archetype/minGames；row2 dust + 选择卡牌 + 右侧 保守胜率估计 toggle。
+- 列序改为 职业(仅 icon) → 套牌类型 → 胜率 → 对局 → 消耗 → 卡牌；卡牌圆片 10 个 (32px)；消耗用 🪙；sourceLabel 中文「最近更新 … - 总对局数 …」。
+- Meta 卡图：英文 name lookup（我们已中文化）失败 → 改从 meta coreCards id 提取后缀 (standard0-TIME_218 → TIME_218) 给 CardArtView。截图仍有占位（AsyncImage 网络 4s 未回），id 已确认存在于参考库。
+- 未做：环境套牌类型/统计/排名/构筑本体还是旧 View。
