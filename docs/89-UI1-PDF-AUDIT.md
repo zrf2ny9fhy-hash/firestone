@@ -139,3 +139,10 @@
 ## v0.5.3 — 下拉“透字”真正原因：行级 zIndex（不是透明度）
 - 像素检查 0.5.2：菜单第二行主色 (29,1,22)=#1e0116、选中行 #5f0b47，Rectangle 已画。但“不限奥术之尘”文字画在菜单上 → 是 z-order：zIndex 设在了 FSFilterMenu 子元素上，未能越过父 HStack 的兄弟行（下一行先结束所以后画）。
 - 修复：4 个多行筛选页（我的套牌/环境套牌/环境套牌类型/统计数据）给 row1 `.zIndex(3)`、row2 `.zIndex(2)`；容器 zIndex100 仍高于正文 → 行1 菜单覆盖行2，行2 菜单覆盖正文。
+
+## v0.6.0 — 构筑「卡牌」页重做（P62/发现）+ 使用次数后端
+- 新增 ConstructedCardLibraryView（Constructed card-library 路由指向它，arena 仍用旧 Reference view）。
+- 子 tab：拼装（默认，最新版本专属词条）→ 文本含「拼装」的 13 张 (BE_) 卡 5 列网格（strip HTML <b>）。发现 → 搜索框"搜索卡牌" + 13 职业 chips（所有职业/Deathknight/...）+ "卡牌/使用次数" 表头 + 4470? 6470 张 isStandard||isWild 卡行：cost 方块、名字、卡图、右对齐使用次数；可点击打开卡详情（含"记录使用一次（+1）"）和 contextMenu 记录 +1；表头可排序、搜索、职业筛选。
+- 新 `CardUsageBackend`（@MainActor, ObservableObject）：JSON 持久化 Application Support/.../constructed_card_usage.json（counts + processedGames）；`recordUsage(cardID:count:)` 公开接口；`ingestAllLocal()` 从 LocalHistory.games 的 Play 事件（player==me）按 game id 去重累计；loadIfNeeded 启动自动收集。入口已注入 App environment。
+- 实测本地历史：35 场 / Play 事件 887 次 / 72 张 distinct → 使用次数展示来自这些计数。
+- 依据：用户要求 发现=标准+狂野所有构筑卡、右侧使用次数、交互、后端接口、可自动累计。

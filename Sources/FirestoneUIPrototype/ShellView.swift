@@ -86,7 +86,7 @@ struct ShellView: View {
         } else if store.section == .constructed && store.activeTabID == "deckbuilder" {
             ConstructedDeckbuilderView()
         } else if store.section == .constructed && store.activeTabID == "card-library" {
-            ReferenceCardLibraryView()
+            ConstructedCardLibraryView()
         } else if store.section == .constructed && store.activeTabID == "tracker" {
             ConstructedTrackerView()
         } else if store.section == .battlegrounds && !["hero-library","meta-trinkets","minion-library"].contains(store.activeTabID) {
