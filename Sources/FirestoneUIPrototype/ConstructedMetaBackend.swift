@@ -62,7 +62,7 @@ final class ConstructedMetaBackend: ObservableObject {
     var filteredRows: [MetaDeckRow] {
         let fmt = format == "标准模式" ? "Standard" : (format == "狂野模式" ? "Wild" : format)
         return rows.filter { row in
-            (formatOptions.contains(format) || row.detail.format == fmt)
+            (row.detail.format == fmt)
                 && (heroClass == "所有职业" || row.heroClass == heroClass)
                 && (archetype == "所有类型" || row.archetype == archetype)
                 && row.games >= Self.minimumGames(for: minGames)
