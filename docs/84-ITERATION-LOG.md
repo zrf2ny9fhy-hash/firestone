@@ -1,13 +1,13 @@
 # Firestone v0.3.x 迭代记录
 
 > 整理日期：2026-12-21（Asia/Hong_Kong）
-> 范围：v0.3.0 → v0.3.68（重点是本轮对话驱动的 v0.3.24 → v0.3.68；竞技场 0.3.41 → 0.3.68）
+> 范围：v0.3.0 → v0.3.69（重点是本轮对话驱动的 v0.3.24 → v0.3.69；竞技场 0.3.41 → 0.3.69）
 > 仓库：<https://github.com/zrf2ny9fhy-hash/firestone>
 
 这份文档把本轮“发现问题 → 定位根因 → 修改 → 验证 → 发布”的聊天记录整理成可追溯的迭代记录。
 版本号、commit 和发布时间均来自 git tag；实机验证来自窗口几何、截图、`--live-check` 和 `--hand-audit`。
 
-## 0. 一句话结论（v0.3.68 时点）
+## 0. 一句话结论（v0.3.69 时点）
 
 - 启动记牌器客户端默认进入 **Constructed → My Decks**
 - 结算时保留套牌概览（套牌名/段位/胜率/W-L/完整牌表），并把列位置恢复为选牌阶段的位置
@@ -20,7 +20,7 @@
 - Replays 缺名的英雄技能/英雄牌有离线中文 fallback；对手牌库里的已知牌（莱恩国王）会显示
 - v0.3.41–v0.3.46 新增 **竞技场（Arena Live）**：选牌/英雄浮窗识别、本地轮次历史、套牌评分、英雄与卡牌统计/梯度、season recap；选完30张的「做好准备」界面继续显示带☆评分牌表；规格见 docs/85-ARENA-LIVE.md
 
-## 1. 全量版本总览（v0.3.0 → v0.3.68）
+## 1. 全量版本总览（v0.3.0 → v0.3.69）
 
 | 版本 | commit | 主题 |
 |---|---|---|
@@ -75,6 +75,7 @@
 | v0.3.48 | 01b7d4f | NSEvent monitor拖拽生效；顶部职业头像+中文职业名；修 NSHostingView 尺寸回弹（默认左移生效）；未变不重绘防 hover 闪 |
 | v0.3.49 | 8331bbf | Secret helper 悬停行高亮可超出边框（scrollClipDisabled + 包边留白） |
 | v0.3.50 | e62feb3 | 战斗左右 liveColumn：ScrollView scrollClipDisabled → 悬停高亮可越出边框 |
+| v0.3.69 | 534c6b1 | 畸变怪 tribe 图标：参考卡 Zoatroid BG36_098 的 cardart/256x → Aberrations.jpg，替换 eye.fill |
 | v0.3.68 | f616b99 | 战棋选英雄 Top4 标签对齐：spread h×0.30→h×0.322 |
 | v0.3.65 | 5714bb3 | 右侧记牌器被拖到屏外(y−908)不见 → 0.3.59自由移动后加回最小可见80pt clamp；重启复位 |
 | v0.3.64 | 821c9ce | 留牌阶段不再显示牌上方的 Pick rate/Impact marker（slot3 arena mulligan 禁用）；左 Pick rate 面板保留 |
@@ -653,7 +654,15 @@ dist/Firestone.app/Contents/MacOS/Firestone --backend-self-test
 
 ---
 
-*本文件由 v0.3.68 的竞技场迭代后整理并提交到 GitHub。*
+### v0.3.69 · 畸变怪（Aberrations）种族图标
+- 用户：“畸变怪没做对应图像” — v0.3.67 的 BGTribeBadge 在无图的 Aberrations 上用 `eye.fill` 占位。
+- Firestone 上游 `getReferenceTribeCardId`：Aberration → `CardIds.Zoatroid_BG36_098` → `cardart/256x/BG36_098.jpg`。下载后放入 `Resources/BGTribeIcons/Aberrations.jpg`（256×256，11,142 bytes）。
+- BGTribeBadge.tribeImage("Aberrations") 现在命中；`--bg-check` → Tribe badges OK。
+- 回归：--bg-check / --live-check / --arena-check / --backend-self-test。
+
+---
+
+*本文件由 v0.3.69 的竞技场迭代后整理并提交到 GitHub。*
 
 
 ## v0.3.66
