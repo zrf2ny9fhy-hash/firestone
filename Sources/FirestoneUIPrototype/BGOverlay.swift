@@ -141,7 +141,7 @@ struct BGHeadsUp: View {
             }
           }.padding(5).background(FS.rail.opacity(0.92), in: RoundedRectangle(cornerRadius: 5))
             .position(
-              x: cx + (CGFloat(idx) - CGFloat(game.offers.count - 1) / 2) * h * 0.30, y: h * 0.77)
+              x: cx + (CGFloat(idx) - CGFloat(game.offers.count - 1) / 2) * h * 0.322, y: h * 0.77)
         }
       } else {
         if showOdds && store.odds.count > 0 {
