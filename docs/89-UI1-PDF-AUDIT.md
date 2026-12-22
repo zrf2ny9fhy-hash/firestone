@@ -117,3 +117,8 @@
 - 新增 WindowSizeGuard（ShellView.swift）：监听 NSWindow.didResizeNotification，若 width<1200 或 height<760 就 setFrame(screen.visibleFrame) 回满屏可见区；同时 contentMinSize=1200×760。
 - cua 实测 0.4.8：Constructed 卡牌 tab，invoke Standard → Wild/Arena 选项出现；再 invoke All classes → 树里 Wild 计数 1→0，职业选项出现 → FSFilterMenuCoordinator 互斥生效。Escape 在后台窗口不触发 onExitCommand（需前端焦点），toggle 同一按钮可关闭。
 - 未做：卡牌 tab 的筛选仍英文（Standard/All classes...），排名/构筑本体。
+
+## v0.5.0 — 修正：窗口可自由缩放，窄窗口等比缩放=全屏同排版
+- v0.4.9 WindowSizeGuard 会强制 setFrame 回 visibleFrame → 用户无法调窗口大小（拉小自动弹回）。已移除。
+- 新方案：ShellView.body 外包 GeometryReader；宽<1512 时 `scale = geo.width/1512`，内容 frame 宽 1512、高 = geo.height/scale，`.scaleEffect(scale, anchor:.topLeading)` → 所有页面（含 Settings）小窗时视觉等比缩小，排版与全屏一模一样；宽>1512 不缩放。
+- 窗口可自由 resize，启动只设宽松 minSize(720×520)。不再强制最大化。

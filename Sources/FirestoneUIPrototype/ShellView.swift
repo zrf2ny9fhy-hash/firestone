@@ -4,14 +4,21 @@ struct ShellView: View {
     @EnvironmentObject private var store: PrototypeStore
 
     var body: some View {
-        Group {
-            if store.section == .general {
-                SettingsCenterView()
-            } else {
-                content
+        GeometryReader { geo in
+            let designWidth: CGFloat = max(1512, geo.size.width)
+            let scale = min(1, geo.size.width / 1512)
+            let designHeight = geo.size.height / max(scale, 0.01)
+            Group {
+                if store.section == .general {
+                    SettingsCenterView()
+                } else {
+                    content
+                }
             }
+            .frame(width: designWidth, height: designHeight, alignment: .topLeading)
+            .scaleEffect(scale, anchor: .topLeading)
         }
-        .onAppear { maximizeWindowOnLaunch() }
+        .onAppear { configureWindowOnLaunch() }
     }
 
     private var content: some View {
@@ -43,17 +50,10 @@ struct ShellView: View {
         .font(FSFont.ui(13))
     }
 
-    private func maximizeWindowOnLaunch() {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-            guard let w = NSApp.windows.first(where: { $0.title == "Firestone" }) else { print("MAXWIN no window"); return }
-            w.minSize = NSSize(width: 1200, height: 760)
-            if let screen = w.screen ?? NSScreen.main {
-                let target = screen.visibleFrame
-                if abs(w.frame.width - target.width) > 1 || abs(w.frame.height - target.height) > 1 {
-                    w.setFrame(target, display: true)
-                }
-            }
-            WindowSizeGuard.shared.install(for: w)
+    private func configureWindowOnLaunch() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            guard let w = NSApp.windows.first(where: { $0.title == "Firestone" }) else { return }
+            w.minSize = NSSize(width: 720, height: 520)
         }
     }
 
@@ -651,28 +651,3 @@ private struct SettingsMockView: View {
 }
 
 
-/// Keeps the main window at the full-layout size so a down-sized ("小化") window
-/// always matches the fullscreen layout. Any resize below 1200×760 snaps back to
-/// the screen's visible frame.
-@MainActor
-final class WindowSizeGuard {
-    static let shared = WindowSizeGuard()
-    private var tokens: [NSObjectProtocol] = []
-    private var guarded: ObjectIdentifier?
-
-    func install(for window: NSWindow) {
-        let oid = ObjectIdentifier(window)
-        if guarded == oid { return }
-        guarded = oid
-        window.minSize = NSSize(width: 1200, height: 760)
-        window.contentMinSize = NSSize(width: 1200, height: 760)
-        let t = NotificationCenter.default.addObserver(forName: NSWindow.didResizeNotification, object: window, queue: .main) { [weak window] _ in
-            guard let w = window else { return }
-            if w.frame.width < 1200 || w.frame.height < 760 {
-                let target = (w.screen ?? NSScreen.main)?.visibleFrame ?? w.frame
-                w.setFrame(target, display: true)
-            }
-        }
-        tokens.append(t)
-    }
-}
