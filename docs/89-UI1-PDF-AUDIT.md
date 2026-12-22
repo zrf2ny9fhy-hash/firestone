@@ -170,3 +170,7 @@
 - 行布局 `.padding(.vertical, 4).frame(height: 38)`（FirestoneDeckCardRow 本身 30 → 1.1x =33 有溢出空间）；LazyVStack spacing 4→0（视觉空隙维持 ~8）。
 - 保留 zIndex 100；解决“卡牌突显效果被边框遮挡/超不出原边框”。
 - v0.6.4 追加：发现行 hover/pin 的 TrackerCardDetailOverlay 在 overlay 里被提议 30pt 高 → HearthstoneCardRender aspectRatio 后缩到极小。修：`.fixedSize()` → 正常 264×400 大卡。
+
+## v0.6.5 — 详情大卡顶部被 ScrollView 裁剪
+- cua 实测 0.6.4：详情 fixedSize 已是 264×400、在行右并居中；但第一行详情上半被 ScrollView 顶裁（只从名字开始）。
+- 修：发现 FSPageScroll `.allowScrollOverflow()`（macOS14+ scrollClipDisabled，低版本原样）→ 允许详情溢出滚动区/原边框。行 zIndex 100 保留。

@@ -236,6 +236,7 @@ struct ConstructedCardLibraryView: View {
                     if filteredCards.isEmpty { Text("没有符合条件的卡牌。").foregroundStyle(FS.textDim).padding(.top, 40) }
                 }
             }
+            .allowScrollOverflow()
             .background(Color.black.opacity(0.0001).contentShape(Rectangle()).onTapGesture { pinnedCard = nil; hoveredCard = nil })
         }
     }
@@ -355,5 +356,12 @@ struct DiscoverArtStrip: View {
             image = ConstructedCardArtCache.shared.cached(cardID)
             if image == nil { image = await ConstructedCardArtCache.shared.load(cardID) }
         }
+    }
+}
+
+
+private extension View {
+    @ViewBuilder func allowScrollOverflow() -> some View {
+        if #available(macOS 14.0, *) { scrollClipDisabled() } else { self }
     }
 }
