@@ -43,4 +43,4 @@ Apple Silicon 上运行 tools/bg-engine/install.sh 可单独安装锁定版本�
 
 导入英雄统计可增加可选的 `tribeStats` 数组。每项使用种族名称 `tribe` 及名次差值 `impactAveragePosition`，例如 `{"tribe":"Demons","impactAveragePosition":-0.18}`。旧版 `tribes` 名称数组仍可使用，只显示图标。
 
-客户端和浮窗的种族图标共用圆形裁切。畸变怪缺少独立原画时使用眼睛符号。运行 `--bg-check` 可检查单局、多个种族、导入数据、缺少基准和旧格式兼容性。
+客户端和浮窗的种族图标共用圆形裁切。畸变怪使用 Firestone 参考卡 Zoatroid（BG36_098）的 cardart/256x 原画（Resources/BGTribeIcons/Aberrations.jpg）。运行 `--bg-check` 可检查单局、多个种族、导入数据、缺少基准和旧格式兼容性。
