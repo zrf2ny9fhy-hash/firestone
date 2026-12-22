@@ -122,3 +122,7 @@
 - v0.4.9 WindowSizeGuard 会强制 setFrame 回 visibleFrame → 用户无法调窗口大小（拉小自动弹回）。已移除。
 - 新方案：ShellView.body 外包 GeometryReader；宽<1512 时 `scale = geo.width/1512`，内容 frame 宽 1512、高 = geo.height/scale，`.scaleEffect(scale, anchor:.topLeading)` → 所有页面（含 Settings）小窗时视觉等比缩小，排版与全屏一模一样；宽>1512 不缩放。
 - 窗口可自由 resize，启动只设宽松 minSize(720×520)。不再强制最大化。
+
+## v0.5.1 — 修复“缩到 980×712 不能再缩”
+- 诊断：启动后 SwiftUI 把 NSWindow.minSize/contentMinSize 自动种成了当前恢复窗口大小（日志 before min=(980,712) → after (480,360) 保持）。
+- 修复：configureWindowOnLaunch 同时设 `w.minSize` 和 `w.contentMinSize = 480×360`，窗口可以继续往小缩；<1512 时沿用 GeometryReader 等比缩放（和全屏同排版）。

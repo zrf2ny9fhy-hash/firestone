@@ -53,7 +53,11 @@ struct ShellView: View {
     private func configureWindowOnLaunch() {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
             guard let w = NSApp.windows.first(where: { $0.title == "Firestone" }) else { return }
-            w.minSize = NSSize(width: 720, height: 520)
+            // SwiftUI seeds minSize from the restored window size (e.g. 980×712) at launch,
+            // which prevents shrinking further. Reset both minimums so the scaled layout can
+            // be resized down freely (the whole page scales proportionally with width).
+            w.minSize = NSSize(width: 480, height: 360)
+            w.contentMinSize = NSSize(width: 480, height: 360)
         }
     }
 
