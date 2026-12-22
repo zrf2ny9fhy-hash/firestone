@@ -29,7 +29,7 @@ struct ConstructedDecksView: View {
                     Text(error).foregroundStyle(FS.loss)
                     Button("Retry") { Task { await backend.reload() } }.tint(FS.accentDeep)
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if backend.filteredDecks.isEmpty {
+            } else if shownDecks.isEmpty {
                 VStack(spacing: 12) {
                     Image(systemName: "flask").font(.system(size: 74, weight: .thin))
                         .foregroundStyle(FS.lineStrong)
@@ -40,8 +40,8 @@ struct ConstructedDecksView: View {
             } else {
                 FSPageScroll {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 180), spacing: 14)], spacing: 14) {
-                        ForEach(backend.filteredDecks) { deck in
-                            Button { selectedDeck = deck } label: { DeckSummaryCard(deck: deck) }
+                        ForEach(shownDecks) { deck in
+                            Button { selectedDeck = deck } label: { DeckSummaryCard(deck: deck, useClassIcon: useClassIcons) }
                                 .buttonStyle(.plain)
                         }
                     }
@@ -58,6 +58,10 @@ struct ConstructedDecksView: View {
                 selectedDeck = backend.decks.first { $0.id == CommandLine.arguments[i + 1] }
             }
         }
+    }
+
+    private var shownDecks: [DeckSummary] {
+        applyMyDeckFilters(backend.filteredDecks, heroClass: heroClass, sortBy: sortBy, replayFilter: replayFilter)
     }
 
     private var filters: some View {
@@ -79,8 +83,8 @@ struct ConstructedDecksView: View {
                         .background(Color.white.opacity(0.08)).overlay(Rectangle().stroke(FS.lineStrong, lineWidth: 1))
                     FSFilterMenu(selection: $replayFilter, options: ["所有回放", "有回放", "无回放"], width: u * 0.087)
                     Spacer(minLength: 4)
-                    if !backend.filteredDecks.isEmpty {
-                        Text("\(backend.filteredDecks.count) 套牌 · " + filterSummary).font(FSFont.ui(11)).foregroundStyle(FS.textDim)
+                    if !shownDecks.isEmpty {
+                        Text("\(shownDecks.count) 套牌 · " + filterSummary).font(FSFont.ui(11)).foregroundStyle(FS.textDim)
                     }
                 }
                 HStack(spacing: 8) {
@@ -106,6 +110,7 @@ struct ConstructedDecksView: View {
 private struct DeckSummaryCard: View {
     @EnvironmentObject private var backend: ConstructedBackend
     let deck: DeckSummary
+    var useClassIcon = false
 
     var body: some View {
         VStack(spacing: 5) {
@@ -113,7 +118,9 @@ private struct DeckSummaryCard: View {
                 .font(FSFont.ui(15, weight: .semibold)).foregroundStyle(FS.accent)
                 .lineLimit(1).minimumScaleFactor(0.75)
             Group {
-                if let portrait = HeroPortraitStore.image(deck.heroClass) {
+                if useClassIcon, let crest = ClassCrestStore.image(deck.heroClass) {
+                    Image(nsImage: crest).resizable().interpolation(.high).scaledToFit().frame(width: 96, height: 96)
+                } else if let portrait = HeroPortraitStore.image(deck.heroClass) {
                     Image(nsImage: portrait).resizable().interpolation(.high).scaledToFit()
                         .frame(width: 96, height: 96)
                 } else {

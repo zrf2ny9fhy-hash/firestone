@@ -448,3 +448,19 @@ enum MockDeckData {
         .init(id: "d16", deckName: "Nature Shaman", archetype: "Nature Shaman", heroClass: "Shaman", format: "Standard", rank: "Diamond", totalGames: 1, totalWins: 1, daysAgo: 130, usedLabel: "Aug 11, 2023", cards: [], replays: [])
     ]
 }
+
+
+/// Shared My Decks view-level filtering (used by ConstructedDecksView and the UX check).
+func applyMyDeckFilters(_ decks: [DeckSummary], heroClass: String, sortBy: String, replayFilter: String) -> [DeckSummary] {
+    var list = decks
+    let classMap = ["死亡骑士": "Death Knight", "恶魔猎手": "Demon Hunter", "德鲁伊": "Druid", "猎人": "Hunter", "法师": "Mage", "圣骑士": "Paladin", "牧师": "Priest", "潜行者": "Rogue", "萨满祭司": "Shaman", "术士": "Warlock", "战士": "Warrior"]
+    if heroClass != "所有职业", let en = classMap[heroClass] { list = list.filter { $0.heroClass == en } }
+    if replayFilter == "有回放" { list = list.filter { !$0.replays.isEmpty } }
+    else if replayFilter == "无回放" { list = list.filter { $0.replays.isEmpty } }
+    switch sortBy {
+    case "按胜率排序": list.sort { $0.winRate > $1.winRate }
+    case "按对局数排序": list.sort { $0.totalGames > $1.totalGames }
+    default: list.sort { $0.daysAgo < $1.daysAgo }
+    }
+    return list
+}

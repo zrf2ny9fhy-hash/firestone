@@ -93,3 +93,9 @@
 - 环境套牌表头改成可点击排序：职业 / 套牌类型 / 胜率 / 对局 / 消耗（每列 ▴▾ 或 ↕）→ 点击切换升/降序。
 - 环境套牌行 hover 加高亮（hoveredRow state）。
 - 仍余：环境套牌类型 / 统计数据 / 天梯排名 / 构筑套牌本体重做。
+
+## v0.4.6 — Constructed UX 跑通（交互 & 后端）
+- My Decks 原本只是 UI 的过滤现在全部真实生效：所有职业（中文→英文映射）、按最近使用/胜率/对局数排序、所有回放/有回放/无回放；使用职业图标 toggle 真的切到职业徽章。
+- 抽成共享 `applyMyDeckFilters()`，视图 + CLI `--constructed-ux-check` 同一实现。
+- `--constructed-ux-check` 实测（总 4 套牌）：潜行者→1、德鲁伊→1、死亡骑士→1；按最近使用首项 古神之血；按胜率首项 自定义 德鲁伊2 (33.3%/3)；按对局数首项 自定义 恶魔猎手 (27)；有回放→3，无回放→1。
+- 构造函数 backend 数据/过滤仍来自 ConstructedBackend+my_decks.json/constructed_meta_cache，无新网络依赖。

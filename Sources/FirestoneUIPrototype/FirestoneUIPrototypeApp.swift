@@ -169,6 +169,25 @@ struct FirestoneUIPrototypeApp: App {
             }
             return
         }
+        if CommandLine.arguments.contains("--constructed-ux-check") {
+            Task { @MainActor in
+                let b = ConstructedBackend()
+                await b.loadIfNeeded()
+                let all = b.decks
+                print("CONSTRUCTED UX CHECK total=\(all.count)")
+                for cls in ["潜行者", "德鲁伊", "死亡骑士"] {
+                    let rows = applyMyDeckFilters(all, heroClass: cls, sortBy: "按最近使用排序", replayFilter: "所有回放")
+                    print("  class=\(cls) -> \(rows.count) : \(rows.prefix(2).map(\.deckName).joined(separator: ", "))")
+                }
+                for sort in ["按最近使用排序", "按胜率排序", "按对局数排序"] {
+                    let rows = applyMyDeckFilters(all, heroClass: "所有职业", sortBy: sort, replayFilter: "所有回放")
+                    print("  sort=\(sort) first=\(rows.first?.deckName ?? "-") wr=\(rows.first?.winRate ?? 0) games=\(rows.first?.totalGames ?? 0) daysAgo=\(rows.first?.daysAgo ?? 0)")
+                }
+                print("  replay=有回放 -> \(applyMyDeckFilters(all, heroClass: "所有职业", sortBy: "按最近使用排序", replayFilter: "有回放").count) 无回放 -> \(applyMyDeckFilters(all, heroClass: "所有职业", sortBy: "按最近使用排序", replayFilter: "无回放").count)")
+                exit(0)
+            }
+            return
+        }
         if CommandLine.arguments.contains("--bg-curves-check") {
             Task { @MainActor in
                 let store = BGHeroCurveStore.shared
