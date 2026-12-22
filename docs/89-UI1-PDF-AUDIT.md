@@ -86,3 +86,4 @@
 - 列序改为 职业(仅 icon) → 套牌类型 → 胜率 → 对局 → 消耗 → 卡牌；卡牌圆片 10 个 (32px)；消耗用 🪙；sourceLabel 中文「最近更新 … - 总对局数 …」。
 - Meta 卡图：英文 name lookup（我们已中文化）失败 → 改从 meta coreCards id 提取后缀 (standard0-TIME_218 → TIME_218) 给 CardArtView。截图仍有占位（AsyncImage 网络 4s 未回），id 已确认存在于参考库。
 - 未做：环境套牌类型/统计/排名/构筑本体还是旧 View。
+- v0.4.4 核验：本地化后 backend-self-test 抓到 `live meta default Standard expected 20 rows, got 40`（filteredRows 条件 `formatOptions.contains(format) || detail.format==fmt` 让中文标准模式恒真）；已修为严格 `row.detail.format == fmt`，self-test PASS。
