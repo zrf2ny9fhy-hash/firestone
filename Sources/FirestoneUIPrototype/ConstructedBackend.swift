@@ -49,26 +49,28 @@ final class ConstructedBackend: ObservableObject {
     @Published var query = ""
     @Published var formatFilter = "所有模式"
     @Published var timeFilter = "所有时段的数据"
-    @Published var rankFilter = "All ranks"
+    @Published var rankFilter = "所有分段"
 
     let formatOptions = ["所有模式", "标准模式", "狂野模式", "幻变模式"]
     let timeOptions = ["所有时段的数据", "过去30天", "过去7天"]
-    let rankOptions = LocalGame.ranks
+    let rankOptions = ["所有分段", "青铜", "白银", "黄金", "白金", "钻石", "传说", "无排名", "未知"]
     private let formatValue = ["标准模式": "Standard", "狂野模式": "Wild", "幻变模式": "Twist"]
+    private let rankValue = ["所有分段": "All ranks", "青铜": "Bronze", "白银": "Silver", "黄金": "Gold", "白金": "Platinum", "钻石": "Diamond", "传说": "Legend", "无排名": "Unranked", "未知": "Unknown"]
 
     private var storeObserver: NSObjectProtocol?
 
     init() {
         let args = CommandLine.arguments
         if let i = args.firstIndex(of: "--deck-query"), args.indices.contains(i + 1) { query = args[i + 1] }
-        if args.contains("--empty-decks") { query = "__no_such_deck__" }
+        
         storeObserver = NotificationCenter.default.addObserver(forName: .myDecksDidChange, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in await self?.reload() }
         }
     }
 
     var filteredDecks: [DeckSummary] {
-        let needsStats = timeFilter != "所有时段的数据" || rankFilter != "All ranks"
+        if CommandLine.arguments.contains("--empty-decks") { return [] }
+        let needsStats = timeFilter != "所有时段的数据" || rankFilter != "所有分段"
         return decks.filter { deck in
             let formatOK = formatFilter == "所有模式" || deck.format == (formatValue[formatFilter] ?? formatFilter) || statTotals(for:deck) != nil
             let searchOK = query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -96,11 +98,11 @@ final class ConstructedBackend: ObservableObject {
             deckID: deck.id,
             mode: formatFilter == "所有模式" ? nil : (formatValue[formatFilter] ?? formatFilter),
             days: days,
-            rank: rankFilter == "All ranks" ? nil : rankFilter)
+            rank: rankFilter == "所有分段" ? nil : (rankValue[rankFilter] ?? rankFilter))
     }
 
     func clearFilters() {
-        query = ""; formatFilter = "所有模式"; timeFilter = "所有时段的数据"; rankFilter = "All ranks"
+        query = ""; formatFilter = "所有模式"; timeFilter = "所有时段的数据"; rankFilter = "所有分段"
     }
 
     func loadIfNeeded() async {

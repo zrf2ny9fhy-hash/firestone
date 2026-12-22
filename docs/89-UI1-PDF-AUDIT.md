@@ -71,3 +71,11 @@
 - Constructed tabs 去掉 PDF 没有的「记牌器」；去掉「环境套牌类型」的锁。
 - ConstructedMetaViews 表头中文化：职业 / 套牌类型 / 胜率 / 对局 / 消耗 / 卡牌 / 保守胜率估计；空态中文。
 - 未做（仍需下一轮）：环境套牌/类型/数据/排名/构筑页面本体的 1:1 布局、筛选联动。
+
+## v0.4.3 — Constructed My Decks 三轮位置校验（核验-重改-再核验）
+1. pass1 截图 1280×860 window (--section constructed --tab decks --empty-decks) vs P45_1 1920×1128。
+   - 差：第4框 All ranks 英文；筛选框相对宽 (196 ≈16% vs 参考12.4%)；空态多「清除筛选」+ 右侧统计；搜索框显示 __no_such_deck__。
+2. pass2：rank 中文化成「所有分段」且映射回 TrackerStatDatabase 的英文 rank；筛选宽度改 GeometryReader 比例（第一版 0.102→实测缩过头 9.7%）；count 摘要仅在非空显示；空态按钮移除；--empty-decks 不再写 query，改 filteredDecks 内部返回 []。
+3. pass3：按 P45 实测比例改回 0.124/0.117/0.136/0.087（第一行/第二行同构）。
+   - 第3轮截图显示比例接近参考，搜索框占位符为「搜索套牌…」，无多余摘要/按钮。
+4. 仍未动：整体壁纸、字体大小、左侧 icon 风格、toolbar 右图标、精确 y 位置；constructed其它页面本体未改。
