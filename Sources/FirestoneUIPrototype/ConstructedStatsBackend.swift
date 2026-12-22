@@ -23,10 +23,12 @@ struct MatchupRecord: Hashable {
 @MainActor
 final class ConstructedStatsBackend: ObservableObject {
     @Published var mode: ConstructedStatsMode = .overview
-    @Published var format = "All formats"
-    @Published var time = "Past 30 days"
-    @Published var rank = "All ranks"
-    @Published var deck = "All decks"
+    @Published var format = "所有模式"
+    @Published var time = "所有时段的数据"
+    @Published var rank = "所有分段"
+    @Published var deck = "所有套牌"
+    private let formatValue = ["标准模式": "Standard", "狂野模式": "Wild", "幻变模式": "Twist"]
+    private let rankValue = ["所有分段": "All ranks", "青铜": "Bronze", "白银": "Silver", "黄金": "Gold", "白金": "Platinum", "钻石": "Diamond", "传说": "Legend", "无排名": "Unranked", "未知": "Unknown"]
     @Published var showAsPercent = false
     @Published var goingFirstOnly = false { didSet { if goingFirstOnly { coinOnly = false } } }
     @Published var coinOnly = false { didSet { if coinOnly { goingFirstOnly = false } } }
@@ -44,22 +46,22 @@ final class ConstructedStatsBackend: ObservableObject {
         }
         return labels
     }
-    var deckOptions:[String] { ["All decks"] + deckIDs.keys.sorted() }
+    var deckOptions:[String] { ["所有套牌"] + deckIDs.keys.sorted() }
     init() {
         LocalHistory.shared.$games.assign(to:&$games)
         if CommandLine.arguments.contains("--stats-matchups") { mode = .matchups }
         if CommandLine.arguments.contains("--stats-percent") { showAsPercent = true }
     }
 
-    private var statDays: Int? { time == "Past 7 days" ? 7 : (time == "Past 30 days" ? 30 : nil) }
+    private var statDays: Int? { time == "过去7天" ? 7 : (time == "过去30天" ? 30 : nil) }
     private var statDeckID: String? {
-        guard deck != "All decks" else { return nil }
+        guard deck != "所有套牌" else { return nil }
         return deckIDs[deck] ?? "missing"
     }
     private var matchSummary: TrackerStatDatabase.TrackerMatchSummary? {
         TrackerStatDatabase.shared.filteredMatchSummary(
-            mode: format == "All formats" ? nil : format, days: statDays,
-            rank: rank == "All ranks" ? nil : rank, deckID: statDeckID)
+            mode: format == "所有模式" ? nil : (formatValue[format] ?? format), days: statDays,
+            rank: rank == "所有分段" ? nil : (rankValue[rank] ?? rank), deckID: statDeckID)
     }
     var totalGames: Int { matchSummary?.games ?? 0 }
     var winrate: Double { matchSummary?.winrate ?? 0 }

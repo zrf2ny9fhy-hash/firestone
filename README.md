@@ -4,7 +4,7 @@ v0.3.67 updates [Battlegrounds tribe icons and placement impact rings](docs/86-B
 
 v0.3.66 adds [Battlegrounds tracking, local match history, overlay controls and optional simulation engine](docs/86-BATTLEGROUNDS.md). This is a partial implementation.
 
-v0.4.7 includes [Arena hero selection, stable draft overlays, season recap and local score data](docs/85-ARENA-LIVE.md).
+v0.4.8 includes [Arena hero selection, stable draft overlays, season recap and local score data](docs/85-ARENA-LIVE.md).
 
 v0.3.3 connects the Constructed tracker, deck details, match history, statistics and rank chart through a local SQLite database. See the [usage, data model and checks](docs/82-CONSTRUCTED-LOCAL.md). Other sections still include prototype content.
 

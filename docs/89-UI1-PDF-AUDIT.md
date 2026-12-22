@@ -105,3 +105,9 @@
 - 数据来自 ConstructedMetaBackend.filteredRows 按 archetype 聚合（sum games / weighted winrate / first row cards）。可排序胜率/职业（↕）。
 - 全屏修复：WindowGroup defaultSize 1512×942 + ShellView.onAppear 延迟 0.6s 设 NSWindow frame = screen.visibleFrame 并 minSize(1200,760)。实测窗口从 1280×860 → 1512×891（图二式完整画面）；--section constructed 时还是 meta-decks。图一裁切问题解决。
 - 仍然：stats/ranking/deckbuilder 未重做；docs/91 remains 0/69 pixel-identical.
+
+## v0.4.8 — 统计页中文化 + 多分类下拉不透明/互斥
+- ConstructedStatsBackend 过滤默认值中文化（所有模式/所有时段的数据/所有分段/所有套牌 + 映射）。
+- Stats 页按 P63：filter 第一行 所有地区/所有模式/所有时段的数据/所有分段 + 眼睛/剑 toggle；第二行所有套牌；3 列数字卡（对战场数/游戏时长/胜局回合数/败局回合数/胜率/先手胜率/后手胜率）+ 己方职业明细/对手职业明细标题。
+- FSFilterMenu：引入 FSFilterMenuCoordinator（共享 openMenuID）——**任一菜单打开时其余自动关闭**（截图里看似半透明其实是4个菜单同时打开互相穿透）；menuBackground 仍为不透明 #1e0116 + clipShape；选择后/onDisappear/Esc 自动关闭。
+- 仍未：天梯排名/构筑套牌本体未重做。

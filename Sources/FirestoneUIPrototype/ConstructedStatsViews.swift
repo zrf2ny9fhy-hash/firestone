@@ -2,20 +2,25 @@ import SwiftUI
 
 struct ConstructedStatsView: View {
     @EnvironmentObject private var backend: ConstructedStatsBackend
+    @State private var region = "所有地区"
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                filterMenu($backend.format, ["All formats", "Standard", "Wild", "Twist"], 100)
-                filterMenu($backend.time, ["All time", "Past 7 days", "Past 30 days"], 115)
-                filterMenu($backend.rank, LocalGame.ranks, 105)
-                filterMenu($backend.deck, backend.deckOptions, 100)
-                Image(systemName: "questionmark.circle").foregroundStyle(FS.accent.opacity(0.8)).font(.system(size: 17))
-                Spacer()
-                modeButton(.overview, symbol: "eye.fill", help: "Overview")
-                modeButton(.matchups, symbol: "figure.fencing", help: "Matchups")
-            }
-.zIndex(100)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 10) {
+                    filterMenu($region, ["所有地区", "中国", "亚太", "欧洲", "美洲"], 196)
+                    filterMenu($backend.format, ["所有模式", "标准模式", "狂野模式", "幻变模式"], 196)
+                    filterMenu($backend.time, ["所有时段的数据", "过去30天", "过去7天"], 228)
+                    filterMenu($backend.rank, ["所有分段", "青铜", "白银", "黄金", "白金", "钻石", "传说", "无排名", "未知"], 150)
+                    Spacer()
+                    modeButton(.overview, symbol: "eye.fill", help: "Overview")
+                    modeButton(.matchups, symbol: "figure.fencing", help: "Matchups")
+                }
+                HStack(spacing: 10) {
+                    filterMenu($backend.deck, backend.deckOptions, 196)
+                    Spacer()
+                }
+            }.zIndex(100)
 
             if backend.isLoading {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -46,20 +51,22 @@ struct ConstructedStatsView: View {
         FSPageScroll {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(spacing: 12) {
-                    metric("Total games played", "\(backend.totalGames)")
-                    metric("Total time played", backend.totalTime)
-                    metric("Turns to win", String(format: "%.1f", backend.turnsToWin))
-                    metric("Turns to lose", String(format: "%.1f", backend.turnsToLose))
+                    metric("对战场数", "\(backend.totalGames)")
+                    metric("游戏时长", backend.totalGames == 0 ? "0 秒" : backend.totalTime)
+                    metric("胜局回合数", backend.turnsToWin > 0 ? String(format: "%.1f", backend.turnsToWin) : "-")
                 }
                 HStack(spacing: 12) {
-                    metric("Winrate", String(format: "%.1f%%", backend.winrate))
-                    metric("Winrate (first)", String(format: "%.1f%%", backend.winrateFirst))
-                    metric("Winrate (coin)", String(format: "%.1f%%", backend.winrateCoin))
+                    metric("败局回合数", backend.turnsToLose > 0 ? String(format: "%.1f", backend.turnsToLose) : "-")
+                    metric("胜率", backend.totalGames > 0 ? String(format: "%.1f%%", backend.winrate) : "-%")
+                    metric("先手胜率", backend.totalGames > 0 ? String(format: "%.1f%%", backend.winrateFirst) : "-%")
+                }
+                HStack(spacing: 12) {
+                    metric("后手胜率", backend.totalGames > 0 ? String(format: "%.1f%%", backend.winrateCoin) : "-%")
                     Spacer(minLength: 0)
                 }
                 HStack(alignment: .top, spacing: 55) {
-                    ClassPieView(title: "Player class breakdown", slices: backend.playerBreakdown)
-                    ClassPieView(title: "Opponent class breakdown", slices: backend.opponentBreakdown)
+                    ClassPieView(title: "己方职业明细", slices: backend.playerBreakdown)
+                    ClassPieView(title: "对手职业明细", slices: backend.opponentBreakdown)
                 }
                 .padding(.top, 14)
             }

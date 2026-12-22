@@ -3,18 +3,27 @@ import SwiftUI
 /// Mirrors Firestone's `filter-dropdown` CSS:
 /// Open Sans 13, 30px height, rgba(255,255,255,0.08) background,
 /// 1px #841063 border, 30px right caret in #dfb3d3.
+@MainActor final class FSFilterMenuCoordinator: ObservableObject {
+    static let shared = FSFilterMenuCoordinator()
+    @Published var openMenuID: UUID?
+}
+
 struct FSFilterMenu: View {
     @Binding var selection: String
     let options: [String]
     var width: CGFloat = 155
-    @State private var isOpen = false
+    @State private var menuID = UUID()
+    @StateObject private var coordinator = FSFilterMenuCoordinator.shared
+    private var isOpen: Bool { coordinator.openMenuID == menuID }
 
     private let textColor = Color(hex: 0xdfb3d3)
     private let borderColor = Color(hex: 0x841063)
     private let menuBackground = Color(hex: 0x1e0116)
 
     var body: some View {
-        Button { isOpen.toggle() } label: {
+        Button {
+            coordinator.openMenuID = isOpen ? nil : menuID
+        } label: {
             HStack(spacing: 0) {
                 Text(selection)
                     .font(FSFont.ui(13))
@@ -41,7 +50,7 @@ struct FSFilterMenu: View {
                         ForEach(options, id: \.self) { option in
                             Button {
                                 selection = option
-                                isOpen = false
+                                coordinator.openMenuID = nil
                             } label: {
                                 HStack {
                                     Text(option)
@@ -66,12 +75,15 @@ struct FSFilterMenu: View {
                 }
                 .frame(width: width, alignment: .leading)
                 .frame(height: min(CGFloat(max(1, options.count)) * 30, 360), alignment: .top)
-                .background(menuBackground)
+                .background(menuBackground)                 // opaque #1e0116 — no bleed-through
                 .overlay(Rectangle().stroke(borderColor, lineWidth: 1))
+                .clipShape(Rectangle())
                 .offset(y: 29)
             }
         }
         .zIndex(isOpen ? 1000 : 0)
+        .onDisappear { if isOpen { coordinator.openMenuID = nil } }
+        .onExitCommand { if isOpen { coordinator.openMenuID = nil } }
     }
 }
 
