@@ -1,0 +1,363 @@
+import Charts
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct BGWorkspace: View {
+  let tab: String
+  @ObservedObject private var store = BGStore.shared
+  @EnvironmentObject var lib: ReferenceLibraryBackend
+  @State private var mode = "Battlegrounds"
+  @State private var time = "All time"
+  @State private var region = "All regions"
+  @State private var tribe = "All tribes"
+  @State private var query = ""
+  @State private var section = "Quests"
+  @State private var selected = ""
+  @State private var detail = "Combat winrate"
+  @State private var sort = "Impact"
+  @State private var showSettings = false
+  @State private var showImport = false
+  @State private var replay: BGGame?
+  @State private var trueRank = false
+  private var games: [BGGame] {
+    let days =
+      time == "Past 7 days" ? 7 : time == "Past 30 days" ? 30 : time == "Past 90 days" ? 90 : 0
+    let start =
+      days > 0
+      ? Date().addingTimeInterval(-86400 * Double(days))
+      : (time == "This season" ? store.external.seasonStart ?? .distantPast : .distantPast)
+    return store.complete.filter {
+      $0.duos == (mode == "Duos") && $0.start >= start
+        && (region == "All regions" || $0.region == region)
+        && (tribe == "All tribes" || $0.tribes.contains(tribe))
+    }
+  }
+  var body: some View {
+    VStack(spacing: 10) {
+      controls.zIndex(50)
+      if let issue = store.problem { Text(issue).foregroundStyle(FS.loss) }
+      if tab == "simulator" {
+        BGSimulator(store: store)
+      } else if tab == "bg-live" {
+        BGMonitor(store: store)
+      } else if !selected.isEmpty {
+        heroDetail
+      } else if tab == "personal-rating" {
+        rating
+      } else if tab == "personal-heroes" || tab == "your-stats" {
+        heroes
+      } else if tab == "perfect-games" || tab == "records-broken" {
+        matches
+      } else {
+        statistics
+      }
+    }.font(FSFont.ui(13)).foregroundStyle(FS.text).padding(.horizontal, 24).padding(.bottom, 10)
+      .background {
+        ZStack {
+          if let art = BGHeroArtStore.heroImage(heroID: store.selected?.hero ?? "BG22_HERO_007") {
+            GeometryReader { geo in
+              Image(nsImage: art).resizable().scaledToFill().frame(
+                width: geo.size.width, height: geo.size.height
+              ).clipped().saturation(0).opacity(0.14)
+            }
+          }
+          RadialGradient(
+            colors: [FS.surfaceRaised.opacity(0.55), FS.rail.opacity(0.25)], center: .center,
+            startRadius: 0, endRadius: 630)
+        }
+      }
+      .task { await lib.loadIfNeeded() }
+      .sheet(item: $replay) { g in BGReplay(game: g).environmentObject(lib) }
+      .sheet(isPresented: $showSettings) { BGSettings(store: store) }
+      .fileImporter(isPresented: $showImport, allowedContentTypes: [.json]) { result in
+        do {
+          try store.load(result.get())
+          store.problem = nil
+        } catch { store.problem = error.localizedDescription }
+      }
+  }
+  @ViewBuilder var controls: some View {
+    HStack(spacing: 7) {
+      if !selected.isEmpty {
+        Button {
+          selected = ""
+        } label: {
+          Label(lib.bgName(selected), systemImage: "chevron.left").foregroundStyle(FS.accent)
+        }
+      }
+      if tab == "meta-quests" {
+        FSFilterMenu(selection: $section, options: ["Quests", "Rewards"], width: 105)
+      }
+      if !["simulator", "bg-live"].contains(tab) {
+        if tab == "your-stats" || tab == "personal-rating" {
+          FSFilterMenu(
+            selection: $region, options: ["All regions", "Americas", "Europe", "Asia", "China"],
+            width: 120)
+        }
+        FSFilterMenu(selection: $mode, options: ["Battlegrounds", "Duos"], width: 145)
+        if ["personal-heroes", "meta-cards", "perfect-games"].contains(tab) {
+          FSFilterMenu(selection: $tribe, options: ["All tribes"] + BGStore.tribes, width: 112)
+        }
+        FSFilterMenu(
+          selection: $time,
+          options: ["All time", "Past 7 days", "Past 30 days", "Past 90 days"]
+            + (store.external.seasonStart == nil ? [] : ["This season"]), width: 126)
+        if tab == "meta-cards" {
+          FSFilterMenu(
+            selection: $sort, options: ["Impact", "Games", "Avg. placement"], width: 116)
+        }
+      } else {
+        Text(tab == "simulator" ? "Simulator" : "Battlegrounds").font(FSFont.ui(17))
+          .foregroundStyle(FS.accent)
+      }
+      Spacer()
+      if tab == "personal-heroes" {
+        Toggle("True rank", isOn: $trueRank).toggleStyle(.switch).controlSize(.small).tint(
+          FS.accentDeep)
+      }
+      if ["meta-cards", "meta-quests", "personal-heroes", "your-stats", "leaderboard"].contains(tab)
+        && selected.isEmpty
+      {
+        TextField("Search…", text: $query).textFieldStyle(.plain).padding(6).frame(maxWidth: 146)
+          .background(Color.white.opacity(0.06)).border(FS.lineStrong)
+      }
+      Button {
+        showImport = true
+      } label: {
+        Image(systemName: "square.and.arrow.down")
+      }.help("Import Battlegrounds JSON")
+      Button {
+        showSettings = true
+      } label: {
+        Image(systemName: "gearshape")
+      }.help("Overlays and results")
+    }.buttonStyle(.plain)
+  }
+  var rating: some View {
+    let points = games.reversed().compactMap { $0.after.map(Double.init) }
+    return BGSeries(values: points, label: "Rating · " + mode).frame(maxHeight: .infinity)
+  }
+  func stat(_ title: String, _ value: String, _ color: Color = FS.accent) -> some View {
+    VStack(alignment: .leading, spacing: 4) {
+      Text(title).foregroundStyle(FS.text)
+      Text(value).foregroundStyle(color).font(FSFont.ui(17, weight: .medium))
+    }
+    .frame(maxWidth: .infinity, alignment: .leading).padding(10).background(
+      Color.white.opacity(0.055))
+  }
+  struct Row: Identifiable {
+    let id: String, name: String
+    var games: Int
+    var avg: Double?
+    var values: [Double]
+    var tribes: [String]
+    var change: Int?
+    var tier: String
+  }
+  private var rows: [Row] {
+    let personal = tab == "your-stats"
+    let grouped = Dictionary(grouping: games, by: { $0.hero })
+    let imported =
+      personal || time != "All time" || mode == "Duos" ? [] : store.external.heroes ?? []
+    let ids = Set(grouped.keys).union(imported.map(\.id)).union(
+      personal ? [] : lib.heroes.map(\.id))
+    return ids.compactMap { id -> Row? in
+      let ext = imported.first { $0.id == id }
+      let name = ext?.name ?? lib.bgName(id)
+      guard query.isEmpty || name.localizedCaseInsensitiveContains(query) else { return nil }
+      let samples = grouped[id] ?? []
+      let places = samples.compactMap(\.placement)
+      let counts = (1...8).map { v in
+        Double(places.filter { $0 == v }.count) * 100 / Double(max(places.count, 1))
+      }
+      let deltas = samples.compactMap(\.change)
+      let avg = ext?.average ?? bgAvg(places)
+      var tribes = ext?.tribes ?? []
+      if tribes.isEmpty {
+        let entries = samples.flatMap { g in g.tribes.map { ($0, g.placement ?? 8) } }
+        let ranks = Dictionary(grouping: entries, by: { $0.0 }).mapValues {
+          bgAvg($0.map { $0.1 }) ?? 9
+        }
+        tribes = Array(ranks.keys.sorted { (ranks[$0] ?? 9) < (ranks[$1] ?? 9) }.prefix(3))
+      }
+      if tribe != "All tribes" && !tribes.contains(tribe) && samples.isEmpty { return nil }
+      let tier = ext?.tier ?? (avg == nil ? "Unranked" : "Local")
+      return Row(
+        id: id, name: name, games: ext?.games ?? places.count, avg: avg,
+        values: ext?.distribution ?? counts,
+        tribes: tribes, change: deltas.isEmpty ? nil : deltas.reduce(0, +), tier: tier)
+    }.sorted { a, b in
+      if personal && a.games != b.games { return a.games > b.games }
+      return (a.avg ?? 99, a.name) < (b.avg ?? 99, b.name)
+    }
+  }
+  var heroes: some View {
+    let personal = tab == "your-stats"
+    let data = rows
+    let seconds = games.reduce(0) { $0 + $1.duration }
+    return VStack(spacing: 6) {
+      if personal {
+        HStack {
+          stat("Highest MMR", games.compactMap(\.after).max().map(String.init) ?? "–")
+          stat("Matches", String(games.count))
+          stat("Time played", "\(seconds/3600)h \(seconds/60%60)m")
+          BGDistribution(
+            values: (1...8).map { v in
+              Double(games.filter { $0.placement == v }.count) * 100 / Double(max(1, games.count))
+            })
+        }
+      }
+      HStack {
+        Text("Hero").frame(width: 226, alignment: .leading)
+        Text("Avg. Placement").frame(width: 115)
+        if personal {
+          Text("Games played").frame(width: 100)
+          Text("Net MMR").frame(width: 88)
+        }
+        Text("Placement Distribution").frame(maxWidth: .infinity)
+        if !personal { Text("Best tribes").frame(width: 150) }
+      }.padding(10)
+      FSPageScroll {
+        LazyVStack(spacing: 2) {
+          if data.isEmpty { Text("No recorded games").padding(30) }
+          ForEach(Array(data.enumerated()), id: \.element.id) { i, row in
+            if !personal && !trueRank && (i == 0 || data[i - 1].tier != row.tier) {
+              Text(row.tier).font(FSFont.ui(18)).foregroundStyle(FS.accent).frame(
+                maxWidth: .infinity, alignment: .leading
+              ).padding(.vertical, 7)
+            }
+            Button {
+              selected = row.id
+            } label: {
+              HStack {
+                HStack {
+                  BGPortrait(
+                    hero: row.id, width: personal ? 34 : 46,
+                    hp: lib.heroes.first { $0.id == row.id }?.health ?? 0)
+                  VStack(alignment: .leading) {
+                    Text(row.name).font(FSFont.ui(15, weight: .medium)).foregroundStyle(FS.accent)
+                    if !personal { Text("\(row.games) games").font(FSFont.ui(11)) }
+                  }
+                }.frame(width: 226, alignment: .leading)
+                Text(bgNum(row.avg)).frame(width: 115)
+                if personal {
+                  Text(String(row.games)).frame(width: 100)
+                  Text(bgDelta(row.change)).foregroundStyle(
+                    (row.change ?? 0) < 0 ? FS.loss : FS.win
+                  ).frame(width: 88)
+                }
+                BGDistribution(values: row.values).frame(maxWidth: .infinity)
+                if !personal {
+                  HStack {
+                    ForEach(row.tribes.prefix(3), id: \.self) { BGTribeBadge(tribe: $0, size: 36) }
+                  }.frame(width: 150)
+                }
+              }.padding(.horizontal, 10).frame(height: personal ? 58 : 70)
+                .background(Color.white.opacity(i % 2 == 0 ? 0.075 : 0.025))
+            }.buttonStyle(.plain)
+          }
+        }
+      }
+    }
+  }
+  var heroDetail: some View {
+    let samples = games.filter { $0.hero == selected }
+    let places = samples.compactMap(\.placement)
+    let delta = samples.compactMap(\.change)
+    let current = samples.first?.rounds ?? []
+    let combat = detail == "Combat winrate"
+    let byTurn = Dictionary(grouping: samples.flatMap(\.rounds), by: { $0.id })
+    let avg = byTurn.keys.sorted().map { turn in
+      bgAvg((byTurn[turn] ?? []).map { combat ? (($0.damage ?? 0) > 0 ? 100 : 0) : $0.strength })
+        ?? 0
+    }
+    return FSPageScroll {
+      VStack(alignment: .leading, spacing: 14) {
+        HStack {
+          BGPortrait(
+            hero: selected, width: 96, hp: lib.heroes.first { $0.id == selected }?.health ?? 0)
+          VStack(alignment: .leading) {
+            Text("General stats").font(FSFont.ui(20)).foregroundStyle(FS.accent)
+            HStack {
+              stat("Games played", String(samples.count))
+              stat("Avg. position", bgNum(bgAvg(places)))
+              stat("Top 1", bgRate(places, 1))
+              stat("Top 4", bgRate(places, 4))
+              stat("Avg. net MMR", bgNum(bgAvg(delta), 1))
+            }
+            HStack {
+              stat("Avg. MMR gain", bgNum(bgAvg(delta.filter { $0 > 0 }), 1), FS.win)
+              stat("Avg. MMR loss", bgNum(bgAvg(delta.filter { $0 < 0 }), 1), FS.loss)
+            }
+          }
+        }.padding(12).background(FS.surface.opacity(0.6)).border(FS.accent.opacity(0.45))
+        HStack(spacing: 24) {
+          ForEach(["Strategies", "Combat winrate", "Warband stats", "Last warbands"], id: \.self) {
+            name in
+            Button(name) { detail = name }.buttonStyle(.plain).foregroundStyle(
+              name == detail ? FS.accent : FS.tabInactive
+            ).padding(.vertical, 6)
+              .overlay(alignment: .bottom) {
+                if name == detail { Rectangle().fill(FS.accent).frame(height: 1) }
+              }
+          }
+        }
+        if detail == "Strategies" {
+          Text(
+            store.external.heroes?.first { $0.id == selected }?.strategy ?? lib.heroes.first {
+              $0.id == selected
+            }?.heroPower?.text.map { refPlainText($0) } ?? "–")
+          ForEach(store.external.comps ?? []) { Text($0.name ?? $0.id).foregroundStyle(FS.accent) }
+        } else if detail == "Last warbands" {
+          gameRows(samples)
+        } else {
+          BGSeries(
+            values: current.map { combat ? (($0.damage ?? 0) > 0 ? 100 : 0) : Double($0.strength) },
+            comparison: avg
+          ).frame(height: 355)
+        }
+      }
+    }
+  }
+  var matches: some View {
+    let perfect = tab == "perfect-games"
+    let list =
+      perfect
+      ? games.filter(\.perfect)
+      : games.sorted {
+        ($0.rounds.map(\.strength).max() ?? 0) > ($1.rounds.map(\.strength).max() ?? 0)
+      }
+    return FSPageScroll { gameRows(list) }
+  }
+  func gameRows(_ list: [BGGame]) -> some View {
+    LazyVStack(alignment: .leading, spacing: 4) {
+      if list.isEmpty { Text("No matching games").padding(20) }
+      ForEach(list) { g in
+        HStack(spacing: 12) {
+          Text("#" + String(g.placement ?? 0)).font(FSFont.ui(22, weight: .bold)).foregroundStyle(
+            FS.win)
+          BGPortrait(hero: g.hero)
+          Text(g.perfect ? "Perfect" : lib.bgName(g.hero)).frame(width: 100)
+          BGLineup(units: g.last)
+          Spacer()
+          VStack {
+            Text(g.start, style: .date)
+            Text("Turn " + String(g.rounds.count))
+          }
+          Text(bgDelta(g.change)).foregroundStyle(FS.accent)
+          Button {
+            store.focusGame = g.id
+            replay = g
+          } label: {
+            Label("Watch", systemImage: "play.fill")
+          }.buttonStyle(.bordered)
+        }.padding(10).background(Color.white.opacity(0.06))
+      }
+    }
+  }
+  var statistics: some View {
+    BGTable(
+      tab: tab, category: section, query: query, sort: sort, games: games,
+      external: time == "All time" && mode == "Battlegrounds" ? store.external : BGImport())
+  }
+}

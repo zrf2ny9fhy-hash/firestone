@@ -187,7 +187,7 @@ struct LiveMatch {
         if hero.exhausted { return minions }
         return minions + (hero.attack > 0 || activePlayer != nil ? max(0,hero.attack) : weapon)
     }
-    private func logDate(_ line:String) -> Date {
+    func logDate(_ line:String) -> Date {
         let fields = line.dropFirst(2).prefix(8).split(separator:":").compactMap { Int($0) }
         guard fields.count == 3,let time = Calendar.current.date(bySettingHour:fields[0],minute:fields[1],second:fields[2],of:sessionDate ?? Date()) else { return Date() }
         if let base = sessionDate { return time < base ? time.addingTimeInterval(86400) : time }

@@ -17,6 +17,7 @@ final class LiveOverlay: ObservableObject {
         }
         return [:]
     }()
+    private let bgPanels = BGOverlay()
     private let arenaPanels = ArenaOverlay()
     @Published var state = LiveSnapshot()
     @Published private(set) var gameTitleHeight: CGFloat = 0
@@ -223,6 +224,7 @@ final class LiveOverlay: ObservableObject {
                     if state.scene == "TOURNAMENT" { deckSelectAnchor = positions[0] ?? .zero }
                     state = next
                     ArenaStore.shared.consume(next,catalog:catalog)
+                    BGStore.shared.update(next)
                     refreshWidgets()
                     capture(next)
                     // Flush before present so the result overview already has this game's
@@ -232,6 +234,8 @@ final class LiveOverlay: ObservableObject {
                     syncRecognizedDecksToMyDecks()
                 }
                 let area = enabled && (!state.phase.isEmpty || state.drafting) ? Self.gameRect() : nil
+                let isBG = state.scene=="BACON" || (state.scene=="GAMEPLAY" && state.battleground != nil)
+                bgPanels.update(enabled && isBG ? Self.gameRect():nil,scene:state.scene,library:library,locked:locked)
                 arenaPanels.update(area:state.drafting ? area : nil,state:state,catalog:catalog,locked:locked)
                 present(area, library: library)
                 // Retry any writes that failed before present.

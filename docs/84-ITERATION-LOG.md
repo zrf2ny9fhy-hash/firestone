@@ -645,3 +645,8 @@ dist/Firestone.app/Contents/MacOS/Firestone --backend-self-test
 ---
 
 *本文件由 v0.3.65 的竞技场迭代后整理并提交到 GitHub。*
+
+
+## v0.3.66
+
+[酒馆战棋阶段版](86-BATTLEGROUNDS.md) 接入本地战棋对局、独立数据库、战斗模拟和首批浮窗。文档记录图库编号、可选依赖和未完成项。

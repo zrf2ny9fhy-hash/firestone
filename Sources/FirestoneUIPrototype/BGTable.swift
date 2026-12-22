@@ -1,0 +1,180 @@
+import SwiftUI
+
+struct BGTable: View {
+  let tab: String, category: String, query: String, sort: String
+  let games: [BGGame]
+  let external: BGImport
+  @EnvironmentObject var lib: ReferenceLibraryBackend
+  private var cards: Bool { tab == "meta-cards" }
+  private var leaders: Bool { tab == "leaderboard" }
+  private var quests: Bool { tab == "meta-quests" && category == "Quests" }
+  private var rows: [BGImport.Stat] {
+    var result =
+      leaders
+      ? external.leaderboard ?? []
+      : cards ? external.cards ?? [] : quests ? external.quests ?? [] : external.rewards ?? []
+    if !leaders && result.isEmpty {
+      var samples = [String: [Int]]()
+      for g in games {
+        if cards {
+          for id in Set(g.rounds.flatMap { $0.mine.map(\.card) }) {
+            samples[id, default: []].append(g.placement ?? 8)
+          }
+        } else if let key = quests ? g.quest : g.reward,
+          let metric = quests ? g.questTurn : g.placement
+        {
+          samples[key, default: []].append(metric)
+        }
+      }
+      let base = bgAvg(games.compactMap(\.placement))
+      for (id, values) in samples {
+        let avg = bgAvg(values)
+        let diff = cards && games.count > values.count ? (base ?? 0) - (avg ?? 0) : nil
+        let tier = lib.minions.first { $0.id == id }?.tier
+        result.append(
+          .init(
+            id: id, name: lib.bgName(id), games: values.count, average: avg, impact: diff,
+            tier: tier.map { "Tier " + String($0) }))
+      }
+    }
+    return result.filter {
+      query.isEmpty || ($0.name ?? $0.id).localizedCaseInsensitiveContains(query)
+    }.sorted { a, b in
+      if leaders { return (a.rating ?? -1) > (b.rating ?? -1) }
+      if a.tier != b.tier { return (a.tier ?? "") < (b.tier ?? "") }
+      if cards && sort == "Games" { return (a.games ?? 0) > (b.games ?? 0) }
+      if cards && sort == "Impact" && a.impact != b.impact {
+        return (a.impact ?? -999) > (b.impact ?? -999)
+      }
+      return (a.average ?? 999, a.id) < (b.average ?? 999, b.id)
+    }
+  }
+  var body: some View {
+    let list = rows
+    VStack {
+      HStack {
+        Text(leaders ? "Player" : cards ? "Card" : category).frame(
+          maxWidth: .infinity, alignment: .leading)
+        if !leaders { Text("Games").frame(width: 95) }
+        Text(leaders ? "Rating" : quests ? "Avg. Turns to Complete" : "Avg. Placement").frame(
+          width: 210)
+        if cards { Text("Impact").frame(width: 120) }
+      }.padding(12)
+      FSPageScroll {
+        LazyVStack(alignment: .leading, spacing: 2) {
+          if list.isEmpty {
+            Text("No data · Import a Battlegrounds JSON file").foregroundStyle(FS.textDim).padding(
+              20)
+          }
+          ForEach(Array(list.enumerated()), id: \.element.id) { i, item in
+            if let tier = item.tier, i == 0 || list[i - 1].tier != tier {
+              Text(tier).font(FSFont.ui(18)).foregroundStyle(FS.accent).padding(.vertical, 8)
+            }
+            HStack {
+              if leaders {
+                Text("#\(i+1)").frame(width: 45)
+              } else {
+                CardArtView(cardID: item.id, height: 40).frame(width: 40).clipShape(Circle())
+              }
+              Text(item.name ?? item.id).foregroundStyle(FS.accent).frame(
+                maxWidth: .infinity, alignment: .leading)
+              if !leaders { Text(item.games.map(String.init) ?? "–").frame(width: 95) }
+              Text(leaders ? item.rating.map(String.init) ?? "–" : bgNum(item.average)).frame(
+                width: 210)
+              if cards {
+                Text(bgNum(item.impact)).foregroundStyle((item.impact ?? 0) < 0 ? FS.loss : FS.win)
+                  .frame(width: 120)
+              }
+            }.padding(.horizontal, 12).frame(height: 49).background(
+              Color.white.opacity(i % 2 == 0 ? 0.06 : 0.02))
+          }
+        }
+      }
+    }
+  }
+}
+
+struct BGSettings: View {
+  @ObservedObject var store: BGStore
+  @Environment(\.dismiss) var dismiss
+  @State private var game = ""
+  @State private var before = ""
+  @State private var after = ""
+  @State private var region = "Unknown"
+  @State private var tribes = Set<String>()
+  @State private var place = 0
+  @AppStorage("bgShowRecap") var recap = true
+  @AppStorage("bgShowPool") var pool = true
+  @AppStorage("bgShowOdds") var odds = true
+  @AppStorage("bgShowTribes") var races = true
+  @AppStorage("bgShowRatings") var ratings = true
+  var body: some View {
+    VStack(alignment: .leading, spacing: 14) {
+      Toggle("Battlegrounds overlays", isOn: $store.overlays).font(.headline)
+      HStack {
+        Toggle("Session Recap", isOn: $recap)
+        Toggle("Minions & Comps", isOn: $pool)
+        Toggle("Combat odds", isOn: $odds)
+      }
+      HStack {
+        Toggle("Tribes", isOn: $races)
+        Toggle("Opponent ratings", isOn: $ratings)
+      }
+      Divider()
+      Text("Local result").font(.headline)
+      Picker("Game", selection: $game) {
+        Text("Select a match").tag("")
+        ForEach(store.games) { g in Text(g.start.formatted() + " · " + g.hero).tag(g.id) }
+      }.onChange(of: game) { id in
+        guard let g = store.games.first(where: { $0.id == id }) else { return }
+        before = g.before.map(String.init) ?? ""
+        after = g.after.map(String.init) ?? ""
+        place = g.placement ?? 0
+        tribes = Set(g.tribes)
+        region = g.region ?? "Unknown"
+      }
+      HStack {
+        TextField("MMR before", text: $before)
+        TextField("MMR after", text: $after)
+        Picker("Place", selection: $place) {
+          Text("–").tag(0)
+          ForEach(1...8, id: \.self) { Text("#\($0)").tag($0) }
+        }
+        Picker("Region", selection: $region) {
+          ForEach(["Unknown", "China", "Americas", "Europe", "Asia"], id: \.self) { Text($0) }
+        }
+      }
+      HStack {
+        ForEach(BGStore.tribes, id: \.self) { t in
+          Button {
+            if !tribes.insert(t).inserted { tribes.remove(t) }
+          } label: {
+            BGTribeBadge(tribe: t, size: 34).opacity(tribes.contains(t) ? 1 : 0.35)
+          }.buttonStyle(.plain)
+        }
+      }
+      HStack {
+        Spacer()
+        Button("Close") { dismiss() }
+        Button("Save") {
+          guard var g = store.games.first(where: { $0.id == game }) else { return }
+          g.before = Int(before)
+          g.after = Int(after)
+          g.region = region == "Unknown" ? nil : region
+          g.tribes = tribes.sorted()
+          if place > 0 {
+            g.placement = place
+            g.ended = true
+          }
+          store.record(g)
+          dismiss()
+        }.disabled(
+          game.isEmpty || (!before.isEmpty && Int(before) == nil)
+            || (!after.isEmpty && Int(after) == nil)
+            || game == store.live?.game.id && store.live?.game.ended == false)
+      }
+    }.padding(24).frame(width: 620).background(FS.background).onAppear {
+      game = store.games.first?.id ?? ""
+    }
+  }
+}

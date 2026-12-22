@@ -2,6 +2,8 @@ import Foundation
 
 struct LiveSnapshot {
     var scene = ""
+    var battleground: BGFrame?
+    var bgCompleted = [BGGame]()
     var arenaMessages = [ArenaMessage]()
     var arenaCount = 0
     var drafting:Bool { ["DRAFT","ARENA","UNDERGROUND_ARENA"].contains(scene) }
@@ -57,6 +59,7 @@ struct LogTail {
 
 actor LiveFeed {
     private var state = LiveSnapshot()
+    private var bg = BGPower()
     private var tails = [String:LogTail]()
     static func date(_ dir: URL) -> Date? {
         let f = DateFormatter()
@@ -70,10 +73,12 @@ actor LiveFeed {
             guard let dir = dirs.filter({ $0.lastPathComponent.hasPrefix("Hearthstone_") })
                 .max(by: { $0.lastPathComponent < $1.lastPathComponent }) else { throw CocoaError(.fileNoSuchFile) }
             state.completed.removeAll()
+            state.bgCompleted.removeAll()
             var changed = false
             if state.session != dir.path {
                 tails.removeAll()
                 state = LiveSnapshot(session: dir.path)
+                bg = BGPower()
                 state.match.sessionDate = Self.date(dir)
                 changed = true
             }
@@ -92,6 +97,12 @@ actor LiveFeed {
                         state.arenaMessages.append(.init(time:String(line.dropFirst(2).prefix(16)),event:.draft(line)))
                     case "Decks": state.decks.consume(line)
                     default:
+                        if line.contains("GameState.DebugPrintPower() - CREATE_GAME") || line.contains("GameType=GT_BATTLEGROUNDS") ||
+                           state.match.type.hasPrefix("GT_BATTLEGROUNDS") || state.match.type.isEmpty {
+                            let ended = bg.finished
+                            bg.consume(line,session:dir)
+                            if !ended && bg.finished,let done=bg.frame {state.bgCompleted.append(done.game)}
+                        }
                         let wasDone = state.match.resolved
                         let previous = state.match.phase
                         let finished = state.match.arenaFinished
@@ -108,6 +119,7 @@ actor LiveFeed {
                     }
                 }
             }
+            if changed {state.battleground = bg.frame}
             // Match the arena stream to Power.log when replaying a whole session.
             let start = String(dir.lastPathComponent.suffix(8)).replacingOccurrences(of:"_",with:":")
             state.arenaMessages.sort { a,b in

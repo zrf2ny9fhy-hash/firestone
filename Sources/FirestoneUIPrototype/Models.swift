@@ -95,7 +95,7 @@ enum AppSection: String, CaseIterable, Identifiable {
              PageTab(id: "ranking", title: "Ranking"), PageTab(id: "deckbuilder", title: "Deckbuilder"),
              PageTab(id: "tracker", title: "Tracker")]
         case .battlegrounds:
-            [PageTab(id: "personal-heroes", title: "Heroes"), PageTab(id: "hero-library", title: "Hero Library"),
+            [PageTab(id: "personal-heroes", title: "Heroes"), PageTab(id:"bg-live",title:"Live stats"), PageTab(id: "hero-library", title: "Hero Library"),
              PageTab(id: "your-stats", title: "Your stats"),
              PageTab(id: "meta-quests", title: "Quests"), PageTab(id: "meta-trinkets", title: "Trinkets"),
              PageTab(id: "meta-cards", title: "Cards"), PageTab(id: "minion-library", title: "Minions"),

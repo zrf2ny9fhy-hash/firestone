@@ -46,18 +46,8 @@ struct ShellView: View {
             ConstructedDeckbuilderView()
         } else if store.section == .constructed && store.activeTabID == "tracker" {
             ConstructedTrackerView()
-        } else if store.section == .battlegrounds && store.activeTabID == "personal-heroes" {
-            BattlegroundsHeroesView()
-        } else if store.section == .battlegrounds && store.activeTabID == "meta-quests" {
-            BattlegroundsQuestsView()
-        } else if store.section == .battlegrounds && store.activeTabID == "your-stats" {
-            BattlegroundsYourStatsView()
-        } else if store.section == .battlegrounds && store.activeTabID == "personal-rating" {
-            BattlegroundsRatingView()
-        } else if store.section == .battlegrounds && store.activeTabID == "meta-cards" {
-            BattlegroundsCardsView()
-        } else if store.section == .battlegrounds && store.activeTabID == "perfect-games" {
-            BattlegroundsPerfectGamesView()
+        } else if store.section == .battlegrounds && !["hero-library","meta-trinkets","minion-library"].contains(store.activeTabID) {
+            BGWorkspace(tab:store.activeTabID).id(store.activeTabID)
         } else if store.section == .arena && store.activeTabID == "arena-runs" {
             ArenaRunsView()
         } else if store.section == .arena && store.activeTabID == "arena-stats" {
@@ -84,8 +74,6 @@ struct ShellView: View {
             MercenariesProgressionView()
         } else if store.section == .mercenaries && store.activeTabID == "my-teams" {
             MercenariesTeamsView()
-        } else if store.section == .battlegrounds && store.activeTabID == "simulator" {
-            BattlegroundsSimulatorView()
         } else if store.section == .duels && store.activeTabID == "leaderboard" {
             DuelsLeaderboardView()
         } else if store.section == .duels && store.activeTabID == "heroes" {
@@ -122,10 +110,6 @@ struct ShellView: View {
             ReferenceMinionLibraryView()
         } else if store.section == .constructed && store.activeTabID == "meta-archetypes" {
             ConstructedMetaArchetypesLockedView()
-        } else if store.section == .battlegrounds && store.activeTabID == "records-broken" {
-            BattlegroundsRecordsBrokenView()
-        } else if store.section == .battlegrounds && store.activeTabID == "leaderboard" {
-            BattlegroundsLeaderboardView()
         } else if store.section == .communities && store.activeTabID == "my-communities" {
             CommunitiesMyView()
         } else if store.section == .communities && store.activeTabID == "manage" {

@@ -39,6 +39,13 @@ struct FirestoneUIPrototypeApp: App {
 
     init() {
         FSFonts.registerAll()
+        if let i = CommandLine.arguments.firstIndex(of:"--bg-check") {
+            Task { @MainActor in
+                do {try await BGCheck.run(Array(CommandLine.arguments.dropFirst(i+1)));exit(0)}
+                catch {print(error);exit(1)}
+            }
+            return
+        }
         if let i = CommandLine.arguments.firstIndex(of:"--arena-check") {
             Task { @MainActor in
                 do { try await ArenaChecks.run(Array(CommandLine.arguments.dropFirst(i+1))); exit(0) }

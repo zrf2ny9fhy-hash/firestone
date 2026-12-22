@@ -1,0 +1,180 @@
+import Foundation
+
+struct BGUnit: Codable, Equatable, Identifiable {
+  var id: Int
+  var card: String
+  var attack: Int
+  var health: Int
+  var tier = 1
+  var shield = false, taunt = false, reborn = false, venom = false, poison = false
+  var windfury = false, golden = false
+  var strength: Int { attack + health }
+  init(id: Int, card: String, attack: Int, health: Int, tier: Int = 1) {
+    self.id = id
+    self.card = card
+    self.attack = attack
+    self.health = health
+    self.tier = tier
+  }
+  init(_ m: RefMinion, id: Int) {
+    self.init(id: id, card: m.id, attack: m.attack, health: m.health, tier: m.tier)
+    let tags = m.mechanics ?? []
+    shield = tags.contains("DIVINE_SHIELD")
+    taunt = tags.contains("TAUNT")
+    reborn = tags.contains("REBORN")
+    venom = tags.contains("VENOMOUS")
+    poison = tags.contains("POISONOUS")
+    windfury = tags.contains("WINDFURY")
+  }
+}
+struct BGPlayer: Codable, Equatable, Identifiable {
+  var id: Int
+  var hero: String
+  var health: Int
+  var rank: Int
+  var tier: Int
+  var triples = 0
+  var rating: Int?
+  var quest: String?
+  var power: String?
+}
+struct BGRound: Codable, Equatable, Identifiable {
+  var id: Int
+  var rival: Int
+  var mine: [BGUnit]
+  var theirs: [BGUnit]
+  var players: [BGPlayer]
+  var cap: Int
+  var damage: Int?
+  var attacks = [String]()
+  var strength: Int { mine.reduce(0) { $0 + $1.strength } }
+}
+struct BGGame: Codable, Equatable, Identifiable {
+  var id: String
+  var start: Date
+  var mode: String
+  var me = 0
+  var hero = ""
+  var offers = [String]()
+  var tribes = [String]()
+  var players = [BGPlayer]()
+  var rounds = [BGRound]()
+  var placement: Int?
+  var before: Int?, after: Int?
+  var duration = 0
+  var ended = false
+  var region: String?
+  var quest: String?, reward: String?, questTurn: Int?
+  var change: Int? {
+    guard let before, let after else { return nil }
+    return after - before
+  }
+  var perfect: Bool {
+    placement == 1 && !rounds.isEmpty && rounds.allSatisfy { ($0.damage ?? 0) > 0 }
+  }
+  var last: [BGUnit] { rounds.last?.mine ?? [] }
+  var duos: Bool { mode.contains("DUO") }
+}
+struct BGFrame: Equatable {
+  var game: BGGame
+  var turn = 0, opponent = 0, cap = 0
+  var combat = false
+  var board = [BGUnit](), shop = [BGUnit]()
+  var counters = [String: Int]()
+}
+
+// Basic combat model. No card-script effects are inferred from card text.
+struct BGForecast: Equatable {
+  var wins = 0, losses = 0, ties = 0, dealt = 0, taken = 0, kills = 0, deaths = 0
+  var engine = "Basic estimate"
+  var example = [String]()
+  var count: Int { wins + losses + ties }
+  func percent(_ n: Int) -> String {
+    count == 0 ? "–" : String(format: "%.1f%%", 100 * Double(n) / Double(count))
+  }
+  static func run(_ round: BGRound, me: Int, trials: Int = 800) -> Self {
+    var output = BGForecast()
+    let us = round.players.first { $0.id == me }
+    let them = round.players.first { $0.id == round.rival }
+    var rng = SystemRandomNumberGenerator()
+    for trial in 0..<trials {
+      if trial % 32 == 0 && Task.isCancelled { break }
+      var a = round.mine
+      var b = round.theirs
+      var i = 0
+      var j = 0
+      var n = 0
+      var first = a.count == b.count ? Bool.random(using: &rng) : a.count > b.count
+      while !a.isEmpty && !b.isEmpty && n < 120 {
+        if !a.contains(where: { $0.attack > 0 }) && !b.contains(where: { $0.attack > 0 }) { break }
+        if first {
+          strike(&a, &b, &i, &j, &rng, trial == 0, &output.example)
+        } else {
+          strike(&b, &a, &j, &i, &rng, trial == 0, &output.example)
+        }
+        first.toggle()
+        n += 1
+      }
+      if a.isEmpty == b.isEmpty {
+        output.ties += 1
+        continue
+      }
+      let win = !a.isEmpty
+      let raw = (win ? a : b).reduce((win ? us : them)?.tier ?? 1) { $0 + max(1, $1.tier) }
+      let hit = round.cap > 0 ? min(round.cap, raw) : raw
+      if win {
+        output.wins += 1
+        output.dealt += hit
+        if let them, hit >= them.health { output.kills += 1 }
+      } else {
+        output.losses += 1
+        output.taken += hit
+        if let us, hit >= us.health { output.deaths += 1 }
+      }
+    }
+    return output
+  }
+  private static func strike(
+    _ a: inout [BGUnit], _ b: inout [BGUnit], _ i: inout Int, _ j: inout Int,
+    _ rng: inout SystemRandomNumberGenerator, _ trace: Bool, _ log: inout [String]
+  ) {
+    guard let pos = (0..<a.count).map({ (i + $0) % a.count }).first(where: { a[$0].attack > 0 })
+    else { return }
+    i = pos + 1
+    for _ in 0..<(a[pos].windfury ? 2 : 1) {
+      guard !b.isEmpty else { break }
+      let t =
+        b.indices.filter { b[$0].taunt }.randomElement(using: &rng)
+        ?? Int.random(in: b.indices, using: &rng)
+      let x = a[pos]
+      let y = b[t]
+      if trace {
+        log.append(x.card + " → " + y.card + "   " + String(x.attack) + " / " + String(y.attack))
+      }
+      func damage(_ u: inout BGUnit, _ v: BGUnit) -> Bool {
+        guard v.attack > 0 else { return false }
+        if u.shield {
+          u.shield = false
+          return false
+        }
+        u.health = (v.venom || v.poison) ? 0 : u.health - v.attack
+        return v.venom
+      }
+      if damage(&a[pos], y) { b[t].venom = false }
+      if damage(&b[t], x) { a[pos].venom = false }
+      func remove(_ list: inout [BGUnit], _ at: Int, _ cursor: inout Int) -> Bool {
+        guard list[at].health <= 0 else { return false }
+        if list[at].reborn {
+          list[at].reborn = false
+          list[at].health = 1
+        } else {
+          list.remove(at: at)
+          if cursor > at { cursor -= 1 }
+        }
+        return true
+      }
+      _ = remove(&b, t, &j)
+      if remove(&a, pos, &i) { break }
+    }
+  }
+}
