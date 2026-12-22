@@ -19,7 +19,7 @@ struct ShellView: View {
                 VStack(spacing: 0) {
                     TopTabs()
                     Rectangle().fill(FS.line).frame(height: 1)
-                    pageBody
+                    mainPageBody
                         .scrollIndicators(store.section == .battlegrounds ? .hidden : .automatic)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                         .padding(.top, 8)
@@ -38,6 +38,17 @@ struct ShellView: View {
         }
         .animation(.easeOut(duration: 0.18), value: store.toast)
         .font(FSFont.ui(13))
+    }
+
+    @ViewBuilder private var mainPageBody: some View {
+        if store.section == .constructed {
+            ZStack(alignment: .trailing) {
+                pageBody.frame(maxWidth: .infinity, maxHeight: .infinity).padding(.trailing, 300)
+                ConstructedReplaySidebar().frame(width: 300).frame(maxHeight: .infinity)
+            }
+        } else {
+            pageBody
+        }
     }
 
     @ViewBuilder private var pageBody: some View {

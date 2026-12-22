@@ -655,3 +655,18 @@ enum HeroPortraitStore {
         return NSImage(contentsOf: url)
     }
 }
+
+
+/// The persistent replay sidebar on the right of Firestone's constructed pages.
+struct ConstructedReplaySidebar: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("无回放").font(FSFont.ui(16, weight: .semibold)).foregroundStyle(FS.text)
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color.black.opacity(0.18))
+        .overlay(alignment: .leading) { Rectangle().fill(FS.line).frame(width: 1) }
+    }
+}

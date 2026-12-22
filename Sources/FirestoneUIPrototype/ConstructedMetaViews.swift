@@ -5,6 +5,36 @@ struct ConstructedMetaDecksView: View {
     @EnvironmentObject private var backend: ConstructedMetaBackend
     @EnvironmentObject private var refLib: ReferenceLibraryBackend
     @State private var selectedRow: MetaDeckRow?
+    @State private var sortField = "胜率"
+    @State private var sortAscending = false
+    @State private var hoveredRow: String?
+
+    private var sortedRows: [MetaDeckRow] {
+        let rows = backend.filteredRows
+        return rows.sorted { a, b in
+            let less: Bool
+            switch sortField {
+            case "职业": less = a.heroClass < b.heroClass
+            case "套牌类型": less = a.archetype < b.archetype
+            case "对局": less = a.games < b.games
+            case "消耗": less = a.cost < b.cost
+            default: less = a.winrate < b.winrate
+            }
+            return sortAscending ? less : !less
+        }
+    }
+
+    private func headerButton(_ label: String) -> some View {
+        Button {
+            if sortField == label { sortAscending.toggle() } else { sortField = label; sortAscending = false }
+        } label: {
+            HStack(spacing: 3) {
+                Text(label)
+                Text(sortField == label ? (sortAscending ? "▴" : "▾") : "↕")
+                    .font(.system(size: 9)).foregroundStyle(FS.textDim.opacity(0.7))
+            }
+        }.buttonStyle(.plain)
+    }
 
     var body: some View {
         Group {
@@ -59,18 +89,22 @@ struct ConstructedMetaDecksView: View {
                 FSPageScroll {
                     VStack(spacing: 6) {
                         HStack(spacing: 0) {
-                            Text("职业").frame(width: 95, alignment: .leading)
-                            Text("套牌类型").frame(maxWidth: .infinity, alignment: .leading)
-                            Text("胜率").frame(width: 130, alignment: .trailing)
-                            Text("对局").frame(width: 110, alignment: .trailing)
-                            Text("消耗").frame(width: 120, alignment: .trailing)
+                            headerButton("职业").frame(width: 95, alignment: .leading)
+                            headerButton("套牌类型").frame(maxWidth: .infinity, alignment: .leading)
+                            headerButton("胜率").frame(width: 130, alignment: .trailing)
+                            headerButton("对局").frame(width: 110, alignment: .trailing)
+                            headerButton("消耗").frame(width: 120, alignment: .trailing)
                             Text("卡牌").frame(width: 380, alignment: .leading)
                         }
                         .font(FSFont.ui(14, weight: .medium)).foregroundStyle(FS.textDim)
                         .padding(.horizontal, 16).frame(height: 34)
 
-                        ForEach(backend.filteredRows) { row in
-                            Button { selectedRow = row } label: { metaRow(row) }.buttonStyle(.plain)
+                        ForEach(sortedRows) { row in
+                            Button { selectedRow = row } label: {
+                                metaRow(row)
+                                    .background(hoveredRow == row.id ? Color.white.opacity(0.06) : Color.clear)
+                            }.buttonStyle(.plain)
+                            .onHover { inside in hoveredRow = inside ? row.id : (hoveredRow == row.id ? nil : hoveredRow) }
                         }
                         if backend.filteredRows.isEmpty {
                             Text("没有符合过滤条件的环境套牌。").foregroundStyle(FS.textDim).padding(.top, 60)

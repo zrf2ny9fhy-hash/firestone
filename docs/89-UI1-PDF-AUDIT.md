@@ -87,3 +87,9 @@
 - Meta 卡图：英文 name lookup（我们已中文化）失败 → 改从 meta coreCards id 提取后缀 (standard0-TIME_218 → TIME_218) 给 CardArtView。截图仍有占位（AsyncImage 网络 4s 未回），id 已确认存在于参考库。
 - 未做：环境套牌类型/统计/排名/构筑本体还是旧 View。
 - v0.4.4 核验：本地化后 backend-self-test 抓到 `live meta default Standard expected 20 rows, got 40`（filteredRows 条件 `formatOptions.contains(format) || detail.format==fmt` 让中文标准模式恒真）；已修为严格 `row.detail.format == fmt`，self-test PASS。
+
+## v0.4.5 — UX 收尾：右侧「无回放」栏 + 环境套牌交互
+- ShellView Constructed 所有 page 右侧加 `ConstructedReplaySidebar`（300pt, "无回放"）→ 与 PDF P45–69 右侧回放面板结构一致（ZStack overlay + page trailing padding 300）。
+- 环境套牌表头改成可点击排序：职业 / 套牌类型 / 胜率 / 对局 / 消耗（每列 ▴▾ 或 ↕）→ 点击切换升/降序。
+- 环境套牌行 hover 加高亮（hoveredRow state）。
+- 仍余：环境套牌类型 / 统计数据 / 天梯排名 / 构筑套牌本体重做。
