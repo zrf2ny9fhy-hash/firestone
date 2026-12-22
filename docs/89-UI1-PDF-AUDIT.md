@@ -54,3 +54,13 @@
 - `ShellView.swift`：新增 constructed 的「卡牌」tab → ReferenceCardLibraryView
 - `ConstructedMetaBackend.swift`：本地缓存 + 可选 API 刷新 (`constructedMetaAPIURL`)
 - `SettingsCenterView.swift`：data 页附官方卡牌池状态、settings catalog API、constructed meta API 输入
+
+## v0.4.1 — 全量设置树替换手工目录
+- 用 Node + esbuild bundle Firestone 的 `settingsDefinition(context)`（libs/settings/view/.../settings-tree，真源码）并接入 zhCN i18n；导出完整设置树（12 顶层 group / 37 leaf / 423 设置）。
+- `settings_catalog.json` 更新为 40 页 449 项：**362 toggle / 54 slider / 15 button / 15 note / 3 picker**。
+- 覆盖所有 PDF 设置页（你的套牌、对手的套牌全部逐项 counter/switch 都在）+ 补回 manual 账号/快捷键/附加组件。
+- 页面标题与 label/tooltip/texts 全部 zhCN（未翻译 key：locale→「语言」；`playerRenferal...` 为无 label 的个别 counter）。
+- Data 页新增「本机浮层开关（立即生效）」：referenceAutoUpdate.enabled、bgHUD、bgHeroSelectWindow、bgShowRecap/Pool/Odds/Tribes/Ratings — **真实镜像 UserDefaults / BGStore.overlays / ReferenceLibraryAutoUpdater.enabled**。
+- Constructed 过滤器中文化：所有模式/标准模式/狂野模式/幻变模式、所有时段的数据/过去30天/过去7天、搜索套牌…
+- ConstructedMetaBackend：配置 constructedMetaAPIURL 后 load 即刷新 + 24h Timer 自动刷新。
+- 仍不是像素级：壁纸背景、字体尺寸/间距、icon 没有 1:1；构筑 P45–69 的页面本体仍未按 PDF 重做（只中文化 filter + tab）。

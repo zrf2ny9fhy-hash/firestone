@@ -24,3 +24,10 @@
 2. ConstructedMetaBackend API 无定时自动刷新（只在用户点刷新时拉）；以后要加 24h 调度。
 3. 大量设置 toggle 仅是 UI 状态持久化，没有逐一接到真实行为（比如“高亮相关卡牌”等 Firestone 实际功能我们尚未实现）。
 4. 逐页 UI 未像素一致（见 docs/89 底部差距）。
+
+## v0.4.1 更新
+- 设置目录来源：GitHub Firestone 源码 `settingsDefinition()` + zhCN i18n 自动导出（Node + esbuild bundle，7 个 stub 依赖）；`settings_catalog.json` 40 页 449 控件（362 toggle/54 slider/15 button/15 note/3 picker）；无重复 id（重复 field 加 page:: 前缀和 #序号）。
+- 设置值 mirror：`SettingsCenterBackend.mirrors` 8 个 id → 真实 UserDefaults key；`bgHUD` 写 BGStore.shared.overlays，`referenceAutoUpdate.enabled` 写 ReferenceLibraryAutoUpdater.shared.enabled，其余写 UserDefaults。
+- ConstructedMetaBackend: 注入 `constructedMetaAPIURL` 时 loadIfNeeded 立即 refresh 并建 24h Timer；无 URL 不建。
+- 全量 JSON 审计：slider default 全在 range、picker default 在 options；`zoomLevel` 之前修复。
+- 自测 backend/arena/bg/live PASS。

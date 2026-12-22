@@ -102,6 +102,20 @@ final class ConstructedMetaBackend: ObservableObject {
             apply(snapshot, suffix: "")
             loadError = nil
         } catch { loadError = "Could not decode meta_decks_live.json: \(error.localizedDescription)" }
+        startAutoRefreshIfConfigured()
+    }
+
+    private var autoTimer: Timer?
+    private func startAutoRefreshIfConfigured() {
+        let raw = (UserDefaults.standard.string(forKey: Self.apiURLKey) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty else { return }
+        Task { await self.refreshFromAPI() }
+        guard autoTimer == nil else { return }
+        let t = Timer(timeInterval: 24 * 60 * 60, repeats: true) { [weak self] _ in
+            Task { @MainActor in await self?.refreshFromAPI() }
+        }
+        RunLoop.main.add(t, forMode: .common)
+        autoTimer = t
     }
 
     private func apply(_ snapshot: MetaDeckSnapshot, suffix: String) {

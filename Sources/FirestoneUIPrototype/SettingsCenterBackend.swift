@@ -82,12 +82,23 @@ struct SettingsItemDef: Codable, Identifiable {
 
   private var timer: Timer?
   private var stamp: Date?
+  /// Settings whose state is also an existing UserDefaults key used by live features.
+  static let mirrors: [String: String] = [
+    "referenceAutoUpdate.enabled": "referenceAutoUpdate.enabled", "bgHUD": "bgHUD",
+    "bgHeroSelectWindow": "bgHeroSelectWindow", "bgShowRecap": "bgShowRecap",
+    "bgShowPool": "bgShowPool", "bgShowOdds": "bgShowOdds",
+    "bgShowTribes": "bgShowTribes", "bgShowRatings": "bgShowRatings"
+  ]
   private struct StateFile: Codable { var bools: [String: Bool]?; var numbers: [String: Double]?; var choices: [String: String]? }
 
   private init() {
     loadState()
+    for (id, key) in Self.mirrors {
+      if bools[id] == nil, let v = UserDefaults.standard.object(forKey: key) as? Bool { bools[id] = v }
+    }
     loadBundled()
     loadLocalCatalogIfChanged()
+    if page(selectedPage) == nil { selectedPage = pages.first?.id ?? selectedPage }
     let t = Timer(timeInterval: 3, repeats: true) { [weak self] _ in
       Task { @MainActor in self?.loadLocalCatalogIfChanged() }
     }
@@ -162,7 +173,14 @@ struct SettingsItemDef: Codable, Identifiable {
 
   func boolBinding(_ item: SettingsItemDef) -> Binding<Bool> {
     Binding(get: { [self] in bools[item.id] ?? item.defaultBool ?? false },
-            set: { [self] v in bools[item.id] = v; save() })
+            set: { [self] v in
+              bools[item.id] = v; save()
+              if let key = Self.mirrors[item.id] {
+                if key == "bgHUD" { BGStore.shared.overlays = v }
+                else if key == "referenceAutoUpdate.enabled" { ReferenceLibraryAutoUpdater.shared.enabled = v }
+                else { UserDefaults.standard.set(v, forKey: key) }
+              }
+            })
   }
   func numberBinding(_ item: SettingsItemDef) -> Binding<Double> {
     Binding(get: { [self] in numbers[item.id] ?? item.defaultNumber ?? 0 },

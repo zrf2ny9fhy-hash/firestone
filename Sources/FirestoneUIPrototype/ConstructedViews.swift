@@ -26,8 +26,8 @@ struct ConstructedDecksView: View {
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if backend.filteredDecks.isEmpty && !backend.decks.isEmpty {
                 VStack(spacing: 10) {
-                    Text("No decks match these filters.").font(FSFont.ui(20, weight: .semibold)).foregroundStyle(FS.textBright)
-                    Button("Clear filters") { backend.clearFilters() }
+                    Text("暂无符合这些过滤条件的套牌。").font(FSFont.ui(20, weight: .semibold)).foregroundStyle(FS.textBright)
+                    Button("清除筛选") { backend.clearFilters() }
                         .buttonStyle(.borderedProminent).tint(FS.accentDeep)
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -58,7 +58,7 @@ struct ConstructedDecksView: View {
             filterMenu(selection: $backend.formatFilter, options: backend.formatOptions)
             filterMenu(selection: $backend.timeFilter, options: backend.timeOptions)
             filterMenu(selection: $backend.rankFilter, options: backend.rankOptions)
-            TextField("Search deck...", text: $backend.query)
+            TextField("搜索套牌…", text: $backend.query)
                 .textFieldStyle(.plain)
                 .font(FSFont.ui(14))
                 .foregroundStyle(FS.textBright)

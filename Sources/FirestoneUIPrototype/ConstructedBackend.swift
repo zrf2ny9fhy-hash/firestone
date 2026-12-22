@@ -47,13 +47,14 @@ final class ConstructedBackend: ObservableObject {
     @Published var isLoading = false
     @Published var loadError: String?
     @Published var query = ""
-    @Published var formatFilter = "All formats"
-    @Published var timeFilter = "All time"
+    @Published var formatFilter = "所有模式"
+    @Published var timeFilter = "所有时段的数据"
     @Published var rankFilter = "All ranks"
 
-    let formatOptions = ["All formats", "Standard", "Wild", "Twist"]
-    let timeOptions = ["All time", "Past 30 days", "Past 7 days"]
+    let formatOptions = ["所有模式", "标准模式", "狂野模式", "幻变模式"]
+    let timeOptions = ["所有时段的数据", "过去30天", "过去7天"]
     let rankOptions = LocalGame.ranks
+    private let formatValue = ["标准模式": "Standard", "狂野模式": "Wild", "幻变模式": "Twist"]
 
     private var storeObserver: NSObjectProtocol?
 
@@ -67,9 +68,9 @@ final class ConstructedBackend: ObservableObject {
     }
 
     var filteredDecks: [DeckSummary] {
-        let needsStats = timeFilter != "All time" || rankFilter != "All ranks"
+        let needsStats = timeFilter != "所有时段的数据" || rankFilter != "All ranks"
         return decks.filter { deck in
-            let formatOK = formatFilter == "All formats" || deck.format == formatFilter || statTotals(for:deck) != nil
+            let formatOK = formatFilter == "所有模式" || deck.format == (formatValue[formatFilter] ?? formatFilter) || statTotals(for:deck) != nil
             let searchOK = query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 || deck.deckName.localizedCaseInsensitiveContains(query)
                 || deck.archetype.localizedCaseInsensitiveContains(query)
@@ -90,16 +91,16 @@ final class ConstructedBackend: ObservableObject {
 
     /// Stats for the current Format/Time/Rank selection from actual recorded match history.
     func statTotals(for deck: DeckSummary) -> TrackerStatTotals? {
-        let days: Int? = timeFilter == "Past 7 days" ? 7 : (timeFilter == "Past 30 days" ? 30 : nil)
+        let days: Int? = timeFilter == "过去7天" ? 7 : (timeFilter == "过去30天" ? 30 : nil)
         return TrackerStatDatabase.shared.filteredTotals(
             deckID: deck.id,
-            mode: formatFilter == "All formats" ? nil : formatFilter,
+            mode: formatFilter == "所有模式" ? nil : (formatValue[formatFilter] ?? formatFilter),
             days: days,
             rank: rankFilter == "All ranks" ? nil : rankFilter)
     }
 
     func clearFilters() {
-        query = ""; formatFilter = "All formats"; timeFilter = "All time"; rankFilter = "All ranks"
+        query = ""; formatFilter = "所有模式"; timeFilter = "所有时段的数据"; rankFilter = "All ranks"
     }
 
     func loadIfNeeded() async {
