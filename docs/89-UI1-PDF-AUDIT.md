@@ -164,3 +164,9 @@
 - 点击行 = pin 同一个 `TrackerCardDetailOverlay`（不再弹 sheet；拼装格仍 sheet）；hover = 临时 same detail。`pinnedCard ?? hoveredCard` 决定 active。
 - 详情从 topTrailing 移到对应行右侧：row `.overlay(alignment:.leading)` + `.offset(x: 210+24)` → 行垂直居中对齐详情中部；行 zIndex 100 防被后续行覆盖。
 - 点击空白：FSPageScroll `.background(Color.black.opacity(0.0001).contentShape(Rectangle()).onTapGesture{ pinnedCard=nil; hoveredCard=nil })` → 详情消失；再次点击同一行也取消。
+
+## v0.6.4 — 发现行右移 + 悬停放大不被行高裁掉
+- 全部发现行 `.padding(.leading, 8)` 右移一小格。
+- 行布局 `.padding(.vertical, 4).frame(height: 38)`（FirestoneDeckCardRow 本身 30 → 1.1x =33 有溢出空间）；LazyVStack spacing 4→0（视觉空隙维持 ~8）。
+- 保留 zIndex 100；解决“卡牌突显效果被边框遮挡/超不出原边框”。
+- v0.6.4 追加：发现行 hover/pin 的 TrackerCardDetailOverlay 在 overlay 里被提议 30pt 高 → HearthstoneCardRender aspectRatio 后缩到极小。修：`.fixedSize()` → 正常 264×400 大卡。

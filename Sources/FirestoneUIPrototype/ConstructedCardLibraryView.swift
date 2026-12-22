@@ -222,7 +222,7 @@ struct ConstructedCardLibraryView: View {
             }.font(FSFont.ui(13, weight: .medium)).foregroundStyle(FS.textDim).padding(.horizontal, 4)
 
             FSPageScroll {
-                LazyVStack(spacing: 4) {
+                LazyVStack(spacing: 0) {
                     ForEach(filteredCards) { card in
                         Button {
                             if pinnedCard?.id == card.id { pinnedCard = nil } else { pinnedCard = card }
@@ -254,6 +254,7 @@ struct ConstructedCardLibraryView: View {
                 .overlay(alignment: .leading) {
                     if active {
                         TrackerCardDetailOverlay(name: card.name, cardID: card.id, tokenIDs: [])
+                            .fixedSize()
                             .offset(x: 210 + 24)
                             .allowsHitTesting(false)
                     }
@@ -263,7 +264,9 @@ struct ConstructedCardLibraryView: View {
                 .font(FSFont.ui(13)).monospacedDigit().foregroundStyle(FS.text)
                 .frame(width: 80, alignment: .trailing).padding(.trailing, 12)
         }
-        .frame(height: 30)
+        .padding(.leading, 8)
+        .padding(.vertical, 4)
+        .frame(height: 38)
         .contentShape(Rectangle())
     }
 
