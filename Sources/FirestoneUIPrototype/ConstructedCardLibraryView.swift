@@ -69,6 +69,7 @@ struct ConstructedCardLibraryView: View {
     @State private var sortAscending = false
     @State private var selectedCard: RefCard?
     @State private var hoveredCard: RefCard?
+    @State private var pinnedCard: RefCard?
 
     private let classChips = ["所有职业", "Deathknight", "Demonhunter", "Druid", "Hunter", "Mage", "Neutral", "Paladin", "Priest", "Rogue", "Shaman", "Warlock", "Warrior"]
 
@@ -220,31 +221,28 @@ struct ConstructedCardLibraryView: View {
                 }
             }.font(FSFont.ui(13, weight: .medium)).foregroundStyle(FS.textDim).padding(.horizontal, 4)
 
-            ZStack(alignment: .topTrailing) {
-                FSPageScroll {
-                    LazyVStack(spacing: 4) {
-                        ForEach(filteredCards) { card in
-                            Button { selectedCard = card } label: { discoverRow(card) }
-                                .buttonStyle(.plain)
-                                .contextMenu {
-                                    Button("记录使用一次（+1）") { usage.recordUsage(cardID: card.id) }
-                                }
+            FSPageScroll {
+                LazyVStack(spacing: 4) {
+                    ForEach(filteredCards) { card in
+                        Button {
+                            if pinnedCard?.id == card.id { pinnedCard = nil } else { pinnedCard = card }
+                        } label: { discoverRow(card) }
+                        .buttonStyle(.plain)
+                        .contextMenu {
+                            Button("记录使用一次（+1）") { usage.recordUsage(cardID: card.id) }
                         }
-                        if filteredCards.isEmpty { Text("没有符合条件的卡牌。").foregroundStyle(FS.textDim).padding(.top, 40) }
+                        .zIndex((pinnedCard ?? hoveredCard)?.id == card.id ? 100 : 0)
                     }
-                }
-                if let hc = hoveredCard {
-                    TrackerCardDetailOverlay(name: hc.name, cardID: hc.id, tokenIDs: [])
-                        .padding(.trailing, 30).padding(.top, 70)
-                        .allowsHitTesting(false)
-                        .zIndex(50)
+                    if filteredCards.isEmpty { Text("没有符合条件的卡牌。").foregroundStyle(FS.textDim).padding(.top, 40) }
                 }
             }
+            .background(Color.black.opacity(0.0001).contentShape(Rectangle()).onTapGesture { pinnedCard = nil; hoveredCard = nil })
         }
     }
 
     private func discoverRow(_ card: RefCard) -> some View {
-        HStack(spacing: 0) {
+        let active = (pinnedCard ?? hoveredCard)?.id == card.id
+        return HStack(spacing: 0) {
             FirestoneDeckCardRow(artID: card.id, cost: card.cost ?? 0, name: card.name, count: 1,
                                  isLegendary: (card.rarity ?? "").lowercased() == "legendary",
                                  rarity: card.rarity, height: 30,
@@ -252,7 +250,14 @@ struct ConstructedCardLibraryView: View {
                                      if inside { hoveredCard = card }
                                      else if hoveredCard?.id == card.id { hoveredCard = nil }
                                  })
-                .frame(width: 420)
+                .frame(width: 210)
+                .overlay(alignment: .leading) {
+                    if active {
+                        TrackerCardDetailOverlay(name: card.name, cardID: card.id, tokenIDs: [])
+                            .offset(x: 210 + 24)
+                            .allowsHitTesting(false)
+                    }
+                }
             Spacer(minLength: 6)
             Text(usage.usage(for: card.id).formatted())
                 .font(FSFont.ui(13)).monospacedDigit().foregroundStyle(FS.text)

@@ -158,3 +158,9 @@
 - 发现页行改用 tracker 的 `FirestoneDeckCardRow(artID,cost,name,rarity,isLegendary,height:30,onHoverChange:)` → 背景氛围 art + 前层渐隐 banner + cost 方块 + 名字 + 传奇星，跟记牌器一样；内容块固定宽 420 贴在左侧，Spacer 到右对齐使用次数。
 - hover 行 → `TrackerCardDetailOverlay(name,cardID,tokenIDs:[])` 512x 大卡悬浮（和记牌器一样），点击仍开详情 sheet，右键 +1。
 - 表头「卡牌」通过 ZStack 居中（复制头右侧「使用次数」保留），LazyVStack spacing 4（每行之间一点空隙）。
+
+## v0.6.3 — 发现页悬停/点击详情位置与宽度调整
+- 行内 art/卡牌块宽 420 → 210（改窄 1/2），仍靠左。
+- 点击行 = pin 同一个 `TrackerCardDetailOverlay`（不再弹 sheet；拼装格仍 sheet）；hover = 临时 same detail。`pinnedCard ?? hoveredCard` 决定 active。
+- 详情从 topTrailing 移到对应行右侧：row `.overlay(alignment:.leading)` + `.offset(x: 210+24)` → 行垂直居中对齐详情中部；行 zIndex 100 防被后续行覆盖。
+- 点击空白：FSPageScroll `.background(Color.black.opacity(0.0001).contentShape(Rectangle()).onTapGesture{ pinnedCard=nil; hoveredCard=nil })` → 详情消失；再次点击同一行也取消。
