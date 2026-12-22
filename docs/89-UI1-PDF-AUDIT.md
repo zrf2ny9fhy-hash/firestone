@@ -64,3 +64,10 @@
 - Constructed 过滤器中文化：所有模式/标准模式/狂野模式/幻变模式、所有时段的数据/过去30天/过去7天、搜索套牌…
 - ConstructedMetaBackend：配置 constructedMetaAPIURL 后 load 即刷新 + 24h Timer 自动刷新。
 - 仍不是像素级：壁纸背景、字体尺寸/间距、icon 没有 1:1；构筑 P45–69 的页面本体仍未按 PDF 重做（只中文化 filter + tab）。
+
+## v0.4.2 — 构筑模式对齐 step 1（以 PDF P45–47 为准）
+- `ConstructedDecksView` 顶部重做成 PDF 的两行筛选：所有地区 / 所有模式 / 所有时段的数据 / 所有分段；所有职业 / 按最近使用排序 / 搜索套牌… / 所有回放 + 使用职业图标 toggle。format/time/rank/search 继续生效。
+- 空态改为 PDF 样式：flask 图标 + 「暂无记录」+「开始传统对战天梯以开启记录！或者先检查上面的过滤器：）」。
+- Constructed tabs 去掉 PDF 没有的「记牌器」；去掉「环境套牌类型」的锁。
+- ConstructedMetaViews 表头中文化：职业 / 套牌类型 / 胜率 / 对局 / 消耗 / 卡牌 / 保守胜率估计；空态中文。
+- 未做（仍需下一轮）：环境套牌/类型/数据/排名/构筑页面本体的 1:1 布局、筛选联动。

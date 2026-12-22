@@ -4,6 +4,11 @@ import SwiftUI
 struct ConstructedDecksView: View {
     @EnvironmentObject private var backend: ConstructedBackend
     @State private var selectedDeck: DeckSummary?
+    @State private var region = "所有地区"
+    @State private var heroClass = "所有职业"
+    @State private var sortBy = "按最近使用排序"
+    @State private var replayFilter = "所有回放"
+    @State private var useClassIcons = false
 
     var body: some View {
         if let selectedDeck {
@@ -24,11 +29,15 @@ struct ConstructedDecksView: View {
                     Text(error).foregroundStyle(FS.loss)
                     Button("Retry") { Task { await backend.reload() } }.tint(FS.accentDeep)
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if backend.filteredDecks.isEmpty && !backend.decks.isEmpty {
-                VStack(spacing: 10) {
-                    Text("暂无符合这些过滤条件的套牌。").font(FSFont.ui(20, weight: .semibold)).foregroundStyle(FS.textBright)
-                    Button("清除筛选") { backend.clearFilters() }
-                        .buttonStyle(.borderedProminent).tint(FS.accentDeep)
+            } else if backend.filteredDecks.isEmpty {
+                VStack(spacing: 12) {
+                    Image(systemName: "flask").font(.system(size: 74, weight: .thin))
+                        .foregroundStyle(FS.lineStrong)
+                    Text("暂无记录").font(FSFont.ui(16, weight: .semibold)).foregroundStyle(FS.tabInactive)
+                    Text("开始传统对战天梯以开启记录！或者先检查上面的过滤器：）")
+                        .font(FSFont.ui(13)).foregroundStyle(FS.tabInactive.opacity(0.7))
+                    Button("清除筛选") { backend.clearFilters(); heroClass = "所有职业" }
+                        .buttonStyle(.plain).font(FSFont.ui(12)).foregroundStyle(FS.accent)
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 FSPageScroll {
@@ -54,22 +63,31 @@ struct ConstructedDecksView: View {
     }
 
     private var filters: some View {
-        HStack(spacing: 10) {
-            filterMenu(selection: $backend.formatFilter, options: backend.formatOptions)
-            filterMenu(selection: $backend.timeFilter, options: backend.timeOptions)
-            filterMenu(selection: $backend.rankFilter, options: backend.rankOptions)
-            TextField("搜索套牌…", text: $backend.query)
-                .textFieldStyle(.plain)
-                .font(FSFont.ui(14))
-                .foregroundStyle(FS.textBright)
-                .padding(.horizontal, 12).frame(height: 32)
-                .background(FS.background.opacity(0.4), in: RoundedRectangle(cornerRadius: 4))
-                .overlay(RoundedRectangle(cornerRadius: 4).stroke(FS.accent.opacity(0.45), lineWidth: 1))
-                .frame(maxWidth: 230)
-            Text("\(backend.filteredDecks.count) decks · " + filterSummary).font(FSFont.ui(12)).foregroundStyle(FS.textDim)
-            Spacer()
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                FSFilterMenu(selection: $region, options: ["所有地区", "中国", "亚太", "欧洲", "美洲"], width: 196)
+                FSFilterMenu(selection: $backend.formatFilter, options: backend.formatOptions, width: 196)
+                FSFilterMenu(selection: $backend.timeFilter, options: backend.timeOptions, width: 228)
+                FSFilterMenu(selection: $backend.rankFilter, options: backend.rankOptions, width: 150)
+            }
+            HStack(spacing: 10) {
+                FSFilterMenu(selection: $heroClass, options: ["所有职业", "死亡骑士", "恶魔猎手", "德鲁伊", "猎人", "法师", "圣骑士", "牧师", "潜行者", "萨满祭司", "术士", "战士"], width: 196)
+                FSFilterMenu(selection: $sortBy, options: ["按最近使用排序", "按胜率排序", "按对局数排序"], width: 196)
+                TextField("搜索套牌…", text: $backend.query)
+                    .textFieldStyle(.plain).font(FSFont.ui(13)).foregroundStyle(FS.textBright)
+                    .padding(.horizontal, 10).frame(width: 228, height: 30)
+                    .background(Color.white.opacity(0.08)).overlay(Rectangle().stroke(FS.lineStrong, lineWidth: 1))
+                FSFilterMenu(selection: $replayFilter, options: ["所有回放", "有回放", "无回放"], width: 150)
+                Spacer(minLength: 4)
+                Text("\(backend.filteredDecks.count) 套牌 · " + filterSummary).font(FSFont.ui(11)).foregroundStyle(FS.textDim)
+            }
+            HStack(spacing: 8) {
+                Text("使用职业图标").font(FSFont.ui(13)).foregroundStyle(FS.text)
+                Toggle("", isOn: $useClassIcons).labelsHidden().toggleStyle(.switch).controlSize(.mini)
+                Spacer()
+            }
         }
-.zIndex(100)
+        .zIndex(100)
     }
 
     private var filterSummary: String {

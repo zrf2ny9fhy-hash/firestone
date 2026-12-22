@@ -36,7 +36,7 @@ struct ConstructedMetaDecksView: View {
                 menu($backend.dust, options: backend.dustOptions, width: 120)
                 Spacer()
                 Toggle(isOn: $backend.conservativeWinrate) {
-                    Text("Conservative winrate").font(FSFont.ui(13)).foregroundStyle(FS.textDim)
+                    Text("保守胜率估计").font(FSFont.ui(13)).foregroundStyle(FS.textDim)
                 }.toggleStyle(.switch).tint(FS.accentDeep)
             }
 .zIndex(100)
@@ -50,12 +50,12 @@ struct ConstructedMetaDecksView: View {
                 FSPageScroll {
                     VStack(spacing: 6) {
                         HStack(spacing: 0) {
-                            Text("Class").frame(width: 125, alignment: .leading)
-                            Text("Archetype").frame(maxWidth: .infinity, alignment: .leading)
-                            Text("Cost").frame(width: 80, alignment: .trailing)
-                            Text("Winrate").frame(width: 85, alignment: .trailing)
-                            Text("Games").frame(width: 70, alignment: .trailing).padding(.trailing, 18)
-                            Text("Cards").frame(width: 130, alignment: .leading)
+                            Text("职业").frame(width: 125, alignment: .leading)
+                            Text("套牌类型").frame(maxWidth: .infinity, alignment: .leading)
+                            Text("消耗").frame(width: 80, alignment: .trailing)
+                            Text("胜率").frame(width: 85, alignment: .trailing)
+                            Text("对局").frame(width: 70, alignment: .trailing).padding(.trailing, 18)
+                            Text("卡牌").frame(width: 130, alignment: .leading)
                         }
                         .font(FSFont.ui(14, weight: .medium)).foregroundStyle(FS.textDim)
                         .padding(.horizontal, 16).frame(height: 34)
@@ -64,7 +64,7 @@ struct ConstructedMetaDecksView: View {
                             Button { selectedRow = row } label: { metaRow(row) }.buttonStyle(.plain)
                         }
                         if backend.filteredRows.isEmpty {
-                            Text("No meta decks match these filters.").foregroundStyle(FS.textDim).padding(.top, 60)
+                            Text("没有符合过滤条件的环境套牌。").foregroundStyle(FS.textDim).padding(.top, 60)
                         }
                     }
                     .padding(.bottom, 20)
@@ -157,7 +157,7 @@ private struct MetaDeckDetailView: View {
                 .overlay(RoundedRectangle(cornerRadius: 12).stroke(FS.accent.opacity(0.65), lineWidth: 1))
 
                 HStack(spacing: 26) {
-                    Text("Cards").font(FSFont.ui(16, weight: .medium)).foregroundStyle(FS.accent)
+                    Text("卡牌").font(FSFont.ui(16, weight: .medium)).foregroundStyle(FS.accent)
                     lockedLabel("Card Stats")
                     lockedLabel("Matchups")
                 }

@@ -91,9 +91,9 @@ enum AppSection: String, CaseIterable, Identifiable {
         switch self {
         case .constructed:
             [PageTab(id: "decks", title: "我的套牌"), PageTab(id: "meta-decks", title: "环境套牌"),
-             PageTab(id: "meta-archetypes", title: "环境套牌类型", locked: true), PageTab(id: "card-library", title: "卡牌"),
+             PageTab(id: "meta-archetypes", title: "环境套牌类型"), PageTab(id: "card-library", title: "卡牌"),
              PageTab(id: "stats", title: "统计数据"), PageTab(id: "ranking", title: "天梯排名"),
-             PageTab(id: "deckbuilder", title: "构筑套牌"), PageTab(id: "tracker", title: "记牌器")]
+             PageTab(id: "deckbuilder", title: "构筑套牌")]
         case .battlegrounds:
             [PageTab(id: "personal-heroes", title: "Heroes"), PageTab(id:"bg-live",title:"Live stats"), PageTab(id: "hero-library", title: "Hero Library"),
              PageTab(id: "your-stats", title: "Your stats"),
