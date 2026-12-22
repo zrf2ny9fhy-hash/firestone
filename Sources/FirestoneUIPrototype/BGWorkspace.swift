@@ -150,7 +150,7 @@ struct BGWorkspace: View {
     var games: Int
     var avg: Double?
     var values: [Double]
-    var tribes: [String]
+    var tribes: [BGTribeImpact]
     var change: Int?
     var tier: String
   }
@@ -164,7 +164,6 @@ struct BGWorkspace: View {
     return ids.compactMap { id -> Row? in
       let ext = imported.first { $0.id == id }
       let name = ext?.name ?? lib.bgName(id)
-      guard query.isEmpty || name.localizedCaseInsensitiveContains(query) else { return nil }
       let samples = grouped[id] ?? []
       let places = samples.compactMap(\.placement)
       let counts = (1...8).map { v in
@@ -172,15 +171,10 @@ struct BGWorkspace: View {
       }
       let deltas = samples.compactMap(\.change)
       let avg = ext?.average ?? bgAvg(places)
-      var tribes = ext?.tribes ?? []
-      if tribes.isEmpty {
-        let entries = samples.flatMap { g in g.tribes.map { ($0, g.placement ?? 8) } }
-        let ranks = Dictionary(grouping: entries, by: { $0.0 }).mapValues {
-          bgAvg($0.map { $0.1 }) ?? 9
-        }
-        tribes = Array(ranks.keys.sorted { (ranks[$0] ?? 9) < (ranks[$1] ?? 9) }.prefix(3))
+      let tribes = BGTribeImpact.best(imported: ext, samples: samples)
+      if tribe != "All tribes" && !tribes.contains(where: { $0.tribe == tribe }) && samples.isEmpty {
+        return nil
       }
-      if tribe != "All tribes" && !tribes.contains(tribe) && samples.isEmpty { return nil }
       let tier = ext?.tier ?? (avg == nil ? "Unranked" : "Local")
       return Row(
         id: id, name: name, games: ext?.games ?? places.count, avg: avg,
@@ -193,7 +187,9 @@ struct BGWorkspace: View {
   }
   var heroes: some View {
     let personal = tab == "your-stats"
-    let data = rows
+    let allRows = rows
+    let maximum = allRows.flatMap(\.tribes).map(\.improvement).max() ?? 0
+    let data = allRows.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
     let seconds = games.reduce(0) { $0 + $1.duration }
     return VStack(spacing: 6) {
       if personal {
@@ -232,11 +228,11 @@ struct BGWorkspace: View {
               HStack {
                 HStack {
                   BGPortrait(
-                    hero: row.id, width: personal ? 34 : 46,
+                    hero: row.id, width: personal ? 34 : 42,
                     hp: lib.heroes.first { $0.id == row.id }?.health ?? 0)
                   VStack(alignment: .leading) {
                     Text(row.name).font(FSFont.ui(15, weight: .medium)).foregroundStyle(FS.accent)
-                    if !personal { Text("\(row.games) games").font(FSFont.ui(11)) }
+                    if !personal { Text(row.games == 1 ? "1 game" : "\(row.games) games").font(FSFont.ui(11)) }
                   }
                 }.frame(width: 226, alignment: .leading)
                 Text(bgNum(row.avg)).frame(width: 115)
@@ -248,12 +244,19 @@ struct BGWorkspace: View {
                 }
                 BGDistribution(values: row.values).frame(maxWidth: .infinity)
                 if !personal {
-                  HStack {
-                    ForEach(row.tribes.prefix(3), id: \.self) { BGTribeBadge(tribe: $0, size: 36) }
+                  HStack(spacing: 5) {
+                    ForEach(row.tribes) { stat in
+                      BGTribeBadge(
+                        tribe: stat.tribe, size: 43, progress: stat.fraction(maximum: maximum),
+                        impact: stat.impactAveragePosition)
+                    }
                   }.frame(width: 150)
                 }
-              }.padding(.horizontal, 10).frame(height: personal ? 58 : 70)
-                .background(Color.white.opacity(i % 2 == 0 ? 0.075 : 0.025))
+              }.padding(.horizontal, 10).frame(height: personal ? 58 : 53)
+                .background {
+                  Color.white.opacity(personal && i % 2 == 1 ? 0.025 : 0.075)
+                    .padding(.trailing, -24)
+                }
             }.buttonStyle(.plain)
           }
         }

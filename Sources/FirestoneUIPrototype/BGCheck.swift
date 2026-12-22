@@ -28,6 +28,27 @@ enum BGCheck {
     precondition(
       check.complete.count == 1 && check.complete.first == sample
         && check.complete.first?.change == 12)
+    var first = sample
+    first.tribes = ["Demons", "Mechs"]
+    let single = BGTribeImpact.best(imported: nil, samples: [first, sample])
+    precondition(single.map(\.tribe) == first.tribes && single.allSatisfy { $0.improvement == 0 })
+    var second = sample
+    second.placement = 5
+    second.tribes = ["Dragons", "Mechs"]
+    let local = BGTribeImpact.best(imported: nil, samples: [first, second, sample])
+    precondition(local.count == 1 && local.first?.tribe == "Demons" && local.first?.improvement == 2)
+    let json = """
+      {"id":"hero","tribeStats":[{"tribe":"Dragons","impactAveragePosition":-0.15},
+        {"tribe":"Mechs","impactAveragePosition":0.1},{"tribe":"Beasts","impactAveragePosition":-0.3}]}
+      """
+    let stat = try JSONDecoder().decode(BGImport.Stat.self, from: Data(json.utf8))
+    let imported = BGTribeImpact.best(imported: stat, samples: [])
+    precondition(imported.map(\.tribe) == ["Beasts", "Dragons"])
+    precondition(imported.map { $0.fraction(maximum: 0.3) } == [1, 0.5])
+    precondition(imported[0].fraction(maximum: 0) == 0)
+    let legacy = BGTribeImpact.best(imported: .init(id: "hero", tribes: ["Beasts"]), samples: [])
+    precondition(legacy.count == 1 && legacy[0].improvement == 0)
+    print("Tribe badges OK")
     let feed = LiveFeed()
     print("PASS BG database resume, deduplication, result, combat, cap")
     var tribes = [String]()

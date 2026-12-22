@@ -104,42 +104,54 @@ struct BGHeroPortraitView: View {
     }
 }
 
+/// The supplied 256px portraits can have up to 39px of white matte on either side.
+/// Keep only the central 68% inside the ring, regardless of display scale.
+struct BGRoundArt<Content: View>: View {
+    let size: CGFloat
+    var progress: Double = 0
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        ZStack {
+            Circle().fill(Color(hex: 0x3b092d))
+            content()
+                .frame(width: size, height: size)
+                .scaleEffect(1.3)
+                .mask(Circle().scaleEffect(0.88))
+            if progress > 0 {
+                Circle().inset(by: size * 0.035)
+                    .trim(from: 0, to: CGFloat(min(1, progress)))
+                    .stroke(Color(hex: 0xd8b5d1), lineWidth: size * 0.07)
+                    .rotationEffect(.degrees(-90))
+            }
+        }
+        .frame(width: size, height: size)
+        .contentShape(Circle())
+    }
+}
+
 struct BGTribeBadge: View {
     let tribe: String
     var size: CGFloat = 44
-
-    private var lookupName: String {
-        let map = ["Beast": "Beasts", "Mech": "Mechs", "Murloc": "Murlocs", "Demon": "Demons", "Dragon": "Dragons", "Elemental": "Elementals", "Pirate": "Pirates", "Quilboar": "Quilboar", "Undead": "Undead", "Naga": "Naga"]
-        return map[tribe] ?? tribe
-    }
+    var progress: Double = 0
+    var impact: Double?
 
     var body: some View {
-        Group {
-            if let image = BGHeroArtStore.tribeImage(lookupName) {
+        let name = BGStore.tribe(tribe.uppercased())
+        BGRoundArt(size: size, progress: progress) {
+            if let image = BGHeroArtStore.tribeImage(name) {
                 Image(nsImage: image).resizable().interpolation(.high).scaledToFill()
-                    .frame(width: size, height: size)
-                    .clipShape(Circle())
-                    .overlay(Circle().stroke(FS.accent.opacity(0.55), lineWidth: 1.2))
             } else {
-                Circle().fill(tribeFallbackColor).frame(width: size, height: size)
-                    .overlay(Text(String(tribe.prefix(1))).font(FSFont.ui(10, weight: .bold)).foregroundStyle(FS.background))
+                ZStack {
+                    Color(hex: 0x603358)
+                    if name == "Aberrations" {
+                        Image(systemName: "eye.fill").font(.system(size: size * 0.36))
+                    } else {
+                        Text(String(name.prefix(1))).font(FSFont.ui(size * 0.35, weight: .bold))
+                    }
+                }.foregroundStyle(Color(hex: 0xd8b5d1))
             }
-        }.help(tribe)
-    }
-
-    private var tribeFallbackColor: Color {
-        switch tribe {
-        case "Beasts": Color(hex: 0x789548)
-        case "Dragons": Color(hex: 0xbc5e3f)
-        case "Mechs": Color(hex: 0x6e8e9f)
-        case "Murlocs": Color(hex: 0x4f8f6b)
-        case "Undead": Color(hex: 0x6f6e8f)
-        case "Demons": Color(hex: 0x8a4b58)
-        case "Elementals": Color(hex: 0x3f86a3)
-        case "Naga": Color(hex: 0x3e7960)
-        case "Pirates": Color(hex: 0x8a6e43)
-        case "Quilboar": Color(hex: 0x8d6655)
-        default: FS.accent
         }
+        .help(impact.map { name + " · Avg. placement " + bgNum($0) } ?? name)
     }
 }

@@ -71,6 +71,55 @@ final class BGDatabase {
   }
 }
 
+struct BGTribeImpact: Codable, Identifiable {
+  let tribe: String
+  let impactAveragePosition: Double?
+  var id: String { tribe }
+  var improvement: Double { max(0, -(impactAveragePosition ?? 0)) }
+
+  func fraction(maximum: Double) -> Double {
+    maximum > 0 ? min(1, improvement / maximum) : 0
+  }
+
+  static func best(imported: BGImport.Stat?, samples: [BGGame]) -> [Self] {
+    if let values = imported?.tribeStats, !values.isEmpty {
+      return topThree(values)
+    }
+    if let names = imported?.tribes, !names.isEmpty {
+      var seen = Set<String>()
+      return names.filter { seen.insert($0).inserted }.prefix(3).map {
+        Self(tribe: $0, impactAveragePosition: nil)
+      }
+    }
+    // Treat an unobserved lobby as unknown, not as a lobby missing every tribe.
+    let known = samples.filter { !$0.tribes.isEmpty && $0.placement != nil }
+    guard let baseline = bgAvg(known.compactMap(\.placement)) else { return [] }
+    var places = [String: [Int]]()
+    var order = [String]()
+    for game in known {
+      guard let place = game.placement else { continue }
+      var seen = Set<String>()
+      for name in game.tribes where seen.insert(name).inserted {
+        if places[name] == nil { order.append(name) }
+        places[name, default: []].append(place)
+      }
+    }
+    let values = order.map { name in
+      let ranks = places[name] ?? []
+      let delta = ranks.count < known.count ? bgAvg(ranks).map { $0 - baseline } : nil
+      return Self(tribe: name, impactAveragePosition: delta)
+    }
+    // Preserve the observed icons until we have a comparison for this hero.
+    return values.allSatisfy { $0.impactAveragePosition == nil } ? Array(values.prefix(3)) : topThree(values)
+  }
+
+  private static func topThree(_ values: [Self]) -> [Self] {
+    var seen = Set<String>()
+    let sorted = values.filter { $0.improvement > 0 }.sorted { $0.improvement > $1.improvement }
+    return Array(sorted.filter { seen.insert($0.id).inserted }.prefix(3))
+  }
+}
+
 struct BGImport: Codable {
   struct Stat: Codable, Identifiable {
     var id: String
@@ -81,6 +130,7 @@ struct BGImport: Codable {
     var tier: String?
     var distribution: [Double]?
     var tribes: [String]?
+    var tribeStats: [BGTribeImpact]?
     var strategy: String?
     var achievements: [String]?
     var rating: Int?
@@ -118,7 +168,7 @@ struct BGImport: Codable {
     "Beasts", "Demons", "Dragons", "Elementals", "Mechs", "Murlocs", "Naga", "Pirates", "Quilboar",
     "Undead", "Aberrations",
   ]
-  static func tribe(_ race: String) -> String {
+  nonisolated static func tribe(_ race: String) -> String {
     [
       "ABERRATION": "Aberrations", "BEAST": "Beasts", "PET": "Beasts", "MECHANICAL": "Mechs",
       "MECH": "Mechs", "NAGA": "Naga", "UNDEAD": "Undead", "QUILBOAR": "Quilboar",

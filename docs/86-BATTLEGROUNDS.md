@@ -34,3 +34,13 @@ Apple Silicon 上运行 tools/bg-engine/install.sh 可单独安装锁定版本�
 ## 测试
 
 运行 swift build，再执行 .build/debug/FirestoneUIPrototype --bg-check，可追加选英雄 PNG 和包含 Power.log、LoadingScreen.log 的炉石会话目录。默认在临时目录验证数据库恢复和模式隔离。仅显式追加 --save-bg-result 才将最后一局已完成结果写入正式战棋库。也需要运行 --integration-check、--backend-self-test、--arena-check 以及带构筑会话目录的 --live-check。
+
+## v0.3.67
+
+英雄列表的 Best tribes 栏最多显示三个种族。浅粉色弧线从顶部顺时针延伸，长度表示该英雄在含此种族的对局中的平均名次改善量，相对于当前英雄列表中的最大改善量。搜索英雄不会改变弧长。
+
+本地估计以该英雄在已知种族且已结算的对局中取得的平均名次为基准。某种族出现时的平均名次减去基准为负值时，说明名次有所改善。只有一局或种族组合没有变化时，仅显示已记录种族的深紫色底环。该统计应结合样本量解读。
+
+导入英雄统计可增加可选的 `tribeStats` 数组。每项使用种族名称 `tribe` 及名次差值 `impactAveragePosition`，例如 `{"tribe":"Demons","impactAveragePosition":-0.18}`。旧版 `tribes` 名称数组仍可使用，只显示图标。
+
+客户端和浮窗的种族图标共用圆形裁切。畸变怪缺少独立原画时使用眼睛符号。运行 `--bg-check` 可检查单局、多个种族、导入数据、缺少基准和旧格式兼容性。

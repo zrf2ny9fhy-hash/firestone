@@ -12,6 +12,7 @@ struct ShellView: View {
                     TopTabs()
                     Rectangle().fill(FS.line).frame(height: 1)
                     pageBody
+                        .scrollIndicators(store.section == .battlegrounds ? .hidden : .automatic)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                         .padding(.top, 8)
                 }

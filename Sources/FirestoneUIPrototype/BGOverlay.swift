@@ -92,6 +92,7 @@ struct BGPool: View {
           }
         }
       }
+      .scrollIndicators(.hidden)
       Button("↻ Reset") {
         tier = 1
         tribe = ""

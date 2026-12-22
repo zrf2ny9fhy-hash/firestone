@@ -74,7 +74,7 @@ struct BGTable: View {
               if leaders {
                 Text("#\(i+1)").frame(width: 45)
               } else {
-                CardArtView(cardID: item.id, height: 40).frame(width: 40).clipShape(Circle())
+                BGRoundArt(size: 40) { CardArtView(cardID: item.id, height: 40) }
               }
               Text(item.name ?? item.id).foregroundStyle(FS.accent).frame(
                 maxWidth: .infinity, alignment: .leading)
