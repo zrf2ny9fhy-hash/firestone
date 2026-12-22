@@ -38,6 +38,21 @@ struct ShellView: View {
         }
         .animation(.easeOut(duration: 0.18), value: store.toast)
         .font(FSFont.ui(13))
+        .onAppear { maximizeWindowOnLaunch() }
+    }
+
+    private func maximizeWindowOnLaunch() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            guard let w = NSApp.windows.first(where: { $0.title == "Firestone" }) else { print("MAXWIN no window"); return }
+            w.minSize = NSSize(width: 1200, height: 760)
+            if let screen = w.screen ?? NSScreen.main {
+                let target = screen.visibleFrame
+                print("MAXWIN before", w.frame, "target", target)
+                if abs(w.frame.width - target.width) > 1 || abs(w.frame.height - target.height) > 1 {
+                    w.setFrame(target, display: true)
+                }
+            }
+        }
     }
 
     @ViewBuilder private var mainPageBody: some View {

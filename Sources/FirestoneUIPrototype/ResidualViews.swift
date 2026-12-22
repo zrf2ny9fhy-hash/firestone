@@ -1,35 +1,103 @@
 import SwiftUI
 
 struct ConstructedMetaArchetypesLockedView: View {
-    @EnvironmentObject private var store: PrototypeStore
+    @EnvironmentObject private var backend: ConstructedMetaBackend
+    @EnvironmentObject private var refLib: ReferenceLibraryBackend
+    @State private var sortAscending = false
+
+    struct Agg: Identifiable {
+        let id: String
+        let heroClass: String
+        let games: Int
+        let winrate: Double
+        let cards: [MetaCardEntry]
+    }
+
+    private var aggregates: [Agg] {
+        let groups = Dictionary(grouping: backend.filteredRows, by: \.archetype)
+        return groups.map { name, rows in
+            let games = rows.reduce(0) { $0 + $1.games }
+            let wr = games > 0 ? rows.reduce(0.0) { $0 + $1.winrate * Double($1.games) } / Double(games) : 0
+            return Agg(id: name, heroClass: rows.first?.heroClass ?? "", games: games, winrate: wr,
+                       cards: rows.first?.detail.coreCards ?? [])
+        }.sorted { sortAscending ? $0.winrate < $1.winrate : $0.winrate > $1.winrate }
+    }
+
+    private func classView(_ heroClass: String, size: CGFloat) -> some View {
+        Group {
+            if let crest = ClassCrestStore.image(heroClass) {
+                Image(nsImage: crest).resizable().interpolation(.high).scaledToFit().frame(width: size, height: size)
+            } else {
+                Circle().fill(FS.accent).frame(width: size, height: size)
+                    .overlay(Text(String(heroClass.prefix(1))).foregroundStyle(FS.background))
+            }
+        }
+    }
+
+    private func artID(_ card: MetaCardEntry) -> String {
+        refLib.card(named: card.name)?.id
+            ?? (card.id.contains("-") ? String(card.id[card.id.index(after: card.id.firstIndex(of: "-")!)...]) : card.id)
+    }
 
     var body: some View {
-        HStack(alignment: .center, spacing: 44) {
-            VStack(alignment: .leading, spacing: 14) {
-                ZStack {
-                    Circle().fill(FS.accent.opacity(0.12)).frame(width: 92, height: 92)
-                    Image(systemName: "lock.fill").font(.system(size: 36, weight: .semibold)).foregroundStyle(FS.accent)
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 10) {
+                    FSFilterMenu(selection: $backend.format, options: backend.formatOptions, width: 196)
+                    FSFilterMenu(selection: $backend.patch, options: backend.patchOptions, width: 170)
+                    FSFilterMenu(selection: $backend.rank, options: backend.rankOptions, width: 150)
+                    FSFilterMenu(selection: $backend.heroClass, options: backend.heroClassOptions, width: 180)
+                    FSFilterMenu(selection: $backend.archetype, options: backend.archetypeOptions, width: 170)
+                    FSFilterMenu(selection: $backend.minGames, options: backend.minGamesOptions, width: 150)
                 }
-                Text("Meta Archetypes").font(FSFont.ui(32, weight: .bold)).foregroundStyle(FS.accent)
-                Text("Meta Archetypes is a Firestone Premium feature.").font(FSFont.ui(18, weight: .medium)).foregroundStyle(FS.textBright)
-                Text("Unlock the archetype browser, advanced stats and an ad-free experience.")
-                    .font(FSFont.ui(15)).foregroundStyle(FS.text).frame(maxWidth: 470, alignment: .leading)
-                Button("Upgrade now") { store.flash("Premium upgrade is a mock action") }
-                    .buttonStyle(.plain).font(FSFont.ui(17, weight: .bold)).foregroundStyle(FS.background)
-                    .padding(.horizontal, 24).padding(.vertical, 10).background(FS.accent, in: RoundedRectangle(cornerRadius: 4))
-                Button("Click to see all the premium features you'll get") { store.flash("Firestone Premium feature list (mock)") }
-                    .buttonStyle(.plain).font(FSFont.ui(13)).foregroundStyle(FS.tabInactive).underline()
-            }.frame(maxWidth: 520)
-            VStack(spacing: 12) {
-                Image(systemName: "flame.fill").font(.system(size: 64)).foregroundStyle(FS.accent.opacity(0.85))
-                Text("Unlock Premium Features").font(FSFont.ui(22, weight: .bold)).foregroundStyle(FS.textBright)
-                Text("and remove all ads").font(FSFont.ui(17)).foregroundStyle(FS.text)
-                Text("A Firestone UI-only prototype · no payment is taken").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
-            }.frame(width: 360, height: 270).background(LinearGradient(colors: [FS.surfaceRaised, FS.surface], startPoint: .top, endPoint: .bottom))
-                .overlay(RoundedRectangle(cornerRadius: 8).stroke(FS.accent.opacity(0.7), lineWidth: 1)).clipShape(RoundedRectangle(cornerRadius: 8))
+                HStack(spacing: 10) {
+                    FSFilterMenu(selection: $backend.dust, options: backend.dustOptions, width: 170)
+                    Text("选择卡牌").font(FSFont.ui(13)).foregroundStyle(FS.tabInactive)
+                        .padding(.horizontal, 10).frame(width: 150, height: 30, alignment: .leading)
+                        .background(Color.white.opacity(0.08)).overlay(Rectangle().stroke(FS.lineStrong, lineWidth: 1))
+                    Spacer()
+                    Toggle(isOn: $backend.conservativeWinrate) { Text("保守胜率估计").font(FSFont.ui(13)).foregroundStyle(FS.textDim) }
+                        .toggleStyle(.switch).tint(FS.accentDeep)
+                }
+                HStack { Spacer(); Text(backend.sourceLabel).font(FSFont.ui(11)).foregroundStyle(FS.textDim) }
+            }.zIndex(100)
+
+            ScrollView {
+                VStack(spacing: 6) {
+                    HStack(spacing: 0) {
+                        Button { sortAscending.toggle() } label: {
+                            HStack(spacing:3) { Text("职业"); Text("↕").font(.system(size:9)) }
+                        }.buttonStyle(.plain).frame(width: 95, alignment: .leading)
+                        Text("套牌类型").frame(maxWidth: .infinity, alignment: .leading)
+                        Button { sortAscending.toggle() } label: {
+                            HStack(spacing:3) { Text("胜率"); Text("↕").font(.system(size:9)) }
+                        }.buttonStyle(.plain).frame(width: 130, alignment: .trailing)
+                        Text("对局").frame(width: 110, alignment: .trailing)
+                        Text("核心卡").frame(width: 380, alignment: .leading)
+                    }.font(FSFont.ui(14, weight: .medium)).foregroundStyle(FS.textDim).padding(.horizontal, 16).frame(height: 34)
+
+                    ForEach(aggregates) { a in
+                        HStack(spacing: 0) {
+                            classView(a.heroClass, size: 45).frame(width: 95, alignment: .leading)
+                            Text(a.id).font(FSFont.ui(15)).foregroundStyle(FS.textBright).frame(maxWidth: .infinity, alignment: .leading)
+                            Text(String(format: "%.1f%%", a.winrate)).font(FSFont.ui(14, weight: .semibold)).monospacedDigit().foregroundStyle(FS.accent).frame(width: 130, alignment: .trailing)
+                            Text("\(a.games)").font(FSFont.ui(14)).monospacedDigit().foregroundStyle(FS.text).frame(width: 110, alignment: .trailing)
+                            HStack(spacing: -8) {
+                                ForEach(Array(a.cards.prefix(10))) { card in
+                                    CardArtView(cardID: artID(card), height: 32).frame(width: 32, height: 32)
+                                        .clipShape(Circle()).overlay(Circle().stroke(FS.win.opacity(0.8), lineWidth: 1))
+                                }
+                            }.frame(width: 380, alignment: .leading)
+                        }.padding(.horizontal, 16).frame(height: 78)
+                        .background(FS.surface.opacity(0.36), in: RoundedRectangle(cornerRadius: 3))
+                        .overlay(RoundedRectangle(cornerRadius: 3).stroke(FS.line.opacity(0.45), lineWidth: 1))
+                    }
+                    if aggregates.isEmpty { Text("没有符合过滤条件的环境套牌类型。").foregroundStyle(FS.textDim).padding(.top, 60) }
+                }
+            }
         }
-        .padding(.horizontal, 30).padding(.top, 20)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .padding(.horizontal, 24).padding(.top, 2)
+        .task { await backend.loadIfNeeded() }
     }
 }
 

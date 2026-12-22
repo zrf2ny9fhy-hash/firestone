@@ -271,7 +271,7 @@ struct FirestoneUIPrototypeApp: App {
                 }
         }
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 1280, height: 860)
+        .defaultSize(width: 1512, height: 942)
         .commands {
             CommandMenu("Live Tracker") {
                 Toggle("Constructed & Arena overlays", isOn: $live.enabled)

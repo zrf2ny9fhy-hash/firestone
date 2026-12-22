@@ -99,3 +99,9 @@
 - 抽成共享 `applyMyDeckFilters()`，视图 + CLI `--constructed-ux-check` 同一实现。
 - `--constructed-ux-check` 实测（总 4 套牌）：潜行者→1、德鲁伊→1、死亡骑士→1；按最近使用首项 古神之血；按胜率首项 自定义 德鲁伊2 (33.3%/3)；按对局数首项 自定义 恶魔猎手 (27)；有回放→3，无回放→1。
 - 构造函数 backend 数据/过滤仍来自 ConstructedBackend+my_decks.json/constructed_meta_cache，无新网络依赖。
+
+## v0.4.7 — 环境套牌类型 P56–61 主体 + 全屏最大化
+- 重做 ConstructedMetaArchetypesLockedView（原为 Premium 锁屏）为 PDF 样式：all meta filters（同 meta 两行）、职业 icon、套牌类型、胜率、对局、核心卡（10 圆片 by id 后缀）。
+- 数据来自 ConstructedMetaBackend.filteredRows 按 archetype 聚合（sum games / weighted winrate / first row cards）。可排序胜率/职业（↕）。
+- 全屏修复：WindowGroup defaultSize 1512×942 + ShellView.onAppear 延迟 0.6s 设 NSWindow frame = screen.visibleFrame 并 minSize(1200,760)。实测窗口从 1280×860 → 1512×891（图二式完整画面）；--section constructed 时还是 meta-decks。图一裁切问题解决。
+- 仍然：stats/ranking/deckbuilder 未重做；docs/91 remains 0/69 pixel-identical.
