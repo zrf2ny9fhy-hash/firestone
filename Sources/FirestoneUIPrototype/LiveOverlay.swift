@@ -1242,15 +1242,24 @@ struct LiveWidget: View {
         } else if match.phase == .mulligan {
             VStack(spacing:4) {
                 let samples = model.rates.values.map(\.games).max() ?? 0
-                Text(slot == 1 ? "Deck mulligan overview" : "Starting Hand · Personal history" + (samples > 0 ? " · \(samples) 局" : ""))
-                    .foregroundStyle(FS.accent)
-                    .frame(maxWidth:.infinity).contentShape(Rectangle()).gesture(drag)
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(alignment: .top) {
+                        Text(slot == 1 ? "Mulligan \(model.selected?.name ?? "")" : "Starting Hand")
+                            .font(FSFont.ui(14, weight: .bold)).foregroundStyle(FS.textBright)
+                        Spacer(minLength: 0)
+                        Text("ⓘ").foregroundStyle(FS.textDim)
+                    }
+                    Text(slot == 1 ? "vs All classes · Last patch · Coin and Play" : "Personal history")
+                        .font(FSFont.ui(9)).foregroundStyle(FS.textDim)
+                    if samples > 0 { Text("\(samples) games").font(FSFont.ui(9)).foregroundStyle(FS.textDim) }
+                }
+                    .frame(maxWidth:.infinity, alignment:.leading).contentShape(Rectangle()).gesture(drag)
                 // Match the data columns (left 54, flexible card, right 49; spacing 8) so the
                 // Kept% header sits over the percentages and Impact over the impact values,
                 // instead of all three headers being packed into equal thirds.
                 HStack(spacing: 8) {
                     ForEach(0..<3,id:\.self) { i in
-                        Button(["Kept%","Cost","Impact"][i] + (sort == i ? (ascending ? " ↑" : " ↓") : "")) {
+                        Button(["Kept%","Card","Impact"][i] + (sort == i ? (ascending ? " ↑" : " ↓") : "")) {
                             ascending = sort == i ? !ascending : i == 1
                             sort = i
                         }

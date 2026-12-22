@@ -31,3 +31,12 @@
 5. BGOddsView 精确文案与 4.0(4-4) 字段
 6. Session Recap 可拖动/位置
 
+
+## v0.3.72 — 第二轮对齐
+- **Hero selection 大窗** `BGHeroSelectionWindow`（turn 0 + offers，默认开；`bgHeroSelectWindow=false` 回到旧 Top4 标签）：tabs、Rating/Tribes filter、4 个 hero 大卡（名次分布柱、Average position、Pick rate、Matches、Strategies）、右侧全英雄 tier list。
+- **BG hero stats**：生成 `~/Library/Application Support/FirestoneUIPrototype/battlegrounds.json`（Firestone hero-stats mmr-50 last-patch，117 heroes）：average/distribution/pickRate/tribeStats；`BGImport.Stat` 新增 pickRate/totalOffered/totalPicked 可选字段。
+- **APM 面板** `BGAPMView`：BGPower 跟踪 `NUM_CARDS_PLAYED_THIS_TURN` 的日志时间戳，4s 窗口算 PEAK APM、回合开始算 AVERAGE APM；BGHeadsUp 左上显示 ACTIONS THIS TURN / PEAK APM / AVERAGE APM（只 recruits）。
+- **BGOddsView 精确格式**：`4.0 (4-4)` 由 BGForecast 的 dealt/taken min/max + wins/losses 算；第二行 lethal %（kills/deaths ÷ simulations）。
+- **Session Recap 可拖动**：NSPanel.isMovableByWindowBackground；保留拖动后的 frame，不再弹回左上。
+- **Mulligan guide 大面板**：constructed mulligan 的 slot1 标题改 `Mulligan <deck name>` + `vs All classes · Last patch · Coin and Play` + games；列标题 Kept% / Card / Impact；strategy tips 读 `bgs-hero-strategies.json`（Firestone: static.zerotoheroes...）显示在 hero 卡。
+- **仍 gap**：hero-specific Recommended curves 数据在 OSS 里没有（只有 16 条通用曲线，tips 无曲线引用）；目前 hero 卡只保留 Recommended curves 文本链接，未造假数据。

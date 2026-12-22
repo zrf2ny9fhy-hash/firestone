@@ -29,6 +29,9 @@ struct BGPower {
   private var heroes = [Int: Int]()
   private var focus = 0, gameID = 0, playerID = 0, dummy = 0, attacker = 0
   private var started: Date?
+  private var actionSamples: [(Date, Int)] = []
+  private var turnStartedAt: Date?
+  private var peakApm = 0.0
   private var key = ""
   private var data = BGFrame(game: BGGame(id: "", start: .distantPast, mode: ""))
   private var active = false
@@ -146,9 +149,33 @@ struct BGPower {
     objects[id] = obj
     if id == playerID && tag == "PLAYER_ID" { data.game.me = n }
     guard active else { return }
+    if id == playerID && tag == "NUM_CARDS_PLAYED_THIS_TURN" && n != data.actions {
+      let now = bgLineDate(line)
+      if turnStartedAt == nil || now < turnStartedAt! { turnStartedAt = now }
+      actionSamples.append((now, n))
+      let cutoff = now.addingTimeInterval(-4)
+      actionSamples.removeAll { $0.0 < cutoff }
+      if let oldest = actionSamples.first, now.timeIntervalSince(oldest.0) > 0.25 {
+        let apm = Double(n - oldest.1) / now.timeIntervalSince(oldest.0) * 60
+        peakApm = max(peakApm, apm)
+      }
+      data.actions = max(0, n)
+      data.peakApm = peakApm
+      if let started = turnStartedAt {
+        data.avgApm = 60 * Double(max(0, n)) / max(1, now.timeIntervalSince(started))
+      }
+    }
     if id == gameID {
       switch tag {
-      case "TURN": data.turn = (n + 1) / 2
+      case "TURN":
+        let oldTurn = data.turn
+        data.turn = (n + 1) / 2
+        if data.turn != oldTurn {
+          turnStartedAt = bgLineDate(line)
+          actionSamples = []
+          peakApm = 0
+          data.actions = 0; data.peakApm = 0; data.avgApm = 0
+        }
       case "BACON_COMBAT_DAMAGE_CAP": data.cap = n
       case "BACON_COMBAT_DAMAGE_CAP_ENABLED": if n == 0 { data.cap = 0 }
       case "BACON_IN_COMBAT_PHASE":
@@ -219,6 +246,12 @@ struct BGPower {
       finish(line)
     }
   }
+  private func bgLineDate(_ line: String) -> Date {
+    var m = LiveMatch()
+    m.sessionDate = started
+    return m.logDate(line)
+  }
+
   private mutating func finish(_ line: String) {
     closeCombat()
     let place = players().first { $0.id == data.game.me }?.rank ?? 0

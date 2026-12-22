@@ -135,6 +135,9 @@ struct BGImport: Codable {
     var achievements: [String]?
     var rating: Int?
     var cards: [String]?
+    var pickRate: Double?
+    var totalOffered: Int?
+    var totalPicked: Int?
   }
   var heroes: [Stat]?, cards: [Stat]?, quests: [Stat]?, rewards: [Stat]?, comps: [Stat]?,
     leaderboard: [Stat]?

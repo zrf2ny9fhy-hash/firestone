@@ -81,11 +81,15 @@ struct BGFrame: Equatable {
   var combat = false
   var board = [BGUnit](), shop = [BGUnit]()
   var counters = [String: Int]()
+  var actions = 0
+  var peakApm = 0.0
+  var avgApm = 0.0
 }
 
 // Basic combat model. No card-script effects are inferred from card text.
 struct BGForecast: Equatable {
   var wins = 0, losses = 0, ties = 0, dealt = 0, taken = 0, kills = 0, deaths = 0
+  var dealtMin = Int.max, dealtMax = 0, takenMin = Int.max, takenMax = 0
   var engine = "Basic estimate"
   var example = [String]()
   var count: Int { wins + losses + ties }
@@ -125,10 +129,14 @@ struct BGForecast: Equatable {
       if win {
         output.wins += 1
         output.dealt += hit
+        output.dealtMin = min(output.dealtMin, hit)
+        output.dealtMax = max(output.dealtMax, hit)
         if let them, hit >= them.health { output.kills += 1 }
       } else {
         output.losses += 1
         output.taken += hit
+        output.takenMin = min(output.takenMin, hit)
+        output.takenMax = max(output.takenMax, hit)
         if let us, hit >= us.health { output.deaths += 1 }
       }
     }

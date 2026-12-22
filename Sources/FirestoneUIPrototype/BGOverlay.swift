@@ -158,6 +158,149 @@ struct BGTimeline: View {
   }
 }
 
+
+struct BGAPMView: View {
+  var actions: Int
+  var peak: Double
+  var avg: Double
+  var body: some View {
+    VStack(spacing: 2) {
+      HStack { Text("ACTIONS THIS TURN").foregroundStyle(FS.accent); Spacer(); Text(String(actions)) }
+      HStack { Text("PEAK APM").foregroundStyle(FS.accent); Spacer(); Text(String(format: "%.1f", peak)) }
+      HStack { Text("AVERAGE APM").foregroundStyle(FS.accent); Spacer(); Text(String(format: "%.1f", avg)) }
+    }
+    .font(FSFont.ui(9, weight: .semibold)).monospacedDigit().foregroundStyle(FS.textBright)
+    .padding(.horizontal, 8).padding(.vertical, 6)
+    .frame(width: 180)
+    .background(LinearGradient(colors: [FS.accentDeep.opacity(0.92), FS.surface.opacity(0.92)], startPoint: .top, endPoint: .bottom), in: RoundedRectangle(cornerRadius: 3))
+    .overlay(RoundedRectangle(cornerRadius: 3).stroke(FS.accent.opacity(0.3), lineWidth: 1))
+  }
+}
+
+struct BGHeroSelectionWindow: View {
+  @ObservedObject var store: BGStore
+  @EnvironmentObject var lib: ReferenceLibraryBackend
+  var game: BGGame
+  @State private var ratingOnly = false
+  @State private var tribesOnly = false
+  @ObservedObject private var strategyStore = BGStrategyStore.shared
+
+  private var stats: [BGImport.Stat] { store.external.heroes ?? [] }
+  private func stat(_ id: String) -> BGImport.Stat? { stats.first { $0.id == id } }
+  private var totalGames: Int { stats.reduce(0) { $0 + ($1.games ?? 0) } }
+  private func localPlaces(_ id: String) -> [Int] {
+    store.complete.filter { $0.hero == id }.compactMap(\.placement)
+  }
+  private func distribution(_ id: String) -> [Double] {
+    if let d = stat(id)?.distribution, d.count == 8 { return d }
+    let places = localPlaces(id)
+    if places.isEmpty { return [Double](repeating: 0, count: 8) }
+    return (1...8).map { rank in 100.0 * Double(places.filter { $0 == rank }.count) / Double(places.count) }
+  }
+
+  var body: some View {
+    VStack(spacing: 0) {
+      HStack(spacing: 12) {
+        Text("Firestone").font(FSFont.ui(13, weight: .bold)).foregroundStyle(FS.accent)
+        ForEach(["Hero selection", "Opponent", "Live stats", "Battles"], id: \.self) { label in
+          Text(label).font(FSFont.ui(11, weight: label == "Hero selection" ? .semibold : .regular))
+            .foregroundStyle(label == "Hero selection" ? FS.textBright : FS.tabInactive)
+        }
+        Spacer()
+        Text("Show/Hide  Alt + B").font(FSFont.ui(9)).foregroundStyle(FS.textDim)
+        Image(systemName: "gearshape").font(.system(size: 11)).foregroundStyle(FS.tabInactive)
+      }.padding(.horizontal, 12).frame(height: 27).background(FS.rail.opacity(0.85))
+      Divider().opacity(0.4)
+      HStack(spacing: 10) {
+        Text("Hero selection").font(FSFont.ui(14, weight: .semibold))
+        Spacer()
+        filterChip("Rating filter", ratingOnly) { ratingOnly.toggle() }
+        filterChip("Tribes filter", tribesOnly) { tribesOnly.toggle() }
+        Text("Heroes tier list (\(totalGames) matches)").font(FSFont.ui(9)).foregroundStyle(FS.textDim)
+      }.padding(.horizontal, 12).padding(.top, 5).padding(.bottom, 2)
+      GeometryReader { geo in
+        HStack(alignment: .top, spacing: 8) {
+          HStack(alignment: .top, spacing: 5) {
+            ForEach(game.offers, id: \.self) { id in
+              heroCard(id).frame(maxWidth: .infinity, alignment: .top)
+            }
+          }.frame(maxWidth: .infinity)
+          Divider().opacity(0.35)
+          ScrollView(.vertical, showsIndicators: false) { tierList }
+            .frame(width: min(270, geo.size.width * 0.24))
+        }.padding(.horizontal, 8).padding(.bottom, 6)
+      }
+    }
+    .background(LinearGradient(colors: [FS.rail.opacity(0.98), FS.surface.opacity(0.98), FS.background.opacity(0.98)], startPoint: .top, endPoint: .bottom))
+    .overlay(RoundedRectangle(cornerRadius: 8).stroke(FS.accent.opacity(0.40), lineWidth: 1))
+    .clipShape(RoundedRectangle(cornerRadius: 8))
+    .font(FSFont.ui(11)).foregroundStyle(FS.textBright)
+  }
+
+  private func filterChip(_ label: String, _ on: Bool, _ action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+      HStack(spacing: 3) {
+        Text(on ? "◉" : "○").foregroundStyle(on ? FS.accent : FS.textDim)
+        Text(label)
+      }.font(FSFont.ui(10)).foregroundStyle(FS.text)
+    }.buttonStyle(.plain)
+  }
+
+  private func heroCard(_ id: String) -> some View {
+    let s = stat(id)
+    let places = localPlaces(id)
+    let avg = s?.average ?? bgAvg(places)
+    let dist = distribution(id)
+    let peak = max(dist.max() ?? 1, 1)
+    let pick = s?.pickRate
+    let games = s?.games ?? places.count
+    let achievements = s?.achievements ?? []
+    let strategy = strategyStore.tips[id] ?? refPlainText(s?.strategy).trimmingCharacters(in: .whitespacesAndNewlines)
+    return VStack(spacing: 3) {
+      Text(lib.bgName(id)).font(FSFont.ui(12, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7)
+      BGPortrait(hero: id, width: 74, hp: 30).frame(height: 86)
+      Text("Finishes").font(FSFont.ui(9)).foregroundStyle(FS.textDim)
+      HStack(alignment: .bottom, spacing: 2) {
+        ForEach(0..<8, id: \.self) { i in
+          VStack(spacing: 1) {
+            RoundedRectangle(cornerRadius: 1).fill(FS.accent.opacity(0.9))
+              .frame(width: 15, height: max(2, CGFloat(dist[i]) / CGFloat(peak) * 44))
+            Text(String(i + 1)).font(FSFont.ui(7)).foregroundStyle(FS.tabInactive)
+          }
+        }
+      }
+      Text("Average position: \(avg.map { bgNum($0) } ?? "–")  ↓")
+      Text("Pick rate: \(pick.map { String(format: "%.1f%%", $0) } ?? "–")")
+      Text("Matches played \(games)")
+      if !achievements.isEmpty { Text(achievements.joined(separator: "  ")).font(FSFont.ui(9)).foregroundStyle(FS.accent) }
+      Spacer(minLength: 2)
+      Divider().opacity(0.3)
+      Text("Strategies").font(FSFont.ui(10, weight: .semibold))
+      Text(strategy.isEmpty ? "Click to see recommended strategies" : strategy)
+        .font(FSFont.ui(8)).lineLimit(4).foregroundStyle(FS.text.opacity(0.9))
+      Text("Recommended curves").font(FSFont.ui(9)).foregroundStyle(FS.accent)
+    }.padding(6)
+     .background(FS.surface.opacity(0.55), in: RoundedRectangle(cornerRadius: 6))
+     .overlay(RoundedRectangle(cornerRadius: 6).stroke(FS.accent.opacity(0.22), lineWidth: 1))
+  }
+
+  private var tierList: some View {
+    let rows = lib.heroes.map { ($0, stat($0.id)) }
+      .filter { $0.1?.average != nil }
+      .sorted { ($0.1?.average ?? 99) < ($1.1?.average ?? 99) }
+    let cols = Array(repeating: GridItem(.flexible(), spacing: 3), count: 3)
+    return LazyVGrid(columns: cols, spacing: 3) {
+      ForEach(rows, id: \.0.id) { row in
+        VStack(spacing: 1) {
+          Text(lib.bgName(row.0.id)).font(FSFont.ui(8, weight: .medium)).lineLimit(1).minimumScaleFactor(0.6)
+          Text(String(format: "%.2f", row.1?.average ?? 0)).font(FSFont.ui(7)).foregroundStyle(FS.textDim)
+        }.frame(maxWidth: .infinity).padding(.vertical, 3).padding(.horizontal, 1)
+         .background(FS.surface.opacity(0.4), in: RoundedRectangle(cornerRadius: 3))
+      }
+    }
+  }
+}
+
 struct BGHeadsUp: View {
   @ObservedObject var store: BGStore
   @EnvironmentObject var lib: ReferenceLibraryBackend
@@ -167,6 +310,7 @@ struct BGHeadsUp: View {
   var turnStarted: Date? = nil
   @AppStorage("bgShowRatings") var ratings = true
   @AppStorage("bgShowTribes") var races = true
+  @AppStorage("bgHeroSelectWindow") var heroSelectWindow = true
   var body: some View {
     GeometryReader { geo in
       let w = geo.size.width
@@ -187,12 +331,21 @@ struct BGHeadsUp: View {
             .position(
               x: cx + (CGFloat(idx) - CGFloat(game.offers.count - 1) / 2) * h * 0.322, y: h * 0.77)
         }
+        if heroSelectWindow {
+          BGHeroSelectionWindow(store: store, game: game)
+            .frame(width: min(w - 20, h * 1.5), height: h * 0.84)
+            .position(x: cx, y: h * 0.47)
+        }
       } else {
         if showOdds && store.odds.count > 0 {
           BGOddsView(odds: store.odds).position(x: cx, y: h * 0.048)
         }
         if !game.rounds.isEmpty {
           BGTimeline(game: game).position(x: h * 0.155, y: h * 0.64)
+        }
+        if frame.turn > 0 && !frame.combat {
+          BGAPMView(actions: frame.actions, peak: frame.peakApm, avg: frame.avgApm)
+            .position(x: h * 0.20, y: h * 0.135)
         }
         if !frame.combat && frame.turn > 0, let turnStarted {
           TimelineView(.periodic(from: .now, by: 1)) { ctx in
@@ -284,6 +437,7 @@ struct BGHeadsUp: View {
         contentRect: rect, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
         defer: false)
     if windows[id] == nil {
+      if id == 1 { p.isMovableByWindowBackground = true }
       p.isOpaque = false
       p.backgroundColor = .clear
       p.level = .floating
@@ -323,11 +477,14 @@ struct BGHeadsUp: View {
     }
     let width = min(178, max(128, (area.width - h * 1.33) / 2 - 8))
     if !closed && enabled("bgShowRecap") {
+      let defaultRecap = CGRect(
+        x: area.minX + 5, y: area.maxY - min(h - 10, 500) - 5, width: width,
+        height: min(h - 10, 500))
+      // Keep the user's dragged position instead of snapping back to the top-left.
+      let recapRect = windows[1]?.isVisible == true ? windows[1]!.frame : defaultRecap
       show(
         1,
-        CGRect(
-          x: area.minX + 5, y: area.maxY - min(h - 10, 500) - 5, width: width,
-          height: min(h - 10, 500)), locked,
+        recapRect, locked,
         BGRecap(
           store: store,
           close: { [weak self] in

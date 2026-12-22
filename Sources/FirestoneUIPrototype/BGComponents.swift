@@ -125,15 +125,17 @@ struct BGOddsView: View {
       value("Tie", odds.percent(odds.ties), FS.textBright)
       value("Loss", odds.percent(odds.losses), FS.loss)
       Divider()
-      VStack {
-        Text("⚔ " + (odds.wins > 0 ? bgNum(Double(odds.dealt) / Double(odds.wins), 1) : "–"))
-          .foregroundStyle(FS.win)
-        Text("⚔ " + (odds.losses > 0 ? bgNum(Double(odds.taken) / Double(odds.losses), 1) : "–"))
-          .foregroundStyle(FS.loss)
-      }
-      VStack {
-        Text("☠ " + odds.percent(odds.kills)).foregroundStyle(FS.win)
-        Text("☠ " + odds.percent(odds.deaths)).foregroundStyle(FS.loss)
+      VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: 10) {
+          Text("⚔ " + range(odds.dealt, odds.dealtMin, odds.dealtMax, odds.wins))
+            .foregroundStyle(FS.win)
+          Text("☠ " + lethal(odds.kills, odds.count)).foregroundStyle(FS.win)
+        }
+        HStack(spacing: 10) {
+          Text("⚔ " + range(odds.taken, odds.takenMin, odds.takenMax, odds.losses))
+            .foregroundStyle(FS.loss)
+          Text("☠ " + lethal(odds.deaths, odds.count)).foregroundStyle(FS.loss)
+        }
       }
     }.font(FSFont.ui(11, weight: .medium)).monospacedDigit().fixedSize().help(
       odds.engine + " · " + String(odds.count)
@@ -147,6 +149,13 @@ struct BGOddsView: View {
       Text(label).foregroundStyle(FS.text)
       Text(text).foregroundStyle(color)
     }
+  }
+  func range(_ total: Int, _ lo: Int, _ hi: Int, _ count: Int) -> String {
+    guard count > 0, hi > 0, lo != Int.max else { return "–" }
+    return String(format: "%.1f (%d-%d)", Double(total) / Double(count), lo, hi)
+  }
+  func lethal(_ n: Int, _ count: Int) -> String {
+    count > 0 && n > 0 ? String(format: "%.1f%%", 100 * Double(n) / Double(count)) : "–"
   }
 }
 struct BGRecap: View {
