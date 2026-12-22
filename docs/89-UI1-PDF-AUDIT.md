@@ -174,3 +174,10 @@
 ## v0.6.5 — 详情大卡顶部被 ScrollView 裁剪
 - cua 实测 0.6.4：详情 fixedSize 已是 264×400、在行右并居中；但第一行详情上半被 ScrollView 顶裁（只从名字开始）。
 - 修：发现 FSPageScroll `.allowScrollOverflow()`（macOS14+ scrollClipDisabled，低版本原样）→ 允许详情溢出滚动区/原边框。行 zIndex 100 保留。
+
+## v0.6.6 — 详情改全局 overlay（不裁切）+ hover 恢复 + 点击 forceHover
+- 0.6.5 scrollClipDisabled 未解决：详情仍被 ScrollView 顶部裁。
+- 方案：discoverList 用 `.coordinateSpace("discoverRoot")` + 每行 GeometryReader Preference(`DiscoverRowFramesKey`) 记录 row rect；详情放**外层 VStack 的 overlay(alignment:.topLeading)**，GeometryReader 里用 `.position(x: 8+210+24+132, y: clamp(rect.midY, 202, H-202))` 固定 264×400 → 永远完整显示（会在顶部时向上覆盖 chips 区，不裁）。
+- hover: onHoverChange sets hoveredCard（进入=显示，移走=nil）；click pins pinnedCard（同一行再点取消）；active = pinned ?? hovered。
+- `FirestoneDeckCardRow(... forceHover: active)` → 点击（pin）和 hover 一样的凸显（金色描边/放大/光晕）。
+- 点击空白：列表背景 .onTapGesture → pinnedCard=nil, hoveredCard=nil。

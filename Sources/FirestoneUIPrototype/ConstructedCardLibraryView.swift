@@ -70,6 +70,7 @@ struct ConstructedCardLibraryView: View {
     @State private var selectedCard: RefCard?
     @State private var hoveredCard: RefCard?
     @State private var pinnedCard: RefCard?
+    @State private var discoverRowRects: [String: CGRect] = [:]
 
     private let classChips = ["所有职业", "Deathknight", "Demonhunter", "Druid", "Hunter", "Mage", "Neutral", "Paladin", "Priest", "Rogue", "Shaman", "Warlock", "Warrior"]
 
@@ -236,8 +237,21 @@ struct ConstructedCardLibraryView: View {
                     if filteredCards.isEmpty { Text("没有符合条件的卡牌。").foregroundStyle(FS.textDim).padding(.top, 40) }
                 }
             }
-            .allowScrollOverflow()
             .background(Color.black.opacity(0.0001).contentShape(Rectangle()).onTapGesture { pinnedCard = nil; hoveredCard = nil })
+        }
+        .coordinateSpace(name: "discoverRoot")
+        .onPreferenceChange(DiscoverRowFramesKey.self) { discoverRowRects = $0 }
+        .overlay(alignment: .topLeading) {
+            GeometryReader { geo in
+                if let active = pinnedCard ?? hoveredCard, let rect = discoverRowRects[active.id] {
+                    let detailH: CGFloat = 400
+                    let mid = min(max(rect.midY, detailH / 2 + 2), max(detailH / 2 + 2, geo.size.height - detailH / 2 - 2))
+                    TrackerCardDetailOverlay(name: active.name, cardID: active.id, tokenIDs: [])
+                        .fixedSize()
+                        .position(x: 8 + 210 + 24 + 132, y: mid)
+                        .allowsHitTesting(false)
+                }
+            }.allowsHitTesting(false)
         }
     }
 
@@ -250,16 +264,8 @@ struct ConstructedCardLibraryView: View {
                                  onHoverChange: { inside in
                                      if inside { hoveredCard = card }
                                      else if hoveredCard?.id == card.id { hoveredCard = nil }
-                                 })
+                                 }, forceHover: active)
                 .frame(width: 210)
-                .overlay(alignment: .leading) {
-                    if active {
-                        TrackerCardDetailOverlay(name: card.name, cardID: card.id, tokenIDs: [])
-                            .fixedSize()
-                            .offset(x: 210 + 24)
-                            .allowsHitTesting(false)
-                    }
-                }
             Spacer(minLength: 6)
             Text(usage.usage(for: card.id).formatted())
                 .font(FSFont.ui(13)).monospacedDigit().foregroundStyle(FS.text)
@@ -269,6 +275,10 @@ struct ConstructedCardLibraryView: View {
         .padding(.vertical, 4)
         .frame(height: 38)
         .contentShape(Rectangle())
+        .background(GeometryReader { proxy in
+            Color.clear.preference(key: DiscoverRowFramesKey.self,
+                                   value: [card.id: proxy.frame(in: .named("discoverRoot"))])
+        })
     }
 
     private func localArt(_ cardID: String, height: CGFloat) -> some View {
@@ -363,5 +373,13 @@ struct DiscoverArtStrip: View {
 private extension View {
     @ViewBuilder func allowScrollOverflow() -> some View {
         if #available(macOS 14.0, *) { scrollClipDisabled() } else { self }
+    }
+}
+
+
+private struct DiscoverRowFramesKey: PreferenceKey {
+    static var defaultValue: [String: CGRect] = [:]
+    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
+        value.merge(nextValue()) { _, new in new }
     }
 }
