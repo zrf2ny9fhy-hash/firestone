@@ -4,11 +4,14 @@ struct ShellView: View {
     @EnvironmentObject private var store: PrototypeStore
 
     var body: some View {
-        if store.section == .general {
-            SettingsCenterView()
-        } else {
-            content
+        Group {
+            if store.section == .general {
+                SettingsCenterView()
+            } else {
+                content
+            }
         }
+        .onAppear { maximizeWindowOnLaunch() }
     }
 
     private var content: some View {
@@ -38,7 +41,6 @@ struct ShellView: View {
         }
         .animation(.easeOut(duration: 0.18), value: store.toast)
         .font(FSFont.ui(13))
-        .onAppear { maximizeWindowOnLaunch() }
     }
 
     private func maximizeWindowOnLaunch() {
@@ -47,11 +49,11 @@ struct ShellView: View {
             w.minSize = NSSize(width: 1200, height: 760)
             if let screen = w.screen ?? NSScreen.main {
                 let target = screen.visibleFrame
-                print("MAXWIN before", w.frame, "target", target)
                 if abs(w.frame.width - target.width) > 1 || abs(w.frame.height - target.height) > 1 {
                     w.setFrame(target, display: true)
                 }
             }
+            WindowSizeGuard.shared.install(for: w)
         }
     }
 
@@ -645,5 +647,32 @@ private struct SettingsMockView: View {
             }
             .padding(24)
         }
+    }
+}
+
+
+/// Keeps the main window at the full-layout size so a down-sized ("小化") window
+/// always matches the fullscreen layout. Any resize below 1200×760 snaps back to
+/// the screen's visible frame.
+@MainActor
+final class WindowSizeGuard {
+    static let shared = WindowSizeGuard()
+    private var tokens: [NSObjectProtocol] = []
+    private var guarded: ObjectIdentifier?
+
+    func install(for window: NSWindow) {
+        let oid = ObjectIdentifier(window)
+        if guarded == oid { return }
+        guarded = oid
+        window.minSize = NSSize(width: 1200, height: 760)
+        window.contentMinSize = NSSize(width: 1200, height: 760)
+        let t = NotificationCenter.default.addObserver(forName: NSWindow.didResizeNotification, object: window, queue: .main) { [weak window] _ in
+            guard let w = window else { return }
+            if w.frame.width < 1200 || w.frame.height < 760 {
+                let target = (w.screen ?? NSScreen.main)?.visibleFrame ?? w.frame
+                w.setFrame(target, display: true)
+            }
+        }
+        tokens.append(t)
     }
 }

@@ -111,3 +111,9 @@
 - Stats 页按 P63：filter 第一行 所有地区/所有模式/所有时段的数据/所有分段 + 眼睛/剑 toggle；第二行所有套牌；3 列数字卡（对战场数/游戏时长/胜局回合数/败局回合数/胜率/先手胜率/后手胜率）+ 己方职业明细/对手职业明细标题。
 - FSFilterMenu：引入 FSFilterMenuCoordinator（共享 openMenuID）——**任一菜单打开时其余自动关闭**（截图里看似半透明其实是4个菜单同时打开互相穿透）；menuBackground 仍为不透明 #1e0116 + clipShape；选择后/onDisappear/Esc 自动关闭。
 - 仍未：天梯排名/构筑套牌本体未重做。
+
+## v0.4.9 — 小窗=全屏一致（WindowSizeGuard）+ 下拉互斥 CUA 实测
+- 用户截图复现：窗口被 resize 回 980×891 → filter 文本截断「所…/过去3…」。0.4.7 minSize 只在 launch 时设，拖拽/空状态回归可绕过。
+- 新增 WindowSizeGuard（ShellView.swift）：监听 NSWindow.didResizeNotification，若 width<1200 或 height<760 就 setFrame(screen.visibleFrame) 回满屏可见区；同时 contentMinSize=1200×760。
+- cua 实测 0.4.8：Constructed 卡牌 tab，invoke Standard → Wild/Arena 选项出现；再 invoke All classes → 树里 Wild 计数 1→0，职业选项出现 → FSFilterMenuCoordinator 互斥生效。Escape 在后台窗口不触发 onExitCommand（需前端焦点），toggle 同一按钮可关闭。
+- 未做：卡牌 tab 的筛选仍英文（Standard/All classes...），排名/构筑本体。
