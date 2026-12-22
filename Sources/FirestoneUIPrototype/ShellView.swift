@@ -282,6 +282,11 @@ private struct TopTabs: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 24)
+        .padding(.top, 22)
+        .padding(.bottom, 10)
+        .overlay(alignment: .topTrailing) {
             HStack(spacing: 7) {
                 Text("显示/隐藏: Alt+C")
                     .font(FSFont.ui(13)).foregroundStyle(FS.tabInactive)
@@ -307,10 +312,9 @@ private struct TopTabs: View {
                     Image(systemName: "globe").font(.system(size: 19)).foregroundStyle(FS.text).frame(width: 28, height: 30)
                 }.buttonStyle(.plain).help("官网").accessibilityLabel("Website")
             }
+            .padding(.top, 2)
+            .padding(.trailing, 24)
         }
-        .padding(.horizontal, 24)
-        .padding(.top, 22)
-        .padding(.bottom, 10)
     }
 }
 

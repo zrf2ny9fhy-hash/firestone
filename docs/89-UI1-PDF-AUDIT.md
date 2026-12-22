@@ -181,3 +181,7 @@
 - hover: onHoverChange sets hoveredCard（进入=显示，移走=nil）；click pins pinnedCard（同一行再点取消）；active = pinned ?? hovered。
 - `FirestoneDeckCardRow(... forceHover: active)` → 点击（pin）和 hover 一样的凸显（金色描边/放大/光晕）。
 - 点击空白：列表背景 .onTapGesture → pinnedCard=nil, hoveredCard=nil。
+
+## v0.6.7 — toolbar 移到客户端右上贴顶
+- TopTabs 的 Alt+C/share/bug/gear/?/Discord/globe HStack 从 tabs 同行移出，改挂 TopTabs 的 `.overlay(alignment: .topTrailing)`，+padding top 2 / trailing 24 → 窗口右上贴顶（在 tabs 行上方），tabs 不变。
+- 截图确认 /tmp/firestone-topright.png。
