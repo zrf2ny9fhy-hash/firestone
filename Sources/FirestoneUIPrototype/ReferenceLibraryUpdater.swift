@@ -19,6 +19,118 @@ enum ReferenceLibraryCache {
     static var libraryURL: URL { directoryURL.appendingPathComponent("reference_library.json") }
 }
 
+/// Latest Chinese card data from Blizzard China's official card browser API
+/// (webapi.blizzard.cn/hs-cards-api-server). The API card `id` is the card's
+/// dbfId, so it can be joined to reference-data (which supplies card ids, sets,
+/// mechanics, etc). Names/texts are taken from here, not from cards_enUS.
+enum OfficialChineseCardSource {
+    struct Entry: Sendable { let name: String; let text: String }
+    struct Result: Sendable {
+        var cards: [Int: Entry] = [:]
+        /// Normalized English set name (letters/numbers only) -> Chinese set name.
+        var setNames: [String: String] = [:]
+    }
+
+    private static let base = "https://webapi.blizzard.cn/hs-cards-api-server/api/web/cards/"
+    private static let session: URLSession = {
+        let c = URLSessionConfiguration.ephemeral
+        c.timeoutIntervalForRequest = 120
+        c.timeoutIntervalForResource = 300
+        c.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+        return URLSession(configuration: c)
+    }()
+
+    private static func request(_ endpoint: String, body: [String: Any]? = nil) async throws -> Any {
+        guard let url = URL(string: base + endpoint) else { throw ReferenceUpdateError.officialChinese("bad URL") }
+        var req = URLRequest(url: url)
+        req.setValue("https://hs.blizzard.cn", forHTTPHeaderField: "Origin")
+        req.setValue("https://hs.blizzard.cn/cards/", forHTTPHeaderField: "Referer")
+        if let body {
+            req.httpMethod = "POST"
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = try JSONSerialization.data(withJSONObject: body)
+        }
+        let (data, response) = try await session.data(for: req)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? -1
+        guard status == 200 else { throw ReferenceUpdateError.badResponse(url, status) }
+        return try JSONSerialization.jsonObject(with: data)
+    }
+
+    private static func page(_ endpoint: String, body: [String: Any]) async throws -> ([[String: Any]], Int) {
+        let obj = try await request(endpoint, body: body) as? [String: Any] ?? [:]
+        guard (obj["code"] as? Int) == 0,
+              let payload = obj["data"] as? [String: Any],
+              let list = payload["list"] as? [[String: Any]] else {
+            throw ReferenceUpdateError.officialChinese("unexpected response from " + endpoint)
+        }
+        return (list, payload["total"] as? Int ?? list.count)
+    }
+
+    private static func add(_ list: [[String: Any]], to out: inout [Int: Entry]) {
+        for item in list {
+            guard let id = item["id"] as? Int, let name = item["name"] as? String, !name.isEmpty else { continue }
+            out[id] = Entry(name: name, text: item["text"] as? String ?? "")
+        }
+    }
+
+    private static func constructedBody(page: Int, set: String) -> [String: Any] {
+        ["page": page, "page_size": 200, "class": "all", "mana_cost": [Int](), "sort": "manaCost:asc",
+         "set": set, "text_filter": "", "attack": -1, "faction": "", "health": -1, "keyword": "",
+         "minion_type": "", "rarity": "", "spell_school": "", "type": ""]
+    }
+
+    private static func tavernBody(page: Int) -> [String: Any] {
+        ["page": page, "page_size": 200, "bg_card_type": "", "bg_game_mode": "", "minion_type": "",
+         "tier": [Int](), "text_filter": "", "attack": -1, "health": -1, "sort": "tier:asc"]
+    }
+
+    /// Optional fallback for cards the official CN API does not list (older/current-pool
+    /// minions, hero powers): the zhCN client card data, keyed by dbfId.
+    static func zhCNFallback(_ data: Data) throws -> [Int: Entry] {
+        guard let arr = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return [:] }
+        var out = [Int: Entry]()
+        for item in arr {
+            guard let id = item["dbfId"] as? Int, let name = item["name"] as? String, !name.isEmpty else { continue }
+            out[id] = Entry(name: name, text: item["text"] as? String ?? "")
+        }
+        return out
+    }
+
+    static func load() async throws -> Result {
+        var out = Result()
+        for set in ["standard", "wild"] {
+            var pageNo = 1
+            while true {
+                let (list, total) = try await page("constructed", body: constructedBody(page: pageNo, set: set))
+                add(list, to: &out.cards)
+                if pageNo * 200 >= total || list.isEmpty { break }
+                pageNo += 1
+            }
+        }
+        do {
+            var pageNo = 1
+            while true {
+                let (list, total) = try await page("tavern", body: tavernBody(page: pageNo))
+                add(list, to: &out.cards)
+                if pageNo * 200 >= total || list.isEmpty { break }
+                pageNo += 1
+            }
+        } catch { throw error }
+        // Chinese set names (optional; failure keeps Firestone's English set names).
+        if let obj = try? await request("constructed/set") as? [String: Any],
+           let payload = obj["data"] as? [String: Any], let groups = payload["list"] as? [[String: Any]] {
+            for g in groups {
+                for s in (g["subcategories"] as? [[String: Any]] ?? []) {
+                    guard let name = s["name"] as? String, let en = s["name_en"] as? String else { continue }
+                    let key = en.lowercased().filter { $0.isLetter || $0.isNumber }
+                    if !key.isEmpty { out.setNames[key] = name }
+                }
+            }
+        }
+        return out
+    }
+}
+
 enum ReferencePoolBuildError: LocalizedError {
     case invalidSetData(String)
     case invalidCards(String)
@@ -150,7 +262,8 @@ enum ReferencePoolBuilder {
     }
 
     static func build(cardsData: Data, setsJS: String, version: String,
-                      existingSetNames: [String: String]) throws -> RefLibrary {
+                      existingSetNames: [String: String],
+                      chinese: OfficialChineseCardSource.Result = OfficialChineseCardSource.Result()) throws -> RefLibrary {
         let layout = try parseSetLayout(setsJS)
         let raw: [RawCard]
         do { raw = try JSONDecoder().decode([RawCard].self, from: cardsData) }
@@ -161,6 +274,10 @@ enum ReferencePoolBuilder {
 
         var setNames = existingSetNames
         for (id, name) in layout.names { setNames[id] = name }
+        for (id, name) in setNames {
+            let key = name.lowercased().filter { $0.isLetter || $0.isNumber }
+            if let zh = chinese.setNames[key] { setNames[id] = zh }
+        }
         let wild = Set(layout.wild)
         let standard = Set(layout.standard)
         let arena = Set(layout.arena)
@@ -171,9 +288,10 @@ enum ReferencePoolBuilder {
             guard c.collectible == true, let type = c.type, allowedTypes.contains(type) else { continue }
             let st = (c.set ?? "").lowercased()
             guard wild.contains(st), seenCards.insert(c.id).inserted else { continue }
+            let zh = c.dbfId.flatMap { chinese.cards[$0] }
             cards.append(RefCard(
-                id: c.id, name: c.name ?? c.id, set: st, setName: setNames[st] ?? c.set ?? st,
-                type: type, cost: c.cost, attack: c.attack, health: c.health, text: c.text,
+                id: c.id, name: zh?.name ?? c.name ?? c.id, nameEN: c.name, set: st, setName: setNames[st] ?? c.set ?? st,
+                type: type, cost: c.cost, attack: c.attack, health: c.health, text: zh?.text ?? c.text,
                 rarity: c.rarity, classes: c.classes, spellSchool: c.spellSchool, races: c.races,
                 mechanics: c.mechanics, runeCosts: c.additionalCosts,
                 isStandard: standard.contains(st), isWild: true, isArena: arena.contains(st)))
@@ -185,15 +303,18 @@ enum ReferencePoolBuilder {
                   c.battlegroundsHeroSkin != true else { continue }
             var hp: RefHeroPower? = nil
             if let hpDbf = c.tags?["HERO_POWER"], let power = byDbf[hpDbf] {
-                hp = RefHeroPower(name: power.name, text: power.text ?? "", cost: power.cost)
+                let zh = chinese.cards[hpDbf]
+                hp = RefHeroPower(name: zh?.name ?? power.name, text: zh?.text ?? power.text ?? "", cost: power.cost)
             }
-            heroes.append(RefHero(id: c.id, name: c.name ?? c.id, health: c.health ?? 30,
+            let zh = c.dbfId.flatMap { chinese.cards[$0] }
+            heroes.append(RefHero(id: c.id, name: zh?.name ?? c.name ?? c.id, health: c.health ?? 30,
                                   armor: c.armor ?? 0, classes: c.classes ?? ["NEUTRAL"], heroPower: hp))
         }
 
         var trinkets: [RefTrinket] = []
         for c in raw where c.set == "Battlegrounds" && c.type == "Battleground_trinket" {
-            trinkets.append(RefTrinket(id: c.id, name: c.name ?? c.id, text: c.text ?? "", cost: c.cost,
+            let zh = c.dbfId.flatMap { chinese.cards[$0] }
+            trinkets.append(RefTrinket(id: c.id, name: zh?.name ?? c.name ?? c.id, text: zh?.text ?? c.text ?? "", cost: c.cost,
                                        slot: c.spellSchool == "GREATER_TRINKET" ? "Greater" : "Lesser",
                                        isBaconPool: c.isBaconPool ?? false, mechanics: c.mechanics ?? []))
         }
@@ -201,7 +322,8 @@ enum ReferencePoolBuilder {
         var minions: [RefMinion] = []
         for c in raw where c.set == "Battlegrounds" && c.type == "Minion" {
             if c.techLevel == nil && !(c.isBaconPool ?? false) { continue }
-            minions.append(RefMinion(id: c.id, name: c.name ?? c.id, text: c.text ?? "",
+            let zh = c.dbfId.flatMap { chinese.cards[$0] }
+            minions.append(RefMinion(id: c.id, name: zh?.name ?? c.name ?? c.id, text: zh?.text ?? c.text ?? "",
                                      tier: c.techLevel ?? 1, attack: c.attack ?? 0, health: c.health ?? 1,
                                      races: c.races ?? [], isBaconPool: c.isBaconPool ?? false,
                                      mechanics: c.mechanics ?? []))
@@ -223,15 +345,16 @@ enum ReferencePoolBuilder {
             "minions": minions.count, "minionsCurrent": minions.filter { $0.isBaconPool }.count
         ]
         let meta = RefMeta(
-            source: "@firestone-hs/reference-data@\(version)",
+            source: "官方中文卡牌库 (webapi.blizzard.cn) + zhCN 补全 · @firestone-hs/reference-data@\(version)",
             cardsJsonSha256: digest,
-            cardsUrl: "https://static.zerotoheroes.com/data/cards/cards_enUS.gz.json",
+            cardsUrl: "https://webapi.blizzard.cn/hs-cards-api-server/api/web/cards/{constructed,tavern}",
             generated: formatter.string(from: Date()),
             definitions: [
                 "card": "collectible && type in Minion/Spell/Weapon/Location and set in reference-data wildSets; Standard/Arena via standardSets/arenaSets",
                 "hero": "set=Battlegrounds, type=Hero, battlegroundsHeroSkin falsy, battlegroundsHero truthy",
                 "trinket": "set=Battlegrounds, type=Battleground_trinket; slot from spellSchool LESSER_TRINKET/GREATER_TRINKET",
-                "minion": "set=Battlegrounds, type=Minion, with techLevel (isBaconPool marks current pool)"
+                "minion": "set=Battlegrounds, type=Minion, with techLevel (isBaconPool marks current pool)",
+                "chinese": "name/text/hero names from Blizzard China official card library API (dbfId=id); structure from @firestone-hs/reference-data"
             ],
             counts: counts, standardSets: layout.standard, arenaSets: layout.arena,
             wildSets: layout.wild)
@@ -244,12 +367,14 @@ enum ReferenceUpdateError: LocalizedError {
     case badResponse(URL, Int)
     case missingVersion
     case missingSetFile
+    case officialChinese(String)
 
     var errorDescription: String? {
         switch self {
         case .badResponse(let url, let code): return "HTTP \(code) from \(url.host ?? url.absoluteString)"
         case .missingVersion: return "Could not determine the latest @firestone-hs/reference-data version"
         case .missingSetFile: return "Could not download reference-sets.js from any mirror"
+        case .officialChinese(let why): return "Official Chinese card data: \(why)"
         }
     }
 }
@@ -366,8 +491,17 @@ final class ReferenceLibraryAutoUpdater: ObservableObject {
         guard let setsJS else { throw ReferenceUpdateError.missingSetFile }
         let cardsURL = URL(string: "https://static.zerotoheroes.com/data/cards/cards_enUS.gz.json")!
         let cardsData = try await get(cardsURL)
+        var chinese = try await OfficialChineseCardSource.load()
+        guard !chinese.cards.isEmpty else { throw ReferenceUpdateError.officialChinese("empty Chinese card list") }
+        // Fill the official CN API's gaps (e.g. Timewarped minions, BG hero powers) with
+        // the zhCN client localization; official entries always win.
+        if let zhData = try? await get(URL(string: "https://static.zerotoheroes.com/data/cards/cards_zhCN.gz.json")!),
+           let fallback = try? OfficialChineseCardSource.zhCNFallback(zhData) {
+            for (id, e) in fallback where chinese.cards[id] == nil { chinese.cards[id] = e }
+        }
         let library = try ReferencePoolBuilder.build(cardsData: cardsData, setsJS: setsJS,
-                                                      version: version, existingSetNames: existingSetNames)
+                                                      version: version, existingSetNames: existingSetNames,
+                                                      chinese: chinese)
         return UpdateReport(library: library)
     }
 

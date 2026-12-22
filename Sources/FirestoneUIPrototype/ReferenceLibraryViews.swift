@@ -159,7 +159,7 @@ struct ReferenceCardLibraryView: View {
                     detailRow("Card ID", card.id)
                     Rectangle().fill(FS.line).frame(height: 1).padding(.vertical, 4)
                     Text(refPlainText(card.text)).font(FSFont.ui(15)).foregroundStyle(FS.text).frame(maxWidth: 560, alignment: .leading)
-                    Text("Source: Firestone \(backend.data?.meta.source ?? "@firestone-hs/reference-data") · cards_enUS").font(FSFont.ui(11)).foregroundStyle(FS.textDim).padding(.top, 8)
+                    Text("Source: \(backend.data?.meta.source ?? "@firestone-hs/reference-data")").font(FSFont.ui(11)).foregroundStyle(FS.textDim).padding(.top, 8)
                 }
                 Spacer(minLength: 0)
             }
