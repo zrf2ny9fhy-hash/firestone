@@ -146,3 +146,9 @@
 - 新 `CardUsageBackend`（@MainActor, ObservableObject）：JSON 持久化 Application Support/.../constructed_card_usage.json（counts + processedGames）；`recordUsage(cardID:count:)` 公开接口；`ingestAllLocal()` 从 LocalHistory.games 的 Play 事件（player==me）按 game id 去重累计；loadIfNeeded 启动自动收集。入口已注入 App environment。
 - 实测本地历史：35 场 / Play 事件 887 次 / 72 张 distinct → 使用次数展示来自这些计数。
 - 依据：用户要求 发现=标准+狂野所有构筑卡、右侧使用次数、交互、后端接口、可自动累计。
+
+## v0.6.1 — 发现页卡图条修好（自建 loader）
+- AsyncImage 在发现页多行同时请求时一直 spinner（zerotoheroes 256x URL curl 200 JPEG 却不出图）。
+- 新 ConstructedCardArtCache（NSCache + inflight 去重）+ DiscoverArtStrip（URLSession.data，本地 MetaCardArtStore 优先）→ 发现页卡图加载成功（debug 截图确认）。
+- 行宽：cost 30 → 名字 → art 165×32 → 使用次数右对齐 80。
+- `--card-discover` 在 .task 里再设一次 subTab（@State 初始值没生效问题绕过）。

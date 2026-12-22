@@ -105,7 +105,7 @@ struct ConstructedCardLibraryView: View {
             if subTab == "拼装" { assembleGrid } else { discoverList }
         }
         .padding(.horizontal, 24).padding(.top, 2)
-        .task { await refLib.loadIfNeeded(); usage.loadIfNeeded() }
+        .task { if CommandLine.arguments.contains("--card-discover") { subTab = "发现" }; await refLib.loadIfNeeded(); usage.loadIfNeeded() }
         .sheet(item: $selectedCard) { card in
             ConstructedCardDetail(card: card)
                 .environmentObject(usage)
@@ -185,14 +185,20 @@ struct ConstructedCardLibraryView: View {
             .padding(.horizontal, 10).frame(height: 36)
             .background(Color.white.opacity(0.05)).overlay(RoundedRectangle(cornerRadius: 3).stroke(FS.line.opacity(0.7), lineWidth: 1))
 
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 118), spacing: 6, alignment: .leading)], alignment: .leading, spacing: 6) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 132), spacing: 6, alignment: .leading)], alignment: .leading, spacing: 6) {
                 ForEach(classChips, id: \.self) { chip in
                     Button { classFilter = chip } label: {
-                        Text(chip).font(FSFont.ui(12, weight: classFilter == chip ? .semibold : .regular))
-                            .foregroundStyle(classFilter == chip ? FS.textBright : FS.text)
-                            .padding(.horizontal, 10).frame(height: 24)
-                            .background(classFilter == chip ? FS.surfaceRaised : FS.surface.opacity(0.35), in: RoundedRectangle(cornerRadius: 3))
-                            .overlay(RoundedRectangle(cornerRadius: 3).stroke(classFilter == chip ? FS.accent : FS.line.opacity(0.5), lineWidth: 1))
+                        HStack(spacing: 5) {
+                            if let icon = ClassCrestStore.image(chip) {
+                                Image(nsImage: icon).resizable().interpolation(.high).scaledToFit()
+                                    .frame(width: 16, height: 16).clipShape(Circle())
+                            }
+                            Text(chip).font(FSFont.ui(12, weight: classFilter == chip ? .semibold : .regular))
+                                .foregroundStyle(classFilter == chip ? FS.textBright : FS.text)
+                        }
+                        .padding(.horizontal, 12).frame(height: 26)
+                        .background(classFilter == chip ? FS.surfaceRaised : FS.surface.opacity(0.35), in: Capsule())
+                        .overlay(Capsule().stroke(classFilter == chip ? FS.accent : FS.line.opacity(0.5), lineWidth: 1))
                     }.buttonStyle(.plain)
                 }
             }
@@ -230,7 +236,7 @@ struct ConstructedCardLibraryView: View {
                 .background(Color(hex: 0x1e65a8), in: RoundedRectangle(cornerRadius: 2))
             Text(card.name).font(FSFont.ui(14)).foregroundStyle(FS.textBright).lineLimit(1)
             Spacer(minLength: 6)
-            localArt(card.id, height: 32).frame(width: 165).clipShape(RoundedRectangle(cornerRadius: 2))
+            DiscoverArtStrip(cardID: card.id, height: 32)
             Text(usage.usage(for: card.id).formatted())
                 .font(FSFont.ui(13)).monospacedDigit().foregroundStyle(FS.text)
                 .frame(width: 80, alignment: .trailing)
@@ -272,5 +278,59 @@ struct ConstructedCardDetail: View {
             Spacer()
             Text("卡牌 ID：\(card.id) · \(card.type) · \(card.rarity ?? "-")").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
         }.padding(18)
+    }
+}
+
+
+@MainActor
+final class ConstructedCardArtCache {
+    static let shared = ConstructedCardArtCache()
+    private let cache = NSCache<NSString, NSImage>()
+    private var inflight: [String: Task<NSImage?, Never>] = [:]
+
+    func cached(_ id: String) -> NSImage? {
+        if let i = cache.object(forKey: id as NSString) { return i }
+        if let i = MetaCardArtStore.image(id) { cache.setObject(i, forKey: id as NSString); return i }
+        return nil
+    }
+
+    func load(_ id: String) async -> NSImage? {
+        if let c = cached(id) { return c }
+        if let t = inflight[id] { return await t.value }
+        let task = Task<NSImage?, Never> {
+            guard let url = URL(string: "https://static.zerotoheroes.com/hearthstone/cardart/256x/\(id).jpg") else { return nil }
+            do {
+                let (data, _) = try await URLSession.shared.data(from: url)
+                return NSImage(data: data)
+            } catch { return nil }
+        }
+        inflight[id] = task
+        let img = await task.value
+        inflight[id] = nil
+        if let img { cache.setObject(img, forKey: id as NSString) }
+        return img
+    }
+}
+
+struct DiscoverArtStrip: View {
+    let cardID: String
+    let height: CGFloat
+    @State private var image: NSImage?
+
+    var body: some View {
+        ZStack {
+            if let image {
+                Image(nsImage: image).resizable().scaledToFill().frame(width: 165, height: height).clipped()
+            } else {
+                LinearGradient(colors: [Color(hex: 0x295c6f), Color(hex: 0x3c2341)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    .frame(width: 165, height: height)
+            }
+        }
+        .frame(width: 165, height: height)
+        .clipShape(RoundedRectangle(cornerRadius: 2))
+        .task(id: cardID) {
+            image = ConstructedCardArtCache.shared.cached(cardID)
+            if image == nil { image = await ConstructedCardArtCache.shared.load(cardID) }
+        }
     }
 }
