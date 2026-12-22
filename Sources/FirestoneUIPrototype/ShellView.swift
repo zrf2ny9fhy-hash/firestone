@@ -238,6 +238,20 @@ private struct RailButtonStyle: ButtonStyle {
 
 private struct TopTabs: View {
     @EnvironmentObject private var store: PrototypeStore
+    @State private var sharePicker: NSSharingServicePicker?
+
+    private func presentShare() {
+        guard let url = URL(string: "https://github.com/zrf2ny9fhy-hash/firestone") else { return }
+        let picker = NSSharingServicePicker(items: [url])
+        if let view = NSApp.keyWindow?.contentView {
+            picker.show(relativeTo: NSRect(x: view.bounds.maxX - 90, y: view.bounds.maxY - 16, width: 1, height: 1), of: view, preferredEdge: .minY)
+        }
+        sharePicker = picker
+    }
+
+    private func openExternal(_ string: String) {
+        if let url = URL(string: string) { NSWorkspace.shared.open(url) }
+    }
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 12) {
@@ -268,25 +282,30 @@ private struct TopTabs: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: 4) {
-                Button { store.flash("Share / screenshot is a mock action") } label: {
-                    Image(systemName: "square.and.arrow.up")
-                        .font(FSFont.ui(16, weight: .semibold))
-                        .frame(width: 30, height: 30)
-                        .foregroundStyle(FS.text)
-                }
-                .buttonStyle(.plain)
-                .help("Share")
-                .accessibilityLabel("Share")
+            HStack(spacing: 7) {
+                Text("显示/隐藏: Alt+C")
+                    .font(FSFont.ui(13)).foregroundStyle(FS.tabInactive)
+                    .padding(.trailing, 14)
+                    .help("显示/隐藏浮窗 (Alt+C)")
+                    .onTapGesture { store.flash("显示/隐藏浮窗：Alt+C") }
+                Button { presentShare() } label: {
+                    ShareNetworkGlyph().foregroundStyle(FS.text).frame(width: 22, height: 22).frame(width: 28, height: 30)
+                }.buttonStyle(.plain).help("分享").accessibilityLabel("Share")
+                Button { openExternal("https://github.com/zrf2ny9fhy-hash/firestone/issues/new") } label: {
+                    Image(systemName: "ladybug.fill").font(.system(size: 18)).foregroundStyle(FS.text).frame(width: 28, height: 30)
+                }.buttonStyle(.plain).help("报告问题").accessibilityLabel("Report a bug")
                 Button { store.select(section: .general) } label: {
-                    Image(systemName: "gearshape")
-                        .font(FSFont.ui(18, weight: .semibold))
-                        .frame(width: 30, height: 30)
-                        .foregroundStyle(FS.text)
-                }
-                .buttonStyle(.plain)
-                .help("Settings")
-                .accessibilityLabel("Settings")
+                    Image(systemName: "gearshape").font(.system(size: 19, weight: .semibold)).foregroundStyle(FS.text).frame(width: 28, height: 30)
+                }.buttonStyle(.plain).help("设置").accessibilityLabel("Settings")
+                Button { openExternal("https://github.com/zrf2ny9fhy-hash/firestone#readme") } label: {
+                    Text("?").font(FSFont.ui(21, weight: .semibold)).foregroundStyle(FS.text).frame(width: 28, height: 30)
+                }.buttonStyle(.plain).help("帮助").accessibilityLabel("Help")
+                Button { openExternal("https://discord.gg/firestone") } label: {
+                    DiscordGlyph().foregroundStyle(FS.text).frame(width: 21, height: 21).frame(width: 28, height: 30)
+                }.buttonStyle(.plain).help("Discord").accessibilityLabel("Discord")
+                Button { openExternal("https://www.firestoneapp.com") } label: {
+                    Image(systemName: "globe").font(.system(size: 19)).foregroundStyle(FS.text).frame(width: 28, height: 30)
+                }.buttonStyle(.plain).help("官网").accessibilityLabel("Website")
             }
         }
         .padding(.horizontal, 24)
@@ -655,3 +674,36 @@ private struct SettingsMockView: View {
 }
 
 
+
+
+private struct ShareNetworkGlyph: View {
+    var body: some View {
+        Canvas { context, size in
+            let pts = [CGPoint(x: size.width * 0.78, y: size.height * 0.22),
+                       CGPoint(x: size.width * 0.22, y: size.height * 0.50),
+                       CGPoint(x: size.width * 0.78, y: size.height * 0.78)]
+            for (i, j) in [(0, 1), (0, 2)] {
+                var p = Path(); p.move(to: pts[i]); p.addLine(to: pts[j])
+                context.stroke(p, with: .color(FS.text), lineWidth: 2)
+            }
+            for p in pts {
+                context.fill(Path(ellipseIn: CGRect(x: p.x - 4, y: p.y - 4, width: 8, height: 8)), with: .color(FS.text))
+            }
+        }
+    }
+}
+
+private struct DiscordGlyph: View {
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 5).fill(FS.text)
+            HStack(spacing: 5) {
+                Circle().fill(FS.background).frame(width: 4, height: 5)
+                Circle().fill(FS.background).frame(width: 4, height: 5)
+            }.offset(y: -1)
+            Path { p in
+                p.move(to: CGPoint(x: 7, y: 18)); p.addLine(to: CGPoint(x: 4, y: 22)); p.addLine(to: CGPoint(x: 11, y: 20))
+            }.fill(FS.text)
+        }
+    }
+}

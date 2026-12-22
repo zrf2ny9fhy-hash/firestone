@@ -152,3 +152,9 @@
 - 新 ConstructedCardArtCache（NSCache + inflight 去重）+ DiscoverArtStrip（URLSession.data，本地 MetaCardArtStore 优先）→ 发现页卡图加载成功（debug 截图确认）。
 - 行宽：cost 30 → 名字 → art 165×32 → 使用次数右对齐 80。
 - `--card-discover` 在 .task 里再设一次 subTab（@State 初始值没生效问题绕过）。
+
+## v0.6.2 — 右上工具栏 + 发现页行改记牌器同款
+- TopTabs right toolbar：`显示/隐藏: Alt+C` + share(三节点 Canvas) + bug(ladybug) + gear + ? + Discord + globe（6 图标，28×30 hit area）。gear=store.select(.general) 原交互不变；share=NSSharingServicePicker(repo URL)；bug=GitHub issues/new；?=README；Discord=discord.gg/firestone；globe=firestoneapp.com；Alt+C 文本点击提示。
+- 发现页行改用 tracker 的 `FirestoneDeckCardRow(artID,cost,name,rarity,isLegendary,height:30,onHoverChange:)` → 背景氛围 art + 前层渐隐 banner + cost 方块 + 名字 + 传奇星，跟记牌器一样；内容块固定宽 420 贴在左侧，Spacer 到右对齐使用次数。
+- hover 行 → `TrackerCardDetailOverlay(name,cardID,tokenIDs:[])` 512x 大卡悬浮（和记牌器一样），点击仍开详情 sheet，右键 +1。
+- 表头「卡牌」通过 ZStack 居中（复制头右侧「使用次数」保留），LazyVStack spacing 4（每行之间一点空隙）。

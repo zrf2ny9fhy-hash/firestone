@@ -68,6 +68,7 @@ struct ConstructedCardLibraryView: View {
     @State private var sortField = "使用次数"
     @State private var sortAscending = false
     @State private var selectedCard: RefCard?
+    @State private var hoveredCard: RefCard?
 
     private let classChips = ["所有职业", "Deathknight", "Demonhunter", "Druid", "Hunter", "Mage", "Neutral", "Paladin", "Priest", "Rogue", "Shaman", "Warlock", "Warrior"]
 
@@ -203,47 +204,61 @@ struct ConstructedCardLibraryView: View {
                 }
             }
 
-            HStack {
-                Button { if sortField == "卡牌" { sortAscending.toggle() } else { sortField = "卡牌"; sortAscending = true } } label: {
-                    HStack(spacing: 4) { Text("卡牌"); Text(sortField == "卡牌" ? (sortAscending ? "▴" : "▾") : "↕").font(.system(size: 10)) }
-                }.buttonStyle(.plain)
-                Spacer()
-                Button { if sortField == "使用次数" { sortAscending.toggle() } else { sortField = "使用次数"; sortAscending = false } } label: {
-                    HStack(spacing: 4) { Text("使用次数"); Text(sortField == "使用次数" ? (sortAscending ? "▴" : "▾") : "↕").font(.system(size: 10)) }
-                }.buttonStyle(.plain)
+            ZStack {
+                HStack {
+                    Spacer()
+                    Button { if sortField == "卡牌" { sortAscending.toggle() } else { sortField = "卡牌"; sortAscending = true } } label: {
+                        HStack(spacing: 4) { Text("卡牌"); Text(sortField == "卡牌" ? (sortAscending ? "▴" : "▾") : "↕").font(.system(size: 10)) }
+                    }.buttonStyle(.plain)
+                    Spacer()
+                }
+                HStack {
+                    Spacer()
+                    Button { if sortField == "使用次数" { sortAscending.toggle() } else { sortField = "使用次数"; sortAscending = false } } label: {
+                        HStack(spacing: 4) { Text("使用次数"); Text(sortField == "使用次数" ? (sortAscending ? "▴" : "▾") : "↕").font(.system(size: 10)) }
+                    }.buttonStyle(.plain)
+                }
             }.font(FSFont.ui(13, weight: .medium)).foregroundStyle(FS.textDim).padding(.horizontal, 4)
 
-            FSPageScroll {
-                LazyVStack(spacing: 0) {
-                    ForEach(filteredCards) { card in
-                        Button { selectedCard = card } label: { discoverRow(card) }
-                            .buttonStyle(.plain)
-                            .contextMenu {
-                                Button("记录使用一次（+1）") { usage.recordUsage(cardID: card.id) }
-                            }
+            ZStack(alignment: .topTrailing) {
+                FSPageScroll {
+                    LazyVStack(spacing: 4) {
+                        ForEach(filteredCards) { card in
+                            Button { selectedCard = card } label: { discoverRow(card) }
+                                .buttonStyle(.plain)
+                                .contextMenu {
+                                    Button("记录使用一次（+1）") { usage.recordUsage(cardID: card.id) }
+                                }
+                        }
+                        if filteredCards.isEmpty { Text("没有符合条件的卡牌。").foregroundStyle(FS.textDim).padding(.top, 40) }
                     }
-                    if filteredCards.isEmpty { Text("没有符合条件的卡牌。").foregroundStyle(FS.textDim).padding(.top, 40) }
+                }
+                if let hc = hoveredCard {
+                    TrackerCardDetailOverlay(name: hc.name, cardID: hc.id, tokenIDs: [])
+                        .padding(.trailing, 30).padding(.top, 70)
+                        .allowsHitTesting(false)
+                        .zIndex(50)
                 }
             }
         }
     }
 
     private func discoverRow(_ card: RefCard) -> some View {
-        HStack(spacing: 10) {
-            Text("\(card.cost ?? 0)")
-                .font(FSFont.ui(17, weight: .bold)).foregroundStyle(.white)
-                .frame(width: 30, height: 30)
-                .background(Color(hex: 0x1e65a8), in: RoundedRectangle(cornerRadius: 2))
-            Text(card.name).font(FSFont.ui(14)).foregroundStyle(FS.textBright).lineLimit(1)
+        HStack(spacing: 0) {
+            FirestoneDeckCardRow(artID: card.id, cost: card.cost ?? 0, name: card.name, count: 1,
+                                 isLegendary: (card.rarity ?? "").lowercased() == "legendary",
+                                 rarity: card.rarity, height: 30,
+                                 onHoverChange: { inside in
+                                     if inside { hoveredCard = card }
+                                     else if hoveredCard?.id == card.id { hoveredCard = nil }
+                                 })
+                .frame(width: 420)
             Spacer(minLength: 6)
-            DiscoverArtStrip(cardID: card.id, height: 32)
             Text(usage.usage(for: card.id).formatted())
                 .font(FSFont.ui(13)).monospacedDigit().foregroundStyle(FS.text)
-                .frame(width: 80, alignment: .trailing)
+                .frame(width: 80, alignment: .trailing).padding(.trailing, 12)
         }
-        .padding(.horizontal, 6).frame(height: 44)
-        .background(FS.surface.opacity(0.25))
-        .overlay(alignment: .bottom) { Rectangle().fill(FS.line.opacity(0.3)).frame(height: 1) }
+        .frame(height: 30)
         .contentShape(Rectangle())
     }
 
