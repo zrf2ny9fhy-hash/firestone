@@ -15,11 +15,11 @@ struct ConstructedStatsView: View {
                     Spacer()
                     modeButton(.overview, symbol: "eye.fill", help: "Overview")
                     modeButton(.matchups, symbol: "figure.fencing", help: "Matchups")
-                }
+                }.zIndex(3)
                 HStack(spacing: 10) {
                     filterMenu($backend.deck, backend.deckOptions, 196)
                     Spacer()
-                }
+                }.zIndex(2)
             }.zIndex(100)
 
             if backend.isLoading {

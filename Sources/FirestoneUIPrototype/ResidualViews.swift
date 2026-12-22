@@ -49,7 +49,7 @@ struct ConstructedMetaArchetypesLockedView: View {
                     FSFilterMenu(selection: $backend.heroClass, options: backend.heroClassOptions, width: 180)
                     FSFilterMenu(selection: $backend.archetype, options: backend.archetypeOptions, width: 170)
                     FSFilterMenu(selection: $backend.minGames, options: backend.minGamesOptions, width: 150)
-                }
+                }.zIndex(3)
                 HStack(spacing: 10) {
                     FSFilterMenu(selection: $backend.dust, options: backend.dustOptions, width: 170)
                     Text("选择卡牌").font(FSFont.ui(13)).foregroundStyle(FS.tabInactive)
@@ -58,7 +58,7 @@ struct ConstructedMetaArchetypesLockedView: View {
                     Spacer()
                     Toggle(isOn: $backend.conservativeWinrate) { Text("保守胜率估计").font(FSFont.ui(13)).foregroundStyle(FS.textDim) }
                         .toggleStyle(.switch).tint(FS.accentDeep)
-                }
+                }.zIndex(2)
                 HStack { Spacer(); Text(backend.sourceLabel).font(FSFont.ui(11)).foregroundStyle(FS.textDim) }
             }.zIndex(100)
 

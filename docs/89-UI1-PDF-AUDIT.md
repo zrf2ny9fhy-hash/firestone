@@ -135,3 +135,7 @@
 ## v0.5.2 (cont.) — 右侧「无回放」只保留 3 个 tab
 - 按用户反馈/PDF：**环境套牌、环境套牌类型、卡牌、构筑套牌 四页不需要右侧无回放**。
 - mainPageBody：仅 activeTabID ∈ {decks, stats, ranking} 时显示 300pt sidebar + trailing padding；其余 constructed tab 直接 pageBody 全宽。
+
+## v0.5.3 — 下拉“透字”真正原因：行级 zIndex（不是透明度）
+- 像素检查 0.5.2：菜单第二行主色 (29,1,22)=#1e0116、选中行 #5f0b47，Rectangle 已画。但“不限奥术之尘”文字画在菜单上 → 是 z-order：zIndex 设在了 FSFilterMenu 子元素上，未能越过父 HStack 的兄弟行（下一行先结束所以后画）。
+- 修复：4 个多行筛选页（我的套牌/环境套牌/环境套牌类型/统计数据）给 row1 `.zIndex(3)`、row2 `.zIndex(2)`；容器 zIndex100 仍高于正文 → 行1 菜单覆盖行2，行2 菜单覆盖正文。

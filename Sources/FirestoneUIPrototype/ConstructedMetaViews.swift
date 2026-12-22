@@ -64,7 +64,7 @@ struct ConstructedMetaDecksView: View {
                     menu($backend.heroClass, options: backend.heroClassOptions, width: 180)
                     menu($backend.archetype, options: backend.archetypeOptions, width: 170)
                     menu($backend.minGames, options: backend.minGamesOptions, width: 150)
-                }
+                }.zIndex(3)
                 HStack(spacing: 10) {
                     menu($backend.dust, options: backend.dustOptions, width: 170)
                     Text("选择卡牌").font(FSFont.ui(13)).foregroundStyle(FS.tabInactive)
@@ -74,7 +74,7 @@ struct ConstructedMetaDecksView: View {
                     Toggle(isOn: $backend.conservativeWinrate) {
                         Text("保守胜率估计").font(FSFont.ui(13)).foregroundStyle(FS.textDim)
                     }.toggleStyle(.switch).tint(FS.accentDeep)
-                }
+                }.zIndex(2)
                 HStack {
                     Spacer()
                     Text(backend.sourceLabel).font(FSFont.ui(11)).foregroundStyle(FS.textDim)
