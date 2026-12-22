@@ -7,10 +7,17 @@ struct BGPool: View {
   @EnvironmentObject var lib: ReferenceLibraryBackend
   @State private var tier = 1
   @State private var tribe = ""
-  @State private var comps = false
+  @State private var mode = 0   // 0 Cards, 1 Mechanics, 2 Comps
   @State private var expanded = ""
   var turn: Int
   var races: [String]
+  private var mechanics: [(String, Int)] {
+    var counts: [String: Int] = [:]
+    for m in lib.minions where m.isBaconPool {
+      for k in (m.mechanics ?? []) { counts[k, default: 0] += 1 }
+    }
+    return counts.sorted { a,b in a.value == b.value ? a.key < b.key : a.value > b.value }.map { ($0.key, $0.value) }
+  }
   private var groups: [String: [RefMinion]] {
     Dictionary(
       grouping: lib.minions.filter { m in
@@ -23,13 +30,19 @@ struct BGPool: View {
   }
   var body: some View {
     VStack(spacing: 4) {
-      HStack {
+      VStack(alignment: .leading, spacing: 4) {
         Text("Turn \(turn)").bold()
-        Spacer()
-        Button("Minions") { comps = false }
-        Button("Comps") { comps = true }
-      }.padding(5).background(FS.surface)
-      if !comps {
+        HStack(spacing: 2) {
+          ForEach(0..<3, id: \.self) { i in
+            Button(["Cards", "Mechanics", "Comps"][i]) { mode = i }
+              .font(FSFont.ui(11, weight: mode == i ? .semibold : .regular))
+              .padding(.horizontal, 6).padding(.vertical, 3)
+              .background(mode == i ? FS.accent.opacity(0.28) : Color.black.opacity(0.2),
+                          in: RoundedRectangle(cornerRadius: 3))
+          }
+        }
+      }.frame(maxWidth: .infinity, alignment: .leading).padding(6).background(FS.surface)
+      if mode == 0 {
         HStack(spacing: 0) {
           ForEach(1...6, id: \.self) { i in
             Button {
@@ -59,7 +72,15 @@ struct BGPool: View {
       }
       ScrollView {
         LazyVStack(spacing: 1) {
-          if comps {
+          if mode == 1 {
+            ForEach(mechanics, id: \.0) { key, count in
+              HStack {
+                Text(key.replacingOccurrences(of: "_", with: " ").capitalized)
+                Spacer(minLength: 1)
+                Text(String(count)).foregroundStyle(FS.tabInactive)
+              }.padding(.horizontal, 5).frame(height: 22)
+            }
+          } else if mode == 2 {
             ForEach(store.external.comps ?? []) { entry in
               Button {
                 expanded = expanded == entry.id ? "" : entry.id
@@ -115,12 +136,35 @@ struct BGPool: View {
   }
 }
 
+struct BGTimeline: View {
+  let game: BGGame
+  var body: some View {
+    let rounds = Array(game.rounds.suffix(14))
+    VStack(spacing: 2) {
+      ForEach(rounds) { r in
+        let rival = r.players.first { $0.id == r.rival }?.hero
+          ?? game.players.first { $0.id == r.rival }?.hero ?? ""
+        ZStack(alignment: .topLeading) {
+          BGPortrait(hero: rival, width: 38, hp: 0)
+          Text(String(r.id))
+            .font(FSFont.ui(11, weight: .bold)).monospacedDigit()
+            .foregroundStyle(.white)
+            .padding(.horizontal, 4).padding(.vertical, 1)
+            .background(Color(hex: 0x6A5A32), in: Capsule())
+            .offset(x: -4, y: -5)
+        }.frame(width: 44, height: 46, alignment: .center)
+      }
+    }
+  }
+}
+
 struct BGHeadsUp: View {
   @ObservedObject var store: BGStore
   @EnvironmentObject var lib: ReferenceLibraryBackend
   var frame: BGFrame
   var hover: Int?
   var showOdds: Bool
+  var turnStarted: Date? = nil
   @AppStorage("bgShowRatings") var ratings = true
   @AppStorage("bgShowTribes") var races = true
   var body: some View {
@@ -146,6 +190,19 @@ struct BGHeadsUp: View {
       } else {
         if showOdds && store.odds.count > 0 {
           BGOddsView(odds: store.odds).position(x: cx, y: h * 0.048)
+        }
+        if !game.rounds.isEmpty {
+          BGTimeline(game: game).position(x: h * 0.155, y: h * 0.64)
+        }
+        if !frame.combat && frame.turn > 0, let turnStarted {
+          TimelineView(.periodic(from: .now, by: 1)) { ctx in
+            let left = max(0, 60 - Int(ctx.date.timeIntervalSince(turnStarted)))
+            Text("\(left)秒")
+              .font(FSFont.ui(19, weight: .bold)).monospacedDigit()
+              .foregroundStyle(.white)
+              .padding(.horizontal, 7).padding(.vertical, 1)
+              .background(FS.rail.opacity(0.70), in: RoundedRectangle(cornerRadius: 4))
+          }.position(x: cx + h * 0.43, y: h * 0.48)
         }
         if races && !game.tribes.isEmpty {
           HStack(spacing: 2) {
@@ -215,6 +272,8 @@ struct BGHeadsUp: View {
   private var lastFrame: BGFrame?
   private var lastArea = CGRect.zero
   private var lastOdds = false
+  private var turnClockKey = ""
+  private var turnClockStart: Date?
   private var ocr: Task<Void, Never>?
   private var lastOCR = Date.distantPast
   private let store = BGStore.shared
@@ -254,6 +313,8 @@ struct BGHeadsUp: View {
     let area = CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height - title)
     let h = area.height
     let frame = scene == "BACON" ? nil : store.live
+    let clockKey = frame.map { "\($0.game.id)|\($0.turn)|\($0.combat)" } ?? ""
+    if clockKey != turnClockKey { turnClockKey = clockKey; turnClockStart = Date() }
     let prefs = UserDefaults.standard
     func enabled(_ key: String) -> Bool { prefs.object(forKey: key) as? Bool ?? true }
     if last != (frame?.game.id ?? "") {
@@ -325,7 +386,8 @@ struct BGHeadsUp: View {
       lastOdds = odds
       show(
         0, area, true,
-        BGHeadsUp(store: store, frame: frame, hover: rank, showOdds: odds).environmentObject(
+        BGHeadsUp(store: store, frame: frame, hover: rank, showOdds: odds,
+                  turnStarted: turnClockStart).environmentObject(
           library))
     }
   }
