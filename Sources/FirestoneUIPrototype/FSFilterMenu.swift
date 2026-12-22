@@ -45,37 +45,38 @@ struct FSFilterMenu: View {
         .buttonStyle(.plain)
         .overlay(alignment: .topLeading) {
             if isOpen {
-                ScrollView {
-                    VStack(spacing: 0) {
-                        ForEach(options, id: \.self) { option in
-                            Button {
-                                selection = option
-                                coordinator.openMenuID = nil
-                            } label: {
-                                HStack {
-                                    Text(option)
-                                        .font(FSFont.ui(13))
-                                        .foregroundStyle(textColor)
-                                        .lineLimit(1).minimumScaleFactor(0.72)
-                                    Spacer(minLength: 0)
-                                    if option == selection {
-                                        Image(systemName: "checkmark")
-                                            .font(.system(size: 11, weight: .semibold))
-                                            .foregroundStyle(Color(hex: 0xce73b4))
+                ZStack(alignment: .topLeading) {
+                    Rectangle().fill(menuBackground)
+                    ScrollView {
+                        VStack(spacing: 0) {
+                            ForEach(options, id: \.self) { option in
+                                Button {
+                                    selection = option
+                                    coordinator.openMenuID = nil
+                                } label: {
+                                    HStack {
+                                        Text(option)
+                                            .font(FSFont.ui(13))
+                                            .foregroundStyle(textColor)
+                                            .lineLimit(1).minimumScaleFactor(0.72)
+                                        Spacer(minLength: 0)
+                                        if option == selection {
+                                            Image(systemName: "checkmark")
+                                                .font(.system(size: 11, weight: .semibold))
+                                                .foregroundStyle(Color(hex: 0xce73b4))
+                                        }
                                     }
+                                    .padding(.horizontal, 9)
+                                    .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
+                                    .background(option == selection ? Color(hex: 0x5f0b47) : Color.clear)
+                                    .contentShape(Rectangle())
                                 }
-                                .padding(.horizontal, 9)
-                                .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
-                                .background(option == selection ? Color(hex: 0x5f0b47) : Color.clear)
-                                .contentShape(Rectangle())
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
                         }
                     }
                 }
-                .frame(width: width, alignment: .leading)
-                .frame(height: min(CGFloat(max(1, options.count)) * 30, 360), alignment: .top)
-                .background(menuBackground)                 // opaque #1e0116 — no bleed-through
+                .frame(width: width, height: min(CGFloat(max(1, options.count)) * 30, 360), alignment: .topLeading)
                 .overlay(Rectangle().stroke(borderColor, lineWidth: 1))
                 .clipShape(Rectangle())
                 .offset(y: 29)

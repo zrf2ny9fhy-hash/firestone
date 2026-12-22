@@ -126,3 +126,12 @@
 ## v0.5.1 — 修复“缩到 980×712 不能再缩”
 - 诊断：启动后 SwiftUI 把 NSWindow.minSize/contentMinSize 自动种成了当前恢复窗口大小（日志 before min=(980,712) → after (480,360) 保持）。
 - 修复：configureWindowOnLaunch 同时设 `w.minSize` 和 `w.contentMinSize = 480×360`，窗口可以继续往小缩；<1512 时沿用 GeometryReader 等比缩放（和全屏同排版）。
+
+## v0.5.2 — FSFilterMenu 真不透明化（ZStack Rectangle）
+- 现场 0.5.1 cua 截图确认：环境套牌类型打开标准模式后还能看到下层“不限奥术之尘” → 之前 `.background(menuBackground)` 没有盖住 ScrollView（浅透）。
+- 0.5.2 把 open menu 改为 `ZStack(.topLeading){ Rectangle().fill(menuBackground); ScrollView{ VStack rows } }`，再由外层 frame(宽,高=min(选项*30,360)) / overlay border / clipShape / offset(y:29) 定位 → 不透明矩形作为真实底层。
+- 应用于共享组件 FSFilterMenu → 我的套牌/环境套牌/环境套牌类型/统计/排名/卡牌(构造)+其它用它的页面全部生效。
+
+## v0.5.2 (cont.) — 右侧「无回放」只保留 3 个 tab
+- 按用户反馈/PDF：**环境套牌、环境套牌类型、卡牌、构筑套牌 四页不需要右侧无回放**。
+- mainPageBody：仅 activeTabID ∈ {decks, stats, ranking} 时显示 300pt sidebar + trailing padding；其余 constructed tab 直接 pageBody 全宽。
