@@ -1,0 +1,56 @@
+# ui1.pdf 69 页对照审查（设置窗口 + 构筑模式）
+
+来源：`/Users/wanghan/Documents/ui1.pdf`（69 页，138 张 1170×930 截图，最后几张 1920×1128；v19.5.15）。
+全部页面已用 macOS Vision OCR（/tmp/ui1-ocr）和缩略图人工过目；表内“状态”以实际代码为准。
+
+## 总体结论
+- 本次落地 **设置窗口**：ShellView 在 section == .general 时进入完整的 `SettingsCenterView`（标题栏/搜索/新功能/左侧分类树/隐藏高级设置/版本/右侧分组卡片），不再是旧英文 mock。
+- 设置目录：`Resources/SettingsCatalog/settings_catalog.json` 35 页、41 分组、197 控件（toggle 132 / slider 24 / picker 10 / button 17 / note 14）。
+- **逐页差异仍在**：PDF 的 44 页设置包含数百个 Firestone 实际设置项、完整说明文案、壁纸背景、各种 icon；当前首版是结构 + 代表项 + OCR 来的一部分 label，未做到逐像素一致。构筑模式 25 页只改了 tab 名称/顺序并加了「卡牌」tab，其余页面布局仍是原有实现。
+- 下一轮必须按本表逐页补齐（不能把本表“已实现”当“像素一致”）。
+
+## 设置部分（P1–P44）
+| 页 | PDF 内容（OCR 标题/主要可见项） | 我们的实现 |
+|---|---|---|
+| 1 | 本地化（语言下拉、AI翻译）、账号 | localization / account 页：语言 picker、AI翻译 toggle、登录按钮、会员锁定 toggle |
+| 2 | 管理员（重置/回放介绍/恢复/重启）、加载选项 | admin / launch 页：按钮 + 7 个启动项 |
+| 3 | 加载选项、快捷键 | shortcuts：显示/隐藏 Alt+C / Alt+B / Tab / 滚动 |
+| 4 | 快捷键、通知 | notifications：显示通知/位置/尺寸/经验回顾 |
+| 5 | 通知、数据（缓存、对局历史、导出/导入） | data 页：分享、缓存、对局、导出导入；附官方卡池与 API 更新面板 |
+| 6 | 数据、辅助功能 | accessibility：闪窗/系统通知/缩放 |
+| 7 | 任务、抽奖 | tasks / lottery：主要 toggle 与 slider |
+| 8 | 小组件、外观 | widgets / appearance：尺寸、主题、新卡牌砖块 |
+| 9 | 外观、主播 | streamers：主播模式/完整畸变浮窗 |
+| 10–11 | 全局选项、浮窗 | decktracker-global（22 toggle）/ overlay |
+| 12–13 | 记牌器、你的套牌（新式记牌器，已使用/perk 等） | your-deck：代表 toggle + 宽度/透明度 slider |
+| 14–20 | 你的套牌（计数器、尺寸、逐项计数器开关） | your-deck 只含主要开关；具体 N 个计数器逐项 toggle 未逐一复制 |
+| 21–26 | 对手的套牌（大量逐项） | opponent-deck 代表项 |
+| 27 | 起手换牌、回合计时器 | mulligan / turn-timer |
+| 28–31 | 浮窗（APM、竞技场、对战胜率） | overlay / winrate（部分） |
+| 32–34 | 对战胜率、随从列表、随从类型、战绩记录小组件、排行榜 | winrate / minion-list / minion-types / records-widget / leaderboard |
+| 35–36 | 通用、赛季回顾 | battlegrounds-general / session-recap |
+| 37–40 | 通用（在游戏中、第三方） | Twitch / Discord / 提交错误 |
+| 41 | 附加组件 | addons |
+| 42 | 加载选项（重复） | launch |
+| 43–44 | 通用（竞技模式 Arena legendary buckets 等） | arena / 未在 PDF 中单独列出的通用项未全部复刻 |
+| 1–44 | 侧栏共用的 35 个页面已建；40+ 页大多只在 JSON 中有代表项 | 39 页中没有覆盖到的页面为未实现（见上表） |
+
+## 构筑部分（P45–P69）
+| 页 | 内容 | 我们 |
+|---|---|---|
+| 45–47 | 我的套牌（所有地区/所有职业/模式/时段筛选、空状态、套牌列表） | `ConstructedDecksView` 原实现；本轮 tab 改名「我的套牌」 |
+| 48–49 | 构筑套牌→卡牌搜索/卡牌过滤（标准/狂野/幻变） | `ReferenceCardLibraryView` 作为「卡牌」tab（复用） |
+| 50–55 | 环境套牌（排名/胜率/职业/形态过滤） | `ConstructedMetaDecksView` 原实现；tab 改名「环境套牌」 |
+| 56–61 | 环境套牌类型（archetype 统计） | `ConstructedMetaArchetypesLockedView`（锁定状态，未重做） |
+| 62–65 | 统计数据、天梯排名 | 原 ConstructedStatsView / ConstructedRankingView（未重做） |
+| 66–69 | 构筑套牌（deckbuilder、英雄/符文/卡牌） | 原 ConstructedDeckbuilderView（未做 PDF 样式的重写） |
+
+## 本轮实际变化的文件
+- `SettingsCenterBackend.swift`（新）：catalog 加载/本地热更/API 更新/设置值持久化
+- `SettingsCenterView.swift`（新）：设置窗口
+- `Resources/SettingsCatalog/settings_catalog.json`（新）：35 页 197 控件
+- `ShellView.swift`：.general 时隐藏 app rail，走 SettingsCenterView
+- `Models.swift`：constructed tabs 中文化+顺序（我的套牌/环境套牌/环境套牌类型/卡牌/统计数据/天梯排名/构筑套牌/记牌器）
+- `ShellView.swift`：新增 constructed 的「卡牌」tab → ReferenceCardLibraryView
+- `ConstructedMetaBackend.swift`：本地缓存 + 可选 API 刷新 (`constructedMetaAPIURL`)
+- `SettingsCenterView.swift`：data 页附官方卡牌池状态、settings catalog API、constructed meta API 输入

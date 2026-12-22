@@ -4,6 +4,14 @@ struct ShellView: View {
     @EnvironmentObject private var store: PrototypeStore
 
     var body: some View {
+        if store.section == .general {
+            SettingsCenterView()
+        } else {
+            content
+        }
+    }
+
+    private var content: some View {
         ZStack(alignment: .bottom) {
             FS.background.ignoresSafeArea()
             HStack(spacing: 0) {
@@ -45,6 +53,8 @@ struct ShellView: View {
             ConstructedRankingView()
         } else if store.section == .constructed && store.activeTabID == "deckbuilder" {
             ConstructedDeckbuilderView()
+        } else if store.section == .constructed && store.activeTabID == "card-library" {
+            ReferenceCardLibraryView()
         } else if store.section == .constructed && store.activeTabID == "tracker" {
             ConstructedTrackerView()
         } else if store.section == .battlegrounds && !["hero-library","meta-trinkets","minion-library"].contains(store.activeTabID) {

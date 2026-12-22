@@ -83,17 +83,49 @@ final class ConstructedMetaBackend: ObservableObject {
         Int(label.split(separator: " ").first ?? "200") ?? 200
     }
 
+    static let apiURLKey = "constructedMetaAPIURL"
+    static var cacheURL: URL { ReferenceLibraryCache.directoryURL.appendingPathComponent("constructed_meta_cache.json") }
+
     func loadIfNeeded() async {
         guard rows.isEmpty, !isLoading else { return }
         isLoading = true
         defer { isLoading = false }
-        guard let url = Self.locateSnapshot() else { loadError = "meta_decks_live.json not found in app resources"; return }
         do {
+            // Cached API snapshot first, then bundled snapshot.
+            if let data = try? Data(contentsOf: Self.cacheURL),
+               let snapshot = try? JSONDecoder().decode(MetaDeckSnapshot.self, from: data) {
+                apply(snapshot, suffix: "cached")
+                return
+            }
+            guard let url = Self.locateSnapshot() else { loadError = "meta_decks_live.json not found in app resources"; return }
             let snapshot = try JSONDecoder().decode(MetaDeckSnapshot.self, from: try Data(contentsOf: url))
-            rows = snapshot.decks
-            sourceLabel = "Firestone official meta · \(snapshot.lastUpdated.prefix(10)) · \(snapshot.dataPoints.formatted()) data points"
+            apply(snapshot, suffix: "")
             loadError = nil
         } catch { loadError = "Could not decode meta_decks_live.json: \(error.localizedDescription)" }
+    }
+
+    private func apply(_ snapshot: MetaDeckSnapshot, suffix: String) {
+        rows = snapshot.decks
+        sourceLabel = "Firestone official meta · \(snapshot.lastUpdated.prefix(10)) · \(snapshot.dataPoints.formatted()) data points" + (suffix.isEmpty ? "" : " · cached")
+    }
+
+    /// Optional HTTP(S) API: GET a MetaDeckSnapshot-shaped JSON
+    /// (source,lastUpdated,dataPoints,decks[]). The URL is set in Settings → 数据.
+    func refreshFromAPI() async {
+        let raw = (UserDefaults.standard.string(forKey: Self.apiURLKey) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: raw), let scheme = url.scheme, ["http","https"].contains(scheme) else {
+            loadError = "未配置环境套牌 API URL"; return
+        }
+        do {
+            var req = URLRequest(url: url); req.timeoutInterval = 60
+            let (data, response) = try await URLSession.shared.data(for: req)
+            let code = (response as? HTTPURLResponse)?.statusCode ?? -1
+            guard code == 200 else { throw URLError(.badServerResponse) }
+            let snapshot = try JSONDecoder().decode(MetaDeckSnapshot.self, from: data)
+            try data.write(to: Self.cacheURL, options: .atomic)
+            apply(snapshot, suffix: "api")
+            loadError = nil
+        } catch { loadError = "环境套牌 API: \(error.localizedDescription)" }
     }
 
     private static func locateSnapshot() -> URL? {
