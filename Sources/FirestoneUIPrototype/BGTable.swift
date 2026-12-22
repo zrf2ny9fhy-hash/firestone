@@ -108,6 +108,8 @@ struct BGSettings: View {
   @AppStorage("bgShowOdds") var odds = true
   @AppStorage("bgShowTribes") var races = true
   @AppStorage("bgShowRatings") var ratings = true
+  @AppStorage("bgHeroCurvesURL") var curveURL = ""
+  @ObservedObject private var curveStore = BGHeroCurveStore.shared
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
       Toggle("Battlegrounds overlays", isOn: $store.overlays).font(.headline)
@@ -120,6 +122,16 @@ struct BGSettings: View {
         Toggle("Tribes", isOn: $races)
         Toggle("Opponent ratings", isOn: $ratings)
       }
+      Divider()
+      Text("Hero recommended curves").font(.headline)
+      HStack {
+        TextField("Hero curves API URL (optional)", text: $curveURL).textFieldStyle(.roundedBorder)
+        Button("Refresh") { Task { await curveStore.refreshFromAPI() } }
+      }
+      Text("本地对局自动推导 \(curveStore.derivedHeroCount) 个英雄 · 覆盖文件 hero_curves.json（自动热加载）· API 缓存 hero_curves.api.json")
+        .font(.caption).foregroundStyle(FS.textDim)
+      if let err = curveStore.lastError { Text(err).font(.caption).foregroundStyle(FS.loss) }
+      else { Text(curveStore.status).font(.caption).foregroundStyle(FS.textDim) }
       Divider()
       Text("Local result").font(.headline)
       Picker("Game", selection: $game) {

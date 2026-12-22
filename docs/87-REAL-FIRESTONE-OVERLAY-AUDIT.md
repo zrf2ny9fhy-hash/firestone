@@ -40,3 +40,12 @@
 - **Session Recap 可拖动**：NSPanel.isMovableByWindowBackground；保留拖动后的 frame，不再弹回左上。
 - **Mulligan guide 大面板**：constructed mulligan 的 slot1 标题改 `Mulligan <deck name>` + `vs All classes · Last patch · Coin and Play` + games；列标题 Kept% / Card / Impact；strategy tips 读 `bgs-hero-strategies.json`（Firestone: static.zerotoheroes...）显示在 hero 卡。
 - **仍 gap**：hero-specific Recommended curves 数据在 OSS 里没有（只有 16 条通用曲线，tips 无曲线引用）；目前 hero 卡只保留 Recommended curves 文本链接，未造假数据。
+
+## v0.3.73 — Recommended curves 数据接口 + 本地自动录入
+- `BGHeroCurveStore`：**本地 BG 对局自动推导** hero-specific curves（`BGStore.$games` 变化即重算）：Tier2/3/4 首到回合、best、mostPlayed、reaches 分布；`source=local-derived`。
+- `hero_curves.json` 本地覆盖文件：同一 schema，3 秒 mtime 轮询自动热加载。
+- API 数据源：BG Settings 的 `Hero curves API URL`（`bgHeroCurvesURL`）→ Refresh 或 store 启动自动拉取；缓存 `hero_curves.api.json`。
+- 优先级：local 文件 > API cache > local-derived。
+- Hero selection 卡片显示 curve 摘要（Best/Popular turns、T4 分布、来源）。
+- CLI：`--bg-curves-check`（输出 derived/localOverride/api 数量）、`--bg-curves-api <url>`（API 拉取测试）。
+- 文档：`docs/88-HERO-CURVES-DATA-INTERFACE.md`（schema + 示例 + 优先级）。

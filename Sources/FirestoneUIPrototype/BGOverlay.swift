@@ -184,6 +184,7 @@ struct BGHeroSelectionWindow: View {
   @State private var ratingOnly = false
   @State private var tribesOnly = false
   @ObservedObject private var strategyStore = BGStrategyStore.shared
+  @ObservedObject private var curveStore = BGHeroCurveStore.shared
 
   private var stats: [BGImport.Stat] { store.external.heroes ?? [] }
   private func stat(_ id: String) -> BGImport.Stat? { stats.first { $0.id == id } }
@@ -278,10 +279,40 @@ struct BGHeroSelectionWindow: View {
       Text("Strategies").font(FSFont.ui(10, weight: .semibold))
       Text(strategy.isEmpty ? "Click to see recommended strategies" : strategy)
         .font(FSFont.ui(8)).lineLimit(4).foregroundStyle(FS.text.opacity(0.9))
-      Text("Recommended curves").font(FSFont.ui(9)).foregroundStyle(FS.accent)
+      curveBlock(id)
     }.padding(6)
      .background(FS.surface.opacity(0.55), in: RoundedRectangle(cornerRadius: 6))
      .overlay(RoundedRectangle(cornerRadius: 6).stroke(FS.accent.opacity(0.22), lineWidth: 1))
+  }
+
+  @ViewBuilder private func curveBlock(_ id: String) -> some View {
+    if let g = curveStore.guide(for: id) {
+      VStack(alignment: .leading, spacing: 1) {
+        HStack {
+          Text("Recommended curves").font(FSFont.ui(9)).foregroundStyle(FS.accent)
+          Spacer(minLength: 0)
+          Text("Tier \(g.fromTier ?? 3) → \(g.toTier ?? 4)").font(FSFont.ui(8)).foregroundStyle(FS.textDim)
+        }
+        if let b = g.best {
+          Text("Best  T2 \(turn(b,0)) · T3 \(turn(b,1)) · T4 \(turn(b,2))" + (b.vsAverage.map { String(format: "  %+.2f", $0) } ?? "")).font(FSFont.ui(8))
+        }
+        if let m = g.mostPlayed, m != g.best {
+          Text("Popular T2 \(turn(m,0)) · T3 \(turn(m,1)) · T4 \(turn(m,2))" + (m.playedPercent.map { String(format: "  %.0f%%", $0) } ?? "")).font(FSFont.ui(8)).foregroundStyle(FS.text.opacity(0.8))
+        }
+        if let reaches = g.reaches, !reaches.isEmpty {
+          let rows = reaches.compactMap { k, v in Int(k).map { ($0, v) } }.sorted { $0.0 < $1.0 }
+          Text("T4: " + rows.map { "\($0.0) \(Int($0.1.rounded()))%" }.joined(separator: " · "))
+            .font(FSFont.ui(7)).foregroundStyle(FS.textDim).lineLimit(2)
+        }
+        Text(g.source == "local-derived" ? "自动：本地对局 \(g.notes ?? "")" : "来源：\(g.source ?? "local")")
+          .font(FSFont.ui(7)).foregroundStyle(FS.textDim)
+      }
+    } else {
+      Text("Recommended curves").font(FSFont.ui(9)).foregroundStyle(FS.accent)
+    }
+  }
+  private func turn(_ line: BGHeroCurveLine, _ index: Int) -> String {
+    index < line.turns.count ? String(line.turns[index]) : "–"
   }
 
   private var tierList: some View {

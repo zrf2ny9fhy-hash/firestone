@@ -157,6 +157,31 @@ struct FirestoneUIPrototypeApp: App {
                 exit(0)
             } catch { print(error.localizedDescription); exit(1) }
         }
+        if let i = CommandLine.arguments.firstIndex(of: "--bg-curves-api"), i + 1 < CommandLine.arguments.count {
+            let url = CommandLine.arguments[i + 1]
+            Task { @MainActor in
+                let store = BGHeroCurveStore.shared
+                await store.refreshFromAPI(urlOverride: url)
+                print("BG CURVES API: apiHeroes=\(store.apiOverride.count) status=\(store.status) error=\(store.lastError ?? "-")")
+                if let g = store.guide(for: "BG24_HERO_100") { print("sample BG24_HERO_100 source=\(g.source ?? "-") best=\(g.best?.turns ?? [])") }
+                if let g = store.guide(for: "BG23_HERO_303") { print("sample BG23_HERO_303 source=\(g.source ?? "-") best=\(g.best?.turns ?? [])") }
+                exit(store.lastError == nil ? 0 : 1)
+            }
+            return
+        }
+        if CommandLine.arguments.contains("--bg-curves-check") {
+            Task { @MainActor in
+                let store = BGHeroCurveStore.shared
+                print("BG CURVES derived=\(store.derivedHeroCount) heroes localOverride=\(store.localOverride.count) api=\(store.apiOverride.count) error=\(store.lastError ?? "-")")
+                for (hero, guides) in store.derived.sorted(by: { $0.key < $1.key }) {
+                    if let g = guides.first {
+                        print("  \(hero): best=\(g.best?.turns.map(String.init).joined(separator: "-") ?? "-") most=\(g.mostPlayed?.turns.map(String.init).joined(separator: "-") ?? "-") reaches=\(g.reaches ?? [:]) notes=\(g.notes ?? "")")
+                    }
+                }
+                exit(0)
+            }
+            return
+        }
         if CommandLine.arguments.contains("--backend-self-test") {
             Task { @MainActor in
                 let ok = await BackendSelfTest.run()
