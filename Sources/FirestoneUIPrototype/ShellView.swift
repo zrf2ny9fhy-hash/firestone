@@ -64,8 +64,8 @@ struct ShellView: View {
     @ViewBuilder private var mainPageBody: some View {
         if store.section == .constructed && ["decks", "stats", "ranking"].contains(store.activeTabID) {
             ZStack(alignment: .trailing) {
-                pageBody.frame(maxWidth: .infinity, maxHeight: .infinity).padding(.trailing, 150)
-                ConstructedReplaySidebar().frame(width: 150).frame(maxHeight: .infinity)
+                pageBody.frame(maxWidth: .infinity, maxHeight: .infinity).padding(.trailing, 450)
+                ConstructedReplaySidebar().frame(width: 450).frame(maxHeight: .infinity)
             }
         } else {
             pageBody

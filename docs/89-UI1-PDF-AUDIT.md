@@ -215,3 +215,6 @@
 
 ## v0.7.5 — 含无回放页：回放栏宽度减半
 - `mainPageBody`（decks/stats/ranking）ConstructedReplaySidebar frame width 300→150，pageBody overflow padding(.trailing) 300→150 → 「无回放」和左侧竖线一起左移预留宽度 1/2。
+
+## v0.7.6 — 修正方向：回放栏 300→450（向左移 150 = 原宽度1/2）
+- v0.7.5 误解成减半 150；用户澄清“向左移动，即宽度改为450”。sidebar width + trailing padding 都改 450，左侧竖线/无回放文字左移 150。
