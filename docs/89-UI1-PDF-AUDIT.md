@@ -308,3 +308,7 @@
 
 ## v0.7.27 — 排行榜页 ui3 列序
 - BGTable leaders：表头 Rank ↕ / Rating ↕ / Name ↕；行 #rank(70) → rating(210) → name；右上 Last updated 3 hours ago；非 leader 的其它 tab 逻辑不变。
+
+## v0.7.28 — 卡牌页去重 + 1–7 星标记
+- minions 过滤 m.id.hasSuffix("_G")（普通/金色都曾单独成行重复）；再按 name 去重；双圆仍用 id + _G 图。
+- 行前 Tavern 列替换为 ★ × tier（1–7）金色标记。

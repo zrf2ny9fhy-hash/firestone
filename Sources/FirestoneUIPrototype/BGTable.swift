@@ -258,16 +258,17 @@ struct BGCardCatalogView: View {
     return Set(games.flatMap { g in g.rounds.filter { $0.id == n }.flatMap { $0.mine.map(\.card) } })
   }
   private var minions: [RefMinion] {
-    let statsByID = Dictionary(uniqueKeysWithValues: (external.cards ?? []).map { ($0.id, $0) })
-    return lib.minions.filter { m in
+    let candidates = lib.minions.filter { m in
+      if m.id.hasSuffix("_G") { return false }
       if patch == "补丁 37.2.2" && !m.isBaconPool { return false }
       if !tiers.isEmpty && !tiers.contains(m.tier) { return false }
       if !tribes.isEmpty && !tribes.contains(Self.raceSetLabel(m)) { return false }
       if !query.isEmpty && !m.name.localizedCaseInsensitiveContains(query) { return false }
       if let ids = turnCardIDs, !ids.contains(m.id) { return false }
-      _ = statsByID
       return true
-    }.sorted { ($0.tier, $0.name) < ($1.tier, $1.name) }
+    }
+    var seen = Set<String>()
+    return candidates.filter { seen.insert($0.name).inserted }.sorted { ($0.tier, $0.name) < ($1.tier, $1.name) }
   }
 
   var body: some View {
@@ -297,7 +298,8 @@ struct BGCardCatalogView: View {
               Text(race).font(FSFont.ui(16)).foregroundStyle(FS.accent.opacity(0.9)).padding(.vertical, 5)
               ForEach(byRace[race] ?? []) { m in
                 HStack(spacing: 5) {
-                  Text("").frame(width: 70)
+                  Text(String(repeating: "★", count: max(1, min(7, m.tier)))).font(.system(size: 10))
+                    .foregroundStyle(FS.accent.opacity(0.9)).frame(width: 70, alignment: .leading)
                   HStack(spacing: -5) {
                     BGRoundArt(size: 40) { CardArtView(cardID: m.id, height: 40) }
                     if lib.minions.contains(where: { $0.id == m.id + "_G" }) {
