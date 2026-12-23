@@ -32,7 +32,7 @@ enum AppSection: String, CaseIterable, Identifiable {
 
     static let rail: [AppSection] = [
         .constructed, .battlegrounds, .arena, .tavernBrawl,
-        .replays, .achievements, .collection, .profile, .streams,
+        .replays, .achievements, .collection, .profile,
         .premium, .login
     ]
 

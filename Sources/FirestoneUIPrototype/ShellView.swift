@@ -165,14 +165,14 @@ private struct NavigationRail: View {
             Rectangle().fill(FS.line).frame(width: 32, height: 1).padding(.vertical, 10)
 
             ForEach(Array(AppSection.rail.enumerated()), id: \.element.id) { index, section in
-                if section == .premium { Spacer(minLength: 0) }
+                if section == .profile { Spacer(minLength: 0) }
                 railButton(section)
-                if [3, 6, 8, 9].contains(index) {
+                if [3, 6, 7, 8].contains(index) {
                     Rectangle().fill(FS.line).frame(width: 46, height: 1).padding(.vertical, 5)
                 }
             }
         }
-        .frame(width: 76)
+        .frame(width: 84)
         .background(FS.rail)
         .overlay(alignment: .trailing) { Rectangle().fill(FS.line).frame(width: 1) }
     }
@@ -191,16 +191,16 @@ private struct NavigationRail: View {
                         }
                 }
                 if let asset = section.iconAsset {
-                    FSIcon(name: asset, size: 30)
+                    FSIcon(name: asset, size: 36)
                         .opacity(selected ? 1.0 : (hovered == section ? 0.95 : 0.72))
                 } else if let symbol = section.symbol {
                     Image(systemName: symbol)
-                        .font(.system(size: section == .login ? 27 : 19, weight: .semibold))
+                        .font(.system(size: section == .login ? 29 : 22, weight: .semibold))
                         .foregroundStyle(section == .login ? FS.accent.opacity(0.85) : FS.accent)
                         .opacity(selected ? 1 : 0.76)
                 }
             }
-            .frame(width: 54, height: 52)
+            .frame(width: 54, height: 56)
             .contentShape(Rectangle())
         }
         .buttonStyle(RailButtonStyle())

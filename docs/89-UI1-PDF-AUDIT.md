@@ -230,3 +230,8 @@
 
 ## v0.7.9 — 左栏 Premium / Account 回到底部贴底
 - NavigationRail: ForEach 内 `if section == .premium { Spacer(minLength:0) }` 把最后两个图标推到 VStack 底；删除原先末尾 Spacer；分隔线保持 [3,6,8,9] → 与原软件位置一致（心形 + Account 贴底）。
+
+## v0.7.10 — 左栏图标尺寸/间距/位置修整
+- 删掉 LIVE（.streams）rail 项（保留 AppSection.streams case，不再从 rail 可见）。
+- Spacer 改在 `.profile` 前 → 底部组：Profile / Premium / Account 贴底（profile 靠近最后 icon）。
+- 分隔线 index [3,6,8,9]→[3,6,7,8]；rail 宽 76→84（右竖线右移）；rail icon 30→36；symbol 19→22（login 27→29）；行高 52→56 均匀。
