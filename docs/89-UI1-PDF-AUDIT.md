@@ -377,3 +377,7 @@
 
 ## v0.7.44 — tribes 图标回退原版 24pt
 - 0.7.42 的 iconSize:40/menuWidth220 过大 → card & hero 两处都回 default 24pt/row31/menu 11*31+44=385，menuWidth 210。
+
+## v0.7.45 — 详情行垂直居中 + 右移不挡图标/文字
+- 去掉 v0.7.43 GeometryReader top-shift；回到 overlay(alignment:.trailing) 默认垂直中心 → 被对应行上下平分。
+- padding(.trailing) 360→240，516 宽详情右移，左缘在 name 列(~485)之后。
