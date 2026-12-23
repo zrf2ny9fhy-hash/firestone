@@ -178,10 +178,12 @@ struct BGMinionDetailPair: View {
   var body: some View {
     Group {
       if let normal, let golden {
-        HStack(spacing: 12) {
-          Image(nsImage: normal).resizable().interpolation(.high).scaledToFit().frame(width: 220)
-          Image(nsImage: golden).resizable().interpolation(.high).scaledToFit().frame(width: 220)
-        }
+        HStack(alignment: .top, spacing: 4) {
+          Image(nsImage: normal).resizable().interpolation(.high).scaledToFit().frame(width: 264)
+            .shadow(color: .black.opacity(0.62), radius: 6, x: 0, y: 2)
+          Image(nsImage: golden).resizable().interpolation(.high).scaledToFit().frame(width: 264)
+            .shadow(color: .black.opacity(0.62), radius: 6, x: 0, y: 2)
+        }.padding(4)
       } else {
         HStack(spacing: 12) {
           BGMinionCardFace(card: card, golden: false)
@@ -192,7 +194,7 @@ struct BGMinionDetailPair: View {
       if tried { return }
       tried = true
       var c = URLComponents(string: "https://hsbg.cards/api/v1/cards")!
-      c.queryItems = [URLQueryItem(name: "q", value: card.name)]
+      c.queryItems = [URLQueryItem(name: "q", value: card.name), URLQueryItem(name: "locale", value: "zh-cn")]
       guard let url = c.url, let (d, _) = try? await URLSession.shared.data(from: url),
             let r = try? JSONDecoder().decode(Resp.self, from: d),
             let hit = r.data.first(where: { ($0.cardType ?? "minion") == "minion" }) else { return }

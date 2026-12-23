@@ -355,3 +355,7 @@
 
 ## v0.7.38 — 金色=三连确认
 - hover 右卡沿用 hsbg.cards imageGold（三连卡面，攻击/血量翻倍）；fallback 自绘金色卡面也按 ×2 攻击/生命显示。
+
+## v0.7.39 — BG 卡牌详情按构筑 TrackerCardDetailOverlay 样式
+- hsbg.cards API 加 locale=zh-cn → 中文官方完整卡面 (locales/zh-cn/...webp)。
+- BGMinionDetailPair 官方普通+三连图各 264 宽，spacing4+padding4+shadow（同构筑详情），弃掉 220 宽无阴影的自绘框；失败仍回退 BGMinionCardFace。
