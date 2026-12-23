@@ -232,9 +232,9 @@ struct ArenaCardStatsView: View {
         if active {
             GeometryReader { g in
                 HearthstoneCardRender(cardID: id, size: "512x")
-                    .frame(width: 264)
+                    .frame(width: 512)
                     .shadow(color: .black.opacity(0.62), radius: 6, x: 0, y: 2)
-                    .position(x: g.size.width + 12 + 132, y: max(g.size.height / 2, 132))
+                    .position(x: g.size.width + 12 + 256, y: max(g.size.height / 2, 388))
             }.allowsHitTesting(false)
         }
     }

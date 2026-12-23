@@ -512,3 +512,6 @@
 - legendActiveKey (row.id#idx) 区分重复 package；只高亮 hover 的这张。legendDetailID 供详情卡 id。
 - 去掉 legendCard 外层 clipShape → hover/shrink 可超框。
 - detail 改 legendDetailInline：在 active 行的 .overlay(alignment:.leading) 用 GeometryReader 定位到 g.size.width+12 (264宽，垂直取 max(mid,132))，贴在原卡右边 12pt；去掉全局 trailing overlay。
+
+## v0.7.80 — Legendaries 详情原大小 512
+- legendDetailInline HearthstoneCardRender(512x).frame(width 264→512)，position x +12+256，y max(mid,388)。
