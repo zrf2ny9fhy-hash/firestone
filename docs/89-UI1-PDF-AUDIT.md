@@ -602,3 +602,6 @@
 ## v0.8.2 — ArenaDraft overlay 克苏恩圆图撑满 + Replay 竞技场胜场官方徽章
 - ArenaDraftViews.history first card: CardArtView.clipShape(Circle()) → BGRoundArt(size:19){CardArtView}。
 - Replays rankBadge Arena: AsyncImage zerotoheroes deck/ranks/arena/arena{w}wins.png (0-12)，fallback rosette。
+
+## v0.8.3 — Counters 面板卡图改 BGRoundArt 撑满圆
+- TrackerGlobalEffectPanel.effectRow: CardArtView 32 roundedrect → BGRoundArt(size:32){CardArtView} + circle stroke；布洛克斯加等 Counter 行统一。

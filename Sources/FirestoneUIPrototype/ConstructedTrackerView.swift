@@ -1240,11 +1240,8 @@ struct TrackerGlobalEffectPanel: View {
 
     private func effectRow(_ e: TrackerGlobalEffectCardSeed, isPlayer: Bool) -> some View {
         HStack(spacing: 4) {
-            CardArtView(cardID: e.cardID, height: 32)
-                .frame(width: 32, height: 32)
-                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .stroke(Color(hex: 0xD8B25A).opacity(0.9), lineWidth: 1))
+            BGRoundArt(size: 32) { CardArtView(cardID: e.cardID, height: 32) }
+                .overlay(Circle().stroke(Color(hex: 0xD8B25A).opacity(0.9), lineWidth: 1))
             VStack(alignment: .leading, spacing: 0) {
                 Text(e.label).font(FSFont.ui(9.5, weight: .semibold)).foregroundStyle(.white)
                     .lineLimit(1).minimumScaleFactor(0.52)
