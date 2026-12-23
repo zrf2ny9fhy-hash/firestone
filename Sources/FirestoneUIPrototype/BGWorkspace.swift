@@ -10,6 +10,13 @@ struct BGWorkspace: View {
   @State private var statsKind = "英雄"
   @State private var patch = "补丁 37.2.2"
   @State private var ranks = "All ranks"
+  @State private var cardType = "Minions"
+  @State private var cardTier = "Tavern Tier 1"
+  @State private var turns = "All turns"
+  @State private var showEachMatch = "Show each match"
+  @State private var heroesFilter = "All heroes"
+  @State private var cardsFilter = "All cards"
+  @State private var compsFilter = "All comps"
   @State private var time = "All time"
   @State private var region = "All regions"
   @State private var tribe = "All tribes"
@@ -83,27 +90,40 @@ struct BGWorkspace: View {
         FSFilterMenu(selection: $section, options: ["Quests", "Rewards"], width: 105)
       }
       if !["simulator", "bg-live"].contains(tab) {
-        if tab == "your-stats" { FSFilterMenu(selection: $statsKind, options: ["英雄", "饰品"], width: 120) }
-        if tab == "personal-rating" {
-          FSFilterMenu(
-            selection: $region, options: ["All regions", "Americas", "Europe", "Asia", "China"],
-            width: 120)
-        }
-        FSFilterMenu(selection: $mode, options: ["Battlegrounds", "Battlegrounds Duos"], width: 178)
-        FSFilterMenu(selection: $patch, options: ["补丁 37.2.2", "补丁 37.2.0", "补丁 37.0.0"], width: 140)
-        if ["personal-heroes", "meta-comps", "meta-cards", "perfect-games"].contains(tab) {
+        if tab == "your-stats" {
+          FSFilterMenu(selection: $statsKind, options: ["英雄", "饰品"], width: 120)
+          FSFilterMenu(selection: $mode, options: ["Battlegrounds", "Battlegrounds Duos"], width: 178)
+          FSFilterMenu(selection: $patch, options: ["补丁 37.2.2", "补丁 37.2.0", "补丁 37.0.0"], width: 140)
+        } else if tab == "personal-heroes" {
+          FSFilterMenu(selection: $mode, options: ["Battlegrounds", "Battlegrounds Duos"], width: 178)
+          FSFilterMenu(selection: $patch, options: ["补丁 37.2.2", "补丁 37.2.0", "补丁 37.0.0"], width: 140)
+          FSFilterMenu(selection: $tribe, options: ["All tribes"] + BGStore.tribes, width: 120)
           FSFilterMenu(selection: $ranks, options: ["All ranks", "Top 500 (5700+)", "Top 2500 (6700+)", "Top 10% (7800+)"], width: 150)
-        }
-        if ["personal-heroes", "meta-cards", "perfect-games"].contains(tab) {
-          FSFilterMenu(selection: $tribe, options: ["All tribes"] + BGStore.tribes, width: 112)
-        }
-        if !["personal-heroes", "your-stats"].contains(tab) { FSFilterMenu(
-          selection: $time,
-          options: ["All time", "Past 7 days", "Past 30 days", "Past 90 days"]
-            + (store.external.seasonStart == nil ? [] : ["This season"]), width: 126) }
-        if tab == "meta-cards" {
-          FSFilterMenu(
-            selection: $sort, options: ["Impact", "Games", "Avg. placement"], width: 116)
+        } else if tab == "meta-comps" {
+          FSFilterMenu(selection: $patch, options: ["补丁 37.2.2", "补丁 37.2.0", "补丁 37.0.0"], width: 140)
+          FSFilterMenu(selection: $ranks, options: ["All ranks", "Top 500 (5700+)", "Top 2500 (6700+)", "Top 10% (7800+)"], width: 150)
+          FSFilterMenu(selection: $time, options: ["All time", "Past 30 days", "Past 7 days", "Past 3 days"], width: 126)
+        } else if tab == "meta-cards" {
+          FSFilterMenu(selection: $patch, options: ["补丁 37.2.2", "补丁 37.2.0", "补丁 37.0.0"], width: 140)
+          FSFilterMenu(selection: $cardType, options: ["Minions", "Spells", "Timewarped cards"], width: 170)
+          FSFilterMenu(selection: $tribe, options: ["All tribes"] + BGStore.tribes, width: 120)
+          FSFilterMenu(selection: $cardTier, options: ["Tavern Tier 1", "Tavern Tier 2", "Tavern Tier 3", "Tavern Tier 4", "Tavern Tier 5", "Tavern Tier 6", "Tavern Tier 7"], width: 140)
+          FSFilterMenu(selection: $turns, options: ["All turns", "Turn 1", "Turn 2", "Turn 3", "Turn 4", "Turn 5", "Turn 6", "Turn 7", "Turn 8", "Turn 9", "Turn 10"], width: 115)
+          FSFilterMenu(selection: $ranks, options: ["All ranks", "Top 500 (5700+)", "Top 2500 (6700+)", "Top 10% (7800+)"], width: 150)
+        } else if tab == "personal-rating" {
+          FSFilterMenu(selection: $mode, options: ["Battlegrounds", "Battlegrounds Duos"], width: 178)
+          FSFilterMenu(selection: $patch, options: ["补丁 37.2.2", "补丁 37.2.0", "补丁 37.0.0"], width: 140)
+          FSFilterMenu(selection: $showEachMatch, options: ["Show each match", "Group per day"], width: 160)
+        } else if tab == "leaderboard" {
+          FSFilterMenu(selection: $mode, options: ["Battlegrounds", "Battlegrounds Duos"], width: 178)
+          FSFilterMenu(selection: $region, options: ["Europe", "Americas", "Asia-Pacific"], width: 130)
+        } else if tab == "perfect-games" {
+          FSFilterMenu(selection: $heroesFilter, options: ["All heroes"] + (store.external.heroes ?? []).compactMap(\.name).sorted(), width: 130)
+          FSFilterMenu(selection: $tribe, options: ["All tribes"] + BGStore.tribes, width: 120)
+          FSFilterMenu(selection: $cardsFilter, options: ["All cards"] + (store.external.cards ?? []).compactMap(\.name).prefix(40).map { $0 }, width: 130)
+          FSFilterMenu(selection: $compsFilter, options: ["All comps"] + (store.external.comps ?? []).map { $0.name ?? $0.id }, width: 130)
+        } else if tab == "meta-quests" {
+          FSFilterMenu(selection: $section, options: ["Quests", "Rewards"], width: 105)
         }
       } else {
         Text(tab == "simulator" ? "Simulator" : "Battlegrounds").font(FSFont.ui(17))
@@ -117,7 +137,7 @@ struct BGWorkspace: View {
       if ["meta-cards", "meta-quests", "personal-heroes", "leaderboard"].contains(tab)
         && selected.isEmpty
       {
-        TextField(tab == "personal-heroes" ? "Search hero..." : "Search…", text: $query).textFieldStyle(.plain).padding(6).frame(maxWidth: 146)
+        TextField(tab == "personal-heroes" ? "Search hero..." : tab == "meta-cards" ? "Search card..." : tab == "leaderboard" ? "Search player..." : "Search…", text: $query).textFieldStyle(.plain).padding(6).frame(maxWidth: 146)
           .background(Color.white.opacity(0.06)).border(FS.lineStrong)
       }
       Button {

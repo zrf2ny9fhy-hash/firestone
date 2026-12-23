@@ -270,3 +270,7 @@
 
 ## v0.7.19 — 酒馆战棋去英雄原画背景
 - BGWorkspace 的 `.background { ZStack { BGHeroArtStore.heroImage(...).scaledToFill().opacity(0.14) + RadialGradient } }` 整段删除 → `.background(FS.background)` (#21141e)，与其它板块统一酒红底。
+
+## v0.7.20 — 酒馆战棋各 tab 筛选条按 ui3 重排
+- your-stats: 英雄·饰品 / Battlegrounds / 补丁; heroes: mode / patch / tribes / ranks; comps: patch / ranks / time; cards: patch / cardType(Minions·Spells·Timewarped cards) / tribes / cardTier(1-7) / turns(All turns+1-10) / ranks; rating: mode / patch / Show each match; leaderboard: mode / Europe·Americas·Asia-Pacific; perfect-games: heroes/tribes/cards/comps.
+- 新 state: cardType, cardTier, turns, showEachMatch, heroesFilter, cardsFilter, compsFilter；search placeholder 按 tab：Search hero... / Search card... / Search player...。
