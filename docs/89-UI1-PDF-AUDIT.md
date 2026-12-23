@@ -267,3 +267,6 @@
 ## v0.7.18 — 英雄页列名/列补齐（P5）
 - Row 增加 pickRate（external.pickRate）；表头在 Placement 后加 Pick rate(74)。
 - 非 personal 列尾补 Net Rating(80)/Games played(80)；Best tribes → Strongest when in Lobby(150)。
+
+## v0.7.19 — 酒馆战棋去英雄原画背景
+- BGWorkspace 的 `.background { ZStack { BGHeroArtStore.heroImage(...).scaledToFill().opacity(0.14) + RadialGradient } }` 整段删除 → `.background(FS.background)` (#21141e)，与其它板块统一酒红底。

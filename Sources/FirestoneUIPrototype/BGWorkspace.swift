@@ -59,20 +59,7 @@ struct BGWorkspace: View {
         statistics
       }
     }.font(FSFont.ui(13)).foregroundStyle(FS.text).padding(.horizontal, 24).padding(.bottom, 10)
-      .background {
-        ZStack {
-          if let art = BGHeroArtStore.heroImage(heroID: store.selected?.hero ?? "BG22_HERO_007") {
-            GeometryReader { geo in
-              Image(nsImage: art).resizable().scaledToFill().frame(
-                width: geo.size.width, height: geo.size.height
-              ).clipped().saturation(0).opacity(0.14)
-            }
-          }
-          RadialGradient(
-            colors: [FS.surfaceRaised.opacity(0.55), FS.rail.opacity(0.25)], center: .center,
-            startRadius: 0, endRadius: 630)
-        }
-      }
+      .background(FS.background)
       .task { await lib.loadIfNeeded() }
       .sheet(item: $replay) { g in BGReplay(game: g).environmentObject(lib) }
       .sheet(isPresented: $showSettings) { BGSettings(store: store) }
