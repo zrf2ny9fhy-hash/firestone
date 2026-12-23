@@ -80,7 +80,12 @@ struct ReplaysListView: View {
                 }
                 if let medal = RankMedalStore.image(record.rankName) {
                     Image(nsImage: medal).resizable().interpolation(.high).scaledToFit()
-                        .frame(width: 36, height: 26).clipShape(RoundedRectangle(cornerRadius: 2))
+                        .frame(width: 46, height: 34).clipShape(RoundedRectangle(cornerRadius: 3))
+                        .overlay(alignment: .bottom) {
+                            Text(rankLevel(record.rankName)).font(FSFont.ui(13, weight: .heavy)).monospacedDigit()
+                                .foregroundStyle(.white).shadow(color: .black, radius: 1.5, x: 0, y: 1)
+                                .offset(y: 4)
+                        }
                 } else {
                     ZStack {
                         Image(systemName: "hexagon.fill").font(.system(size: 30)).foregroundStyle(LinearGradient(colors: [FS.accent, Color(hex: 0x8a4c1c)], startPoint: .topLeading, endPoint: .bottomTrailing))
@@ -90,6 +95,11 @@ struct ReplaysListView: View {
                 }
             }
         }
+    }
+
+    private func rankLevel(_ s: String?) -> String {
+        guard let s else { return "—" }
+        return s.split(separator: " ").last.map(String.init) ?? s
     }
 
     private func shortRank(_ s: String?) -> String {
@@ -125,8 +135,12 @@ struct ReplaysListView: View {
     private func battlegroundsReplayRow(_ record: ReplayRecord) -> some View {
         HStack(spacing: 10) {
             Rectangle().fill(record.outcome.color).frame(width: 4)
-            Text(record.bgAfter.map(String.init) ?? "—")
-                .font(FSFont.ui(16, weight: .semibold)).monospacedDigit().foregroundStyle(FS.accent).frame(width: 62, alignment: .leading)
+            ZStack {
+                Image(systemName: "shield.fill").font(.system(size: 32)).foregroundStyle(Color(hex: 0x5d708c))
+                Text(record.bgAfter.map(String.init) ?? "—")
+                    .font(FSFont.ui(12, weight: .heavy)).monospacedDigit().foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.8), radius: 1, x: 0, y: 1)
+            }.frame(width: 62, alignment: .leading)
             if let hid = record.bgHero, let art = BGHeroArtStore.heroImage(heroID: hid) {
                 Image(nsImage: art).resizable().interpolation(.high).scaledToFill()
                     .frame(width: 38, height: 38).clipShape(Circle()).overlay(Circle().stroke(FS.accent.opacity(0.7), lineWidth: 1))

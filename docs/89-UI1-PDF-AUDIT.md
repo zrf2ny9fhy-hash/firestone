@@ -594,3 +594,7 @@
 
 ## v0.8.0 — Replays 标准/狂野段位改官方徽章图
 - Resources/RankIcons/{bronze,silver,gold,platinum,diamond,legend}.png（从官方段位截图裁切）；RankMedalStore.image(rankName) 中/英匹配；rankBadge 用 36×26 image + stars 3 星行（record.stars）。Arena 保持 rosette 胜场。
+
+## v0.8.1 — 段位徽章放大 +底部段位数字；BG 分数盾形底
+- rankBadge medal 36×26→46×34，overlay bottom Text(rankLevel(rankName)) 13pt white shadow。
+- BG rating: shield.fill 32 + 12pt white number。
