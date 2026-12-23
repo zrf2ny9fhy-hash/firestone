@@ -447,6 +447,7 @@ struct BGCardCatalogView: View {
           }
         }
       }
+      .bgScrollClipDisabled()
     }
     .background(Color.black.opacity(0.001).contentShape(Rectangle()).onTapGesture { pinnedMini = nil; hoveredMini = nil })
   }
@@ -483,12 +484,17 @@ struct BGCardCatalogView: View {
       .overlay(alignment: .trailing) {
         GeometryReader { geo in
           if isActive, m.tier > 0 {
-            let midY = geo.frame(in: .global).midY
-            let shift = max(0, 80 - (midY - 148))
-            BGMinionDetailPair(card: m).padding(.trailing, 380).offset(y: shift).allowsHitTesting(false)
+            BGMinionDetailPair(card: m).padding(.trailing, 380).allowsHitTesting(false)
               .frame(width: geo.size.width, height: geo.size.height, alignment: .trailing)
           }
         }
       }
+  }
+}
+
+
+private extension View {
+  @ViewBuilder func bgScrollClipDisabled() -> some View {
+    if #available(macOS 14.0, *) { self.scrollClipDisabled(true) } else { self }
   }
 }

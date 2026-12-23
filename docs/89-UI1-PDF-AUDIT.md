@@ -398,3 +398,7 @@
 
 ## v0.7.50 — 详情再缩小一点
 - 每张官方卡面 256×336 → 220×288；Progress 452×288；trailing 340→380 保持中心；clamp 半高 168→148。
+
+## v0.7.51 — 允许详情溢出上框：去 clamp shift + scrollClipDisabled
+- 去掉 0.7.47 的 GeometryReader top-shift；详情在行内按垂直中心对齐（可超出上框）。
+- BGCardCatalogView FSPageScroll 后加 .bgScrollClipDisabled()（macOS14+ scrollClipDisabled(true) 本地 helper），允许 overflow list clip。
