@@ -26,7 +26,7 @@ enum BGStatsFeed {
     let config: Config
     let fetched: Date
     let updated: Date?
-    let stats: BGImport
+    var stats: BGImport
     var label: String {
       let title = config.source == .firestone ? "Firestone · mmr-50 · last-patch" : config.url?.host ?? "API"
       return title + (updated == nil ? " · 获取于 " : " · 更新于 ") +
@@ -45,6 +45,17 @@ enum BGStatsFeed {
     }
     let lastUpdateDate:String
     let heroStats:[Hero]
+    let dataPoints:Int
+  }
+  private struct CardResponse: Decodable {
+    struct Card: Decodable {
+      let cardId:String
+      let totalPlayed:Int
+      let averagePlacement:Double?
+      let averagePlacementOther:Double?
+    }
+    let cardStats:[Card]
+    let lastUpdateDate:String
     let dataPoints:Int
   }
   private static let tribes = [11:"Undead",14:"Murlocs",15:"Demons",17:"Mechs",18:"Elementals",
@@ -129,7 +140,26 @@ enum BGStatsFeed {
       guard data.count < limit else { throw Failure.invalid }
       data.append(byte)
     }
-    return try decode(data,config:config)
+    var snapshot = try decode(data,config:config)
+    if config.source == .firestone,
+       let cu = URL(string: url.absoluteString.replacingOccurrences(of:"/hero-stats/", with:"/card-stats/")) {
+      var cr = URLRequest(url:cu,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:20)
+      cr.setValue("application/json",forHTTPHeaderField:"Accept")
+      if let (stream, response) = try? await client.bytes(for:cr),
+         let http = response as? HTTPURLResponse, http.statusCode == 200 {
+        var cd = Data()
+        var ok = true
+        do { for try await byte in stream { guard cd.count < limit else { ok = false; break }; cd.append(byte) } }
+        catch { ok = false }
+        if ok, let cards = try? JSONDecoder().decode(CardResponse.self, from:cd), !cards.cardStats.isEmpty {
+          snapshot.stats.cards = cards.cardStats.map { c in
+            let impact = c.averagePlacement.flatMap { a in c.averagePlacementOther.map { $0 - a } }
+            return BGImport.Stat(id:c.cardId, games:c.totalPlayed, average:c.averagePlacement, impact:impact)
+          }
+        }
+      }
+    }
+    return snapshot
   }
 }
 

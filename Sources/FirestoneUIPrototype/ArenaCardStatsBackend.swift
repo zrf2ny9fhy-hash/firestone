@@ -40,6 +40,7 @@ final class ArenaCardStatsBackend: ObservableObject {
     @Published var sortAscending = false
     @Published var isLoading = false
     @Published private(set) var rows: [ArenaCardStatRow] = []
+    @Published private(set) var firestoneRows: [ArenaCardStatRow]? = nil
     @Published private(set) var totalGames = 0
     @Published private(set) var totalCardsDrafted = 0
 
@@ -127,7 +128,7 @@ final class ArenaCardStatsBackend: ObservableObject {
 
     var filteredRows: [ArenaCardStatRow] {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let filtered = rows.filter { row in
+        let filtered = (firestoneRows ?? rows).filter { row in
             (needle.isEmpty || row.name.localizedCaseInsensitiveContains(needle) || row.id.localizedCaseInsensitiveContains(needle))
                 && (classFilter == "All classes" || row.playerClass == classFilter)
                 && (cardClassFilter == "All card classes" || (cardClassFilter == "Only neutral" ? row.cardClass == "Neutral" : row.cardClass != "Neutral"))
@@ -158,6 +159,82 @@ final class ArenaCardStatsBackend: ObservableObject {
     func sortBy(_ column: ArenaCardSort) {
         if sort == column { sortAscending.toggle() }
         else { sort = column; sortAscending = false }
+    }
+
+    private var firestoneToken = ""
+    private var firestoneCache: [String: [ArenaCardStatRow]] = [:]
+
+    private var firestoneTime: String {
+        switch patchFilter {
+        case "Past 7 days": return "past-7"
+        case "Past 3 days": return "past-3"
+        case "Current season": return "current-season"
+        case "Patch 37.2.2": return "last-patch"
+        default: return "past-20"
+        }
+    }
+    private var firestoneMode: String {
+        switch arenaType {
+        case "Arena": return "arena"
+        case "Arena Legacy": return "all"
+        default: return "arena-underground"
+        }
+    }
+    private var firestoneContext: String {
+        if classFilter == "All classes" { return "global" }
+        return classFilter.lowercased().replacingOccurrences(of: " ", with: "")
+    }
+
+    func loadFirestoneStatsIfNeeded() async {
+        let token = [arenaType, patchFilter, classFilter].joined(separator: "|")
+        if token == firestoneToken { return }
+        firestoneToken = token
+        if let cached = firestoneCache[token] {
+            firestoneRows = cached; return
+        }
+        guard let url = URL(string: "https://static.zerotoheroes.com/api/arena/stats/draft/\(firestoneMode)/\(firestoneTime)/\(firestoneContext).gz.json?v=6") else { return }
+        guard let (data, _) = try? await URLSession.shared.data(from: url),
+              let response = try? JSONDecoder().decode(FirestoneArenaDraftResponse.self, from: data) else {
+            firestoneRows = nil
+            return
+        }
+        var cardStats: [String: FirestoneArenaCardNumbers] = [:]
+        if let cu = URL(string: "https://static.zerotoheroes.com/api/arena/stats/cards/\(firestoneMode)/\(firestoneTime)/\(firestoneContext).gz.json?v=6"),
+           let (cd, _) = try? await URLSession.shared.data(from: cu),
+           let cResp = try? JSONDecoder().decode(FirestoneArenaCardResponse.self, from: cd) {
+            for row in cResp.stats ?? [] { if let n = row.stats { cardStats[row.cardId] = n } }
+        }
+        var pickedSum = 0
+        let mapped: [ArenaCardStatRow] = response.stats.map { st in
+            let b0 = st.statsByWins["0"]
+            let b6 = st.statsByWins["6"] ?? st.statsByWins["3"]
+            let offered = b0?.offered ?? 0, picked = b0?.picked ?? 0
+            pickedSum += picked
+            let rate = offered > 0 ? Double(picked) / Double(offered) * 100 : 0
+            let high = (b6?.offered ?? 0) > 0 ? Double(b6!.picked) / Double(b6!.offered) * 100 : 0
+            let c = cardsByID[st.cardId]
+            let n = cardStats[st.cardId]
+            let drawnN = n?.drawn ?? 0, drawnW = n?.drawnThenWin ?? 0
+            let deckN = n?.decksWithCard ?? 0, deckW = n?.decksWithCardThenWin ?? 0
+            let handN = n?.inHandAfterMulligan ?? 0, handW = n?.inHandAfterMulliganThenWin ?? 0
+            let beforeN = n?.drawnBeforeMulligan ?? 0, kept = n?.keptInMulligan ?? 0
+            return ArenaCardStatRow(id: st.cardId,
+                name: OfficialCardCatalog.shared.name(st.cardId) ?? c?.name ?? st.cardId,
+                cost: c?.cost ?? 0, totalDrawn: drawnN,
+                drawnWR: drawnN > 0 ? Double(drawnW) / Double(drawnN) * 100 : 0,
+                pickDelta: high - rate, totalOffered: offered, pickRate: rate, pickRate6Plus: high,
+                playerClass: classFilter == "All classes" ? "" : classFilter,
+                cardClass: c?.classes?.first ?? (c == nil ? "" : "Neutral"),
+                cardType: c?.type.capitalized ?? "",
+                deckWR: deckN > 0 ? Double(deckW) / Double(deckN) * 100 : nil,
+                mulliganWR: handN > 0 ? Double(handW) / Double(handN) * 100 : nil,
+                keptPct: beforeN > 0 ? Double(kept) / Double(beforeN) * 100 : nil,
+                totalGames: n?.inStartingDeck ?? 0, rarity: c?.rarity)
+        }
+        firestoneRows = mapped
+        firestoneCache[token] = mapped
+        totalCardsDrafted = pickedSum
+        totalGames = response.dataPoints ?? 0
     }
 
     func loadIfNeeded() async {
@@ -191,4 +268,39 @@ enum MockArenaCardData {
         .init(id: "c19", name: "Burrow Buster", cost: 5, totalDrawn: 48964, drawnWR: 61.1, pickDelta: 3.4, totalOffered: 2085, pickRate: 49.8, pickRate6Plus: 53.2, playerClass: "Death Knight", cardClass: "Death Knight", cardType: "Minion"),
         .init(id: "c20", name: "Contraband Stash", cost: 5, totalDrawn: 27789, drawnWR: 61.1, pickDelta: 5.9, totalOffered: 1524, pickRate: 45.5, pickRate6Plus: 51.4, playerClass: "Death Knight", cardClass: "Death Knight", cardType: "Spell")
     ]
+}
+
+
+private struct FirestoneArenaDraftBucket: Decodable {
+    let offered: Int
+    let picked: Int
+}
+private struct FirestoneArenaDraftStat: Decodable {
+    let cardId: String
+    let statsByWins: [String: FirestoneArenaDraftBucket]
+}
+private struct FirestoneArenaDraftResponse: Decodable {
+    let lastUpdateDate: String
+    let dataPoints: Int?
+    let stats: [FirestoneArenaDraftStat]
+}
+
+
+private struct FirestoneArenaCardNumbers: Decodable {
+    let inStartingDeck: Int?
+    let decksWithCard: Int?
+    let decksWithCardThenWin: Int?
+    let drawnBeforeMulligan: Int?
+    let keptInMulligan: Int?
+    let inHandAfterMulligan: Int?
+    let inHandAfterMulliganThenWin: Int?
+    let drawn: Int?
+    let drawnThenWin: Int?
+}
+private struct FirestoneArenaCardRow: Decodable {
+    let cardId: String
+    let stats: FirestoneArenaCardNumbers?
+}
+private struct FirestoneArenaCardResponse: Decodable {
+    let stats: [FirestoneArenaCardRow]?
 }

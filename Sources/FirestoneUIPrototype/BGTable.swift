@@ -500,6 +500,7 @@ struct BGCardCatalogView: View {
     let localImpact = !local.isEmpty && games.count > local.count ? (bgAvg(games.compactMap(\.placement)) ?? 0) - (localAvg ?? 0) : nil
     let shownGames = statsByID[m.id] == nil ? local.count : statsByID[m.id]?.games
     let shownImpact = statsByID[m.id] == nil ? localImpact : statsByID[m.id]?.impact
+    let shownAverage = statsByID[m.id] == nil ? localAvg : statsByID[m.id]?.average
     let isActive = (pinnedMini ?? hoveredMini)?.id == m.id
     HStack(spacing: 5) {
       BGTierShield(tier: m.tier).frame(width: 70, alignment: .leading)
@@ -507,7 +508,9 @@ struct BGCardCatalogView: View {
         .clipShape(RoundedRectangle(cornerRadius:4))
       VStack(alignment: .leading, spacing: 2) {
         Text(m.name).foregroundStyle(FS.accent)
-        Text((shownGames.map(BGTable.comma) ?? "–") + " games").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
+        Text((shownGames.map(BGTable.comma) ?? "–") + " games"
+             + (shownAverage.map { " · 平均排名 " + String(format: "%.2f", $0) } ?? ""))
+          .font(FSFont.ui(11)).foregroundStyle(FS.textDim)
       }.padding(.leading, 6).frame(width: 375, alignment: .leading)
       Spacer(minLength: 0)
       if let impact = shownImpact {

@@ -81,6 +81,10 @@ struct ArenaCardStatsView: View {
             await backend.loadIfNeeded()
         }
         .task(id: "\(subtab)|\(backend.arenaType)|\(backend.patchFilter)|\(backend.classFilter)") {
+            if subtab == "Stats" {
+                await backend.loadFirestoneStatsIfNeeded()
+                return
+            }
             guard subtab == "Legendaries" else { return }
             await legends.load(cards: library.cards, arenaType: backend.arenaType, patch: backend.patchFilter, classFilter: backend.classFilter)
         }

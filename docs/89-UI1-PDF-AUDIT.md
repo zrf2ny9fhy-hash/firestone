@@ -677,3 +677,7 @@
 ## v0.9.12 — 拔线后「正在重新连接」卡住自动重启
 - BGReconnect: prompt OCR 不再要求 !connected（日志 scene=GAMEPLAY 但客户端仍卡 reconnect dialog）。
 - restartPromptVisible 加 正在重新连接 / 退出游戏 / reconnecting 关键词 → 走 Return + terminate + relaunch。
+
+## v0.9.13 — 帮助选择的数据：BG 卡牌平均排名 + Arena 选牌率/影响
+- BGStatsFeed.fetch Firestone 源追加 card-stats endpoint；averagePlacement → Stat.average；averagePlacementOther − averagePlacement → Stat.impact；BGCardCatalogView 行显示「平均排名 X.XX」。
+- ArenaCardStatsBackend.loadFirestoneStatsIfNeeded: /api/arena/stats/draft/{mode}/{time}/{context}.gz.json?v=6；pickRate=picked/offered, pickRate6Plus=statsByWins[6 or 3], pickDelta=high−rate。再拉 /cards/... 填 drawnWR/deckWR/mulliganWR/keptPct/totalGames。Stats subtab task 调用。
