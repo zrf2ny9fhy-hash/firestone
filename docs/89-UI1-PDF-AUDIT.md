@@ -451,3 +451,9 @@
 
 ## v0.7.64 — 职业选择页显示已选模式徽章，点击返回
 - classSelection header: 去 chevron，右加 Button{modeIcon(chosenMode=="Standard" ? Scarab : Wild)} 30×30，点击 step=0 回模式层。
+
+## v0.7.65 — ui4 第1页 Arena My Runs
+- Arena tabs：Card Stats→Cards，删 Card Library → 5 tabs 对齐 ui4。
+- DraftRun.patch:String? 接口；DraftBook.start 新建本地 run 写 patch "Patch 37.2.2"。
+- ArenaRunsBackend: arenaType("Underground Arena" default; All Arena/Underground Arena/Arena/Arena Legacy), patchFilter(All time/Patch 37.2.2/Current season/Past 7 days/Past 3 days), useClassIcons；RunRow mode/patch/season。
+- ArenaRunsView：筛选行 arena/patch/class + Use class icons toggle；空态 key 图标+Nothing here yet+Start playing Arena…；右侧 Stats overview（有数据才显示真实 runs/winrate，无数据留空）；Start local season 放侧栏底部。

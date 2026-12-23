@@ -117,6 +117,7 @@ struct DraftRun: Identifiable, Codable, Equatable {
     var season:String
     var created = Date()
     var mode = "Arena"
+    var patch: String? = nil
     var hero = ""
     var heroClass = "Unknown"
     var first:String?
@@ -174,7 +175,7 @@ struct DraftBook: Codable {
         redraftID = nil
         choices = []
         if !runs.contains(where:{$0.id == id}) {
-            runs.insert(DraftRun(id:id,season:season,created:date),at:0)
+            runs.insert(DraftRun(id:id,season:season,created:date,patch:"Patch 37.2.2"),at:0)
         }
     }
 

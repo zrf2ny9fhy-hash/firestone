@@ -19,6 +19,9 @@ struct ArenaRunRow: Identifiable, Hashable {
     let daysAgo: Int
     let matches: [ArenaRunMatch]
     let rewards: [String]
+    var mode: String = "Arena"
+    var patch: String? = nil
+    var season: String = ""
 
     var scoreLabel: String { "\(wins) - \(losses)" }
     var isActive: Bool { wins < 3 && losses < 3 }
@@ -27,13 +30,18 @@ struct ArenaRunRow: Identifiable, Hashable {
 @MainActor
 final class ArenaRunsBackend: ObservableObject {
     @Published var region = "All regions"
+    @Published var arenaType = "Underground Arena"
+    @Published var patchFilter = "Patch 37.2.2"
     @Published var timeFilter = "All time"
     @Published var classFilter = "All classes"
+    @Published var useClassIcons = false
     @Published var expandedIDs: Set<String> = []
     @Published var isLoading = false
 
     let regionOptions = ["All regions", "Americas", "Europe", "Asia", "China"]
     let timeOptions = ["All time", "Past 7 days", "Past 30 days"]
+    let arenaOptions = ["All Arena", "Underground Arena", "Arena", "Arena Legacy"]
+    let patchOptions = ["All time", "Patch 37.2.2", "Current season", "Past 7 days", "Past 3 days"]
     let classOptions = ["All classes","Death Knight","Demon Hunter","Druid","Hunter","Mage","Paladin","Priest","Rogue","Shaman","Warlock","Warrior"]
     @Published private(set) var runs = [ArenaRunRow]()
     private var subscription:AnyCancellable?
@@ -50,7 +58,7 @@ final class ArenaRunsBackend: ObservableObject {
                 }
                 let age = Calendar.current.dateComponents([.day],from:run.created,to:Date()).day ?? 0
                 return ArenaRunRow(id:run.id,dateGroup:run.created.formatted(date:.abbreviated,time:.omitted),
-                    heroClass:run.heroClass,region:"Local",wins:w,losses:l,daysAgo:age,matches:matches,rewards:[])
+                    heroClass:run.heroClass,region:"Local",wins:w,losses:l,daysAgo:age,matches:matches,rewards:[],mode:run.mode,patch:run.patch,season:run.season)
             }
         }
     }
@@ -58,8 +66,13 @@ final class ArenaRunsBackend: ObservableObject {
     var filteredRuns: [ArenaRunRow] {
         runs.filter { run in
             (region == "All regions" || run.region == region)
+                && (arenaType == "All Arena" || (arenaType == "Underground Arena" ? run.mode == "Underground" : run.mode == arenaType))
                 && (classFilter == "All classes" || run.heroClass == classFilter)
                 && (timeFilter == "All time" || (timeFilter == "Past 7 days" ? run.daysAgo <= 7 : run.daysAgo <= 30))
+                && (patchFilter == "All time"
+                    || (patchFilter == "Current season" ? !run.season.isEmpty && run.season == ArenaStore.shared.book.season
+                        : (patchFilter == "Past 7 days" ? run.daysAgo <= 7
+                           : (patchFilter == "Past 3 days" ? run.daysAgo <= 3 : run.patch == patchFilter))))
         }
     }
 
