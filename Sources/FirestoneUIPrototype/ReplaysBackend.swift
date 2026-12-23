@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import SwiftUI
 
@@ -25,6 +26,15 @@ struct ReplayRecord: Identifiable, Hashable {
     let rankText: String
     let placement: String?
     let timeline: [ReplayTimelinePoint]
+    var rankName: String? = nil
+    var stars: Int? = nil
+    var isFirst: Bool? = nil
+    var arenaWins: Int? = nil
+    var bgAfter: Int? = nil
+    var bgDelta: Int? = nil
+    var bgPlacement: Int? = nil
+    var bgBoard: [String] = []
+    var bgHero: String? = nil
 
     var isBattlegrounds: Bool { gameMode == "Battlegrounds" }
 }
@@ -41,10 +51,45 @@ final class ReplaysBackend: ObservableObject {
     @Published var isLoading = false
 
     let regionOptions = ["All regions", "Local"]
-    let gameModeOptions = ["All game modes", "Ranked", "Casual", "Friendly", "Arena", "Battlegrounds", "Duels"]
+    let gameModeOptions = ["All game modes", "Standard", "Wild", "Arena", "Battlegrounds", "Brawl"]
     @Published var records = [ReplayRecord]()
+    private var subscriptions = Set<AnyCancellable>()
+
     init() {
-        LocalHistory.shared.$games.map { $0.map(\.record) }.assign(to:&$records)
+        rebuild()
+        LocalHistory.shared.$games.sink { [weak self] _ in self?.rebuild() }.store(in: &subscriptions)
+        ArenaStore.shared.$book.sink { [weak self] _ in self?.rebuild() }.store(in: &subscriptions)
+        BGStore.shared.$games.sink { [weak self] _ in self?.rebuild() }.store(in: &subscriptions)
+    }
+
+    private func rebuild() {
+        var out = LocalHistory.shared.games.map(\.record)
+        out += ArenaStore.shared.book.runs.filter { !$0.games.isEmpty }.map { run in
+            var timeline = [ReplayTimelinePoint(id: 0, turn: "0", text: "Arena · \(run.heroClass) · \(run.wins)-\(run.losses)")]
+            for (i, g) in run.games.enumerated() {
+                timeline.append(.init(id: i + 1, turn: "", text: "\(g.opponent) · \(g.won == true ? "Win" : (g.won == false ? "Loss" : "Tie"))"))
+            }
+            let outcome: ReplayOutcome = run.finished ? (run.wins > run.losses ? .win : .loss) : .tie
+            return ReplayRecord(id: "arena-" + run.id,
+                dateGroup: run.created.formatted(.dateTime.month(.abbreviated).day().year()),
+                outcome: outcome, gameMode: "Arena", region: "Local", playerClass: run.heroClass,
+                opponentClass: "", opponent: "Arena", duration: "—", rankText: "\(run.wins) wins", placement: nil,
+                timeline: timeline, arenaWins: run.wins)
+        }
+        out += BGStore.shared.complete.map { g in
+            let p = g.placement ?? 0
+            let dur = g.duration > 0 ? String(format: "%d:%02d", g.duration / 60, g.duration % 60) : "—"
+            let timeline = [ReplayTimelinePoint(id: 0, turn: "0", text: "\(g.hero) · placement \(p) · \(g.after ?? 0)"),
+                            ReplayTimelinePoint(id: 1, turn: "\(g.rounds.count)", text: "\(g.placement ?? 0)th · Δ\(g.change ?? 0)")]
+            return ReplayRecord(id: "bg-" + g.id,
+                dateGroup: g.start.formatted(.dateTime.month(.abbreviated).day().year()),
+                outcome: p == 1 ? .win : .loss, gameMode: "Battlegrounds", region: "Local",
+                playerClass: g.hero, opponentClass: "", opponent: "", duration: dur,
+                rankText: g.after.map(String.init) ?? "—", placement: "\(p)", timeline: timeline,
+                bgAfter: g.after, bgDelta: g.change, bgPlacement: g.placement,
+                bgBoard: g.last.map(\.card), bgHero: g.hero)
+        }
+        records = out
     }
 
     var filteredRecords: [ReplayRecord] {
@@ -95,15 +140,16 @@ extension ReplayRecord {
 extension LocalGame {
     var record:ReplayRecord {
         let time = duration.map { String(format:"%d:%02d",$0/60,$0%60) } ?? "—"
-        let mode = type == "GT_RANKED" ? "Ranked" : type == "GT_CASUAL" ? "Casual" : "Friendly"
+        let mode = type == "GT_RANKED" ? deck.format : type == "GT_CASUAL" ? "Casual" : "Friendly"
         var timeline = [ReplayTimelinePoint(id:0,turn:"0",text:deck.deckName+" · "+deck.format+" · "+progression)]
         for event in events {
             timeline.append(.init(id:timeline.count,turn:String(event.turn),
                 text:(event.player == me ? "我方 " : "对方 ")+event.action+" "+event.card))
         }
         timeline.append(.init(id:timeline.count,turn:String(turns),text:result))
-        return ReplayRecord(id:id,dateGroup:ended.formatted(date:.numeric,time:.omitted),
+        return ReplayRecord(id:id,dateGroup:ended.formatted(.dateTime.month(.abbreviated).day().year()),
             outcome:won.map { $0 ? .win : .loss } ?? .tie,gameMode:mode,region:"Local",playerClass:deck.heroClass,
-            opponentClass:opponent,opponent:opponent,duration:time,rankText:deck.format+" · "+progression,placement:nil,timeline:timeline)
+            opponentClass:opponent,opponent:opponent,duration:time,rankText:deck.format+" · "+progression,placement:nil,timeline:timeline,
+            rankName: effectiveAfter?.rank ?? deck.rank, stars: currentStars, isFirst: first)
     }
 }
