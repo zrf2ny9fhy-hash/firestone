@@ -348,6 +348,7 @@ struct BGCardCatalogView: View {
   @State private var sortAscending = true
   @State private var hoveredMini: RefMinion?
   @State private var pinnedMini: RefMinion?
+  @State private var scrollFrame: CGRect = .zero
 
   static func raceLabel(_ m: RefMinion) -> String {
     guard let first = m.races?.first else { return "No tribe" }
@@ -449,7 +450,8 @@ struct BGCardCatalogView: View {
         }
       }
       .bgScrollClipDisabled()
-      .zIndex((hoveredMini != nil || pinnedMini != nil) ? 30 : 0)
+      .background(GeometryReader { p in Color.clear.preference(key: BGScrollFrameKey.self, value: p.frame(in: .global)) })
+      .onPreferenceChange(BGScrollFrameKey.self) { scrollFrame = $0 }
     }
     .background(Color.black.opacity(0.001).contentShape(Rectangle()).onTapGesture { pinnedMini = nil; hoveredMini = nil })
   }
@@ -487,10 +489,8 @@ struct BGCardCatalogView: View {
         GeometryReader { geo in
           if isActive, m.tier > 0 {
             let midY = geo.frame(in: .global).midY
-            let screenH = (NSScreen.main ?? NSScreen.screens[0]).frame.maxY
-            let win = NSApp.windows.first(where: { $0.title == "Firestone" })
-            let topY = screenH - (win?.frame.maxY ?? screenH)
-            let bottomY = screenH - (win?.frame.minY ?? 0)
+            let topY = scrollFrame.minY
+            let bottomY = scrollFrame.maxY
             let half: CGFloat = 148
             let center = min(max(midY, topY + half + 10), max(topY + half + 10, bottomY - half - 10))
             let shift = center - midY
@@ -502,6 +502,11 @@ struct BGCardCatalogView: View {
   }
 }
 
+
+private struct BGScrollFrameKey: PreferenceKey {
+  static var defaultValue: CGRect = .zero
+  static func reduce(value: inout CGRect, nextValue: () -> CGRect) { value = nextValue() }
+}
 
 private extension View {
   @ViewBuilder func bgScrollClipDisabled() -> some View {

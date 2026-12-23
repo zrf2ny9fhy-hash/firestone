@@ -420,3 +420,7 @@
 ## v0.7.56 — 表头层级：下拉/滚动时不遮，详情时可遮
 - info HStack + Tavern/Card/Impact ZStack 加 background(FS.background) + zIndex20；FSPageScroll zIndex = detail active ? 30 : 0。
 - 解决 scrollClipDisabled 行内容溢出盖住表头；只有 hover/pin 卡牌详情时滚动层可越表头。
+
+## v0.7.57 — 表头恒在滚动层上 + 详情 clamp 到 scrollFrame
+- 去掉 detail-active 的 scroll zIndex 条件（hover 残留会挡表头）；表头 z20 恒定上。
+- 加 BGScrollFrameKey PreferenceKey 量 FSPageScroll global frame → 详情 center clamp 到 scrollFrame ±(148+10)，不越表头，不复盖。
