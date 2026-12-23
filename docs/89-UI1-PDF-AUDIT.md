@@ -442,3 +442,6 @@
 - step0: 选择模式 / 或 导入套牌；Standard/Wild 两个 210 大图标；ModeIcons 新增 Mode_Standard_Gryphon.png + Mode_Wild.png（HearthSim hs-icons 官方）。
 - step1: 选择职业（返回模式）：4/3/4 三行 11 职业 ClassCrestStore 大图；点击 backend.selectHeroClass → step2。
 - step2: 原构建器；标题 Build your Deck → 构筑套牌，class FSFilterMenu 变 class crest 按钮（点击回 step1）。
+
+## v0.7.62 — 标准/狂野模式图标换官方彩色徽章
+- HearthSim 的 Mode_Wild/Gryphon 是黑色剪影 → 换 wiki.gg：Standard = Year_of_the_Scarab.png (596×664 gold scarab badge), Wild = Wild_icon_large.png (311×378 stone infinity badge)。代码 Standard 改引 Mode_Standard_Scarab。

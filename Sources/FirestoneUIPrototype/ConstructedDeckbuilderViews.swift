@@ -85,7 +85,7 @@ struct ConstructedDeckbuilderView: View {
             }.padding(.top, 8)
             Spacer(minLength: 0)
             HStack(spacing: 150) {
-                modeChoice(title: "标准模式", icon: "Mode_Standard_Gryphon", value: "Standard")
+                modeChoice(title: "标准模式", icon: "Mode_Standard_Scarab", value: "Standard")
                 modeChoice(title: "狂野模式", icon: "Mode_Wild", value: "Wild")
             }.frame(maxWidth: .infinity)
             Spacer(minLength: 0)
