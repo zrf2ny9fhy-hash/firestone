@@ -69,7 +69,8 @@ enum AppSection: String, CaseIterable, Identifiable {
         case .streams: "streams"
         case .premium: "go_premium"
         case .general: "general"
-        case .live, .login: nil
+        case .login: "firestone_logo_no_text"
+        case .live: nil
         }
     }
 

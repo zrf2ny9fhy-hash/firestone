@@ -257,7 +257,7 @@ struct LoginAccountView: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            Image(systemName: "flame.fill").font(.system(size: 46)).foregroundStyle(FS.accent)
+            FSIcon(name: "firestone_logo_no_text", size: 46)
             Text("Sign in to Firestone").font(FSFont.ui(24, weight: .medium)).foregroundStyle(FS.accent)
             Text("Log in to sync your decks and settings across devices.").font(FSFont.ui(13)).foregroundStyle(FS.textDim)
             VStack(spacing: 8) {

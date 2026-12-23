@@ -235,3 +235,7 @@
 - 删掉 LIVE（.streams）rail 项（保留 AppSection.streams case，不再从 rail 可见）。
 - Spacer 改在 `.profile` 前 → 底部组：Profile / Premium / Account 贴底（profile 靠近最后 icon）。
 - 分隔线 index [3,6,8,9]→[3,6,7,8]；rail 宽 76→84（右竖线右移）；rail icon 30→36；symbol 19→22（login 27→29）；行高 52→56 均匀。
+
+## v0.7.11 — 账户页图标改成 Firestone logo
+- Models AppSection.iconAsset: .login → "firestone_logo_no_text"（左栏 Account 图标变成火焰 logo，不再 person.crop.circle.fill；symbol .login 仍存在但 iconAsset 优先）。
+- LoginAccountView 顶部 flame.fill symbol → FSIcon(name:"firestone_logo_no_text", size:46)。
