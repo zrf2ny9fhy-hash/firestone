@@ -35,6 +35,7 @@ struct ReplayRecord: Identifiable, Hashable {
     var bgPlacement: Int? = nil
     var bgBoard: [String] = []
     var bgHero: String? = nil
+    var playedAt: Date = .distantPast
 
     var isBattlegrounds: Bool { gameMode == "Battlegrounds" }
 }
@@ -74,7 +75,7 @@ final class ReplaysBackend: ObservableObject {
                 dateGroup: run.created.formatted(.dateTime.month(.abbreviated).day().year()),
                 outcome: outcome, gameMode: "Arena", region: "Local", playerClass: run.heroClass,
                 opponentClass: "", opponent: "Arena", duration: "—", rankText: "\(run.wins) wins", placement: nil,
-                timeline: timeline, arenaWins: run.wins)
+                timeline: timeline, arenaWins: run.wins, playedAt: run.created)
         }
         out += BGStore.shared.complete.map { g in
             let p = g.placement ?? 0
@@ -87,7 +88,7 @@ final class ReplaysBackend: ObservableObject {
                 playerClass: g.hero, opponentClass: "", opponent: "", duration: dur,
                 rankText: g.after.map(String.init) ?? "—", placement: "\(p)", timeline: timeline,
                 bgAfter: g.after, bgDelta: g.change, bgPlacement: g.placement,
-                bgBoard: g.last.map(\.card), bgHero: g.hero)
+                bgBoard: g.last.map(\.card), bgHero: g.hero, playedAt: g.start)
         }
         records = out
     }
@@ -98,7 +99,7 @@ final class ReplaysBackend: ObservableObject {
                 && (gameMode == "All game modes" || record.gameMode == gameMode)
                 && (heroQuery.isEmpty || record.playerClass.localizedCaseInsensitiveContains(heroQuery))
                 && (opponentQuery.isEmpty || record.opponent.localizedCaseInsensitiveContains(opponentQuery) || record.opponentClass.localizedCaseInsensitiveContains(opponentQuery))
-        }
+        }.sorted { $0.playedAt > $1.playedAt }
     }
 
     var dateGroups: [(date: String, records: [ReplayRecord])] {
@@ -150,6 +151,6 @@ extension LocalGame {
         return ReplayRecord(id:id,dateGroup:ended.formatted(.dateTime.month(.abbreviated).day().year()),
             outcome:won.map { $0 ? .win : .loss } ?? .tie,gameMode:mode,region:"Local",playerClass:deck.heroClass,
             opponentClass:opponent,opponent:opponent,duration:time,rankText:deck.format+" · "+progression,placement:nil,timeline:timeline,
-            rankName: effectiveAfter?.rank ?? deck.rank, stars: currentStars, isFirst: first)
+            rankName: effectiveAfter?.rank ?? deck.rank, stars: currentStars, isFirst: first, playedAt: started)
     }
 }

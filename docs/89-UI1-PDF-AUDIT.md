@@ -588,3 +588,6 @@
 ## v0.7.98 — 英雄头像去圆框，幸运币用 GAME_005 官方图
 - heroPortrait / replayHeroIcon 去掉 Circle().stroke overlay；保留圆形裁切。BG 头像仍自带描边？(BGHero still stroke; 未指定)
 - coinIcon(second) → ClassicCoinView: ConstructedCardArtCache load("GAME_005") 256x 官方幸运币原画，22×22 Circle clip。
+
+## v0.7.99 — Replays all modes 按 playedAt 日期排序
+- ReplayRecord.playedAt: Date；LocalGame.started / Arena run.created / BG g.start；filteredRecords.sort { playedAt > }；dateGroups 由排序后列表生成。
