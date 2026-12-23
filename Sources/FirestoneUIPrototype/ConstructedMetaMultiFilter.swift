@@ -14,6 +14,8 @@ struct MetaMultiFilterMenu: View {
     let menuWidth: CGFloat
     let emptyLabel: String
     var menuHeight: CGFloat? = nil
+    var iconSize: CGFloat = 24
+    private var rowHeight: CGFloat { max(31, iconSize + 8) }
 
     @State private var menuID = UUID()
     @StateObject private var coordinator = FSFilterMenuCoordinator.shared
@@ -65,12 +67,12 @@ struct MetaMultiFilterMenu: View {
                                         }
                                         if let icon = opt.icon {
                                             Image(nsImage: icon).resizable().interpolation(.high).scaledToFill()
-                                                .frame(width: 24, height: 24).clipShape(Circle())
+                                                .frame(width: iconSize, height: iconSize).clipShape(Circle())
                                         }
                                         Text(opt.label).font(FSFont.ui(13)).foregroundStyle(textColor).lineLimit(1).minimumScaleFactor(0.7)
                                         Spacer(minLength: 0)
                                     }
-                                    .padding(.horizontal, 8).frame(height: 31)
+                                    .padding(.horizontal, 8).frame(height: rowHeight)
                                     .background(draft.contains(opt.id) ? Color(hex: 0x5f0b47).opacity(0.55) : Color.clear)
                                     .overlay(alignment: .bottom) { Rectangle().fill(FS.line.opacity(0.35)).frame(height: 1) }
                                     .contentShape(Rectangle())
@@ -91,7 +93,7 @@ struct MetaMultiFilterMenu: View {
                         .frame(width: 82, height: 24).background(Color(hex: 0x9e3b79))
                     }.padding(6)
                 }
-                .frame(width: menuWidth, height: menuHeight ?? min(CGFloat(options.count) * 30 + 44, 400), alignment: .top)
+                .frame(width: menuWidth, height: menuHeight ?? (CGFloat(options.count) * rowHeight + 44), alignment: .top)
                 .background(menuBackground)
                 .overlay(Rectangle().stroke(borderColor, lineWidth: 1))
                 .clipShape(Rectangle())

@@ -365,3 +365,7 @@
 
 ## v0.7.41 — 卡牌详情原图尺寸 512×672（不受行限制）
 - BGMinionDetailPair 官方普通/三连图各 .frame(width:512,height:672) + fixedSize 并排 1028 宽；加载 Progress 1028×672。
+
+## v0.7.42 — tribes 下拉种族图标放大 24→40
+- MetaMultiFilterMenu 新增 iconSize=24 (default), rowHeight=max(31,iconSize+8)；auto menuHeight=options.count*rowHeight+44（去 400 cap）。
+- cardTribes 调用 iconSize:40, menuWidth 210→220 → 行高48，菜单 11×48+44=572；仅 tribes，其它菜单不变。
