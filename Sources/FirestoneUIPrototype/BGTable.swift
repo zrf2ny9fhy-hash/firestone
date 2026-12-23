@@ -515,7 +515,7 @@ private extension View {
     let x = main.frame.maxX - 380 * scale - size.width
     let y0 = screenH - midY - size.height / 2
     let screenFrame = (NSScreen.main ?? main.screen ?? NSScreen.screens[0]).visibleFrame
-    let y = min(max(y0, screenFrame.minY), max(screenFrame.minY, screenFrame.maxY - size.height))
+    let y = min(max(y0, screenFrame.minY + 10), max(screenFrame.minY + 10, screenFrame.maxY - size.height - 10))
     let w = panel ?? NSPanel(contentRect: CGRect(origin: .zero, size: size), styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
     if panel == nil {
       w.isOpaque = false

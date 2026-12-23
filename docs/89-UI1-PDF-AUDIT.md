@@ -409,3 +409,6 @@
 
 ## v0.7.53 — 详情浮窗碰屏幕底框时上移
 - BGMinionDetailPanel.show: y0 按行 midY 居中后，clamp 到屏幕 visibleFrame.minY ... maxY−height；碰底框整体上移，仍可越主窗口外框。
+
+## v0.7.54 — 详情底框 margin 10pt
+- y clamp: min(max(y0, visible.minY+10), max(visible.minY+10, visible.maxY−height−10))；碰底框时候详情的底边在边框上方 10pt。
