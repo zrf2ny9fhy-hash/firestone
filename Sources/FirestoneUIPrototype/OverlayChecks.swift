@@ -171,9 +171,9 @@ enum OverlayChecks {
     login.consume("We are now logged in, stopping processing challenges")
     precondition(login.ready == true)
     for _ in 0..<8 { precondition(!gate.advance(confirmed:true,elapsed:14)) }
-    gate.connections = 1
+    gate.connections = 0
     precondition(!gate.advance(confirmed:true,elapsed:30))
-    gate.connections = 2
+    gate.connections = 1
     for _ in 0..<5 { precondition(!gate.advance(confirmed:true,elapsed:31)) }
     precondition(gate.advance(confirmed:true,elapsed:34))
     login.consume("GLOBAL_ERROR_NETWORK_LOGIN_FAILURE")

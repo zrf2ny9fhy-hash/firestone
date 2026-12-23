@@ -62,7 +62,7 @@ struct BGReturnGate {
   let baseline: Int
   var connections = 0
   var stableTicks = 0
-  var required: Int { min(2,max(1,baseline)) }
+  var required: Int { 1 }
   mutating func advance(confirmed: Bool, elapsed: TimeInterval) -> Bool {
     stableTicks = confirmed && connections >= required ? stableTicks+1 : 0
     return stableTicks >= 6 && elapsed >= 30
@@ -96,7 +96,7 @@ final class BGReconnect: ObservableObject {
   func click(gameID:String) {
     guard !busy else { return }
     guard retryAfter <= Date() else { feedback("请等待连接稳定"); return }
-    guard failedGame != gameID else { feedback("本局重连未确认"); return }
+    failedGame = nil
     guard let current = BGStore.shared.live, Self.eligible(current,gameID:gameID) else {
       feedback("未确认战棋对局"); return
     }
@@ -142,13 +142,14 @@ final class BGReconnect: ObservableObject {
       BGStore.shared.markReconnect(gameID:id,round:round)
       label = "等待回到酒馆"
       var gate = BGReturnGate(baseline:baseline)
-      for tick in 0..<100 {
+      for tick in 0..<160 {
         try await Task.sleep(nanoseconds:500_000_000)
         let state = LiveOverlay.shared.state
         let scene = state.scene
         for line in (try? tail.lines(loginURL)) ?? [] { login.consume(line) }
         if app.isTerminated || login.failed || scene == "FATAL_ERROR" || scene == "LOGIN" {
           failedGame = id
+          blockedSegment = nil
           feedback("重连失败，请检查游戏"); return
         }
         let connected = scene == "GAMEPLAY" && Self.resumed(BGStore.shared.live,id:id,segment:frame.segmentID,round:round)
@@ -160,7 +161,10 @@ final class BGReconnect: ObservableObject {
           gate.connections = observed ?? 0
         }
         let elapsed = Date().timeIntervalSince(started)
-        let signedIn = login.ready ?? !requireLogin
+        // Login.log may not contain a new "logged in" line after a socket reset while
+        // the game is already back at the table. Only an explicit in-progress/failed
+        // state should block the confirmation gate.
+        let signedIn = login.ready ?? true
         if gate.advance(confirmed:connected && signedIn, elapsed:elapsed) {
           blockedSegment = nil
           label = "单击重新连接"
@@ -174,7 +178,8 @@ final class BGReconnect: ObservableObject {
         else { label = "正在确认连接" }
       }
       failedGame = id
-      feedback(login.ready != true && requireLogin ? "未确认战网登录" : "未确认回桌")
+      blockedSegment = nil
+      feedback(login.ready == false ? "未确认战网登录" : "未确认回桌")
     } catch BGSocketReset.Failure.denied(let code) {
       feedback("断开失败 \(code)")
     } catch { feedback("系统不支持") }
