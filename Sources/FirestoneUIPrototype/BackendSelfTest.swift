@@ -146,6 +146,7 @@ enum BackendSelfTest {
         if perfect.filteredGames.isEmpty || !perfect.filteredGames.allSatisfy({ $0.heroName == "Shudderwock" }) { failures.append("perfect games hero filter failed") }
 
         let arena = ArenaRunsBackend(fixtures:true)
+        arena.arenaType = "All Arena"; arena.patchFilter = "All time"
         if arena.runs.count != 5 { failures.append("expected 5 arena runs") }
         if arena.dateGroups.count != 5 { failures.append("arena date grouping unexpected") }
         arena.timeFilter = "Past 7 days"
