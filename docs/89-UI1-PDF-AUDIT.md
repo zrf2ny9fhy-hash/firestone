@@ -661,3 +661,7 @@
 - 等待上限 100→160 ticks (50s→80s)。
 - login.ready == nil 不再视为未登录（仅明确 false 阻塞）；超时反馈条件同步。
 - OverlayChecks gate 断言改为 connections=0 失败→1 通过。
+
+## v0.9.9 — 断线后「请重新启动」对话框自动处理
+- BGReconnect: 检测 FATAL_ERROR/LOGIN 或每 8 tick OCR 屏幕「重新启动/restart」提示 → 发 Return 确定 → terminate + NSWorkspace.openApplication 重启炉石 → 新 pid 重置 started/gate 继续等回桌（总 320 ticks）。
+- 新增 restartPromptVisible() (DeckSelectOCR.captureWindow + VNRecognizeTextRequest) 和 relaunchAfterDisconnect()。
