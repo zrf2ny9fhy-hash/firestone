@@ -328,3 +328,7 @@
 ## v0.7.32 — Tier 下拉菜单贴合内容 + 每个选项带官方 1–7 星徽章
 - MetaMultiFilterMenu 新增 var menuHeight: CGFloat? = nil；默认 = min(options.count*30+44,400)；Tier 7 项→254 高度，不再空。
 - cardTierOptions icon 传 BGTierArtStore.images[tier]（官方紫盾金星 PNG）。
+
+## v0.7.33 — 精彩对局 Perfect Games ui3
+- BGWorkspace.perfectGames：games.filter(\.perfect) 按日期(MMM d, yyyy)倒序分组；行 Perfect! + BGPortrait 28 + 英雄名 + BGLineup(26) + Watch（replay sheet）/ Copy link；空 No perfect games yet。
+- body perfect-games 分支改 perfectGames。

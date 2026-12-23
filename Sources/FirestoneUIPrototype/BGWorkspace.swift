@@ -60,8 +60,8 @@ struct BGWorkspace: View {
         yourStats
       } else if tab == "personal-heroes" {
         heroes
-      } else if tab == "perfect-games" || tab == "records-broken" {
-        matches
+      } else if tab == "perfect-games" {
+        perfectGames
       } else if tab == "meta-comps" {
         compositions
       } else {
@@ -440,6 +440,34 @@ struct BGWorkspace: View {
             values: current.map { combat ? (($0.damage ?? 0) > 0 ? 100 : 0) : Double($0.strength) },
             comparison: avg
           ).frame(height: 355)
+        }
+      }
+    }
+  }
+  var perfectGames: some View {
+    let list = games.filter(\.perfect)
+    let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "MMM d, yyyy"
+    let groups = Dictionary(grouping: list, by: { f.string(from: $0.start) })
+      .sorted { ($0.value.first?.start ?? .distantPast) > ($1.value.first?.start ?? .distantPast) }
+    return FSPageScroll {
+      LazyVStack(alignment: .leading, spacing: 4) {
+        if list.isEmpty { Text("No perfect games yet").foregroundStyle(FS.textDim).padding(20) }
+        ForEach(groups, id: \.key) { day, rows in
+          Text(day).font(FSFont.ui(20, weight: .medium)).foregroundStyle(FS.textBright).padding(.top, 8).padding(.bottom, 4)
+          ForEach(rows) { g in
+            HStack(spacing: 10) {
+              BGPortrait(hero: g.hero, width: 28)
+              Text("Perfect!").font(FSFont.ui(13, weight: .semibold)).foregroundStyle(FS.accent).frame(width: 70, alignment: .leading)
+              Text(lib.bgName(g.hero)).font(FSFont.ui(13, weight: .medium)).foregroundStyle(FS.accent).frame(width: 120, alignment: .leading)
+              BGLineup(units: g.last, size: 26)
+              Spacer(minLength: 0)
+              Button("Watch") { store.focusGame = g.id; replay = g }.buttonStyle(.plain).font(FSFont.ui(12))
+                .padding(.horizontal, 6).padding(.vertical, 3).overlay(Rectangle().stroke(FS.line, lineWidth: 1))
+              Button("Copy link") {
+                NSPasteboard.general.clearContents(); NSPasteboard.general.setString("firestone://bg/\(g.id)", forType: .string)
+              }.buttonStyle(.plain).font(FSFont.ui(12))
+            }.padding(.horizontal, 10).frame(height: 52).background(Color.white.opacity(0.06))
+          }
         }
       }
     }
