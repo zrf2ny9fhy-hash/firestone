@@ -557,3 +557,9 @@
 ## v0.7.91 — Replays 列表图1样式
 - ReplaysBackend: heroQuery/opponentQuery 搜索；gameModeOptions 扩 All game modes/Ranked/Casual/Friendly/Arena/Battlegrounds/Duels。
 - ReplaysListView: gameMode 筛选 + Search hero + Search opponent + Use class icons；官方 ClassCrestStore 职业图标；row 加 Copy link（NSPasteboard firestone://replay/<id>）；dateGroup "Dec 22, 2026" 格式。
+
+## v0.7.92 — Match stats 真实数据 + BG 英雄头像
+- 新 ProfileMatchStatsProviding (snapshot) + LocalProfileMatchStatsProvider：LocalHistory GT_RANKED → Ranked rows; ArenaStore.book.runs → Arena; BGStore.complete → BG（按 hero 统计 Top1/Top4, matches count, winrate=top4%）。
+- ProfileMatchStatsBackend(fixtures:false 默认) 订阅 LocalHistory.$games / ArenaStore.$book / BGStore.$games 自动 rebuild；模式只将 [ranked, arena, battlegrounds] 供 UI 过滤。以后可替换 provider 为云端。
+- statsRowIcon BG: BGHeroArtStore.heroImage(heroID: row.id) 圆图；row 名 refLib.bgName(row.id)。
+- 自测 ProfileMatchStatsBackend(fixtures:true) 保留旧 mock 断言。

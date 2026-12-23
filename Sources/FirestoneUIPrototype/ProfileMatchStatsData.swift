@@ -1,3 +1,4 @@
+import Combine
 import AppKit
 import SwiftUI
 
@@ -68,12 +69,90 @@ struct ProfileModeStats: Identifiable {
     let rows: [ProfileStatRow]
 }
 
+struct ProfileMatchStatsSnapshot {
+    let modes: [ProfileModeStats]
+    let source: String
+}
+
+@MainActor
+protocol ProfileMatchStatsProviding {
+    func snapshot() -> ProfileMatchStatsSnapshot
+}
+
+@MainActor
+struct LocalProfileMatchStatsProvider: ProfileMatchStatsProviding {
+    private func pct(_ w: Int, _ n: Int) -> String {
+        n > 0 ? String(format: "%.1f%%", Double(w) / Double(n) * 100) : "–"
+    }
+
+    func snapshot() -> ProfileMatchStatsSnapshot {
+        let rankedGames = LocalHistory.shared.games.filter { $0.type == "GT_RANKED" }
+        let rankedGroups = Dictionary(grouping: rankedGames, by: { $0.deck.heroClass })
+        let rankedRows: [ProfileStatRow] = rankedGroups.map { cls, gs in
+            let w = gs.filter { $0.won == true }.count
+            let l = gs.filter { $0.won == false }.count
+            return ProfileStatRow(id: "rank-\(cls)", name: cls, winrate: pct(w, w + l), matches: "\(w + l)", primary: "\(w)", secondary: "\(l)", good: w + l > 0 && Double(w) / Double(w + l) >= 0.5)
+        }.sorted { $0.name < $1.name }
+        let rw = rankedGames.filter { $0.won == true }.count, rl = rankedGames.filter { $0.won == false }.count
+        let ranked = ProfileModeStats(id: .ranked, title: "Ranked", symbol: "shield.lefthalf.filled",
+            winrate: pct(rw, rw + rl), matches: "\(rw) - \(rl)", foot: nil, primaryLabel: "Wins", secondaryLabel: "Losses", rows: rankedRows)
+
+        let arenaRuns = ArenaStore.shared.book.runs.filter { $0.heroClass != "Unknown" }
+        let arenaGroups = Dictionary(grouping: arenaRuns, by: { $0.heroClass })
+        let arenaRows: [ProfileStatRow] = arenaGroups.map { cls, rs in
+            let w = rs.reduce(0) { $0 + $1.wins }, l = rs.reduce(0) { $0 + $1.losses }
+            return ProfileStatRow(id: "arena-\(cls)", name: cls, winrate: pct(w, w + l), matches: "\(w + l)", primary: "\(w)", secondary: "\(l)", good: w + l > 0 && Double(w) / Double(w + l) >= 0.5)
+        }.sorted { $0.name < $1.name }
+        let aw = arenaRuns.reduce(0) { $0 + $1.wins }, al = arenaRuns.reduce(0) { $0 + $1.losses }
+        let arena = ProfileModeStats(id: .arena, title: "Arena", symbol: "trophy.fill",
+            winrate: pct(aw, aw + al), matches: "\(aw) - \(al)", foot: nil, primaryLabel: "Wins", secondaryLabel: "Losses", rows: arenaRows)
+
+        let bgGames = BGStore.shared.complete
+        let bgGroups = Dictionary(grouping: bgGames, by: { $0.hero })
+        let bgRows: [ProfileStatRow] = bgGroups.map { hero, gs in
+            let top1 = gs.filter { $0.placement == 1 }.count
+            let top4 = gs.filter { ($0.placement ?? 99) <= 4 }.count
+            return ProfileStatRow(id: hero, name: hero, winrate: pct(top4, gs.count), matches: "\(gs.count)", primary: "\(top1)", secondary: "\(top4)", good: gs.count > 0 && Double(top4) / Double(gs.count) >= 0.5)
+        }.sorted { (Int($0.matches) ?? 0) > (Int($1.matches) ?? 0) }
+        let top1 = bgGames.filter { $0.placement == 1 }.count
+        let top4 = bgGames.filter { ($0.placement ?? 99) <= 4 }.count
+        let bg = ProfileModeStats(id: .battlegrounds, title: "Battlegrounds", symbol: "crown.fill",
+            winrate: pct(top4, bgGames.count), matches: "\(bgGames.count)", foot: "\(top1) Top 1", primaryLabel: "Top 1", secondaryLabel: "Top 4", rows: bgRows)
+
+        return ProfileMatchStatsSnapshot(modes: [ranked, arena, bg], source: "Local")
+    }
+}
+
 @MainActor
 final class ProfileMatchStatsBackend: ObservableObject {
     @Published var selectedMode: ProfileMode = .ranked
     @Published private(set) var battlegroundsLoaded = false
+    @Published private(set) var modes: [ProfileModeStats] = []
+    @Published private(set) var sourceLabel = "Local"
+    private let provider: any ProfileMatchStatsProviding
+    private var subscriptions = Set<AnyCancellable>()
+    private var fixtures = false
 
-    let modes: [ProfileModeStats] = ProfileMatchStatsData.modes
+    init(fixtures: Bool = false) {
+        self.fixtures = fixtures
+        self.provider = LocalProfileMatchStatsProvider()
+        if fixtures {
+            modes = ProfileMatchStatsData.modes
+            sourceLabel = "Sample"
+            return
+        }
+        rebuild()
+        LocalHistory.shared.$games.sink { [weak self] _ in self?.rebuild() }.store(in: &subscriptions)
+        ArenaStore.shared.$book.sink { [weak self] _ in self?.rebuild() }.store(in: &subscriptions)
+        BGStore.shared.$games.sink { [weak self] _ in self?.rebuild() }.store(in: &subscriptions)
+    }
+
+    private func rebuild() {
+        let snap = provider.snapshot()
+        modes = snap.modes
+        sourceLabel = snap.source
+        battlegroundsLoaded = true
+    }
 
     var active: ProfileModeStats { mode(for: selectedMode) }
 
@@ -86,20 +165,9 @@ final class ProfileMatchStatsBackend: ObservableObject {
         if id == .battlegrounds { battlegroundsLoaded = true }
     }
 
-    func displayWinrate(for id: ProfileMode) -> String {
-        if id == .battlegrounds && !battlegroundsLoaded { return "-" }
-        return mode(for: id).winrate
-    }
-
-    func displayMatches(for id: ProfileMode) -> String {
-        if id == .battlegrounds && !battlegroundsLoaded { return "0 - 0" }
-        return mode(for: id).matches
-    }
-
-    func displayFoot(for id: ProfileMode) -> String? {
-        if id == .battlegrounds && !battlegroundsLoaded { return "0 Top 1" }
-        return mode(for: id).foot
-    }
+    func displayWinrate(for id: ProfileMode) -> String { mode(for: id).winrate }
+    func displayMatches(for id: ProfileMode) -> String { mode(for: id).matches }
+    func displayFoot(for id: ProfileMode) -> String? { mode(for: id).foot }
 }
 
 enum ProfileMatchStatsData {

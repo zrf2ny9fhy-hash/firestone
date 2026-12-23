@@ -435,8 +435,7 @@ private struct MatchStatsView: View {
     }
 
     @ViewBuilder private func statsRowIcon(_ row: ProfileStatRow) -> some View {
-        if profile.selectedMode == .battlegrounds, let meta = refLib.hero(named: row.name),
-           let art = BGHeroArtStore.heroImage(heroID: meta.id) {
+        if profile.selectedMode == .battlegrounds, let art = BGHeroArtStore.heroImage(heroID: row.id) {
             roundHeroImage(art)
         } else if profile.selectedMode == .duels, let art = MatchStatsHeroArt.image(named: row.name) {
             roundHeroImage(art)
@@ -453,9 +452,10 @@ private struct MatchStatsView: View {
     private func statsRow(_ row: ProfileStatRow) -> some View {
         let isBG = profile.selectedMode == .battlegrounds
         let winrateColor: Color = row.winrate == "-" ? MatchStatsPalette.loss : (row.good ? MatchStatsPalette.win : MatchStatsPalette.loss)
+        let displayName = isBG ? refLib.bgName(row.id) : row.name
         return HStack(spacing: 0) {
             HStack(spacing: 8) {
-                Text(row.name).font(FSFont.ui(14, weight: .medium)).foregroundStyle(FS.textBright).lineLimit(1)
+                Text(displayName).font(FSFont.ui(14, weight: .medium)).foregroundStyle(FS.textBright).lineLimit(1)
                     .minimumScaleFactor(0.72)
                 statsRowIcon(row)
             }

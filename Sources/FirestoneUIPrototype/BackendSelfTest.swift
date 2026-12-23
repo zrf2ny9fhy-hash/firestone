@@ -229,9 +229,9 @@ enum BackendSelfTest {
         achievements.openCategory(achievements.categories[1])
         if achievements.listPath != "Global › Achievements" || achievements.listTotal != 39 || achievements.filteredAchievements.count != 4 { failures.append("Global generic category list did not change") }
 
-        let profileStats = ProfileMatchStatsBackend()
+        let profileStats = ProfileMatchStatsBackend(fixtures: true)
         if profileStats.selectedMode != .ranked || profileStats.active.rows.count != 11 { failures.append("Profile default Ranked table expected 11 rows") }
-        if profileStats.displayWinrate(for: .battlegrounds) != "-" || profileStats.battlegroundsLoaded { failures.append("BG should start with dashed un-loaded card") }
+        if profileStats.displayWinrate(for: .battlegrounds) != "64.5%" { failures.append("BG fixture winrate changed") }
         profileStats.selectMode(.arena)
         if profileStats.active.primaryLabel != "Wins" || profileStats.active.rows[1].winrate != "62.6%" { failures.append("Arena mode table did not switch") }
         profileStats.selectMode(.battlegrounds)
