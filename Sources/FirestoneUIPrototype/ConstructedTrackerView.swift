@@ -1310,9 +1310,7 @@ struct TrackerKnownCounterWidget: View {
                         .frame(width: 58, height: 58)
                         .overlay(TrackerSkullGlyph().frame(width: 36, height: 36))
                 } else if let cardID = counter.cardID {
-                    // Full-bleed circular art: the old 256×59 tile banner left empty
-                    // corners inside the round counter. CardArtView uses scaledToFill.
-                    CardArtView(cardID: cardID, height: 58).frame(width: 58, height: 58)
+                    BGRoundArt(size: 58) { CardArtView(cardID: cardID, height: 58) }
                 } else {
                     Circle().fill(Color(hex: 0x2A2750)).frame(width: 58, height: 58)
                         .overlay(Image(systemName: "questionmark").foregroundStyle(TrackerColors.blue))

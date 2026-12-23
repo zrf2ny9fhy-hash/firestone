@@ -605,3 +605,6 @@
 
 ## v0.8.3 — Counters 面板卡图改 BGRoundArt 撑满圆
 - TrackerGlobalEffectPanel.effectRow: CardArtView 32 roundedrect → BGRoundArt(size:32){CardArtView} + circle stroke；布洛克斯加等 Counter 行统一。
+
+## v0.8.4 — 圆形 counter card art 改 BGRoundArt 撑满
+- TrackerKnownCounterWidget counter.cardID: CardArtView 58 clipCircle → BGRoundArt(size:58){CardArtView}（1/0 圆形 overlay 计数）。
