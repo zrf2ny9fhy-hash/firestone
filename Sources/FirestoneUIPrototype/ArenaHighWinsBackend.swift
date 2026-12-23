@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import SwiftUI
 
@@ -24,12 +25,33 @@ final class ArenaHighWinsBackend: ObservableObject {
     @Published var winsFilter = "11+ wins"
     @Published var selectedRunID: String? = nil
     @Published var isLoading = false
+    @Published private(set) var rows: [ArenaHighWinRun] = []
 
     let classOptions = ["All classes", "Death Knight", "Demon Hunter", "Druid", "Hunter", "Mage", "Paladin", "Priest", "Rogue", "Shaman", "Warlock", "Warrior"]
     let winsOptions = ["11+ wins", "12+ wins"]
-    let dateGroup = "Mar 17, 2024"
-    let rows: [ArenaHighWinRun] = MockArenaHighWinData.runs
+    var dateGroup: String { rows.first?.dateGroup ?? "" }
     let deck: [ArenaHighWinDeckCard] = MockArenaHighWinData.deck
+    private var subscriptions = Set<AnyCancellable>()
+
+    init(fixtures: Bool = false) {
+        if fixtures { rows = MockArenaHighWinData.runs; return }
+        rebuild()
+        ArenaStore.shared.$book.sink { [weak self] _ in self?.rebuild() }.store(in: &subscriptions)
+    }
+
+    private func rebuild() {
+        rows = ArenaStore.shared.book.runs.filter { $0.wins >= 11 }
+            .sorted { $0.created > $1.created }
+            .map { ArenaHighWinRun(id: $0.id,
+                                   dateGroup: $0.created.formatted(.dateTime.month(.abbreviated).day().year()),
+                                   wins: $0.wins, losses: $0.losses, heroClass: $0.heroClass) }
+        if let id = selectedRunID, !rows.contains(where: { $0.id == id }) { selectedRunID = nil }
+    }
+
+    var selectedDraftRun: DraftRun? {
+        guard let id = selectedRunID else { return nil }
+        return ArenaStore.shared.book.runs.first { $0.id == id }
+    }
 
     var filteredRows: [ArenaHighWinRun] {
         rows.filter { run in

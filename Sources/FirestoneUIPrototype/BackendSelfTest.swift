@@ -181,7 +181,7 @@ enum BackendSelfTest {
         arenaCards.sortBy(.pickRate6Plus)
         if arenaCards.filteredRows.first?.name != "Crusty the Crustacean" { failures.append("arena card pick rate 6+ sort unexpected") }
 
-        let arenaHigh = ArenaHighWinsBackend()
+        let arenaHigh = ArenaHighWinsBackend(fixtures: true)
         if arenaHigh.rows.count != 12 { failures.append("expected 12 arena high-win runs") }
         if arenaHigh.filteredRows.count != 12 { failures.append("arena high-win default filter expected 12") }
         arenaHigh.winsFilter = "12+ wins"

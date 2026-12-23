@@ -119,7 +119,7 @@ struct ArenaHighWinsView: View {
             }
             VStack(spacing: 1) {
                 ForEach(groupedDeck) { group in
-                    FirestoneDeckCardRow(artID: FirestoneDeckArt.cardID(for: group.name, in: refLib), cost: group.cost, name: group.name, count: group.count, isLegendary: refLib.card(named: group.name)?.rarity == "Legendary", rarity: refLib.card(named: group.name)?.rarity, height: 26)
+                    FirestoneDeckCardRow(artID: group.id, cost: group.cost, name: group.name, count: group.count, isLegendary: refLib.card(named: group.name)?.rarity == "Legendary", rarity: refLib.card(named: group.name)?.rarity, height: 26)
                 }
             }
         }.frame(width: 300)
@@ -127,7 +127,7 @@ struct ArenaHighWinsView: View {
 
     private var draftPicksPanel: some View {
         VStack(spacing: 1) {
-            ForEach(ArenaDraftPickData.rows) { row in
+            ForEach(realPickRows) { row in
                 HStack(spacing: 6) {
                     Text("\(row.id)").font(FSFont.ui(12)).foregroundStyle(FS.textDim).frame(width: 24, alignment: .trailing)
                     ForEach(0..<3, id: \.self) { i in
@@ -156,9 +156,23 @@ struct ArenaHighWinsView: View {
     }
 
     private var groupedDeck: [ArenaHighWinDeckGroup] {
-        let groups = Dictionary(grouping: backend.deck, by: { $0.name })
-        return groups.map { name, cards in ArenaHighWinDeckGroup(id: name, name: name, cost: cards[0].cost, count: cards.count) }
-            .sorted { $0.cost == $1.cost ? $0.name < $1.name : $0.cost < $1.cost }
+        let cards = backend.selectedDraftRun?.cards ?? []
+        let groups = Dictionary(grouping: cards, by: { $0 })
+        return groups.map { id, ids in
+            let c = refLib.cards.first { $0.id == id }
+            return ArenaHighWinDeckGroup(id: id, name: c?.name ?? id, cost: c?.cost ?? 0, count: ids.count)
+        }.sorted { $0.cost == $1.cost ? $0.name < $1.name : $0.cost < $1.cost }
+    }
+
+    private var realPickRows: [ArenaDraftPickRow] {
+        guard let picks = backend.selectedDraftRun?.picks else { return [] }
+        return picks.enumerated().map { i, p in
+            let choices = p.offered.map { id -> ArenaDraftPickChoice in
+                let c = refLib.cards.first { $0.id == id }
+                return ArenaDraftPickChoice(cost: c?.cost ?? 0, name: c?.name ?? id)
+            }
+            return ArenaDraftPickRow(id: i, picks: choices, chosen: p.offered.firstIndex(of: p.selected) ?? 0)
+        }
     }
 
 }

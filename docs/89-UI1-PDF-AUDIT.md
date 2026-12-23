@@ -566,3 +566,8 @@
 
 ## v0.7.93 — Arena High-win runs 圆形改官方职业徽章
 - runRow 的头像由字母渐变圆 → ClassCrestStore.image(run.heroClass) 34×34 圆图（fallback 保留）。
+
+## v0.7.94 — Arena High-win runs 接真实本地数据
+- ArenaHighWinsBackend(fixtures:false) 从 ArenaStore.book.runs 取 wins>=11，按 created 降序；dateGroup = 当前首行日期；订阅 $book。
+- selectedDraftRun 暴露真 DraftRun；View groupedDeck 用 selectedDraftRun.cards + refLib 解析 name/cost；draftPicksPanel 用 DraftRun.picks offered/selected 构造 realPickRows；artID=group.id。
+- self-test high-win 改 fixtures:true 保留原 mock 断言。
