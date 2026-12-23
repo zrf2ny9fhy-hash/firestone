@@ -34,7 +34,7 @@ final class ArenaRunsBackend: ObservableObject {
     @Published var patchFilter = "Patch 37.2.2"
     @Published var timeFilter = "All time"
     @Published var classFilter = "All classes"
-    @Published var useClassIcons = false
+    @Published var useClassIcons = true
     @Published var expandedIDs: Set<String> = []
     @Published var isLoading = false
 

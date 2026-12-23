@@ -18,7 +18,7 @@ struct ArenaTierClassRow: Identifiable, Hashable {
 final class ArenaTierListBackend: ObservableObject {
     @Published var arenaType = "Underground Arena"
     @Published var patchFilter = "Patch 37.2.2"
-    @Published var useClassIcons = false
+    @Published var useClassIcons = true
     @Published var isLoading = false
     @Published private(set) var rows: [ArenaTierClassRow] = []
     @Published private(set) var totalGames = 0

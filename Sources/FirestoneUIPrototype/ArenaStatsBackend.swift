@@ -32,7 +32,7 @@ enum ArenaStatsSort: String {
 final class ArenaStatsBackend: ObservableObject {
     @Published var arenaType = "Underground Arena"
     @Published var patchFilter = "Patch 37.2.2"
-    @Published var useClassIcons = false
+    @Published var useClassIcons = true
     @Published var showAsPercent = false
     @Published var sort: ArenaStatsSort = .heroClass
     @Published var sortAscending = true

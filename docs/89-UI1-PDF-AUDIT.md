@@ -475,3 +475,8 @@
 
 ## v0.7.70 — ui4 第8页 card class 菜单修正
 - cardClassOptions: ["All card classes","Only neutral","Exclude neutral"]（之前误用职业列表）；filter 按 Only neutral=>Neutral / Exclude neutral=>非 Neutral。
+
+## v0.7.71 — Card Library 用官方中文完整卡面 + Arena 5 tab 真正生效 + 职业图标默认
+- ReferenceCardLibraryView cardTile → HearthstoneCardRender(256x) 官方 zhCN 完整卡面；cardDetail 同样 512x 330 宽；去掉自绘渐变卡面。
+- Models Arena tabs 最终改为 5：My Runs/My Stats/Class Tier List/Cards(card-stats)/High-win runs（0.7.65 替换因文本不匹配未生效，此次修复）；Card Library tab 移除。
+- ArenaRuns/Stats/TierList/CardStats useClassIcons 默认 true → 每职业显示 ClassCrestStore 对应徽章。

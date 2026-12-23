@@ -96,8 +96,8 @@ enum AppSection: String, CaseIterable, Identifiable {
              PageTab(id: "leaderboard", title: "排行榜"), PageTab(id: "simulator", title: "模拟器")]
         case .arena:
             [PageTab(id: "arena-runs", title: "My Runs"), PageTab(id: "arena-stats", title: "My Stats"),
-             PageTab(id: "class-tier-list", title: "Class Tier List"), PageTab(id: "card-stats", title: "Card Stats"),
-             PageTab(id: "card-library", title: "Card Library"), PageTab(id: "arena-high-wins-runs", title: "High-win runs")]
+             PageTab(id: "class-tier-list", title: "Class Tier List"), PageTab(id: "card-stats", title: "Cards"),
+             PageTab(id: "arena-high-wins-runs", title: "High-win runs")]
         case .tavernBrawl:
             [PageTab(id: "meta", title: "Meta")]
         case .replays:

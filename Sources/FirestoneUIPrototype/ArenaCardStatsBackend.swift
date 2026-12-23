@@ -33,7 +33,7 @@ final class ArenaCardStatsBackend: ObservableObject {
     @Published var cardClassFilter = "All card classes"
     @Published var cardTypeFilter = "All card types"
     @Published var advancedStats = false
-    @Published var useClassIcons = false
+    @Published var useClassIcons = true
     @Published var query = ""
     @Published var sort: ArenaCardSort = .drawnWR
     @Published var sortAscending = false

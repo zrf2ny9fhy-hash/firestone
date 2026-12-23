@@ -91,30 +91,9 @@ struct ReferenceCardLibraryView: View {
 
     private func cardTile(_ card: RefCard) -> some View {
         Button { backend.selectedCard = card } label: {
-            ZStack(alignment: .topLeading) {
-                VStack(spacing: 3) {
-                    Spacer(minLength: 0)
-                    Text(card.name).font(FSFont.ui(14, weight: .semibold)).foregroundStyle(FS.textBright).lineLimit(2).multilineTextAlignment(.center)
-                    Text(card.type + ((card.races?.first.map { " · " + refTribeLabel($0) } ?? ""))).font(FSFont.ui(10)).foregroundStyle(FS.textDim)
-                    Spacer(minLength: 0)
-                }.padding(.horizontal, 8).padding(.top, 26).padding(.bottom, 4).frame(maxWidth: .infinity, minHeight: 118)
-                    .background(
-                        ZStack {
-                            CardArtView(cardID: card.id, height: 118).opacity(0.75)
-                            LinearGradient(colors: [refClassColor(card).opacity(0.35), FS.surface.opacity(0.9)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                        }
-                    )
-                    .clipShape(RoundedRectangle(cornerRadius: 7))
-                    .overlay(RoundedRectangle(cornerRadius: 7).stroke(FS.accent.opacity(0.45), lineWidth: 1))
-                Text(card.cost.map { "\($0)" } ?? "·").font(FSFont.ui(16, weight: .bold)).foregroundStyle(FS.textBright)
-                    .frame(width: 28, height: 28).background(FS.background.opacity(0.8), in: Circle()).padding(5)
-                if let attack = card.attack, let health = card.health {
-                    HStack {
-                        Text(verbatim: "\(attack)").foregroundStyle(FS.accent)
-                        Spacer(); Text(verbatim: "\(health)").foregroundStyle(FS.loss)
-                    }.font(FSFont.ui(12, weight: .bold)).padding(.horizontal, 8).padding(.bottom, 4).frame(maxHeight: .infinity, alignment: .bottom)
-                }
-            }
+            HearthstoneCardRender(cardID: card.id, size: "256x")
+                .frame(maxWidth: .infinity)
+                .shadow(color: .black.opacity(0.45), radius: 6, y: 3)
         }.buttonStyle(.plain).help(card.name)
     }
 
@@ -125,23 +104,9 @@ struct ReferenceCardLibraryView: View {
                     .font(FSFont.ui(22, weight: .medium)).foregroundStyle(FS.accent)
             }.buttonStyle(.plain)
             HStack(alignment: .top, spacing: 42) {
-                ZStack(alignment: .topLeading) {
-                    VStack(spacing: 10) {
-                        Spacer(minLength: 0)
-                        Text(card.name).font(FSFont.ui(23, weight: .semibold)).foregroundStyle(FS.textBright).multilineTextAlignment(.center)
-                        Text(refPlainText(card.text)).font(FSFont.ui(15)).foregroundStyle(FS.text).multilineTextAlignment(.center).padding(.horizontal, 22)
-                        Spacer(minLength: 0)
-                    }.padding(.top, 44).padding(.bottom, 30).frame(width: 330, height: 390)
-                        .background(
-                            ZStack {
-                                CardArtView(cardID: card.id, height: 390).opacity(0.55)
-                                LinearGradient(colors: [refClassColor(card).opacity(0.5), FS.surface.opacity(0.9)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                            }
-                        )
-                        .clipShape(RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(FS.accent.opacity(0.7), lineWidth: 2))
-                    Text(card.cost.map { "\($0)" } ?? "·").font(FSFont.ui(27, weight: .bold)).foregroundStyle(FS.textBright)
-                        .frame(width: 48, height: 48).background(FS.background.opacity(0.8), in: Circle()).padding(8)
-                }
+                HearthstoneCardRender(cardID: card.id, size: "512x")
+                    .frame(width: 330)
+                    .shadow(color: .black.opacity(0.62), radius: 6, x: 0, y: 2)
                 VStack(alignment: .leading, spacing: 7) {
                     HStack(spacing: 6) {
                         if card.isStandard { formatBadge("STANDARD") }
