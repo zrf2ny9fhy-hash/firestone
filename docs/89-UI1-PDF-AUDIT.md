@@ -515,3 +515,7 @@
 
 ## v0.7.80 — Legendaries 详情原大小 512
 - legendDetailInline HearthstoneCardRender(512x).frame(width 264→512)，position x +12+256，y max(mid,388)。
+
+## v0.7.81 — Legendaries hover 行盖住竖线（边框）
+- legendCard 原先 .overlay(stroke) 在内容之上 → 放大行会被竖边框压住；改 .background(ZStack fill+stroke) 让边框在内容背后。
+- ForEach legendCard 加 zIndex：legendActiveKey == main cid 或 hasPrefix(row.id+"#") → 10，压住相邻列。

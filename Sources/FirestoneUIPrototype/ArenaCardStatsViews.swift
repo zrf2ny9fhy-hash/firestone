@@ -137,7 +137,10 @@ struct ArenaCardStatsView: View {
             else {
                 FSPageScroll {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 12) {
-                        ForEach(shown) { row in legendCard(row, byID: byID) }
+                        ForEach(shown) { row in
+                            legendCard(row, byID: byID)
+                                .zIndex({ let cid = row.id.components(separatedBy: "|").first ?? row.id; return (legendActiveKey == cid || legendActiveKey?.hasPrefix(row.id + "#") == true) ? 10 : 0 }())
+                        }
                     }.padding(.bottom, 20)
                 }
             }
@@ -195,8 +198,12 @@ struct ArenaCardStatsView: View {
             }.padding(.top, 3)
         }
         .padding(14)
-        .background(FS.surface.opacity(0.30), in: RoundedRectangle(cornerRadius: 4))
-        .overlay(RoundedRectangle(cornerRadius: 4).stroke(FS.line.opacity(0.4), lineWidth: 1))
+        .background(
+            ZStack {
+                RoundedRectangle(cornerRadius: 4).fill(FS.surface.opacity(0.30))
+                RoundedRectangle(cornerRadius: 4).stroke(FS.line.opacity(0.4), lineWidth: 1)
+            }
+        )
     }
 
     private func legendPackageRow(id: String, card: RefCard?, key: String) -> some View {
