@@ -110,7 +110,7 @@ struct BGWorkspace: View {
         if ["personal-heroes", "meta-cards", "perfect-games"].contains(tab) {
           FSFilterMenu(selection: $tribe, options: ["All tribes"] + BGStore.tribes, width: 112)
         }
-        if tab != "personal-heroes" { FSFilterMenu(
+        if !["personal-heroes", "your-stats"].contains(tab) { FSFilterMenu(
           selection: $time,
           options: ["All time", "Past 7 days", "Past 30 days", "Past 90 days"]
             + (store.external.seasonStart == nil ? [] : ["This season"]), width: 126) }
@@ -127,7 +127,7 @@ struct BGWorkspace: View {
         Toggle("True rank", isOn: $trueRank).toggleStyle(.switch).controlSize(.small).tint(
           FS.accentDeep)
       }
-      if ["meta-cards", "meta-quests", "personal-heroes", "your-stats", "leaderboard"].contains(tab)
+      if ["meta-cards", "meta-quests", "personal-heroes", "leaderboard"].contains(tab)
         && selected.isEmpty
       {
         TextField(tab == "personal-heroes" ? "Search hero..." : "Search…", text: $query).textFieldStyle(.plain).padding(6).frame(maxWidth: 146)
@@ -202,12 +202,13 @@ struct BGWorkspace: View {
     let best = games.compactMap(\.after).max().map(String.init) ?? "–"
     let data = statsKind == "英雄" ? rows : []
     return VStack(spacing: 10) {
-      HStack(spacing: 10) {
-        stat("Highest Rating", best)
-        stat("Matches", String(games.count))
-        stat("Time played", "\(seconds/3600)h \(seconds/60%60)m")
-        Rectangle().fill(Color.white.opacity(0.035)).frame(maxWidth: .infinity)
-      }
+      HStack(spacing: 8) {
+        stat("Highest Rating", best).frame(width: 150).overlay(Rectangle().stroke(FS.accent.opacity(0.35), lineWidth: 1))
+        stat("Matches", String(games.count)).frame(width: 150).overlay(Rectangle().stroke(FS.accent.opacity(0.35), lineWidth: 1))
+        stat("Time played", "\(seconds/3600)h \(seconds/60%60)m").frame(width: 150).overlay(Rectangle().stroke(FS.accent.opacity(0.35), lineWidth: 1))
+        Rectangle().fill(Color.white.opacity(0.04)).frame(width: 150, height: 63).overlay(Rectangle().stroke(FS.accent.opacity(0.18), lineWidth: 1))
+        Spacer(minLength: 0)
+      }.padding(.top, 6)
       HStack {
         Text("Hero").frame(width: 226, alignment: .leading)
         Text("Placement").frame(width: 115, alignment: .leading)
@@ -242,6 +243,7 @@ struct BGWorkspace: View {
           }
         }
       }
+      Spacer(minLength: 0)
     }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
   }
   var heroes: some View {

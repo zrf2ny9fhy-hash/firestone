@@ -258,3 +258,8 @@
 - yourStats 外层加 frame(maxWidth/maxHeight:.infinity, alignment:.topLeading)（修切换 tab 后大块顶部空白）。
 - 新 @State ranks → All ranks / Top 500 (5700+) / Top 2500 (6700+) / Top 10% (7800+)，在 personal-heroes / meta-comps / meta-cards / perfect-games 显示。
 - 英雄页隐藏 time 下拉；搜索占位 Search hero...（ui3 P5）。
+
+## v0.7.17 — your-stats 对齐原版布局
+- 根因：yourStats 的 VStack 被父容器垂直居中 → 底部加 Spacer 顶对齐（frame topLeading 保留）。
+- 统计卡改宽度 150 + 边框，三张 + 第4张半透明占位（原版有）；padding top6。
+- your-stats 去掉 All time 和 Search 输入（ui3 只有 英雄/酒馆战棋/补丁 三个筛选）。
