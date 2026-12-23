@@ -312,8 +312,10 @@ private struct TopTabs: View {
                     Image(systemName: "globe").font(.system(size: 19)).foregroundStyle(FS.text).frame(width: 28, height: 30)
                 }.buttonStyle(.plain).help("官网").accessibilityLabel("Website")
             }
-            .padding(.top, 2)
-            .padding(.trailing, 24)
+            .padding(.top, 0)
+            .padding(.trailing, 12)
+            .scaleEffect(0.9, anchor: .topTrailing)
+            .offset(y: -38)
         }
     }
 }

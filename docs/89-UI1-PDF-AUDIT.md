@@ -208,3 +208,6 @@
 ## v0.7.2 — 环境套牌类型页也改多选下拉
 - ResidualViews ConstructedMetaArchetypesLockedView: 所有职业/所有类型 两处 FSFilterMenu → MetaMultiFilterMenu（中文职业顺序 + ClassCrestStore 徽章 + checkbox + 清除/应用；hero menuWidth=180 与上框对齐；archetype menuWidth=360）。
 - 加同款 heroClassFilterOptions/archetypeFilterOptions 计算属性；后台复用 heroClasses/archetypes Set 过滤。
+
+## v0.7.3 — 右上 toolbar 略缩小并更右上
+- toolbar overlay：scaleEffect(0.9, anchor:.topTrailing)；padding trailing 24→12；top 2→0 并 offset(y:-38) 贴顶（只留一点缝）。
