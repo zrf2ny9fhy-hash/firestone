@@ -351,3 +351,7 @@
 
 ## v0.7.37 — tribes 下拉去掉 No tribe 空图行
 - cardTribeOptions 只剩 11 项（Aberrations…Undead），与 Resources/BGTribeIcons 的 11 个 jpg 一一对应核对无缺；消除无图空白行。
+
+
+## v0.7.38 — 金色=三连确认
+- hover 右卡沿用 hsbg.cards imageGold（三连卡面，攻击/血量翻倍）；fallback 自绘金色卡面也按 ×2 攻击/生命显示。

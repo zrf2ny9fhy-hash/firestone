@@ -217,11 +217,11 @@ struct BGMinionCardFace: View {
       Text(refPlainText(card.text)).font(FSFont.ui(11)).foregroundStyle(FS.text)
         .padding(8).frame(maxWidth: .infinity, minHeight: 60, alignment: .topLeading)
       HStack {
-        Text("⚔ \(card.attack)").foregroundStyle(FS.win)
+        Text("⚔ \(golden ? card.attack * 2 : card.attack)").foregroundStyle(FS.win)
         Spacer()
         BGTierShield(tier: card.tier).frame(width: 30, height: 34)
         Spacer()
-        Text("♥ \(card.health)").foregroundStyle(FS.loss)
+        Text("♥ \(golden ? card.health * 2 : card.health)").foregroundStyle(FS.loss)
       }.padding(.horizontal, 10).padding(.bottom, 8)
     }
     .frame(width: 220, height: 344)
