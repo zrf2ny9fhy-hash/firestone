@@ -165,12 +165,12 @@ private struct NavigationRail: View {
             Rectangle().fill(FS.line).frame(width: 32, height: 1).padding(.vertical, 10)
 
             ForEach(Array(AppSection.rail.enumerated()), id: \.element.id) { index, section in
+                if section == .premium { Spacer(minLength: 0) }
                 railButton(section)
                 if [3, 6, 8, 9].contains(index) {
                     Rectangle().fill(FS.line).frame(width: 46, height: 1).padding(.vertical, 5)
                 }
             }
-            Spacer(minLength: 0)
         }
         .frame(width: 76)
         .background(FS.rail)

@@ -227,3 +227,6 @@
 ## v0.7.8 — 删除「佣兵模式」入口与详情页
 - Models.swift: 移除 AppSection.mercenaries case / rail .mercenaries / title "Mercenaries" / preferredTab "mercenaries" / Mercenaries PageTabs。
 - ShellView: 删除 2 个 store.section == .mercenaries 路由（MercenariesProgressionView / MercenariesTeamsView）；rail 分隔 index [4,7,9,10]→[3,6,8,9]。
+
+## v0.7.9 — 左栏 Premium / Account 回到底部贴底
+- NavigationRail: ForEach 内 `if section == .premium { Spacer(minLength:0) }` 把最后两个图标推到 VStack 底；删除原先末尾 Spacer；分隔线保持 [3,6,8,9] → 与原软件位置一致（心形 + Account 贴底）。
