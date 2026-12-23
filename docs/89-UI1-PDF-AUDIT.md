@@ -402,3 +402,7 @@
 ## v0.7.51 — 允许详情溢出上框：去 clamp shift + scrollClipDisabled
 - 去掉 0.7.47 的 GeometryReader top-shift；详情在行内按垂直中心对齐（可超出上框）。
 - BGCardCatalogView FSPageScroll 后加 .bgScrollClipDisabled()（macOS14+ scrollClipDisabled(true) 本地 helper），允许 overflow list clip。
+
+## v0.7.52 — BG 详情改独立 NSPanel，可越主窗口外框
+- BGMinionDetailPanel.shared: borderless nonactivating NSPanel level floating; show(card,midY global) → x=main.maxX−380*scale−452*scale, y=screenH−midY−296*scale/2; 按 main.width/1512 scale 缩放 NSHostingView；行 overlay GeometryReader onAppear/show,onDisappear/hide。
+- 去 SwiftUI inline overlay，由 NSPanel 渲染 BGMinionDetailPair（官方中文普通+三连 220×288 design）。

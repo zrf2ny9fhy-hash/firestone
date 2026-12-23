@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct BGTable: View {
@@ -484,8 +485,9 @@ struct BGCardCatalogView: View {
       .overlay(alignment: .trailing) {
         GeometryReader { geo in
           if isActive, m.tier > 0 {
-            BGMinionDetailPair(card: m).padding(.trailing, 380).allowsHitTesting(false)
-              .frame(width: geo.size.width, height: geo.size.height, alignment: .trailing)
+            Color.clear
+              .onAppear { BGMinionDetailPanel.shared.show(card: m, midY: geo.frame(in: .global).midY) }
+              .onDisappear { BGMinionDetailPanel.shared.hide() }
           }
         }
       }
@@ -497,4 +499,40 @@ private extension View {
   @ViewBuilder func bgScrollClipDisabled() -> some View {
     if #available(macOS 14.0, *) { self.scrollClipDisabled(true) } else { self }
   }
+}
+
+
+@MainActor final class BGMinionDetailPanel {
+  static let shared = BGMinionDetailPanel()
+  private var panel: NSPanel?
+  private var cardID: String?
+
+  func show(card: RefMinion, midY: CGFloat) {
+    guard let main = NSApp.windows.first(where: { $0.title == "Firestone" }) ?? NSApp.mainWindow else { return }
+    let screenH = (NSScreen.main ?? main.screen ?? NSScreen.screens[0]).frame.maxY
+    let scale = min(1, main.frame.width / 1512)
+    let size = NSSize(width: 452 * scale, height: 296 * scale)
+    let x = main.frame.maxX - 380 * scale - size.width
+    let y = screenH - midY - size.height / 2
+    let w = panel ?? NSPanel(contentRect: CGRect(origin: .zero, size: size), styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
+    if panel == nil {
+      w.isOpaque = false
+      w.backgroundColor = .clear
+      w.hasShadow = false
+      w.ignoresMouseEvents = true
+      w.hidesOnDeactivate = false
+      w.level = .floating
+      w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+      panel = w
+    }
+    if cardID != card.id {
+      let v = BGMinionDetailPair(card: card).scaleEffect(scale, anchor: .topLeading)
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+      w.contentView = NSHostingView(rootView: v)
+      cardID = card.id
+    }
+    w.setFrame(CGRect(x: x, y: y, width: size.width, height: size.height), display: true)
+    if !w.isVisible { w.orderFrontRegardless() }
+  }
+  func hide() { panel?.orderOut(nil); cardID = nil }
 }
