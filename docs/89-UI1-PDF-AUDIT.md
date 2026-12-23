@@ -416,3 +416,7 @@
 ## v0.7.55 — 撤 NSPanel，详情只收在 app 窗口内
 - 外框 = app 窗口外框。BGMinionDetailPanel.show 调用移除 → 回到 SwiftUI overlay。
 - GeometryReader 读 row midY；用 NSApp window frame 转 SwiftUI global top/bottom，clamp center 在 [top+148+10, bottom−148−10]，bottom 边距框10pt；默认仍行中心。
+
+## v0.7.56 — 表头层级：下拉/滚动时不遮，详情时可遮
+- info HStack + Tavern/Card/Impact ZStack 加 background(FS.background) + zIndex20；FSPageScroll zIndex = detail active ? 30 : 0。
+- 解决 scrollClipDisabled 行内容溢出盖住表头；只有 hover/pin 卡牌详情时滚动层可越表头。

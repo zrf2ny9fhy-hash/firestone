@@ -412,7 +412,7 @@ struct BGCardCatalogView: View {
         Text("How does this work?").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
         Spacer()
         Text("Last updated 2 hours ago · Total games 886,707").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
-      }.padding(.bottom, 8)
+      }.padding(.bottom, 8).background(FS.background).zIndex(20)
       ZStack {
         HStack {
           Button {
@@ -428,7 +428,7 @@ struct BGCardCatalogView: View {
           }.buttonStyle(.plain)
         }
         Text("Card")
-      }.padding(12)
+      }.padding(12).background(FS.background).zIndex(20)
       FSPageScroll {
         LazyVStack(alignment: .leading, spacing: 2) {
           if list.isEmpty {
@@ -449,6 +449,7 @@ struct BGCardCatalogView: View {
         }
       }
       .bgScrollClipDisabled()
+      .zIndex((hoveredMini != nil || pinnedMini != nil) ? 30 : 0)
     }
     .background(Color.black.opacity(0.001).contentShape(Rectangle()).onTapGesture { pinnedMini = nil; hoveredMini = nil })
   }
