@@ -9,6 +9,7 @@ struct ArenaCardStatsView: View {
     @State private var legendSort = "Offered"
     @State private var legendDetailID: String? = nil
     @State private var legendActiveKey: String? = nil
+    @State private var legendDetailAnchor: CGRect = .zero
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -145,6 +146,19 @@ struct ArenaCardStatsView: View {
                 }
             }
         }
+        .onPreferenceChange(LegendDetailAnchorKey.self) { legendDetailAnchor = $0 }
+        .overlay(alignment: .topLeading) {
+            GeometryReader { root in
+                if let id = legendDetailID {
+                    let rootGlobal = root.frame(in: .global)
+                    HearthstoneCardRender(cardID: id, size: "512x")
+                        .frame(width: 512)
+                        .shadow(color: .black.opacity(0.62), radius: 6, x: 0, y: 2)
+                        .position(x: legendDetailAnchor.maxX - rootGlobal.minX + 12 + 256,
+                                  y: legendDetailAnchor.midY - rootGlobal.minY)
+                }
+            }.allowsHitTesting(false)
+        }
     }
 
     private func legendCard(_ row: ArenaLegendaryRow, byID: [String: RefCard]) -> some View {
@@ -238,10 +252,7 @@ struct ArenaCardStatsView: View {
     @ViewBuilder private func legendDetailInline(active: Bool, id: String) -> some View {
         if active {
             GeometryReader { g in
-                HearthstoneCardRender(cardID: id, size: "512x")
-                    .frame(width: 512)
-                    .shadow(color: .black.opacity(0.62), radius: 6, x: 0, y: 2)
-                    .position(x: g.size.width + 12 + 256, y: max(g.size.height / 2, 388))
+                Color.clear.preference(key: LegendDetailAnchorKey.self, value: g.frame(in: .global))
             }.allowsHitTesting(false)
         }
     }
@@ -276,5 +287,13 @@ private struct ArenaLegendaryCircle: View {
                let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode),
                let im = NSImage(data: d) { image = im }
         }
+    }
+}
+
+private struct LegendDetailAnchorKey: PreferenceKey {
+    static var defaultValue: CGRect = .zero
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
+        let v = nextValue()
+        if v != .zero { value = v }
     }
 }

@@ -519,3 +519,7 @@
 ## v0.7.81 — Legendaries hover 行盖住竖线（边框）
 - legendCard 原先 .overlay(stroke) 在内容之上 → 放大行会被竖边框压住；改 .background(ZStack fill+stroke) 让边框在内容背后。
 - ForEach legendCard 加 zIndex：legendActiveKey == main cid 或 hasPrefix(row.id+"#") → 10，压住相邻列。
+
+## v0.7.82 — Legendaries 512 详情改顶层 overlay（PreferenceKey anchor）
+- 局部 overlay 的 GeometryReader 可能被压/裁导致详情小；active 行现在用 LegendDetailAnchorKey 记 global frame，legendariesView 顶层 overlay 用 512 HearthstoneCardRender，按 anchor.maxX+12、anchor.midY 定位。
+- legendDetailAnchor state + onPreferenceChange；局部 legendDetailInline 只发 preference。
