@@ -60,6 +60,12 @@ struct LogTail {
 actor LiveFeed {
     private var state = LiveSnapshot()
     private var bg = BGPower()
+    private var concessions = BGConcessionLog()
+    private func settleConcession(before next:Date? = nil) {
+        if bg.resolveConcession(concessions,until:next), let game = bg.frame?.game {
+            state.bgCompleted.append(game)
+        }
+    }
     private var tails = [String:LogTail]()
     static func date(_ dir: URL) -> Date? {
         let f = DateFormatter()
@@ -79,10 +85,22 @@ actor LiveFeed {
                 tails.removeAll()
                 state = LiveSnapshot(session: dir.path)
                 bg = BGPower()
+                concessions = BGConcessionLog()
                 state.match.sessionDate = Self.date(dir)
                 changed = true
             }
             state.arenaMessages.removeAll()
+            // This file is optional. Rotation must not reset the other streams.
+            let name = "GameNetLogger"
+            if let session = state.match.sessionDate {
+                do {
+                    let lines = try tails[name,default:LogTail()].lines(dir.appendingPathComponent(name+".log"))
+                    for line in lines where line.contains("Player conceded the game") {
+                        concessions.consume(line,session:session)
+                        changed = true
+                    }
+                } catch { tails[name] = nil }
+            }
             for file in ["LoadingScreen","Decks","Arena","Power"] {
                 let lines = try tails[file, default: LogTail()].lines(dir.appendingPathComponent(file+".log"))
                 if lines.isEmpty { continue }
@@ -99,6 +117,9 @@ actor LiveFeed {
                     default:
                         if line.contains("GameState.DebugPrintPower() - CREATE_GAME") || line.contains("GameType=GT_BATTLEGROUNDS") ||
                            state.match.type.hasPrefix("GT_BATTLEGROUNDS") || state.match.type.isEmpty {
+                            if line.contains("GameState.DebugPrintPower() - CREATE_GAME"), let session = state.match.sessionDate {
+                                settleConcession(before:BGConcessionLog.timestamp(line,session:session))
+                            }
                             let ended = bg.finished
                             bg.consume(line,session:dir)
                             if bg.finished && (!ended || line.contains("tag=PLAYER_LEADERBOARD_PLACE ") ||
@@ -123,7 +144,10 @@ actor LiveFeed {
                     }
                 }
             }
-            if changed {state.battleground = bg.frame}
+            if changed {
+                settleConcession()
+                state.battleground = bg.frame
+            }
             // Match the arena stream to Power.log when replaying a whole session.
             let start = String(dir.lastPathComponent.suffix(8)).replacingOccurrences(of:"_",with:":")
             state.arenaMessages.sort { a,b in

@@ -1,5 +1,7 @@
 # Firestone for macOS
 
+v0.9.6 fixes [missing Battlegrounds concessions, delayed placements and recovery after restarting the game](docs/96-BG-CONCESSIONS.md).
+
 v0.9.5 adds [Battlegrounds hero recommendations, zhCN card data, rating history, lethal odds and reconnect checks](docs/95-BG-RATING-0.9.5.md).
 
 v0.7.12 adds [movable overlays, a shared mulligan guide, local database updates and Battlegrounds combat simulation and reconnect controls](docs/92-OVERLAYS-0.7.12.md).

@@ -350,7 +350,7 @@ struct BGSettings: View {
             || game == store.live?.game.id && store.live?.game.ended == false)
       }
     }.padding(24).frame(width: 620).background(FS.background).onAppear {
-      game = store.complete.first?.id ?? ""
+      game = store.results.first?.id ?? ""
     }
   }
 }

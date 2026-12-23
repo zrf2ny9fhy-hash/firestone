@@ -95,6 +95,8 @@ struct BGGame: Codable, Equatable, Identifiable {
   var before: Int?, after: Int?
   var duration = 0
   var ended = false
+  var conceded: Bool?
+  var hasResult: Bool { ended && (placement != nil || conceded == true) }
   var region: String?
   var reconnectRound: Int?
   var seed: Int?
@@ -112,7 +114,7 @@ struct BGGame: Codable, Equatable, Identifiable {
   var ratingBefore: Int? { before ?? after.flatMap { value in resultDelta.map { value - $0 } } }
   var ratingAfter: Int? { after ?? before.flatMap { value in resultDelta.map { value + $0 } } }
   var placementLabel: String {
-    guard let p = placement else { return "–" }
+    guard let p = placement else { return conceded == true ? "投降" : "–" }
     return String(p) + ([1:"st",2:"nd",3:"rd"][p] ?? "th")
   }
   func resumes(_ old:BGGame) -> Bool {

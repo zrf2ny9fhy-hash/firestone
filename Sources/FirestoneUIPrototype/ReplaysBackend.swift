@@ -59,7 +59,7 @@ final class ReplaysBackend: ObservableObject {
 
     init() {
         Publishers.CombineLatest3(LocalHistory.shared.$games, ArenaStore.shared.$book,
-                                   BGStore.shared.$games.map { $0.filter { $0.ended && $0.placement != nil } }.removeDuplicates())
+                                   BGStore.shared.$games.map { $0.filter(\.hasResult) }.removeDuplicates())
             .sink { [weak self] local,book,completed in
                 self?.rebuild(local:local,book:book,completed:completed)
             }.store(in:&subscriptions)
@@ -88,9 +88,9 @@ final class ReplaysBackend: ObservableObject {
                             ReplayTimelinePoint(id:1,turn:String(g.lastTurn ?? g.rounds.count),text:bgDelta(g.change)+" Rating")]
             return ReplayRecord(id: "bg-" + g.id,
                 dateGroup: g.start.formatted(.dateTime.month(.abbreviated).day().year().locale(Locale(identifier:"en_US"))),
-                outcome: g.change.map { $0 == 0 ? .tie : ($0 > 0 ? .win : .loss) } ?? (p <= (g.duos ? 2 : 4) ? .win : .loss), gameMode: "Battlegrounds", region: "Local",
+                outcome: g.change.map { $0 == 0 ? .tie : ($0 > 0 ? .win : .loss) } ?? (p == 0 ? .tie : p <= (g.duos ? 2 : 4) ? .win : .loss), gameMode: "Battlegrounds", region: "Local",
                 playerClass: g.hero, opponentClass: "", opponent: "", duration: dur,
-                rankText: before+" → "+after, placement: "\(p)", timeline: timeline,
+                rankText: before+" → "+after, placement: g.placement.map(String.init) ?? "–", timeline: timeline,
                 bgBefore: g.ratingBefore, bgAfter: g.ratingAfter, bgDelta: g.change, bgPlacement: g.placement,
                 bgGameID: g.id, bgHero: g.hero, playedAt: g.start)
         }

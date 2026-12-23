@@ -163,7 +163,7 @@ struct BGImport: Codable {
   private var lobbyEntered = Date.distantPast
   var currentRating: Int? {
     if let g = live?.game { return g.ratingAfter ?? g.ratingBefore }
-    return lobbyRating ?? complete.first?.ratingAfter
+    return lobbyRating ?? results.first?.ratingAfter
   }
   func ratingUnavailable(_ message:String) {
     if message != ratingStatus { ratingStatus = message }
@@ -235,6 +235,7 @@ struct BGImport: Codable {
   private var recentKey = ""
   private(set) var combatAt = Date.distantPast
   private let root: URL
+  var results: [BGGame] { games.filter(\.hasResult) }
   var complete: [BGGame] { games.filter { $0.ended && $0.placement != nil } }
   var selected: BGGame? { games.first { $0.id == focusGame } ?? live?.game ?? games.first }
   nonisolated static let tribes = [
@@ -316,6 +317,7 @@ struct BGImport: Codable {
       g.before = old.before ?? g.before
       g.after = old.after ?? g.after
       g.resultDelta = old.resultDelta ?? g.resultDelta
+      g.conceded = old.conceded ?? g.conceded
       if let ids = old.segments, ids.count > (g.segments?.count ?? 0) { g.segments = ids }
       g.region = old.region
       if g.tribes.isEmpty { g.tribes = old.tribes }
@@ -326,6 +328,22 @@ struct BGImport: Codable {
       }
     }
     return g
+  }
+  func recoverConcession(_ evidence:BGGame) {
+    guard evidence.ended, evidence.conceded == true,
+          var saved = games.first(where:{ $0.id == evidence.id }),
+          !saved.ended, saved.segments == evidence.segments, saved.manualPlace != true else { return }
+    saved.conceded = true
+    saved.ended = true
+    saved.duration = evidence.duration
+    saved.placement = evidence.placement
+    saved.finalPlaceConfirmed = evidence.finalPlaceConfirmed
+    saved.lastTurn = max(saved.lastTurn ?? 0,evidence.lastTurn ?? 0)
+    record(saved)
+    if saved.after == nil, games.first?.id == saved.id,
+       (-5...900).contains(Date().timeIntervalSince(saved.start)-Double(saved.duration)) {
+      pendingSettlement = saved.id
+    }
   }
   func markReconnect(gameID:String, round:Int) {
     guard var game = live?.game, game.id == gameID else { return }

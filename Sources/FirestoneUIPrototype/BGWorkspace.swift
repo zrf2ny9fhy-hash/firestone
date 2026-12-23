@@ -46,7 +46,8 @@ struct BGWorkspace: View {
       days > 0
       ? Date().addingTimeInterval(-86400 * Double(days))
       : (time == "This season" ? store.external.seasonStart ?? .distantPast : .distantPast)
-    return store.complete.filter {
+    let source = tab == "personal-rating" ? store.results : store.complete
+    return source.filter {
       $0.duos == (mode == "Battlegrounds Duos") && $0.start >= start
         && (minimumRating == 0 || ($0.ratingBefore ?? -1) >= minimumRating)
         && (region == "All regions" || $0.region == region)
@@ -182,7 +183,7 @@ struct BGWorkspace: View {
     let points = source.compactMap { $0.ratingAfter.map(Double.init) }
     let rows = games
     let duo = mode == "Battlegrounds Duos"
-    let latest = store.complete.first { $0.duos == duo }?.ratingAfter
+    let latest = store.results.first { $0.duos == duo }?.ratingAfter
     let usesLive = store.live.map { $0.game.duos == duo } ?? (!duo && store.lobbyRating != nil)
     let score = usesLive ? store.currentRating : latest
     return VStack(alignment:.leading,spacing:10) {
@@ -221,7 +222,7 @@ struct BGWorkspace: View {
               Text(g.start.formatted(date:.numeric,time:.shortened)).frame(width:122,alignment:.leading)
               BGPortrait(hero:g.hero,width:26)
               Text(lib.bgName(g.hero)).lineLimit(1).frame(maxWidth:.infinity,alignment:.leading)
-              Text(g.placement.map { "#\($0)" } ?? "–").frame(width:56)
+              Text(g.placement.map { "#\($0)" } ?? g.placementLabel).frame(width:56)
               Text(g.ratingBefore.map(String.init) ?? "–").frame(width:56)
               Text(bgDelta(g.change)).foregroundStyle((g.change ?? 0) > 0 ? FS.win : ((g.change ?? 0) < 0 ? FS.loss : FS.textDim)).frame(width:56)
               Text(g.ratingAfter.map(String.init) ?? "–").foregroundStyle(FS.accent).frame(width:56)

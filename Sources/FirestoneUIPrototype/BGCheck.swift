@@ -56,6 +56,7 @@ enum BGCheck {
     print("Tribe badges OK")
     try checkRating(root:root.appendingPathComponent("rating"))
     try checkSettlement(root:root.appendingPathComponent("settlement"))
+    try await checkConcession(root:root.appendingPathComponent("concession"))
     let cards = BGTavernCard.bundled
     precondition(cards["BG21_HERO_020"]?.name == "厨师曲奇")
     precondition(cards.compactMap { $1.spell($0) }.count >= 80)
@@ -91,12 +92,17 @@ enum BGCheck {
       var tail = LogTail()
       var power = BGPower()
       let dir = URL(fileURLWithPath: path)
+      var net = LogTail(), events = BGConcessionLog()
+      if let session = LiveFeed.date(dir) {
+        for line in try net.lines(dir.appendingPathComponent("GameNetLogger.log")) { events.consume(line,session:session) }
+      }
       for line in try tail.lines(dir.appendingPathComponent("Power.log")) {
         power.consume(line, session: dir)
         if line.contains("GameState.DebugPrintGame() - GameType=GT_BATTLEGROUNDS"), let f = power.frame {
           print("snapshot turn", f.turn, "segments", f.game.segments?.count ?? 1)
         }
       }
+      _ = power.resolveConcession(events,until:nil)
       guard let frame = power.frame else {
         print("no BG")
         continue
@@ -106,7 +112,8 @@ enum BGCheck {
       if dir.lastPathComponent.hasPrefix("Hearthstone_") {
         let mirror = root.appendingPathComponent(dir.lastPathComponent)
         try FileManager.default.createDirectory(at: mirror, withIntermediateDirectories: true)
-        for file in ["Power.log", "LoadingScreen.log"] {
+        for file in ["Power.log", "LoadingScreen.log","GameNetLogger.log"] {
+          if file == "GameNetLogger.log" && !FileManager.default.fileExists(atPath:dir.appendingPathComponent(file).path) { continue }
           let data = try Data(contentsOf: dir.appendingPathComponent(file))
           if file == "Power.log" {
             try data.prefix(Int(tail.offset)).write(to: mirror.appendingPathComponent(file))
@@ -120,6 +127,16 @@ enum BGCheck {
         precondition(snap.phase.isEmpty && snap.completed.allSatisfy { $0.match.constructed && $0.key != g.id })
         store.update(snap)
         if g.ended { precondition(store.games.contains(where: { $0.id == g.id })) }
+        if g.conceded == true && paths.contains("--check-concession") {
+          var archived = g
+          archived.conceded = nil
+          archived.ended = false
+          archived.placement = nil
+          archived.finalPlaceConfirmed = nil
+          let recovered = BGConcessionLog.recover([archived],root:root)
+          precondition(recovered.count == 1 && recovered[0].placement == g.placement)
+          print("PASS recovered archived concession, placement",recovered[0].placement ?? 0)
+        }
         print("PASS BG live feed and isolation")
       }
       if CommandLine.arguments.contains("--save-bg-result") && g.ended {
@@ -145,6 +162,67 @@ enum BGCheck {
         )
       }
     }
+  }
+
+  @MainActor static func checkConcession(root:URL) async throws {
+    let dir = root.appendingPathComponent("Hearthstone_2026_01_01_23_59_00")
+    try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
+    let power = dir.appendingPathComponent("Power.log")
+    let network = dir.appendingPathComponent("GameNetLogger.log")
+    func append(_ text:String, to file:URL) throws {
+      let handle = try FileHandle(forWritingTo:file)
+      defer { try? handle.close() }
+      try handle.seekToEnd()
+      try handle.write(contentsOf:Data(text.utf8))
+    }
+    let begin = ["CREATE_GAME","GameEntity EntityID=1","Player EntityID=2","tag=PLAYER_ID value=5",
+      "FULL_ENTITY - Creating ID=104 CardID=Fixture","tag=CARDTYPE value=HERO","tag=ZONE value=PLAY",
+      "tag=CONTROLLER value=5","tag=PLAYER_ID value=5","tag=PLAYER_LEADERBOARD_PLACE value=3"]
+      .map { "D 23:59:05.1000000 GameState.DebugPrintPower() - "+$0+"\n" }.joined()
+      + "D 23:59:05.1000000 GameState.DebugPrintGame() - GameType=GT_BATTLEGROUNDS\n"
+    let prior = "D 00:00:05.1000000 GameState.DebugPrintPower() - TAG_CHANGE Entity=104 tag=PLAYER_LEADERBOARD_PLACE value=4\n"
+    let final = "D 00:00:05.9000000 GameState.DebugPrintPower() - TAG_CHANGE Entity=104 tag=PLAYER_LEADERBOARD_PLACE value=6\n"
+    let action = "I 00:00:05.4000000 Player conceded the game\n"
+    try (begin+prior).write(to:power,atomically:true,encoding:.utf8)
+    try "I 23:59:02.0000000 Player conceded the game\nI 00:00:05.2000000 Opponent conceded the game\n"
+      .write(to:network,atomically:true,encoding:.utf8)
+    try "I 23:59:05.0000000 currMode=GAMEPLAY\n".write(to:dir.appendingPathComponent("LoadingScreen.log"),atomically:true,encoding:.utf8)
+    let reader = LiveFeed()
+    guard let first = await reader.poll(root:root), let saved = first.battleground?.game,
+          !saved.ended else { throw CocoaError(.fileReadCorruptFile) }
+    try append(action,to:network)
+    guard let pending = await reader.poll(root:root), let conceded = pending.bgCompleted.first else {
+      throw CocoaError(.fileReadCorruptFile)
+    }
+    precondition(conceded.hasResult && conceded.placement == nil && conceded.duration == 60)
+    let store = BGStore(root:root)
+    store.update(pending)
+    precondition(store.results.count == 1 && store.complete.isEmpty)
+    try append(final,to:power)
+    guard let settled = await reader.poll(root:root) else { throw CocoaError(.fileReadCorruptFile) }
+    store.update(settled)
+    store.update(settled)
+    let result = BGStore(root:root).complete
+    precondition(result.count == 1 && result.first?.placement == 6 && result.first?.conceded == true)
+    let recovered = BGConcessionLog.recover([saved],root:root)
+    precondition(recovered.count == 1 && recovered.first?.placement == 6)
+    let book = BGStore(root:root.appendingPathComponent("restart"))
+    book.record(saved)
+    book.recoverConcession(recovered[0])
+    book.recoverConcession(recovered[0])
+    precondition(book.complete.count == 1 && book.complete.first?.placement == 6)
+    try append(begin.replacingOccurrences(of:"23:59:05",with:"00:01:00"),to:power)
+    let replay = await LiveFeed().poll(root:root)
+    precondition(replay?.bgCompleted.count == 1 && replay?.battleground?.game.ended == false)
+    try "I 00:01:05.4000000 Player conceded the game\n".write(to:network,atomically:true,encoding:.utf8)
+    let next = await LiveFeed().poll(root:root)
+    precondition(next?.bgCompleted.count == 1 && next?.bgCompleted.first?.id != saved.id)
+    precondition(BGConcessionLog.recover([saved],root:root).isEmpty)
+    try FileManager.default.removeItem(at:network)
+    try append("D 00:01:15.3000000 GameState.DebugPrintPower() - TAG_CHANGE Entity=2 tag=PLAYSTATE value=CONCEDED\n",to:power)
+    let direct = await LiveFeed().poll(root:root)
+    precondition(direct?.bgCompleted.last?.conceded == true && direct?.bgCompleted.last?.placement == nil)
+    print("PASS local concession, late rank, midnight, archived result, dedup and match boundaries")
   }
 
   @MainActor static func checkSettlement(root:URL) throws {

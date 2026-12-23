@@ -235,6 +235,7 @@ final class LiveOverlay: ObservableObject {
         task = Task {
             var generation = -1
             let root = URL(fileURLWithPath: "/Applications/Hearthstone/Logs")
+            var lastConcessionSession = ""
             let previous = BGStore.shared.games
             Task {
                 let recovered = await Task.detached(priority:.utility) { BGRecovery.recover(previous,root:root) }.value
@@ -250,6 +251,19 @@ final class LiveOverlay: ObservableObject {
                     objectWillChange.send()
                 }
                 if enabled, let next = await feed.poll(root: root) {
+                    if !next.session.isEmpty, next.session != lastConcessionSession {
+                        lastConcessionSession = next.session
+                        let current = URL(fileURLWithPath:next.session).lastPathComponent + "-"
+                        let archived = BGStore.shared.games.filter { game in
+                            !game.ended && !(game.segments?.last ?? game.id).hasPrefix(current)
+                        }
+                        Task {
+                            let recovered = await Task.detached(priority:.utility) {
+                                BGConcessionLog.recover(archived,root:root)
+                            }.value
+                            for game in recovered { BGStore.shared.recoverConcession(game) }
+                        }
+                    }
                     if next.session != state.session || next.scene != state.scene ||
                         next.decks.selected != state.decks.selected { manualCode = nil }
                     if next.session != state.session || next.match.serial != state.match.serial { hidden = [] }

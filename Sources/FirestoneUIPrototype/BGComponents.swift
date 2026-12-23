@@ -175,7 +175,7 @@ struct BGRecap: View {
   @State private var settings = false
   @AppStorage("bgRecapStart") private var start = 0.0
   var body: some View {
-    let games = store.complete.filter { $0.start.timeIntervalSince1970 >= start }
+    let games = store.results.filter { $0.start.timeIntervalSince1970 >= start }
     let deltas = games.compactMap(\.change)
     VStack(spacing:0) {
       HStack(spacing:8) {

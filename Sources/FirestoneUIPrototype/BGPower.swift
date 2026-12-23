@@ -49,6 +49,11 @@ struct BGPower {
   private var preceding: BGGame?
   private var complete = false
   private var conceding = false
+  private var segmentStart: Date?
+  private var segmentSession: Date?
+  private var directConcession: Date?
+  private var lastPlaceChange: (at:Date, rank:Int)?
+
   private var blockDepth = 0
   private var setupDepth: Int?
   private var ownCasts = Set<Int>()
@@ -219,6 +224,10 @@ struct BGPower {
       var m = LiveMatch()
       m.sessionDate = LiveFeed.date(session)
       started = m.logDate(line)
+      segmentSession = m.sessionDate
+      if let sessionDate = segmentSession {
+        segmentStart = BGConcessionLog.timestamp(line,session:sessionDate)
+      }
       return
     }
     guard started != nil, !complete else { return }
@@ -388,15 +397,42 @@ struct BGPower {
     }
     if mine && tag == "PLAYSTATE" {
       // CONCEDED arrives before the final leaderboard is reordered.
-      if raw == "CONCEDED" { conceding = true }
+      if raw == "CONCEDED" {
+        conceding = true
+        data.game.conceded = true
+        if let session = segmentSession { directConcession = BGConcessionLog.timestamp(line,session:session) }
+      }
       if ["WON", "LOST", "TIED"].contains(raw) { finish(line) }
     }
     if mine && obj.kind == "HERO" && tag == "PLAYER_LEADERBOARD_PLACE" &&
-       (conceding || data.game.ended) && (1...8).contains(n) {
-      data.game.placement = n
-      data.game.finalPlaceConfirmed = true
-      if conceding { finish(line) }
+       obj["BACON_COMBAT_PHASE_HERO"] == 0 && (1...8).contains(n) {
+      if !initial, let sessionDate = segmentSession,
+         let at = BGConcessionLog.timestamp(line,session:sessionDate) { lastPlaceChange = (at,n) }
+      if conceding || data.game.ended {
+        if conceding && !data.game.ended { finish(line) }
+        data.game.placement = n
+        data.game.finalPlaceConfirmed = true
+      }
     }
+  }
+
+  // Read both streams before deciding. A later tick can still supply a missing
+  // place, but a rank observed before the user clicked concede is only provisional.
+  mutating func resolveConcession(_ log:BGConcessionLog, until next:Date?) -> Bool {
+    guard active, !data.game.ended, data.game.me > 0, let start = segmentStart,
+          let at = log.concession(from:start,until:next) ?? directConcession,
+          at >= start && at < (next ?? .distantFuture) else { return false }
+    conceding = true
+    data.game.conceded = true
+    closeCombat()
+    data.animationTurn = nil
+    data.game.ended = true
+    data.game.duration = max(0,Int(at.timeIntervalSince(data.game.start)))
+    if let change = lastPlaceChange, change.at >= at {
+      data.game.placement = change.rank
+      data.game.finalPlaceConfirmed = true
+    }
+    return true
   }
   private mutating func collectOffers() {
     guard data.game.me > 0 else { return }

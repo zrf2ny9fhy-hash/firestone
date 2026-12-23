@@ -125,7 +125,7 @@ struct BGAPMView: View {
     }
     let scale = min(1.65, max(0.64, min(h / 870, w / 1654)))
     if !closed && enabled("bgShowRecap") {
-      let games = store.complete.filter {
+      let games = store.results.filter {
         $0.start.timeIntervalSince1970 >= prefs.double(forKey: "bgRecapStart")
       }
       let height = (285 + CGFloat(min(5, games.count)) * 33) * scale
