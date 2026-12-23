@@ -141,15 +141,22 @@ enum BGTierArtStore {
 
 struct BGTierShield: View {
   let tier: Int
+  var size:CGFloat = 34
   var body: some View {
     if let image = BGTierArtStore.images[tier] {
-      Image(nsImage: image).resizable().interpolation(.high).scaledToFit().frame(width: 34, height: 38)
+      Image(nsImage: image).resizable().interpolation(.high).scaledToFit().frame(width:size,height:size*1.11)
     } else {
       ZStack {
-        Image(systemName: "shield.fill").font(.system(size: 29, weight: .semibold))
+        Image(systemName: "shield.fill").font(.system(size: size*0.85, weight: .semibold))
           .foregroundStyle(Color(hex: 0x9c2b86))
-        Text("\(tier)").font(.system(size: 13, weight: .bold)).foregroundStyle(Color(hex: 0xf6c94a))
-      }.frame(width: 34, height: 38)
+        VStack(spacing:1) {
+          ForEach(0..<((tier+1)/2),id: \.self) { row in
+            HStack(spacing:1) {
+              ForEach(0..<min(2,tier-row*2),id: \.self) { _ in Image(systemName:"star.fill") }
+            }
+          }
+        }.font(.system(size:size*0.17)).foregroundStyle(BGInk.gold)
+      }.frame(width:size,height:size*1.11)
     }
   }
 }
@@ -316,6 +323,7 @@ struct BGSettings: View {
           g.region = region == "Unknown" ? nil : region
           g.tribes = tribes.sorted()
           if place > 0 {
+            if g.placement != place { g.manualPlace = true }
             g.placement = place
             g.ended = true
           }

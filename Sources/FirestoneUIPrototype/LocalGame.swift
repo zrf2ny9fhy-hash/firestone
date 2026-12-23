@@ -27,6 +27,7 @@ struct LocalGame: Codable, Identifiable {
     let id: String
     let deck: DeckSummary
     let type, opponent: String
+    var opponentLabel: String?
     let me, turns: Int
     let first, won: Bool?
     let started: Date
@@ -69,6 +70,8 @@ struct LocalGame: Codable, Identifiable {
         me = m.me ?? 0
         type = m.type
         opponent = refClassLabel(m.classes[3-me] ?? "Unknown")
+        if let display = m.displayNames[3-me]?.components(separatedBy:"#").first,
+           !display.isEmpty && !display.hasPrefix("UNKNOWN") { opponentLabel = display }
         turns = m.turn
         first = m.firstPlayer.map { $0 == m.me }
         won = m.outcome

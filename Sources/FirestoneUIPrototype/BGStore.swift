@@ -152,6 +152,45 @@ struct BGImport: Codable {
   @Published private(set) var live: BGFrame?
   @Published private(set) var external = BGImport()
   @Published private(set) var odds = BGForecast()
+  @Published private(set) var lobbyRating: Int?
+  private var sampledAt = Date.distantPast
+  private var pendingSettlement: String?
+  private var lastScene = ""
+  private var lobbyEntered = Date.distantPast
+
+  func lobbyScore(_ value:Int, now:Date = Date()) {
+    guard lastScene == "BACON", (0...30000).contains(value) else { return }
+    if value != lobbyRating { lobbyRating = value }
+    sampledAt = now
+    guard let id = pendingSettlement, var game = games.first(where:{ $0.id == id && $0.ended }),
+          now.timeIntervalSince(lobbyEntered) >= 2,
+          (-5...900).contains(now.timeIntervalSince(game.start.addingTimeInterval(Double(game.duration)))) else { return }
+    if let before = game.before {
+      guard abs(value-before) <= 600 else { return }
+      if value == before && now.timeIntervalSince(lobbyEntered) < 8 { return }
+      if let delta = game.resultDelta, value != before+delta { return }
+    }
+    if game.after == nil {
+      game.after = value
+      if game.before == nil,let delta = game.resultDelta, value-delta >= 0 { game.before = value-delta }
+      record(game)
+    }
+    pendingSettlement = nil
+  }
+
+  func settle(_ sample:BGRatingReading,gameID:String) {
+    guard var game = live?.game, game.id == gameID, game.ended else { return }
+    if game.placement == nil, let p = sample.place,(1...8).contains(p) { game.placement = p }
+    if let delta = sample.delta, abs(delta) <= 600, game.after == nil {
+      if let before = game.before {
+        if before+delta >= 0, sample.score == nil || sample.score == before || sample.score == before+delta {
+          game.resultDelta = delta
+          game.after = before+delta
+        }
+      } else { game.resultDelta = delta }
+    }
+    record(game)
+  }
   @Published var problem: String?
   @Published var focusGame: String?
   @Published var pinned = Set<String>() {
@@ -185,6 +224,8 @@ struct BGImport: Codable {
     do {
       db = try BGDatabase(url: root.appendingPathComponent("battlegrounds.sqlite"))
       games = try db?.read() ?? []
+      let merged = Set(games.flatMap { g in (g.segments ?? []).filter { $0 != g.id } })
+      games.removeAll { merged.contains($0.id) }
       let file = root.appendingPathComponent("battlegrounds.json")
       if FileManager.default.fileExists(atPath: file.path) { try load(file, copy: false) }
     } catch { problem = error.localizedDescription }
@@ -212,13 +253,19 @@ struct BGImport: Codable {
     if let old = games.first(where: { $0.id == game.id }), old == game { return }
     do {
       try db.save(game)
-      games.removeAll { $0.id == game.id }
-      games.insert(game, at: games.firstIndex { $0.start < game.start } ?? games.count)
+      var updated = games.filter { $0.id != game.id && game.segments?.contains($0.id) != true }
+      updated.insert(game, at: updated.firstIndex { $0.start < game.start } ?? updated.count)
+      games = updated
       if live?.game.id == game.id { live?.game = game }
     } catch { problem = error.localizedDescription }
   }
   func merge(_ input: BGGame) -> BGGame {
     var g = input
+    if let old = games.first(where: { $0.id != g.id && g.resumes($0) &&
+      (!$0.ended || $0.segments?.contains(g.id) == true) }),
+      (g.lastTurn ?? 0) > 0 || old.lastTurn == 0 || old.reconnectRound != nil {
+      g.appendTo(old)
+    }
     if let old = games.first(where: { $0.id == g.id }) {
       if old.ended && !g.ended { return old }
       g.reconnectRound = old.reconnectRound ?? g.reconnectRound
@@ -231,11 +278,17 @@ struct BGImport: Codable {
         }
         if r.hud == nil { g.rounds[i].hud = previous.hud }
       }
-      g.before = old.before
-      g.after = old.after
+      g.before = old.before ?? g.before
+      g.after = old.after ?? g.after
+      g.resultDelta = old.resultDelta ?? g.resultDelta
+      if let ids = old.segments, ids.count > (g.segments?.count ?? 0) { g.segments = ids }
       g.region = old.region
       if g.tribes.isEmpty { g.tribes = old.tribes }
-      if old.ended && old.placement != nil { g.placement = old.placement }
+      if old.ended && old.placement != nil && (old.manualPlace == true || g.finalPlaceConfirmed != true) {
+        g.placement = old.placement
+        g.manualPlace = old.manualPlace
+        g.finalPlaceConfirmed = old.finalPlaceConfirmed
+      }
     }
     return g
   }
@@ -259,7 +312,18 @@ struct BGImport: Codable {
     record(frame.game)
   }
   func update(_ snapshot: LiveSnapshot) {
-    for g in snapshot.bgCompleted { record(merge(g)) }
+    let now = Date()
+    if snapshot.scene == "BACON", lastScene != "BACON" {
+      lobbyRating = nil
+      sampledAt = .distantPast
+      lobbyEntered = now
+    }
+    lastScene = snapshot.scene
+    for g in snapshot.bgCompleted {
+      let game = merge(g)
+      record(game)
+      pendingSettlement = game.id
+    }
     guard var frame = snapshot.battleground, snapshot.scene == "GAMEPLAY" else {
       if live != nil {
         live = nil
@@ -270,6 +334,16 @@ struct BGImport: Codable {
       return
     }
     frame.game = merge(frame.game)
+    if frame.game.ended { pendingSettlement = frame.game.id }
+    else {
+      pendingSettlement = nil
+      if frame.game.before == nil, let rating = lobbyRating,
+         (-2...600).contains(frame.game.start.timeIntervalSince(sampledAt)),
+         now.timeIntervalSince(frame.game.start) < 120 {
+        frame.game.before = rating
+      }
+    }
+    frame.turn = max(frame.turn,frame.game.lastTurn ?? 0)
     guard frame != live else { return }
     live = frame
     let g = frame.game

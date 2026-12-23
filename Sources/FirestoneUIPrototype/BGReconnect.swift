@@ -37,74 +37,74 @@ enum BGSocketReset {
 final class BGReconnect: ObservableObject {
   @Published private(set) var label = "单击重新连接"
   @Published private(set) var busy = false
-  private var lastRound = ""
   private var lastClick = Date.distantPast
   private var message: Task<Void, Never>?
 
-  static func eligible(_ frame: BGFrame?, gameID: String, round: Int, now: Date = Date()) -> Bool {
-    guard let frame, round > 0, frame.skipRound == round, let start = frame.combatBegan,
-      (-2...180).contains(now.timeIntervalSince(start))
-    else { return false }
-    return !gameID.isEmpty && frame.game.id == gameID && !frame.game.ended
-      && frame.game.me > 0 && frame.game.mode.hasPrefix("GT_BATTLEGROUNDS")
+  static func eligible(_ frame:BGFrame?, gameID:String) -> Bool {
+    guard let frame, !gameID.isEmpty, frame.game.id == gameID, !frame.game.ended,
+          frame.game.me > 0, frame.game.mode.hasPrefix("GT_BATTLEGROUNDS") else { return false }
+    return !frame.segmentID.isEmpty
   }
 
-  func alreadyUsed(_ gameID: String, _ round: Int?) -> Bool {
-    guard let round else { return false }
-    let current = BGStore.shared.live?.game
-    return lastRound == gameID + "|" + String(round)
-      || (current?.id == gameID && current?.reconnectRound == round)
+  static func resumed(_ frame:BGFrame?, id:String, segment:String, round:Int) -> Bool {
+    guard let frame, eligible(frame,gameID:id), frame.segmentID != segment,
+          frame.turn >= round else { return false }
+    return !frame.game.hero.isEmpty || !frame.game.offers.isEmpty || !frame.board.isEmpty
   }
-  func click(gameID: String, round: Int) {
-    let snapshot = LiveOverlay.shared.state
-    guard !busy, !alreadyUsed(gameID, round), Date().timeIntervalSince(lastClick) > 5 else {
-      return
+
+  func click(gameID:String) {
+    guard !busy, Date().timeIntervalSince(lastClick) > 5 else { return }
+    guard let current = BGStore.shared.live, Self.eligible(current,gameID:gameID) else {
+      feedback("未确认战棋对局"); return
     }
+    busy = true
+    message = Task { [weak self] in
+      await self?.disconnect(current,round:current.visibleTurn)
+    }
+  }
+
+  private func disconnect(_ frame:BGFrame,round:Int) async {
+    let snapshot = LiveOverlay.shared.state
+    let id = frame.game.id
     guard snapshot.scene == "GAMEPLAY", LiveOverlay.shared.enabled, BGStore.shared.overlays,
-      UserDefaults.standard.object(forKey: "bgReconnect") as? Bool != false,
-      Self.eligible(snapshot.battleground, gameID: gameID, round: round),
-      Self.eligible(BGStore.shared.live, gameID: gameID, round: round),
+      UserDefaults.standard.object(forKey:"bgReconnect") as? Bool != false,
+      let raw = snapshot.battleground,raw.segmentID == frame.segmentID,
+      raw.game.id == id || raw.game.resumes(frame.game),
+      Self.eligible(raw,gameID:raw.game.id),
       let app = NSWorkspace.shared.frontmostApplication, !app.isTerminated,
       app.bundleIdentifier == "unity.Blizzard Entertainment.Hearthstone",
       app.bundleURL?.lastPathComponent == "Hearthstone.app",
       app.executableURL?.lastPathComponent == "Hearthstone",
-      let launched = app.launchDate,
-      let session = LiveFeed.date(URL(fileURLWithPath: snapshot.session)),
-      session >= launched.addingTimeInterval(-10),
-      LiveOverlay.gameRect() != nil
-    else {
-      feedback("未确认战棋对局")
-      return
-    }
+      let launched = app.launchDate, let session = LiveFeed.date(URL(fileURLWithPath:snapshot.session)),
+      session >= launched.addingTimeInterval(-10), LiveOverlay.gameRect() != nil
+    else { feedback("未确认战棋对局"); return }
     do {
       lastClick = Date()
       try BGSocketReset.disconnect(app.processIdentifier)
-      lastRound = gameID + "|" + String(round)
-      BGStore.shared.markReconnect(gameID: gameID, round: round)
-      feedback("已断开，等待重连", watching: app.processIdentifier)
+      BGStore.shared.markReconnect(gameID:id,round:round)
+      label = "等待回到酒馆"
+      var consecutive = 0
+      for _ in 0..<60 {
+        try await Task.sleep(nanoseconds:500_000_000)
+        let scene = LiveOverlay.shared.state.scene
+        if app.isTerminated || scene == "FATAL_ERROR" || scene == "LOGIN" {
+          feedback("重连失败，请检查游戏"); return
+        }
+        let connected = scene == "GAMEPLAY" && Self.resumed(BGStore.shared.live,id:id,segment:frame.segmentID,round:round)
+        consecutive = connected ? consecutive+1 : 0
+        if consecutive >= 6 { feedback("已返回对局"); return }
+      }
+      feedback("未确认回桌")
     } catch BGSocketReset.Failure.denied(let code) {
       feedback("断开失败 \(code)")
-    } catch {
-      feedback("系统不支持")
-    }
+    } catch { feedback("系统不支持") }
   }
 
-  private func feedback(_ text: String, watching pid: pid_t? = nil) {
-    message?.cancel()
+  private func feedback(_ text:String) {
     label = text
     busy = true
     message = Task { [weak self] in
-      if let pid {
-        var observed = false
-        for _ in 0..<16 {
-          do { try await Task.sleep(nanoseconds: 500_000_000) } catch { return }
-          observed = await Task.detached(priority: .utility) { BGSocketReset.connected(pid) }.value
-          if Task.isCancelled { return }
-          if observed { break }
-        }
-        self?.label = observed ? "检测到新连接" : "尚未确认重连"
-      }
-      do { try await Task.sleep(nanoseconds: 5_100_000_000) } catch { return }
+      do { try await Task.sleep(nanoseconds:3_000_000_000) } catch { return }
       self?.label = "单击重新连接"
       self?.busy = false
     }
@@ -114,22 +114,20 @@ final class BGReconnect: ObservableObject {
 struct BGReconnectButton: View {
   @ObservedObject var action: BGReconnect
   let gameID: String
-  let round: Int?
   @State private var hover = false
   var body: some View {
-    let used = action.alreadyUsed(gameID, round)
     Button {
-      if let round { action.click(gameID: gameID, round: round) }
+      action.click(gameID:gameID)
     } label: {
-      Text(!action.busy && used ? "本轮已拔线" : action.label).font(FSFont.ui(11, weight: .semibold))
+      Text(action.label).font(FSFont.ui(11, weight: .semibold))
         .lineLimit(1)
         .minimumScaleFactor(0.7).padding(.horizontal, 5)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .foregroundStyle(hover ? TrackerColors.gold : Color(hex: 0xD9A0BE))
         .background(Color(hex: hover ? 0x57113D : 0x310623).opacity(0.94))
         .contentShape(Rectangle())
-    }.buttonStyle(.plain).disabled(action.busy || round == nil || used)
+    }.buttonStyle(.plain).disabled(action.busy)
       .onHover { hover = $0 }
-      .help(round == nil ? "战斗动画期间可单击拔线，尝试提前进入下一轮招募" : "手动拔线，会断开炉石进程的全部现有网络连接，由游戏尝试重连。可能错过回合或重连失败。")
+      .help("手动拔线，会断开炉石进程的全部现有网络连接，由游戏尝试重连。可能错过回合或重连失败。")
   }
 }

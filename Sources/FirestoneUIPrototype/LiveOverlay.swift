@@ -235,6 +235,13 @@ final class LiveOverlay: ObservableObject {
         task = Task {
             var generation = -1
             let root = URL(fileURLWithPath: "/Applications/Hearthstone/Logs")
+            let previous = BGStore.shared.games
+            Task {
+                let recovered = await Task.detached(priority:.utility) { BGRecovery.recover(previous,root:root) }.value
+                for game in recovered where BGStore.shared.live?.game.id != game.id {
+                    BGStore.shared.record(game)
+                }
+            }
             while !Task.isCancelled {
                 if generation != library.dataGeneration || (catalog.count <= ArenaVision.heroes.count && library.data != nil) {
                     generation = library.dataGeneration
@@ -266,7 +273,7 @@ final class LiveOverlay: ObservableObject {
                 }
                 let area = enabled && (!state.phase.isEmpty || state.drafting) ? Self.gameRect() : nil
                 let isBG = state.scene=="BACON" || (state.scene=="GAMEPLAY" && state.battleground != nil)
-                bgPanels.update(enabled && isBG ? Self.gameRect():nil,scene:state.scene,library:library,locked:locked)
+                bgPanels.update(enabled && (isBG || bgPanels.reconnectPending) ? Self.gameRect():nil,scene:state.scene,library:library,locked:locked)
                 arenaPanels.update(area:state.drafting ? area : nil,state:state,catalog:catalog,locked:locked)
                 present(area, library: library)
                 // Retry any writes that failed before present.

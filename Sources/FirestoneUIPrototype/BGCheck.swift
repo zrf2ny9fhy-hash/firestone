@@ -54,6 +54,13 @@ enum BGCheck {
     let legacy = BGTribeImpact.best(imported: .init(id: "hero", tribes: ["Beasts"]), samples: [])
     precondition(legacy.count == 1 && legacy[0].improvement == 0)
     print("Tribe badges OK")
+    try checkRating(root:root.appendingPathComponent("rating"))
+    if paths.contains("--check-recovery") {
+      let recovered = BGRecovery.recover(BGStore.shared.games,root:URL(fileURLWithPath:"/Applications/Hearthstone/Logs"))
+      for game in recovered {
+        print("recovered",game.segments?.count ?? 0,"segments",game.rounds.count,"rounds",game.lastTurn ?? 0,"turn",game.placement ?? 0,"place")
+      }
+    }
     let feed = LiveFeed()
     print("PASS BG database resume, deduplication, result, combat, cap")
     var tribes = [String]()
@@ -71,12 +78,16 @@ enum BGCheck {
       let dir = URL(fileURLWithPath: path)
       for line in try tail.lines(dir.appendingPathComponent("Power.log")) {
         power.consume(line, session: dir)
+        if line.contains("GameState.DebugPrintGame() - GameType=GT_BATTLEGROUNDS"), let f = power.frame {
+          print("snapshot turn", f.turn, "segments", f.game.segments?.count ?? 1)
+        }
       }
       guard let frame = power.frame else {
         print("no BG")
         continue
       }
       var g = frame.game
+      print("turn",frame.turn,"rounds",g.rounds.count,"segments",g.segments?.count ?? 1)
       if dir.lastPathComponent.hasPrefix("Hearthstone_") {
         let mirror = root.appendingPathComponent(dir.lastPathComponent)
         try FileManager.default.createDirectory(at: mirror, withIntermediateDirectories: true)
@@ -91,7 +102,7 @@ enum BGCheck {
         guard let snap = await feed.poll(root: root), snap.battleground?.game == g else {
           throw CocoaError(.fileReadCorruptFile)
         }
-        precondition(snap.phase.isEmpty && snap.completed.isEmpty)
+        precondition(snap.phase.isEmpty && snap.completed.allSatisfy { $0.match.constructed && $0.key != g.id })
         store.update(snap)
         if g.ended { precondition(store.games.contains(where: { $0.id == g.id })) }
         print("PASS BG live feed and isolation")
@@ -119,5 +130,52 @@ enum BGCheck {
         )
       }
     }
+  }
+
+  @MainActor static func checkRating(root:URL) throws {
+    let book = BGStore(root:root)
+    let now = Date()
+    book.update(LiveSnapshot(scene:"BACON"))
+    book.lobbyScore(2557,now:now)
+    var g = BGGame(id:"first",start:now,mode:"GT_BATTLEGROUNDS",me:2,hero:"A",seed:9876)
+    g.lastTurn = 5
+    g.rounds = [BGRound(id:5,rival:1,mine:[],theirs:[],players:[],cap:0)]
+    book.update(LiveSnapshot(scene:"GAMEPLAY",battleground:BGFrame(game:g,turn:5)))
+    precondition(book.live?.game.before == 2557)
+    book.markReconnect(gameID:g.id,round:5)
+    var resumed = BGGame(id:"second",start:now.addingTimeInterval(5),mode:g.mode,me:2,hero:"A",seed:9876)
+    resumed.lastTurn = 6
+    book.update(LiveSnapshot(scene:"GAMEPLAY",battleground:BGFrame(game:resumed,turn:6)))
+    precondition(book.games.count == 1 && book.live?.game.id == "first" && book.live?.game.rounds.count == 1)
+    resumed.ended = true
+    resumed.placement = 7
+    book.update(LiveSnapshot(scene:"GAMEPLAY",battleground:BGFrame(game:resumed,turn:6)))
+    book.update(LiveSnapshot(scene:"BACON"))
+    book.lobbyScore(2508,now:now.addingTimeInterval(10))
+    let read = BGStore(root:root)
+    let result = read.complete.first
+    precondition(read.complete.count == 1 && result?.ratingBefore == 2557 && result?.ratingAfter == 2508)
+    precondition(result?.change == -49 && result?.placementLabel == "7th")
+    precondition(BGRatingVision.number("2,557") == 2557 && BGRatingVision.number("−49",signed:true) == -49)
+    precondition(BGRatingVision.number("Turn 7") == nil && BGRatingVision.number("12",signed:true) == nil)
+    print("PASS same-match resume, SQLite placement and pre/post MMR")
+    let session = URL(fileURLWithPath:"/tmp/Hearthstone_2026_01_01_09_00_00")
+    var power = BGPower()
+    for (i,seed) in [1234,1234,5678].enumerated() {
+      func send(_ text:String) {
+        power.consume("D 09:0\(i):01.0000000 GameState.DebugPrintPower() - "+text,session:session)
+      }
+      send("CREATE_GAME")
+      send("GameEntity EntityID=7")
+      send("tag=TURN value=\(i == 0 ? 10 : i == 1 ? 11 : 1)")
+      send("tag=GAME_SEED value=\(seed)")
+      send("Player EntityID=8")
+      send("tag=PLAYER_ID value=2")
+      power.consume("D 09:0\(i):01.0000000 GameState.DebugPrintGame() - GameType=GT_BATTLEGROUNDS",session:session)
+      let frame = power.frame!
+      precondition(frame.turn == [5,6,1][i])
+      precondition((frame.game.segments?.count ?? 1) == [1,2,1][i])
+    }
+    print("PASS snapshot before mode, same seed and independent new game")
   }
 }

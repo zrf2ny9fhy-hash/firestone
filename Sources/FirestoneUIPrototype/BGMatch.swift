@@ -97,9 +97,51 @@ struct BGGame: Codable, Equatable, Identifiable {
   var ended = false
   var region: String?
   var reconnectRound: Int?
+  var seed: Int?
+  var segments: [String]?
+  var finalPlaceConfirmed: Bool?
+  var manualPlace: Bool?
+  var resultDelta: Int?
+  var lastTurn: Int?
+  var ratingBefore: Int? { before ?? after.flatMap { value in resultDelta.map { value - $0 } } }
+  var ratingAfter: Int? { after ?? before.flatMap { value in resultDelta.map { value + $0 } } }
+  var placementLabel: String {
+    guard let p = placement else { return "–" }
+    return String(p) + ([1:"st",2:"nd",3:"rd"][p] ?? "th")
+  }
+  func resumes(_ old:BGGame) -> Bool {
+    guard let seed, seed != 0, seed == old.seed, mode == old.mode,
+          me > 0, me == old.me, start >= old.start,
+          start.timeIntervalSince(old.start) < 7200 else { return false }
+    return hero.isEmpty || old.hero.isEmpty || hero == old.hero
+  }
+
+  mutating func appendTo(_ old:BGGame) {
+    let current = self
+    id = old.id
+    start = old.start
+    segments = (old.segments ?? [old.id])
+    for piece in current.segments ?? [current.id] where segments?.contains(piece) != true {
+      segments?.append(piece)
+    }
+    if current.ended { duration += max(0,Int(current.start.timeIntervalSince(old.start))) }
+    if hero.isEmpty { hero = old.hero }
+    if offers.isEmpty { offers = old.offers }
+    if tribes.isEmpty { tribes = old.tribes }
+    before = old.before ?? current.before
+    after = current.after ?? old.after
+    region = old.region ?? current.region
+    reconnectRound = old.reconnectRound ?? current.reconnectRound
+    quest = quest ?? old.quest
+    reward = reward ?? old.reward
+    questTurn = questTurn ?? old.questTurn
+    let ids = Set(rounds.map(\.id))
+    rounds = (old.rounds.filter { !ids.contains($0.id) } + rounds).sorted { $0.id < $1.id }
+    lastTurn = max(old.lastTurn ?? 0,current.lastTurn ?? 0,rounds.last?.id ?? 0)
+  }
   var quest: String?, reward: String?, questTurn: Int?
   var change: Int? {
-    guard let before, let after else { return nil }
+    guard let before, let after else { return resultDelta }
     return after - before
   }
   var perfect: Bool {
@@ -113,6 +155,7 @@ struct BGFrame: Equatable {
   var turn = 0, opponent = 0, cap = 0
   var combat = false
   // Client playback often trails the logical game by an entire turn.
+  var segmentID = ""
   var animationTurn: Int?
   var combatBegan: Date?
   var visibleTurn: Int { animationTurn ?? turn }

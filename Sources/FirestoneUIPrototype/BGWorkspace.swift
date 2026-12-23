@@ -164,7 +164,7 @@ struct BGWorkspace: View {
     }.buttonStyle(.plain)
   }
   var rating: some View {
-    let points = games.reversed().compactMap { $0.after.map(Double.init) }
+    let points = games.reversed().compactMap { $0.ratingAfter.map(Double.init) }
     let recent = games.first
     return HStack(alignment: .top, spacing: 14) {
       VStack(alignment: .leading, spacing: 4) {
@@ -496,7 +496,7 @@ struct BGWorkspace: View {
           Spacer()
           VStack {
             Text(g.start, style: .date)
-            Text("Turn " + String(g.rounds.count))
+            Text("Turn " + String(g.lastTurn ?? g.rounds.last?.id ?? g.rounds.count))
           }
           Text(bgDelta(g.change)).foregroundStyle(FS.accent)
           Button {

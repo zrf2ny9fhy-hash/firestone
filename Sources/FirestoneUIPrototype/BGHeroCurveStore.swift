@@ -2,7 +2,7 @@ import SwiftUI
 import Combine
 
 /// One "recommended curve" line (e.g. Best / Most played) for a hero.
-/// `turns` is [first turn reaching Tier 2, first turn reaching Tier 3, first turn reaching Tier 4].
+/// `turns` lists first turns reaching each tier, starting at Tier 2.
 struct BGHeroCurveLine: Codable, Equatable {
   var turns: [Int]
   var vsAverage: Double?
@@ -78,6 +78,12 @@ struct BGHeroCurveFile: Codable {
   func guide(for heroId: String) -> BGHeroCurveGuide? {
     (localOverride[heroId] ?? apiOverride[heroId] ?? derived[heroId])?.first
   }
+  func upgradeGuide(hero:String,tier:Int) -> BGHeroCurveGuide {
+    for group in [localOverride[hero],apiOverride[hero],derived[hero],derived["*"]] {
+      if let value = group?.first(where:{ ($0.fromTier ?? 3) == tier }) { return value }
+    }
+    return BGHeroCurveGuide(heroId:hero,fromTier:tier,toTier:tier+1,source:"empty")
+  }
   func resetLocalOverrides() {
     localOverride = [:]
   }
@@ -126,38 +132,43 @@ struct BGHeroCurveFile: Codable {
     var groups = Dictionary(grouping: done, by: \.hero)
     groups["*"] = done
     for (hero, list) in groups {
-      var paths: [[Int]: [Int]] = [:]
-      var reaches: [Int: Int] = [:]
-      for g in list {
-        let tiers: [(Int, Int)] = g.rounds.map { r in
-          (r.id, r.players.first { $0.id == g.me }?.tier ?? 0)
+      // Keep 3 → 4 first for the hero selection summary.
+      for target in [4,2,3,5,6,7] {
+        var paths: [[Int]: [Int]] = [:]
+        var reaches: [Int: Int] = [:]
+        for g in list {
+          let tiers: [(Int, Int)] = g.rounds.map { r in
+            (r.id, r.players.first { $0.id == g.me }?.tier ?? 0)
+          }
+          func first(_ t: Int) -> Int? { tiers.first { $0.1 >= t }?.0 }
+          guard let reached = first(target),let placement = g.placement else { continue }
+          let path = (2...target).compactMap(first)
+          guard path.count == target-1 else { continue }
+          paths[path, default: []].append(placement)
+          reaches[reached, default: 0] += 1
         }
-        func first(_ t: Int) -> Int? { tiers.first { $0.1 >= t }?.0 }
-        guard let t2 = first(2), let t3 = first(3), let t4 = first(4) else { continue }
-        paths[[t2, t3, t4], default: []].append(g.placement ?? 5)
-        reaches[t4, default: 0] += 1
+        let total = paths.values.reduce(0) { $0 + $1.count }
+        guard total > 0 else { continue }
+        let all = paths.values.flatMap { $0 }
+        let heroAvg = Double(all.reduce(0, +)) / Double(all.count)
+        func line(_ turns: [Int], _ places: [Int]) -> BGHeroCurveLine {
+          let avg = Double(places.reduce(0, +)) / Double(max(1, places.count))
+          return BGHeroCurveLine(turns: turns, vsAverage: avg - heroAvg,
+                                 playedPercent: 100 * Double(places.count) / Double(total))
+        }
+        let most = paths.max { $0.value.count < $1.value.count }
+        let best = paths.min { a, b in
+          Double(a.value.reduce(0, +)) / Double(a.value.count) < Double(b.value.reduce(0, +)) / Double(b.value.count)
+        }
+        guard let mostKey = most?.key, let bestKey = best?.key else { continue }
+        let guide = BGHeroCurveGuide(
+          heroId: hero, fromTier: target-1, toTier: target,
+          best: line(bestKey, best?.value ?? []),
+          mostPlayed: line(mostKey, most?.value ?? []),
+          reaches: Dictionary(uniqueKeysWithValues: reaches.map { (String($0.key), 100 * Double($0.value) / Double(total)) }),
+          notes: "\(total) local games", source: "local-derived")
+        out[hero,default:[]].append(guide)
       }
-      let total = paths.values.reduce(0) { $0 + $1.count }
-      guard total > 0 else { continue }
-      let all = paths.values.flatMap { $0 }
-      let heroAvg = Double(all.reduce(0, +)) / Double(all.count)
-      func line(_ turns: [Int], _ places: [Int]) -> BGHeroCurveLine {
-        let avg = Double(places.reduce(0, +)) / Double(max(1, places.count))
-        return BGHeroCurveLine(turns: turns, vsAverage: avg - heroAvg,
-                               playedPercent: 100 * Double(places.count) / Double(total))
-      }
-      let most = paths.max { $0.value.count < $1.value.count }
-      let best = paths.min { a, b in
-        Double(a.value.reduce(0, +)) / Double(a.value.count) < Double(b.value.reduce(0, +)) / Double(b.value.count)
-      }
-      guard let mostKey = most?.key, let bestKey = best?.key else { continue }
-      let guide = BGHeroCurveGuide(
-        heroId: hero, fromTier: 3, toTier: 4,
-        best: line(bestKey, best?.value ?? []),
-        mostPlayed: line(mostKey, most?.value ?? []),
-        reaches: Dictionary(uniqueKeysWithValues: reaches.map { (String($0.key), 100 * Double($0.value) / Double(total)) }),
-        notes: "\(total) local games", source: "local-derived")
-      out[hero] = [guide]
     }
     derived = out
   }

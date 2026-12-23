@@ -34,6 +34,7 @@ struct BGPortrait: View {
 struct BGPiece: View {
   let unit: BGUnit
   var size: CGFloat = 44
+  var replay = false
   var body: some View {
     // Square card art can include up to 39 px of white matte per side at 256 px.
     // Center the safe 68% across the oval, keeping the frame and stats at their original size.
@@ -45,16 +46,16 @@ struct BGPiece: View {
       .overlay(
         Ellipse().stroke(
           unit.golden ? FS.accent : unit.taunt ? FS.textBright : FS.tabInactive,
-          lineWidth: unit.golden ? 3 : 1)
+          lineWidth: unit.golden ? min(3, size * 0.085) : min(1, size * 0.045))
       )
       .shadow(color: unit.shield ? .yellow : .clear, radius: 6)
       .overlay(alignment: .bottom) {
         HStack(spacing: 0) {
-          Text(String(unit.attack)).foregroundStyle(FS.win)
+          Text(String(unit.attack)).foregroundStyle(replay ? Color.white : FS.win)
           Spacer(minLength: size * 0.05)
           Text(String(unit.health)).foregroundStyle(FS.textBright)
-        }.font(FSFont.ui(max(8, size * 0.25), weight: .bold))
-          .lineLimit(1).minimumScaleFactor(0.6)
+        }.font(FSFont.ui(min(size * 0.38, max(8, size * 0.25)), weight: .bold))
+          .lineLimit(1).minimumScaleFactor(size < 24 ? 0.45 : 0.6)
           .shadow(color: .black, radius: 1)
           .background(Color.black.opacity(0.6), in: Capsule()).offset(y: 2)
       }
@@ -63,11 +64,13 @@ struct BGPiece: View {
 struct BGLineup: View {
   let units: [BGUnit]
   var size: CGFloat = 44
+  var replay = false
+  var spacing: CGFloat = 5
   @EnvironmentObject var lib: ReferenceLibraryBackend
   var body: some View {
-    HStack(spacing: 5) {
+    HStack(spacing: spacing) {
       ForEach(units) { u in
-        BGPiece(unit: u, size: size).help(
+        BGPiece(unit: u, size: size, replay: replay).help(
           lib.bgName(u.card) + " · " + String(u.attack) + "/" + String(u.health))
       }
       if units.isEmpty { Text("–").foregroundStyle(FS.textDim) }
@@ -193,7 +196,7 @@ struct BGRecap: View {
       HStack(spacing:5) {
         Text("\(games.count) games")
         Spacer()
-        if let rating = games.first?.after {
+        if let rating = store.live?.game.ratingAfter ?? store.live?.game.ratingBefore ?? store.lobbyRating ?? games.first?.ratingAfter {
           Image(systemName:"crown.fill").foregroundStyle(BGInk.muted)
           Text(String(rating)).bold().foregroundStyle(.white)
         }
@@ -218,7 +221,7 @@ struct BGRecap: View {
           BGPortrait(hero:g.hero,width:20)
           Text(lib.bgName(g.hero)).lineLimit(1)
           Spacer(minLength:0)
-          Text("#"+String(g.placement ?? 0)).foregroundStyle(BGInk.light)
+          Text(g.placementLabel).foregroundStyle(BGInk.light)
           Text(bgDelta(g.change)).foregroundStyle((g.change ?? 0) < 0 ? TrackerColors.loss : TrackerColors.win)
         }.frame(height:30).onHover { hover = $0 ? g.id : nil }
       }
@@ -229,7 +232,14 @@ struct BGRecap: View {
         arrowEdge: .trailing
       ) {
         if let game = games.first(where: { $0.id == hover }) {
-          BGLineup(units: game.last).padding(12).background(FS.rail)
+          VStack(spacing:8) {
+            HStack(spacing:10) {
+              Text(game.placementLabel).foregroundStyle(BGInk.gold)
+              Text((game.ratingBefore.map(String.init) ?? "–") + " → " + (game.ratingAfter.map(String.init) ?? "–"))
+              Text(bgDelta(game.change)+" Rating").foregroundStyle((game.change ?? 0) < 0 ? TrackerColors.loss : TrackerColors.win)
+            }.font(FSFont.ui(12,weight:.semibold)).foregroundStyle(BGInk.light)
+            BGLineup(units:game.last)
+          }.padding(12).background(FS.rail)
         }
       }
   }

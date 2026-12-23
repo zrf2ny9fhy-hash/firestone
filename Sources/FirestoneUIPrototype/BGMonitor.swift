@@ -37,7 +37,11 @@ struct BGReplay: View {
 struct BGMonitor: View {
   @ObservedObject var store: BGStore
   @EnvironmentObject var lib: ReferenceLibraryBackend
-  @State private var page = "Live stats"
+  @State private var page: String
+  init(store:BGStore,initialPage:String = "Live stats") {
+    self.store = store
+    self._page = State(initialValue:initialPage)
+  }
   @State private var replay: BGGame?
   var body: some View {
     VStack {

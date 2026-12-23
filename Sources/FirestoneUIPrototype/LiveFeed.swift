@@ -101,7 +101,11 @@ actor LiveFeed {
                            state.match.type.hasPrefix("GT_BATTLEGROUNDS") || state.match.type.isEmpty {
                             let ended = bg.finished
                             bg.consume(line,session:dir)
-                            if !ended && bg.finished,let done=bg.frame {state.bgCompleted.append(done.game)}
+                            if bg.finished && (!ended || line.contains("tag=PLAYER_LEADERBOARD_PLACE ") ||
+                                                line.contains("tag=STATE value=COMPLETE")),let done=bg.frame {
+                                if state.bgCompleted.last?.id == done.game.id { state.bgCompleted.removeLast() }
+                                state.bgCompleted.append(done.game)
+                            }
                         }
                         let wasDone = state.match.resolved
                         let previous = state.match.phase

@@ -7,226 +7,233 @@ struct ReplaysListView: View {
 
     var body: some View {
         Group {
-            if backend.showingDetail { ReplayMatchDetailsView() }
+            if backend.showingDetail && game(backend.selectedReplay) == nil { ReplayMatchDetailsView() }
             else { listBody }
         }
     }
 
+    private var tint: Color { Color(hex:0xA5BADF) }
+    private var ink: Color { Color(hex:0xFCE3C9) }
+    @State private var statsGame: BGGame?
+    @EnvironmentObject private var library: ReferenceLibraryBackend
+    private func game(_ record: ReplayRecord) -> BGGame? {
+        guard let key = record.bgGameID else { return nil }
+        return BGStore.shared.games.first { $0.id == key }
+    }
+    private var bgWatch: Binding<Bool> {
+        Binding(get:{ backend.showingDetail && game(backend.selectedReplay) != nil },set:{ if !$0 { backend.showingDetail = false } })
+    }
+
     private var listBody: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                FSFilterMenu(selection: $backend.gameMode, options: backend.gameModeOptions, width: 170)
-                searchField("Search hero...", text: $backend.heroQuery, width: 190)
-                searchField("Search opponent...", text: $backend.opponentQuery, width: 190)
-                Spacer()
-                Toggle("Use class icons", isOn: $backend.useClassIcons).toggleStyle(.switch).tint(FS.lineStrong).controlSize(.small)
-                    .font(FSFont.ui(13)).foregroundStyle(FS.text)
-            }.zIndex(100)
-            if backend.isLoading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
-            else {
-                FSPageScroll {
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(backend.dateGroups, id: \.date) { group in
-                            Text(group.date).font(FSFont.ui(17, weight: .medium)).foregroundStyle(FS.accent).padding(.top, 8).padding(.bottom, 5)
-                            ForEach(group.records) { record in replayRow(record) }
-                        }
-                        if backend.filteredRecords.isEmpty { Text("No replays match these filters.").foregroundStyle(FS.textDim).padding(.top, 60) }
-                    }.padding(.bottom, 24)
+        VStack(alignment:.leading,spacing:14) {
+            HStack(spacing:8) {
+                Menu {
+                    ForEach(backend.gameModeOptions,id:\.self) { mode in
+                        Button(mode) { backend.gameMode = mode }
+                    }
+                } label: {
+                    Text(backend.gameMode).frame(width:163,height:30)
+                }.menuStyle(.borderlessButton).menuIndicator(.hidden)
+                    .frame(width:163,height:30).opacity(0.02).overlay {
+                    HStack {
+                        Text(backend.gameMode)
+                        Spacer()
+                        Image(systemName:"triangle.fill").font(.system(size:8))
+                    }.padding(.horizontal,10).frame(width:163,height:30)
+                        .background(Color(hex:0x1E2032)).border(tint.opacity(0.55))
+                        .allowsHitTesting(false)
                 }
+                searchField("Search hero...",text:$backend.heroQuery,width:201)
+                searchField("Search opponent...",text:$backend.opponentQuery,width:201)
+                Spacer()
+                Toggle("Use class icons",isOn:$backend.useClassIcons).toggleStyle(.switch).controlSize(.small)
+                    .padding(.trailing,20)
+            }.foregroundStyle(tint).font(FSFont.ui(13))
+            ScrollView {
+                LazyVStack(alignment:.leading,spacing:0) {
+                    ForEach(backend.dateGroups,id:\.date) { group in
+                        Text(group.date).font(FSFont.ui(15,weight:.medium)).foregroundStyle(FS.accent)
+                            .padding(.top,10).padding(.bottom,5)
+                        ForEach(group.records) { record in replayRow(record) }
+                    }
+                    if backend.filteredRecords.isEmpty {
+                        Text("No replays match these filters.").foregroundStyle(tint).padding(.top,60)
+                    }
+                }.padding(.bottom,24)
             }
         }
-        .padding(.horizontal, 24).padding(.top, 2)
+        .padding(.leading,14).padding(.trailing,14).padding(.top,2)
+        .background(RadialGradient(colors:[Color(hex:0x241E53),Color(hex:0x14142B),Color(hex:0x10101B)],
+                                   center:UnitPoint(x:0.42,y:0.44), startRadius:0,endRadius:860))
         .task { await backend.loadIfNeeded() }
-    }
-
-    @ViewBuilder private func replayRow(_ record: ReplayRecord) -> some View {
-        if record.isBattlegrounds { battlegroundsReplayRow(record) }
-        else { constructedReplayRow(record) }
-    }
-
-    private func constructedReplayRow(_ record: ReplayRecord) -> some View {
-        HStack(spacing: 0) {
-            Rectangle().fill(record.outcome.color).frame(width: 4)
-            rankBadge(record).frame(width: 64)
-            replayHeroIcon(record.playerClass, size: 30)
-            Text("VS").font(FSFont.ui(11)).foregroundStyle(FS.textDim).padding(.horizontal, 9)
-            replayHeroIcon(record.opponentClass, size: 30)
-            Text(record.opponent).font(FSFont.ui(15, weight: .medium)).foregroundStyle(FS.textBright).padding(.leading, 8).lineLimit(1)
-            coinIcon(record.isFirst).padding(.leading, 10)
-            Spacer(minLength: 8)
-            Text(record.duration == "—" ? "—" : record.duration + " min")
-                .font(FSFont.ui(13)).monospacedDigit().foregroundStyle(FS.text).frame(width: 90, alignment: .leading)
-            watchButtons(record)
+        .sheet(isPresented:bgWatch) {
+            if let g = game(backend.selectedReplay) { BGReplay(game:g).environmentObject(library) }
         }
-        .padding(.horizontal, 10).frame(height: 56)
-        .background(LinearGradient(colors: [FS.surface.opacity(0.7), record.outcome.color.opacity(0.12)], startPoint: .leading, endPoint: .trailing))
-        .overlay(alignment: .bottom) { Rectangle().fill(FS.line.opacity(0.55)).frame(height: 1) }
+        .sheet(item:$statsGame) { g in
+            VStack {
+                HStack {
+                    Text(g.placementLabel)
+                    Text(g.ratingBefore.map(String.init) ?? "–")
+                    Text("→")
+                    Text(g.ratingAfter.map(String.init) ?? "–")
+                    Text(bgDelta(g.change)+" Rating")
+                    Spacer()
+                    Button("Close") { statsGame = nil }
+                }
+                BGMonitor(store:BGStore.shared,initialPage:"Post-match stats").environmentObject(library)
+            }.padding(18).frame(width:920,height:580).background(FS.background)
+        }
+    }
+
+    private var divider: some View {
+        Rectangle().fill(ink.opacity(0.78)).frame(width:1,height:25)
+    }
+    private func replayRow(_ record: ReplayRecord) -> some View {
+        let tone = record.outcome.color
+        return HStack(spacing:0) {
+            Rectangle().fill(tone).frame(width:3)
+            if let g = game(record) {
+                ratingBadge(g).frame(width:55)
+                divider
+                Group {
+                    if let art = BGHeroArtStore.heroImage(heroID:g.hero) {
+                        Image(nsImage:art).resizable().scaledToFill().frame(width:43,height:43)
+                    } else {
+                        CardArtView(cardID:g.hero,height:43).frame(width:43)
+                    }
+                }.frame(width:30,height:30).clipShape(Circle()).padding(.horizontal,10)
+                    .help(library.bgName(g.hero))
+                divider
+                Text(g.placementLabel).frame(width:64)
+                divider
+                BGLineup(units:Array(g.last.prefix(7)),size:32,replay:true)
+                    .padding(.leading,14).frame(width:290,alignment:.leading)
+                divider
+                HStack(spacing:4) {
+                    Text(bgDelta(g.change)).foregroundStyle(g.change == nil ? tint : tone)
+                    Text("Rating")
+                }.frame(width:84).help(record.rankText)
+            } else {
+                rankBadge(record).frame(width:55).help(record.rankText)
+                divider
+                HStack(spacing:8) {
+                    replayHeroIcon(record.playerClass,size:30)
+                    Text("VS").font(FSFont.ui(11))
+                    replayHeroIcon(record.opponentClass,size:30)
+                    Text(record.opponent).foregroundStyle(ink.opacity(0.75)).lineLimit(1)
+                        .help(record.opponent+" · "+record.opponentClass)
+                }.padding(.leading,10).frame(width:220,alignment:.leading)
+                divider
+                coinIcon(record.isFirst).frame(width:50)
+            }
+            divider
+            Text(record.duration == "—" ? "—" : record.duration+" min")
+                .monospacedDigit().padding(.leading,28)
+            Spacer(minLength:8)
+            if let g = game(record) {
+                Button {
+                    BGStore.shared.focusGame = g.id
+                    statsGame = g
+                } label: { action("Stats","chart.line.uptrend.xyaxis") }
+                divider
+            }
+            Button { backend.watch(record) } label: { action("Watch","play.fill") }
+            divider
+            Button { copyLink(record) } label: {
+                HStack(spacing:14) {
+                    Text("Copy link")
+                    Image(systemName:"doc.on.doc").foregroundStyle(ink.opacity(0.7))
+                }.padding(.horizontal,12).frame(height:38).contentShape(Rectangle())
+            }.help("复制本机 Firestone 回放链接")
+        }
+        .buttonStyle(.plain).font(FSFont.ui(13)).foregroundStyle(ink)
+        .frame(height:45)
+        .background(LinearGradient(colors:[tone.opacity(0.23),tone.opacity(0.11),tone.opacity(0.012)],startPoint:.leading,endPoint:.trailing))
+        .padding(.bottom,5)
+    }
+
+    private func action(_ title:String,_ icon:String) -> some View {
+        HStack(spacing:10) {
+            Text(title)
+            Image(systemName:icon).font(.system(size:icon == "play.fill" ? 8 : 13))
+                .frame(width:30,height:20).border(ink.opacity(0.8))
+        }.padding(.horizontal,10).frame(height:38).contentShape(Rectangle())
+    }
+
+    private func ratingBadge(_ g:BGGame) -> some View {
+        let before = g.ratingBefore.map(String.init) ?? "–"
+        let after = g.ratingAfter.map(String.init) ?? "–"
+        return ZStack {
+            Image(systemName:"star.fill").resizable().frame(width:31,height:30)
+                .foregroundStyle(LinearGradient(colors:[Color(hex:0xF4DEFF),Color(hex:0x5F4276),Color(hex:0xCE73B3)],startPoint:.top,endPoint:.bottom))
+            Image(systemName:"diamond.fill").font(.system(size:18)).foregroundStyle(Color(hex:0x42175C))
+            Text(before).font(FSFont.ui(11,weight:.heavy))
+                .foregroundStyle(Color.white).shadow(color:.black,radius:1)
+                .padding(.horizontal,2).background(Color(hex:0x281334).opacity(0.88),in:Capsule()).offset(y:3)
+        }.help("赛前 "+before+" · 赛后 "+after)
     }
 
     @ViewBuilder private func rankBadge(_ record: ReplayRecord) -> some View {
         if record.gameMode == "Arena" {
-            AsyncImage(url: URL(string: "https://static.zerotoheroes.com/hearthstone/asset/firestone/images/deck/ranks/arena/arena\(record.arenaWins ?? 0)wins.png")) { phase in
-                if let image = phase.image { image.resizable().scaledToFit() }
-                else {
-                    ZStack {
-                        Image(systemName: "rosette").font(.system(size: 31)).foregroundStyle(Color(hex: 0xf0b93a))
-                        Text("\(record.arenaWins ?? 0)").font(FSFont.ui(11, weight: .bold)).monospacedDigit().foregroundStyle(FS.background)
-                    }
-                }
-            }.frame(width: 28, height: 28)
-        } else {
-            VStack(spacing: 0) {
-                HStack(spacing: 1) {
-                    let n = min(max(record.stars ?? 0, 0), 3)
-                    ForEach(0..<3, id: \.self) { i in
-                        Image(systemName: i < n ? "star.fill" : "star").font(.system(size: 6))
-                            .foregroundStyle(i < n ? Color(hex: 0xf0c24a) : FS.textDim)
-                    }
-                }
-                if let medal = RankMedalStore.image(record.rankName) {
-                    Image(nsImage: medal).resizable().interpolation(.high).scaledToFit()
-                        .frame(width: 46, height: 34).clipShape(RoundedRectangle(cornerRadius: 3))
-                        .overlay(alignment: .bottom) {
-                            Text(rankLevel(record.rankName)).font(FSFont.ui(13, weight: .heavy)).monospacedDigit()
-                                .foregroundStyle(.white).shadow(color: .black, radius: 1.5, x: 0, y: 1)
-                                .offset(y: 4)
-                        }
-                } else {
-                    ZStack {
-                        Image(systemName: "hexagon.fill").font(.system(size: 30)).foregroundStyle(LinearGradient(colors: [FS.accent, Color(hex: 0x8a4c1c)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                        Text(shortRank(record.rankName)).font(FSFont.ui(8, weight: .bold)).monospacedDigit().foregroundStyle(FS.background).lineLimit(1).minimumScaleFactor(0.6)
-                            .frame(width: 30)
-                    }
-                }
-            }
-        }
-    }
-
-    private func rankLevel(_ s: String?) -> String {
-        guard let s else { return "—" }
-        return s.split(separator: " ").last.map(String.init) ?? s
-    }
-
-    private func shortRank(_ s: String?) -> String {
-        guard let s else { return "—" }
-        let parts = s.split(separator: " ")
-        if parts.count >= 2 { return "\(parts[0].prefix(1))\(parts[1])" }
-        return String(s.prefix(4))
-    }
-
-    @ViewBuilder private func heroPortrait(_ heroClass: String, size: CGFloat) -> some View {
-        if let art = HeroPortraitStore.image(heroClass) {
-            Image(nsImage: art).resizable().interpolation(.high).scaledToFit().frame(width: size, height: size).clipShape(Circle())
-        } else if let crest = ClassCrestStore.image(heroClass) {
-            Image(nsImage: crest).resizable().interpolation(.high).scaledToFit().frame(width: size, height: size).clipShape(Circle())
-        } else { heroIcon(heroClass, size: size) }
-    }
-
-    @ViewBuilder private func replayHeroIcon(_ heroClass: String, size: CGFloat) -> some View {
-        if backend.useClassIcons, let crest = ClassCrestStore.image(heroClass) {
-            Image(nsImage: crest).resizable().interpolation(.high).scaledToFit()
-                .frame(width: size, height: size).clipShape(Circle())
-        } else {
-            heroPortrait(heroClass, size: size)
-        }
-    }
-
-    @ViewBuilder private func coinIcon(_ isFirst: Bool?) -> some View {
-        if isFirst == false {
-            ClassicCoinView()
-        }
-    }
-
-    private func battlegroundsReplayRow(_ record: ReplayRecord) -> some View {
-        HStack(spacing: 10) {
-            Rectangle().fill(record.outcome.color).frame(width: 4)
             ZStack {
-                Image(systemName: "shield.fill").font(.system(size: 32)).foregroundStyle(Color(hex: 0x5d708c))
-                Text(record.bgAfter.map(String.init) ?? "—")
-                    .font(FSFont.ui(12, weight: .heavy)).monospacedDigit().foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.8), radius: 1, x: 0, y: 1)
-            }.frame(width: 62, alignment: .leading)
-            if let hid = record.bgHero, let art = BGHeroArtStore.heroImage(heroID: hid) {
-                Image(nsImage: art).resizable().interpolation(.high).scaledToFill()
-                    .frame(width: 38, height: 38).clipShape(Circle()).overlay(Circle().stroke(FS.accent.opacity(0.7), lineWidth: 1))
-            } else {
-                Circle().fill(FS.accent.opacity(0.4)).frame(width: 38, height: 38)
+                Image(systemName:"rosette").font(.system(size:31)).foregroundStyle(FS.accent)
+                Text(String(record.arenaWins ?? 0)).bold()
             }
-            Text(placementLabel(record.bgPlacement)).font(FSFont.ui(16, weight: .semibold)).foregroundStyle(FS.textBright).frame(width: 42, alignment: .leading)
-            HStack(spacing: 3) {
-                ForEach(Array(record.bgBoard.prefix(7).enumerated()), id: \.offset) { _, id in
-                    BGRoundArt(size: 24) { CardArtView(cardID: id, height: 24) }
+        } else if let medal = RankMedalStore.image(record.rankName) {
+            let rank = record.rankName ?? ""
+            let number = rank.filter(\.isNumber)
+            ZStack(alignment:.bottom) {
+                Image(nsImage:medal).resizable().interpolation(.high).scaledToFill()
+                    .frame(width:31,height:35,alignment:.bottom).clipShape(BGHex())
+                    .overlay(BGHex().stroke(tint,lineWidth:1))
+                Text(number).font(FSFont.ui(number.count>2 ? 10 : 13,weight:.heavy))
+                    .foregroundStyle(.white).shadow(color:.black,radius:1).shadow(color:.black,radius:1)
+                    .offset(y:2)
+            }
+        } else {
+            Image(systemName:"shield").font(.system(size:23)).foregroundStyle(tint)
+        }
+    }
+
+    @ViewBuilder private func replayHeroIcon(_ heroClass:String,size:CGFloat) -> some View {
+        let crest = ClassCrestStore.image(heroClass)
+        if let art = (backend.useClassIcons ? crest : HeroPortraitStore.image(heroClass)) ?? crest {
+            Image(nsImage:art).resizable().interpolation(.high).scaledToFill()
+                .frame(width:size,height:size).scaleEffect(backend.useClassIcons ? 1 : 1.52)
+                .clipShape(Circle()).help(heroClass)
+        } else {
+            Text(String(heroClass.prefix(1))).frame(width:size,height:size).background(FS.surfaceRaised,in:Circle())
+        }
+    }
+
+    @ViewBuilder private func coinIcon(_ first:Bool?) -> some View {
+        if let first {
+            ZStack {
+                Circle().fill(Color(hex:0xD49010))
+                if first {
+                    Image(systemName:"bolt.fill").foregroundStyle(Color(hex:0x4B2839))
+                } else {
+                    Circle().fill(FS.accent).padding(4)
                 }
-            }.frame(maxWidth: .infinity, alignment: .leading)
-            if let d = record.bgDelta {
-                Text(d > 0 ? "+\(d)" : "\(d)").font(FSFont.ui(15, weight: .semibold)).monospacedDigit()
-                    .foregroundStyle(d >= 0 ? FS.win : FS.loss).frame(width: 52, alignment: .trailing)
-            }
-            Text(record.duration == "—" ? "—" : record.duration + " min").font(FSFont.ui(13)).monospacedDigit().foregroundStyle(FS.text).frame(width: 80, alignment: .leading)
-            watchButtons(record)
-        }
-        .padding(.horizontal, 10).frame(height: 56)
-        .background(LinearGradient(colors: [FS.surface.opacity(0.7), record.outcome.color.opacity(0.12)], startPoint: .leading, endPoint: .trailing))
-        .overlay(alignment: .bottom) { Rectangle().fill(FS.line.opacity(0.55)).frame(height: 1) }
-    }
-
-    private func placementLabel(_ p: Int?) -> String {
-        guard let p else { return "—" }
-        switch p { case 1: return "1st"; case 2: return "2nd"; case 3: return "3rd"; default: return "\(p)th" }
-    }
-
-    private func watchButtons(_ record: ReplayRecord) -> some View {
-        HStack(spacing: 0) {
-            Button("Watch") { watch(record) }.buttonStyle(.plain).font(FSFont.ui(14)).foregroundStyle(FS.textBright)
-                .padding(.trailing, 10)
-            Image(systemName: "play.fill").font(.system(size: 10)).foregroundStyle(FS.textBright).frame(width: 28, height: 28)
-                .overlay(RoundedRectangle(cornerRadius: 2).stroke(FS.text.opacity(0.65), lineWidth: 1))
-            Button { copyLink(record) } label: {
-                HStack(spacing: 4) { Text("Copy link"); Image(systemName: "doc.on.doc") }
-            }.buttonStyle(.plain).font(FSFont.ui(13)).foregroundStyle(FS.textBright).padding(.leading, 14)
-            Rectangle().fill(FS.line).frame(width: 1, height: 22).padding(.leading, 10)
-        }
+            }.frame(width:20,height:20).help(first ? "先手" : "后手 · 幸运币")
+        } else { Text("–") }
     }
 
     private func copyLink(_ record: ReplayRecord) {
         let pb = NSPasteboard.general
         pb.clearContents()
-        pb.setString("firestone://replay/\(record.id)", forType: .string)
+        pb.setString("firestone://replay/\(record.id)", forType:.string)
+        store.flash("已复制本机回放链接")
     }
 
-    private func watch(_ record: ReplayRecord) {
-        backend.watch(record)
-    }
-
-    private func searchField(_ placeholder: String, text: Binding<String>, width: CGFloat) -> some View {
-        HStack(spacing: 5) {
-            Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(FS.accent)
-            TextField(placeholder, text: text).textFieldStyle(.plain).font(FSFont.ui(13)).foregroundStyle(FS.textBright)
-        }
-        .padding(.horizontal, 8).frame(width: width, height: 30)
-        .background(Color.white.opacity(0.08)).overlay(Rectangle().stroke(Color(hex: 0x841063), lineWidth: 1))
-    }
-
-    private func heroIcon(_ heroClass: String, size: CGFloat) -> some View {
-        Group {
-            if backend.useClassIcons, let crest = ClassCrestStore.image(heroClass) {
-                Image(nsImage: crest).resizable().interpolation(.high).scaledToFit().frame(width: size, height: size)
-            } else if backend.useClassIcons {
-                Circle().fill(classColor(heroClass)).frame(width: size, height: size)
-                    .overlay(Text(String(heroClass.prefix(1))).font(FSFont.ui(size * 0.36, weight: .bold)).foregroundStyle(FS.background))
-                    .overlay(Circle().stroke(FS.accent.opacity(0.65), lineWidth: 1))
-            } else {
-                RoundedRectangle(cornerRadius: 3).fill(FS.surfaceRaised).frame(width: size, height: size)
-                    .overlay(Text(String(heroClass.prefix(2))).font(FSFont.ui(size * 0.28, weight: .semibold)).foregroundStyle(FS.textBright))
-            }
-        }
-    }
-
-    private func classColor(_ heroClass: String) -> Color {
-        let colors: [String: Color] = ["Death Knight": Color(hex: 0x557f9b), "Mage": Color(hex: 0x4c92d6), "Shaman": Color(hex: 0x527bb6), "Warlock": Color(hex: 0x9162af), "Druid": Color(hex: 0xb4783f), "Demon Hunter": Color(hex: 0x8869c9), "Warrior": Color(hex: 0xb05f50), "Rogue": Color(hex: 0x9a9255), "Priest": Color(hex: 0xa3a4b5), "Hunter": Color(hex: 0x6f9c5d)]
-        return colors[heroClass] ?? FS.accent
+    private func searchField(_ placeholder:String,text:Binding<String>,width:CGFloat) -> some View {
+        HStack(spacing:5) {
+            Image(systemName:"magnifyingglass").font(.system(size:12))
+            TextField(placeholder,text:text).textFieldStyle(.plain)
+        }.padding(.horizontal,8).frame(width:width,height:30).border(tint.opacity(0.72))
     }
 }
+
 
 struct ReplayMatchDetailsView: View {
     @EnvironmentObject private var backend: ReplaysBackend

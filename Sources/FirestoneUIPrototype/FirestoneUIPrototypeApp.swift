@@ -280,6 +280,9 @@ struct FirestoneUIPrototypeApp: App {
                 .environmentObject(collectionCards)
                 .environmentObject(collectionExtras)
                 .environmentObject(referenceLibrary)
+                .onOpenURL { url in
+                    if replays.openLocal(url) { store.select(section:.replays) }
+                }
                 .frame(minWidth: 980, minHeight: 680)
                 .preferredColorScheme(.dark)
                 .task {

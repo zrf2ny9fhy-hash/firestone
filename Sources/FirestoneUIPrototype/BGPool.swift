@@ -130,11 +130,14 @@ struct BGPool: View {
           Button {
             selectedTier = selectedTier == i ? nil : i
           } label: {
-            ZStack {
-              Image(systemName: "shield.fill").font(.system(size: 21)).foregroundStyle(BGInk.muted)
-              Text("\(i)").bold().foregroundStyle(BGInk.gold)
-            }.opacity(i == tier ? 1 : 0.46)
-          }.frame(maxWidth: .infinity).help("Tier \(i)")
+            BGTierShield(tier:i, size:25)
+              .opacity(i == tier ? 1 : 0.78)
+              .shadow(color:i == tier ? BGInk.gold : .clear,radius:2)
+              .overlay(alignment:.bottom) {
+                if i == tier { Capsule().fill(BGInk.gold).frame(width:15,height:1.5).offset(y:2) }
+              }
+              .contentShape(Rectangle())
+          }.frame(maxWidth: .infinity).help("Tier \(i)").accessibilityLabel("酒馆 \(i) 星")
         }
         Button {
           selectedTier = nil
@@ -204,12 +207,37 @@ struct BGPool: View {
         ForEach(entry.cards ?? [], id: \.self) { row($0, lib.bgName($0), [], nil, nil) }
       }
     }
-    if store.external.comps?.isEmpty != false {
+    if !store.complete.isEmpty || store.external.comps?.isEmpty != false {
       Text("Last warbands").foregroundStyle(BGInk.gold)
       ForEach(store.complete.prefix(6)) { game in
-        DisclosureGroup(lib.bgName(game.hero) + " #" + String(game.placement ?? 0)) {
-          ForEach(game.last) { u in row(u.card, lib.bgName(u.card), [], nil, nil) }
-        }
+        DisclosureGroup {
+          if game.last.isEmpty { Text("暂无阵容记录").foregroundStyle(BGInk.muted).padding(5) }
+          ForEach(game.last) { u in
+            row(u.card, lib.bgName(u.card) + "   " + String(u.attack) + "/" + String(u.health), [], nil, nil)
+          }
+        } label: {
+          HStack(spacing: 4) {
+            if BGHeroArtStore.heroImage(heroID: game.hero) != nil {
+              BGPortrait(hero: game.hero, width: 28)
+            } else {
+              CardArtView(cardID: game.hero, height: 42).frame(width:28,height:32).clipShape(BGHeroArchShape())
+            }
+            Text(game.placement.map { "#\($0)" } ?? "–")
+              .font(FSFont.ui(13, weight: .bold)).monospacedDigit()
+              .foregroundStyle(game.placement == 1 ? BGInk.gold : BGInk.light)
+              .frame(width: 19)
+              .help(lib.bgName(game.hero) + " · " + game.placementLabel)
+              .accessibilityLabel(lib.bgName(game.hero) + " · " + game.placementLabel)
+            GeometryReader { geo in
+              let lineup = Array(game.last.prefix(7))
+              let count = CGFloat(max(1, lineup.count))
+              let size = min(25, max(1, (geo.size.width - (count - 1) * 2) / count))
+              BGLineup(units: lineup, size: size, spacing: 2)
+                .frame(width: geo.size.width, height: geo.size.height, alignment: .leading)
+            }
+          }
+          .frame(height: 38).contentShape(Rectangle())
+        }.padding(.horizontal, 4)
       }
     }
   }

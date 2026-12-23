@@ -26,6 +26,7 @@ struct BGCurveTooltip: View {
   var guide: BGHeroCurveGuide
   var turn: Int
   private var target: Int { guide.toTier ?? 4 }
+  private var firstTier: Int { max(2,target-2) }
   private var bars: [(Int, Double)] {
     let pairs = (guide.reaches ?? [:]).compactMap { key, value in
       Int(key.trimmingCharacters(in: CharacterSet(charactersIn: "+"))).map { (min($0, 9), value) }
@@ -39,10 +40,11 @@ struct BGCurveTooltip: View {
       Text("\(name) · Tier \(guide.fromTier ?? 3) → \(target)").font(FSFont.ui(11, weight: .bold))
         .foregroundStyle(BGInk.gold)
       Text("Recommended curves")
+      if guide.source == "empty" { Text("暂无升本样本 · 当前回合 \(turn)").foregroundStyle(BGInk.light) }
       Grid(horizontalSpacing: 5, verticalSpacing: 5) {
         GridRow {
           Text("")
-          ForEach(2...4, id: \.self) { i in
+          ForEach(firstTier...(firstTier+2), id: \.self) { i in
             Text("Tier \(i)").foregroundStyle(target == i ? BGInk.gold : BGInk.light)
           }
           Text("vs avg.")
@@ -72,7 +74,7 @@ struct BGCurveTooltip: View {
   @ViewBuilder private func line(_ title: String, _ row: BGHeroCurveLine?) -> some View {
     GridRow {
       Text(title).frame(width: 72, alignment: .leading)
-      ForEach(0..<3, id: \.self) { i in
+      ForEach((firstTier-2)...firstTier, id: \.self) { i in
         Text((row?.turns.count ?? 0) > i ? "Turn \(row!.turns[i])" : "–")
           .frame(width: 48, height: 20).background(BGInk.base.opacity(0.73))
           .overlay(RoundedRectangle(cornerRadius: 3).stroke(i + 2 == target ? BGInk.gold : .clear))
@@ -118,27 +120,40 @@ struct BGOpponentStrip: View {
 
 struct BGTribeCluster: View {
   let tribes: [String]
+  private let radius:CGFloat = 25
   var body: some View {
-    VStack(spacing: -4) {
+    let width = radius * sqrt(3.0)
+    VStack(spacing: -radius/2 + 2) {
       ForEach(0..<2, id: \.self) { row in
         HStack(spacing: 2) {
           ForEach(Array(tribes.prefix(5).dropFirst(row * 3).prefix(3)), id: \.self) { tribe in
-            BGTribeBadge(tribe: tribe, size: 46).scaleEffect(1.16)
-              .clipShape(BGHex()).overlay(BGHex().stroke(BGInk.light, lineWidth: 3))
+            ZStack {
+              BGInk.plum
+              if let art = BGHeroArtStore.tribeImage(tribe) {
+                Image(nsImage:art).resizable().interpolation(.high).scaledToFill()
+                  .frame(width:width/0.68,height:width/0.68)
+              } else {
+                Text(String(tribe.prefix(1))).foregroundStyle(BGInk.light)
+              }
+            }
+            .frame(width:width,height:2*radius)
+            .clipShape(BGHex())
+            .overlay(BGHex().stroke(BGInk.light,lineWidth:2.6))
+            .help(tribe)
           }
         }
       }
-    }
+    }.padding(2)
   }
 }
-private struct BGHex: Shape {
+
+struct BGHex: Shape {
   func path(in rect: CGRect) -> Path {
+    let radius = min(rect.height/2, rect.width/sqrt(3))
     var p = Path()
     for n in 0..<6 {
       let angle = CGFloat(n) * .pi / 3
-      let pt = CGPoint(
-        x: rect.midX + rect.width * 0.56 * sin(angle),
-        y: rect.midY - rect.height * 0.48 * cos(angle))
+      let pt = CGPoint(x:rect.midX + radius*sin(angle), y:rect.midY - radius*cos(angle))
       if n == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
     }
     p.closeSubpath()
@@ -155,7 +170,10 @@ struct BGResultPrompt: View {
       Button(action: open) {
         HStack {
           BGPortrait(hero: game.hero, width: 29)
-          Text("Click to view your game's stats").font(FSFont.ui(10, weight: .semibold))
+          VStack(alignment:.leading) {
+            Text(game.placementLabel+"    "+bgDelta(game.change)+" Rating")
+            Text((game.ratingBefore.map(String.init) ?? "–")+" → "+(game.ratingAfter.map(String.init) ?? "–")+"    Stats ›")
+          }.font(FSFont.ui(10,weight:.semibold))
         }.frame(maxWidth: .infinity).contentShape(Rectangle())
       }
       Button(action: close) { Image(systemName: "xmark").font(.system(size: 9)) }

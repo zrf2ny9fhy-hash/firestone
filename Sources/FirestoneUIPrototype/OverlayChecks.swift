@@ -126,23 +126,32 @@ enum OverlayChecks {
     event("TAG_CHANGE Entity=GameEntity tag=STEP value=MAIN_END")
     event("TAG_CHANGE Entity=GameEntity tag=TURN value=5")
     event("TAG_CHANGE Entity=GameEntity tag=BACON_IN_COMBAT_PHASE value=0")
-    guard var frame = power.frame, let now = frame.combatBegan else {
+    guard var frame = power.frame, frame.combatBegan != nil else {
       throw CocoaError(.fileReadCorruptFile)
     }
     let key = frame.game.id
     precondition(frame.turn == 3 && !frame.combat && frame.visibleTurn == 2)
-    precondition(
-      BGReconnect.eligible(frame, gameID: key, round: 2, now: now.addingTimeInterval(20)))
-    precondition(
-      !BGReconnect.eligible(frame, gameID: key, round: 2, now: now.addingTimeInterval(200)))
+    precondition(BGReconnect.eligible(frame,gameID:key))
+    precondition(!BGReconnect.eligible(frame,gameID:key+"-stale"))
+    let original = frame.segmentID
+    precondition(!BGReconnect.resumed(frame,id:key,segment:original,round:2))
     frame.game.mode = "GT_RANKED"
-    precondition(!BGReconnect.eligible(frame, gameID: key, round: 2, now: now))
+    precondition(!BGReconnect.eligible(frame,gameID:key))
     frame.game.mode = "GT_BATTLEGROUNDS"
     frame.game.ended = true
-    precondition(!BGReconnect.eligible(frame, gameID: key, round: 2, now: now))
-    event("TAG_CHANGE Entity=GameEntity tag=BACON_IN_COMBAT_PHASE value=0", playback: true)
-    precondition(!BGReconnect.eligible(power.frame, gameID: key, round: 2, now: now))
-    print("PASS playback lag, recruit, stale session, game end and non-BG guards")
+    precondition(!BGReconnect.eligible(frame,gameID:key))
+    event("TAG_CHANGE Entity=GameEntity tag=BACON_IN_COMBAT_PHASE value=0",playback:true)
+    precondition(BGReconnect.eligible(power.frame,gameID:key))
+    frame.game.ended = false
+    frame.turn = 0
+    frame.animationTurn = nil
+    precondition(BGReconnect.eligible(frame,gameID:key))
+    frame.segmentID = original+"-connected"
+    frame.game.hero = "fixture"
+    precondition(!BGReconnect.resumed(frame,id:key,segment:original,round:2))
+    frame.turn = 3
+    precondition(BGReconnect.resumed(frame,id:key,segment:original,round:2))
+    print("PASS hero selection, combat, recruit, segment confirmation and non-BG guards")
     try loopback()
     var a = BGUnit(id: 11, card: "BG36_098", attack: 8, health: 8)
     a.enchantments = [BGEffect(id: 303, card: "BG31_816e", values: [1: 2])]

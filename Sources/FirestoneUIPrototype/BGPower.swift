@@ -46,6 +46,9 @@ struct BGPower {
   private var key = ""
   private var data = BGFrame(game: BGGame(id: "", start: .distantPast, mode: ""))
   private var active = false
+  private var preceding: BGGame?
+  private var complete = false
+  private var conceding = false
   private var blockDepth = 0
   private var setupDepth: Int?
   private var ownCasts = Set<Int>()
@@ -177,23 +180,47 @@ struct BGPower {
       guard let started, mode.hasPrefix("GT_BATTLEGROUNDS") else { return }
       data.game = BGGame(id: key, start: started, mode: mode)
       active = true
+      data.segmentID = key
       if let e = objects[playerID] {
         data.game.me = e.seat
         data.opponent = e["NEXT_OPPONENT_PLAYER_ID"]
+      }
+      // On reconnect the full snapshot (including TURN) precedes GameType.
+      if let entity = objects[gameID] {
+        data.game.seed = entity.tags["GAME_SEED"]
+        data.turn = (entity["TURN"] + 1) / 2
+        data.cap = entity["BACON_COMBAT_DAMAGE_CAP"]
+        data.combat = entity["BACON_IN_COMBAT_PHASE"] == 1
+        if data.combat { data.combatBegan = started }
+      }
+      if let old = preceding, data.game.resumes(old) {
+        data.game.appendTo(old)
+        data.turn = max(data.turn,old.lastTurn ?? 0)
+        self.started = old.start
+      }
+      data.game.lastTurn = data.turn
+      preceding = nil
+      for (id,e) in objects.sorted(by:{ $0.key < $1.key }) where e.kind == "HERO" &&
+           e.seat > 0 && e.seat != dummy && e["BACON_COMBAT_PHASE_HERO"] == 0 &&
+           e["PLAYER_LEADERBOARD_PLACE"] > 0 && !e.card.hasSuffix("_PH") {
+        heroes[e.seat] = id
+        if e.seat == data.game.me { data.game.hero = e.base }
       }
       return
     }
     guard rest.hasPrefix("Power() - ") else { return }
     let s = String(rest.dropFirst(10).drop(while: { $0.isWhitespace }))
     if s == "CREATE_GAME" {
+      let previous = active && !data.game.ended ? data.game : nil
       self = BGPower()
+      preceding = previous
       key = session.lastPathComponent + "-" + String(line.dropFirst(2).prefix(16))
       var m = LiveMatch()
       m.sessionDate = LiveFeed.date(session)
       started = m.logDate(line)
       return
     }
-    guard started != nil, !data.game.ended else { return }
+    guard started != nil, !complete else { return }
     func field(_ label: String) -> String {
       guard let r = s.range(of: label) else { return "" }
       return String(s[r.upperBound...].prefix { !$0.isWhitespace && $0 != "]" })
@@ -283,7 +310,8 @@ struct BGPower {
       switch tag {
       case "TURN":
         let oldTurn = data.turn
-        data.turn = (n + 1) / 2
+        data.turn = max(data.turn,(n + 1) / 2)
+        data.game.lastTurn = data.turn
         if data.turn != oldTurn {
           turnStartedAt = bgLineDate(line)
           actionSamples = []
@@ -310,7 +338,8 @@ struct BGPower {
               a.card + " → " + b.card + "   " + String(a["ATK"]) + " / " + String(b["ATK"]))
           }
         }
-      case "STATE": if raw == "COMPLETE" { finish(line) }
+      case "GAME_SEED": data.game.seed = n
+      case "STATE": if raw == "COMPLETE" { finish(line); complete = true }
       default: break
       }
     }
@@ -360,8 +389,16 @@ struct BGPower {
       let prior = data.game.rounds[i].damage ?? 0
       data.game.rounds[i].damage = prior + delta
     }
-    if mine && tag == "PLAYSTATE" && ["WON", "LOST", "CONCEDED", "TIED"].contains(raw) {
-      finish(line)
+    if mine && tag == "PLAYSTATE" {
+      // CONCEDED arrives before the final leaderboard is reordered.
+      if raw == "CONCEDED" { conceding = true }
+      if ["WON", "LOST", "TIED"].contains(raw) { finish(line) }
+    }
+    if mine && obj.kind == "HERO" && tag == "PLAYER_LEADERBOARD_PLACE" &&
+       (conceding || data.game.ended) && (1...8).contains(n) {
+      data.game.placement = n
+      data.game.finalPlaceConfirmed = true
+      if conceding { finish(line) }
     }
   }
   private func bgLineDate(_ line: String) -> Date {
@@ -373,7 +410,10 @@ struct BGPower {
   private mutating func finish(_ line: String) {
     closeCombat()
     let place = players().first { $0.id == data.game.me }?.rank ?? 0
-    if (1...8).contains(place) { data.game.placement = place }
+    if (1...8).contains(place) {
+      data.game.placement = place
+      data.game.finalPlaceConfirmed = true
+    }
     if let started {
       var m = LiveMatch()
       m.sessionDate = started

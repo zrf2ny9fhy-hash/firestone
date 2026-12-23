@@ -11,7 +11,7 @@ enum BGHover {
     return min(8, Int((y - 0.14) / 0.09) + 1)
   }
   static func curve(x: CGFloat, y: CGFloat) -> Bool {
-    (-0.202 ... -0.112).contains(x) && (0.105...0.255).contains(y)
+    (-0.211 ... -0.107).contains(x) && (0.102...0.258).contains(y)
   }
 }
 
@@ -53,6 +53,8 @@ struct BGAPMView: View {
   private var curveActive = false
   private let store: BGStore
   private let reconnect = BGReconnect()
+  var reconnectPending: Bool { reconnect.busy }
+  private let ratingScanner = BGRatingScanner()
   init(store: BGStore? = nil) { self.store = store ?? BGStore.shared }
   deinit { if let shortcut { NSEvent.removeMonitor(shortcut) } }
 
@@ -89,7 +91,14 @@ struct BGAPMView: View {
     defer {
       for (id, p) in windows where !visible.contains(id) && p.isVisible { p.orderOut(nil) }
     }
-    guard let rect, store.overlays, scene == "BACON" || store.live != nil else { return }
+    guard let rect, store.overlays else { ratingScanner.reset(); return }
+    if reconnectPending && store.live == nil, let panel = windows[3] {
+      // Keep the pending/failure message visible during a scene change.
+      // It cannot trigger a second disconnect outside a live game.
+      visible.insert(3)
+      if !panel.isVisible { panel.orderFrontRegardless() }
+    }
+    guard scene == "BACON" || store.live != nil else { ratingScanner.reset(); return }
     let title: CGFloat =
       NSScreen.screens.contains { rect.contains($0.frame.insetBy(dx: 1, dy: 1)) } ? 0 : 28
     area = CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height - title)
@@ -99,6 +108,7 @@ struct BGAPMView: View {
     let prefs = UserDefaults.standard
     func enabled(_ key: String) -> Bool { prefs.object(forKey: key) as? Bool ?? true }
     let stage = frame.map { $0.game.ended ? "result" : ($0.turn == 0 ? "pick" : "play") } ?? "lobby"
+    ratingScanner.update(stage:stage,gameID:frame?.game.id,title:title,area:rect,store:store)
     if last != (frame?.game.id ?? "") || currentStage != stage {
       last = frame?.game.id ?? ""
       currentStage = stage
@@ -163,7 +173,7 @@ struct BGAPMView: View {
     if enabled("bgReconnect") {
       show(
         3, "reconnect", box(0.006, 0.009, max(92, 88 * scale), max(23, 24 * scale)), false,
-        BGReconnectButton(action: reconnect, gameID: game.id, round: frame.skipRound))
+        BGReconnectButton(action: reconnect, gameID: game.id))
     }
     if enabled("bgShowOdds") {
       let width = 312 * scale
@@ -195,8 +205,8 @@ struct BGAPMView: View {
         BGAPMView(frame: frame).hudWidth(142), move: true)
       if enabled("bgShowTribes") && !game.tribes.isEmpty {
         let r = CGRect(
-          x: area.midX + h * 0.317, y: area.maxY - h * 0.19 - 90 * scale, width: 146 * scale,
-          height: 90 * scale)
+          x: area.midX + h * 0.317, y: area.maxY - h * 0.19 - 94 * scale, width: 146 * scale,
+          height: 94 * scale)
         show(6, "tribes", r, true, BGTribeCluster(tribes: game.tribes).hudWidth(146))
       }
       let cursor = NSEvent.mouseLocation
@@ -215,11 +225,8 @@ struct BGAPMView: View {
           BGOpponentStrip(game: game, player: target, turn: frame.turn)
             .environmentObject(library).hudWidth(width))
       }
-      if curveActive,
-        let guide = BGHeroCurveStore.shared.guide(for: game.hero)
-          ?? BGHeroCurveStore.shared.guide(for: "*"),
-        (guide.fromTier ?? 3) == tier
-      {
+      if curveActive && (1...6).contains(tier) {
+        let guide = BGHeroCurveStore.shared.upgradeGuide(hero:game.hero,tier:tier)
         let r = CGRect(
           x: area.midX - h * 0.11, y: area.maxY - h * 0.11 - 226 * scale, width: 350 * scale,
           height: 226 * scale)
