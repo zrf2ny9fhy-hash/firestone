@@ -395,3 +395,6 @@
 ## v0.7.49 — 修 GeometryReader 对齐：详情回红框（右对齐）
 - 0.7.47 加 GeometryReader 后 overlay alignment .trailing 失效，内容 left 对齐 → 挡住左侧。
 - 在 GeometryReader 内加 .frame(width:geo.size.width,height:geo.size.height,alignment:.trailing)（垂直仍 center），trailing 340 生效、回红框。
+
+## v0.7.50 — 详情再缩小一点
+- 每张官方卡面 256×336 → 220×288；Progress 452×288；trailing 340→380 保持中心；clamp 半高 168→148。

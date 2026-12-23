@@ -179,13 +179,13 @@ struct BGMinionDetailPair: View {
     Group {
       if let normal, let golden {
         HStack(alignment: .top, spacing: 4) {
-          Image(nsImage: normal).resizable().interpolation(.high).scaledToFit().frame(width: 256, height: 336)
+          Image(nsImage: normal).resizable().interpolation(.high).scaledToFit().frame(width: 220, height: 288)
             .shadow(color: .black.opacity(0.62), radius: 6, x: 0, y: 2)
-          Image(nsImage: golden).resizable().interpolation(.high).scaledToFit().frame(width: 256, height: 336)
+          Image(nsImage: golden).resizable().interpolation(.high).scaledToFit().frame(width: 220, height: 288)
             .shadow(color: .black.opacity(0.62), radius: 6, x: 0, y: 2)
         }.padding(4).fixedSize()
       } else {
-        ProgressView().controlSize(.large).frame(width: 516, height: 336)
+        ProgressView().controlSize(.large).frame(width: 452, height: 288)
       }
     }.task(id: card.name) {
       if tried { return }
@@ -484,8 +484,8 @@ struct BGCardCatalogView: View {
         GeometryReader { geo in
           if isActive, m.tier > 0 {
             let midY = geo.frame(in: .global).midY
-            let shift = max(0, 80 - (midY - 168))
-            BGMinionDetailPair(card: m).padding(.trailing, 340).offset(y: shift).allowsHitTesting(false)
+            let shift = max(0, 80 - (midY - 148))
+            BGMinionDetailPair(card: m).padding(.trailing, 380).offset(y: shift).allowsHitTesting(false)
               .frame(width: geo.size.width, height: geo.size.height, alignment: .trailing)
           }
         }
