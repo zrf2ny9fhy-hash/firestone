@@ -381,3 +381,6 @@
 ## v0.7.45 — 详情行垂直居中 + 右移不挡图标/文字
 - 去掉 v0.7.43 GeometryReader top-shift；回到 overlay(alignment:.trailing) 默认垂直中心 → 被对应行上下平分。
 - padding(.trailing) 360→240，516 宽详情右移，左缘在 name 列(~485)之后。
+
+## v0.7.46 — tribe 下拉图标用 BGRoundArt 放大裁剪撑满圆
+- BGTribeIcons 256×256 四角纯白 → Image scaledToFill+Circle 仍白边；改用 BGRoundArt(size:iconSize){Image.scaledToFill}（scale1.3 + mask 0.88）填满圆。

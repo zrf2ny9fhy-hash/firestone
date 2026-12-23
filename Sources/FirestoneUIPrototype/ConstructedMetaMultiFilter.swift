@@ -66,8 +66,9 @@ struct MetaMultiFilterMenu: View {
                                             }
                                         }
                                         if let icon = opt.icon {
-                                            Image(nsImage: icon).resizable().interpolation(.high).scaledToFill()
-                                                .frame(width: iconSize, height: iconSize).clipShape(Circle())
+                                            BGRoundArt(size: iconSize) {
+                                                Image(nsImage: icon).resizable().interpolation(.high).scaledToFill()
+                                            }
                                         }
                                         Text(opt.label).font(FSFont.ui(13)).foregroundStyle(textColor).lineLimit(1).minimumScaleFactor(0.7)
                                         Spacer(minLength: 0)
