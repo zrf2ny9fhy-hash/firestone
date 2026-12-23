@@ -204,3 +204,7 @@
 
 ## v0.7.1 — 所有职业菜单宽度与上框对齐
 - 像素测量：菜单与上框左缘都 x=109（已对齐）；差的是宽度 260 vs 180。改 heroClass MetaMultiFilterMenu menuWidth=180（=width），右缘也齐。
+
+## v0.7.2 — 环境套牌类型页也改多选下拉
+- ResidualViews ConstructedMetaArchetypesLockedView: 所有职业/所有类型 两处 FSFilterMenu → MetaMultiFilterMenu（中文职业顺序 + ClassCrestStore 徽章 + checkbox + 清除/应用；hero menuWidth=180 与上框对齐；archetype menuWidth=360）。
+- 加同款 heroClassFilterOptions/archetypeFilterOptions 计算属性；后台复用 heroClasses/archetypes Set 过滤。

@@ -5,6 +5,21 @@ struct ConstructedMetaArchetypesLockedView: View {
     @EnvironmentObject private var refLib: ReferenceLibraryBackend
     @State private var sortAscending = false
 
+    private static let heroClassPairs: [(String, String)] = [
+        ("Paladin", "圣骑士"), ("Druid", "德鲁伊"), ("Demon Hunter", "恶魔猎手"), ("Warrior", "战士"),
+        ("Warlock", "术士"), ("Death Knight", "死亡骑士"), ("Mage", "法师"), ("Rogue", "潜行者"),
+        ("Priest", "牧师"), ("Hunter", "猎人"), ("Shaman", "萨满祭司")
+    ]
+    private var heroClassFilterOptions: [MetaMultiFilterOption] {
+        Self.heroClassPairs.map { en, zh in MetaMultiFilterOption(id: en, label: zh, icon: ClassCrestStore.image(en)) }
+    }
+    private var archetypeFilterOptions: [MetaMultiFilterOption] {
+        backend.archetypeOptions.filter { $0 != "所有类型" }.map { a in
+            let cls = backend.rows.first(where: { $0.archetype == a })?.heroClass ?? ""
+            return MetaMultiFilterOption(id: a, label: a, icon: ClassCrestStore.image(cls))
+        }
+    }
+
     struct Agg: Identifiable {
         let id: String
         let heroClass: String
@@ -46,8 +61,8 @@ struct ConstructedMetaArchetypesLockedView: View {
                     FSFilterMenu(selection: $backend.format, options: backend.formatOptions, width: 196)
                     FSFilterMenu(selection: $backend.patch, options: backend.patchOptions, width: 170)
                     FSFilterMenu(selection: $backend.rank, options: backend.rankOptions, width: 150)
-                    FSFilterMenu(selection: $backend.heroClass, options: backend.heroClassOptions, width: 180)
-                    FSFilterMenu(selection: $backend.archetype, options: backend.archetypeOptions, width: 170)
+                    MetaMultiFilterMenu(selection: $backend.heroClasses, options: heroClassFilterOptions, width: 180, menuWidth: 180, emptyLabel: "所有职业")
+                    MetaMultiFilterMenu(selection: $backend.archetypes, options: archetypeFilterOptions, width: 170, menuWidth: 360, emptyLabel: "所有类型")
                     FSFilterMenu(selection: $backend.minGames, options: backend.minGamesOptions, width: 150)
                 }.zIndex(3)
                 HStack(spacing: 10) {
