@@ -170,10 +170,34 @@ struct BGMinionCircle: View {
 
 struct BGMinionDetailPair: View {
   let card: RefMinion
+  @State private var normal: NSImage?
+  @State private var golden: NSImage?
+  @State private var tried = false
+  struct Lite: Decodable { let image: String?; let imageGold: String?; let cardType: String? }
+  struct Resp: Decodable { let data: [Lite] }
   var body: some View {
-    HStack(spacing: 12) {
-      BGMinionCardFace(card: card, golden: false)
-      BGMinionCardFace(card: card, golden: true)
+    Group {
+      if let normal, let golden {
+        HStack(spacing: 12) {
+          Image(nsImage: normal).resizable().interpolation(.high).scaledToFit().frame(width: 220)
+          Image(nsImage: golden).resizable().interpolation(.high).scaledToFit().frame(width: 220)
+        }
+      } else {
+        HStack(spacing: 12) {
+          BGMinionCardFace(card: card, golden: false)
+          BGMinionCardFace(card: card, golden: true)
+        }
+      }
+    }.task(id: card.name) {
+      if tried { return }
+      tried = true
+      var c = URLComponents(string: "https://hsbg.cards/api/v1/cards")!
+      c.queryItems = [URLQueryItem(name: "q", value: card.name)]
+      guard let url = c.url, let (d, _) = try? await URLSession.shared.data(from: url),
+            let r = try? JSONDecoder().decode(Resp.self, from: d),
+            let hit = r.data.first(where: { ($0.cardType ?? "minion") == "minion" }) else { return }
+      if let path = hit.image, let u = URL(string: "https://hsbg.cards" + path), let (dd, _) = try? await URLSession.shared.data(from: u) { normal = NSImage(data: dd) }
+      if let path = hit.imageGold, let u = URL(string: "https://hsbg.cards" + path), let (dd, _) = try? await URLSession.shared.data(from: u) { golden = NSImage(data: dd) }
     }
   }
 }
@@ -350,7 +374,7 @@ struct BGCardCatalogView: View {
   private var minions: [RefMinion] {
     let candidates = lib.minions.filter { m in
       if m.id.hasSuffix("_G") { return false }
-      if patch == "补丁 37.2.2" && !m.isBaconPool { return false }
+      if patch == "Patch 37.2.2" && !m.isBaconPool { return false }
       if !tiers.isEmpty && !tiers.contains(m.tier) { return false }
       if !tribes.isEmpty && !tribes.contains(Self.raceSetLabel(m)) { return false }
       if !query.isEmpty && !m.name.localizedCaseInsensitiveContains(query) { return false }
@@ -425,7 +449,7 @@ struct BGCardCatalogView: View {
         }
       }
     }
-    .background(Color.black.opacity(0.0001).contentShape(Rectangle()).onTapGesture { pinnedMini = nil; hoveredMini = nil })
+    .background(Color.black.opacity(0.001).contentShape(Rectangle()).onTapGesture { pinnedMini = nil; hoveredMini = nil })
   }
 
   @ViewBuilder private func cardRow(_ m: RefMinion, statsByID: [String: BGImport.Stat], localSamples: [String: [Int]]) -> some View {
@@ -459,7 +483,7 @@ struct BGCardCatalogView: View {
       }
       .overlay(alignment: .trailing) {
         if isActive, m.tier > 0 {
-          BGMinionDetailPair(card: m).padding(.trailing, 8).allowsHitTesting(false)
+          BGMinionDetailPair(card: m).padding(.trailing, 360).allowsHitTesting(false)
         }
       }
   }

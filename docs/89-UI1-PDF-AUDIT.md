@@ -343,3 +343,8 @@
 - sortColumn == "Impact" → 扁平全 list 排序（不再 tier/race 分组）；Tavern 排序仍分组。
 - cardTribeOptions icon = BGHeroArtStore.tribeImage(t)（No tribe nil）。
 - MetaMultiFilterMenu option 图：24px scaledToFill + clipShape(Circle())，行高31 + 底分隔线。
+
+## v0.7.36 — 官方完整卡面详情（普通+金色）+ 详情左移 + 点空白消失
+- BGMinionDetailPair .task: hsbg.cards/api/v1/cards?q=<中文名> → data first minion → image/imageGold → https://hsbg.cards + path 官方完整卡面 webp (220 宽 each)，失败回退 BGMinionCardFace。
+- detail padding(.trailing) 8→360（向左靠近圆形头像）；背景清除色 0.0001→0.001。
+- patch 文案全局改英文 Patch 37.2.2；cards 菜单加 Past 30 days / Past 7 days / Past 3 days / This season（保留 全部版本）。

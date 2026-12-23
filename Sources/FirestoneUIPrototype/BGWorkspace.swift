@@ -8,7 +8,7 @@ struct BGWorkspace: View {
   @EnvironmentObject var lib: ReferenceLibraryBackend
   @State private var mode = "Battlegrounds"
   @State private var statsKind = "英雄"
-  @State private var patch = "补丁 37.2.2"
+  @State private var patch = "Patch 37.2.2"
   @State private var ranks = "All ranks"
   @State private var cardType = "Minions"
   @State private var cardTier = "Tavern Tier 1"
@@ -103,18 +103,18 @@ struct BGWorkspace: View {
         if tab == "your-stats" {
           FSFilterMenu(selection: $statsKind, options: ["英雄", "饰品"], width: 120)
           FSFilterMenu(selection: $mode, options: ["Battlegrounds", "Battlegrounds Duos"], width: 178)
-          FSFilterMenu(selection: $patch, options: ["补丁 37.2.2", "补丁 37.2.0", "补丁 37.0.0"], width: 140)
+          FSFilterMenu(selection: $patch, options: ["Patch 37.2.2", "Patch 37.2.0", "Patch 37.0.0"], width: 140)
         } else if tab == "personal-heroes" {
           FSFilterMenu(selection: $mode, options: ["Battlegrounds", "Battlegrounds Duos"], width: 178)
-          FSFilterMenu(selection: $patch, options: ["补丁 37.2.2", "补丁 37.2.0", "补丁 37.0.0"], width: 140)
+          FSFilterMenu(selection: $patch, options: ["Patch 37.2.2", "Patch 37.2.0", "Patch 37.0.0"], width: 140)
           FSFilterMenu(selection: $tribe, options: ["All tribes"] + BGStore.tribes, width: 120)
           FSFilterMenu(selection: $ranks, options: ["All ranks", "Top 500 (5700+)", "Top 2500 (6700+)", "Top 10% (7800+)"], width: 150)
         } else if tab == "meta-comps" {
-          FSFilterMenu(selection: $patch, options: ["补丁 37.2.2", "补丁 37.2.0", "补丁 37.0.0"], width: 140)
+          FSFilterMenu(selection: $patch, options: ["Patch 37.2.2", "Patch 37.2.0", "Patch 37.0.0"], width: 140)
           FSFilterMenu(selection: $ranks, options: ["All ranks", "Top 500 (5700+)", "Top 2500 (6700+)", "Top 10% (7800+)"], width: 150)
           FSFilterMenu(selection: $time, options: ["All time", "Past 30 days", "Past 7 days", "Past 3 days"], width: 126)
         } else if tab == "meta-cards" {
-          FSFilterMenu(selection: $patch, options: ["全部版本", "补丁 37.2.2", "补丁 37.2.0", "补丁 37.0.0"], width: 140)
+          FSFilterMenu(selection: $patch, options: ["全部版本", "Patch 37.2.2", "Past 30 days", "Past 7 days", "Past 3 days", "This season"], width: 140)
           FSFilterMenu(selection: $cardType, options: ["Minions", "Spells", "Timewarped cards"], width: 170)
           MetaMultiFilterMenu(selection: $cardTribes, options: cardTribeOptions, width: 120, menuWidth: 210, emptyLabel: "All tribes")
           MetaMultiFilterMenu(selection: Binding(get: { Set(cardTiers.map(String.init)) }, set: { cardTiers = Set($0.compactMap(Int.init)) }), options: cardTierOptions, width: 140, menuWidth: 160, emptyLabel: "All tiers")
@@ -122,7 +122,7 @@ struct BGWorkspace: View {
           FSFilterMenu(selection: $ranks, options: ["All ranks", "Top 50% (5700+)", "Top 25% (6700+)", "Top 10% (7800+)"], width: 150)
         } else if tab == "personal-rating" {
           FSFilterMenu(selection: $mode, options: ["Battlegrounds", "Battlegrounds Duos"], width: 178)
-          FSFilterMenu(selection: $patch, options: ["补丁 37.2.2", "补丁 37.2.0", "补丁 37.0.0"], width: 140)
+          FSFilterMenu(selection: $patch, options: ["Patch 37.2.2", "Patch 37.2.0", "Patch 37.0.0"], width: 140)
           FSFilterMenu(selection: $showEachMatch, options: ["Show each match", "Group per day"], width: 160)
         } else if tab == "leaderboard" {
           FSFilterMenu(selection: $mode, options: ["Battlegrounds", "Battlegrounds Duos"], width: 178)
