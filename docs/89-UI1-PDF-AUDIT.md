@@ -362,3 +362,6 @@
 
 ## v0.7.40 — 官图加载时不露自绘 fallback；详情放大 264→340
 - BGMinionDetailPair nil 时改 ProgressView（width 684 height 440），不再显示 BGMinionCardFace。官方图 340 宽 x2。
+
+## v0.7.41 — 卡牌详情原图尺寸 512×672（不受行限制）
+- BGMinionDetailPair 官方普通/三连图各 .frame(width:512,height:672) + fixedSize 并排 1028 宽；加载 Progress 1028×672。
