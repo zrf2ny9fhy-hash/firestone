@@ -424,3 +424,8 @@
 ## v0.7.57 — 表头恒在滚动层上 + 详情 clamp 到 scrollFrame
 - 去掉 detail-active 的 scroll zIndex 条件（hover 残留会挡表头）；表头 z20 恒定上。
 - 加 BGScrollFrameKey PreferenceKey 量 FSPageScroll global frame → 详情 center clamp 到 scrollFrame ±(148+10)，不越表头，不复盖。
+
+## v0.7.58 — 详情提升到顶层 overlay（能盖表头，行不能）
+- cardRow 不再渲染详情，只用 GeometryReader 在 onAppear 记录 detailMidY（.named("cardRoot") 坐标）。
+- BGCardCatalogView VStack 加 .coordinateSpace(name:"cardRoot") + .overlay(alignment:.topLeading) GeometryReader：active 时 BGMinionDetailPair(452×296).position(x: width−380−226, y: clamp(detailMidY,158,height−158)) → 层级高于表头。
+- 表头 z20 恒在上，滚动行 z0 不再盖表头；详情 overlay 可盖表头。

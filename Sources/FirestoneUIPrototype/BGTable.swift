@@ -349,6 +349,7 @@ struct BGCardCatalogView: View {
   @State private var hoveredMini: RefMinion?
   @State private var pinnedMini: RefMinion?
   @State private var scrollFrame: CGRect = .zero
+  @State private var detailMidY: CGFloat = 0
 
   static func raceLabel(_ m: RefMinion) -> String {
     guard let first = m.races?.first else { return "No tribe" }
@@ -453,6 +454,18 @@ struct BGCardCatalogView: View {
       .background(GeometryReader { p in Color.clear.preference(key: BGScrollFrameKey.self, value: p.frame(in: .global)) })
       .onPreferenceChange(BGScrollFrameKey.self) { scrollFrame = $0 }
     }
+    .coordinateSpace(name: "cardRoot")
+    .overlay(alignment: .topLeading) {
+      if let active = pinnedMini ?? hoveredMini {
+        GeometryReader { g in
+          let half: CGFloat = 148
+          let cy = min(max(detailMidY, half + 10), max(half + 10, g.size.height - half - 10))
+          BGMinionDetailPair(card: active)
+            .frame(width: 452, height: 296)
+            .position(x: g.size.width - 380 - 226, y: cy)
+        }.allowsHitTesting(false)
+      }
+    }
     .background(Color.black.opacity(0.001).contentShape(Rectangle()).onTapGesture { pinnedMini = nil; hoveredMini = nil })
   }
 
@@ -488,14 +501,7 @@ struct BGCardCatalogView: View {
       .overlay(alignment: .trailing) {
         GeometryReader { geo in
           if isActive, m.tier > 0 {
-            let midY = geo.frame(in: .global).midY
-            let topY = scrollFrame.minY
-            let bottomY = scrollFrame.maxY
-            let half: CGFloat = 148
-            let center = min(max(midY, topY + half + 10), max(topY + half + 10, bottomY - half - 10))
-            let shift = center - midY
-            BGMinionDetailPair(card: m).padding(.trailing, 380).offset(y: shift).allowsHitTesting(false)
-              .frame(width: geo.size.width, height: geo.size.height, alignment: .trailing)
+            Color.clear.onAppear { detailMidY = geo.frame(in: .named("cardRoot")).midY }
           }
         }
       }
