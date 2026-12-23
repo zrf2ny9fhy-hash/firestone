@@ -541,3 +541,7 @@
 - 新增 arenaDiscoverList/Row：同构造卡牌发现页（搜索、职业 chips、卡牌/使用次数排序、FirestoneDeckCardRow、hover/pin TrackerCardDetailOverlay 512）。
 - 卡池 = library.cards.filter(\.isArena) 官方竞技场全部（1181）。
 - @EnvironmentObject usage: CardUsageBackend; ArenaDiscoverRowFramesKey; discover state。
+
+## v0.7.88 — 缺名 package 用官方 zhCN HearthstoneJSON 兜底
+- ArenaLegendariesBackend officialCards: [id: ArenaOfficialCard] (id,name,cost,rarity,type)；load 时若有 id 不在 refLib 则 fetch api.hearthstonejson.com/v1/latest/zhCN/cards.collectible.json 一次。
+- 缺名 legendary row 的 name/cost/type 用 official 重算；legendPackageRow cname/ccost/crarity = library ?? official ?? fallback。

@@ -2,6 +2,14 @@ import Foundation
 import SwiftUI
 import Combine
 
+struct ArenaOfficialCard: Decodable {
+    let id: String
+    let name: String
+    let cost: Int?
+    let rarity: String?
+    let type: String?
+}
+
 struct ArenaLegendaryRow: Identifiable, Hashable {
     let id: String
     let name: String
@@ -28,6 +36,7 @@ final class ArenaLegendariesBackend: ObservableObject {
     @Published private(set) var lastUpdate = ""
     @Published private(set) var isLoading = false
     @Published private(set) var error: String?
+    @Published private(set) var officialCards: [String: ArenaOfficialCard] = [:]
 
     private struct Resp: Decodable {
         let lastUpdateDate: String?
@@ -87,9 +96,30 @@ final class ArenaLegendariesBackend: ObservableObject {
             dataPoints = resp.dataPoints
             legendaryCount = bs.count
             lastUpdate = resp.lastUpdateDate ?? ""
+            let missing = Set(rows.flatMap { r in [String(r.id.split(separator: "|").first ?? "")] + r.packageCardIds }).filter { byID[$0] == nil && !$0.isEmpty }
+            if !missing.isEmpty, officialCards.isEmpty {
+                await loadOfficialCards()
+            }
+            if !officialCards.isEmpty {
+                rows = rows.map { r in
+                    let cid = String(r.id.split(separator: "|").first ?? "")
+                    guard let o = officialCards[cid] else { return r }
+                    return ArenaLegendaryRow(id: r.id, name: o.name, cost: o.cost ?? 0,
+                        cardType: (o.type ?? r.cardType).capitalized, packageCardIds: r.packageCardIds,
+                        offered: r.offered, picked: r.picked, offeredHighWins: r.offeredHighWins,
+                        pickedHighWins: r.pickedHighWins, totalWinsWhenPicked: r.totalWinsWhenPicked, playerClass: r.playerClass)
+                }
+            }
         } catch {
             self.error = "Legendaries 数据加载失败"
             rows = []
         }
+    }
+
+    private func loadOfficialCards() async {
+        guard let url = URL(string: "https://api.hearthstonejson.com/v1/latest/zhCN/cards.collectible.json"),
+              let (data, _) = try? await URLSession.shared.data(from: url),
+              let arr = try? JSONDecoder().decode([ArenaOfficialCard].self, from: data) else { return }
+        officialCards = Dictionary(uniqueKeysWithValues: arr.map { ($0.id, $0) })
     }
 }

@@ -232,14 +232,18 @@ struct ArenaCardStatsView: View {
 
     private func legendPackageRow(id: String, card: RefCard?, key: String) -> some View {
         let active = legendActiveKey == key
+        let oc = legends.officialCards[id]
+        let cname = card?.name ?? oc?.name ?? id
+        let ccost = card?.cost ?? oc?.cost ?? 0
+        let crarity = card?.rarity ?? oc?.rarity
         return ZStack(alignment: .leading) {
             DeckbuilderTileBanner(cardID: id)
                 .frame(maxWidth: .infinity).frame(height: 26).clipped()
             LinearGradient(colors: [Color.black.opacity(0.65), Color.black.opacity(0.15)], startPoint: .leading, endPoint: .trailing)
             HStack(spacing: 6) {
-                Text("\(card?.cost ?? 0)").font(FSFont.ui(12, weight: .bold)).monospacedDigit().foregroundStyle(firestoneManaCostForeground(card?.rarity))
-                    .frame(width: 24, height: 24).background(firestoneManaCostBackground(card?.rarity), in: RoundedRectangle(cornerRadius: 2))
-                Text(card?.name ?? id).font(FSFont.ui(12)).foregroundStyle(FS.textBright).lineLimit(1)
+                Text("\(ccost)").font(FSFont.ui(12, weight: .bold)).monospacedDigit().foregroundStyle(firestoneManaCostForeground(crarity))
+                    .frame(width: 24, height: 24).background(firestoneManaCostBackground(crarity), in: RoundedRectangle(cornerRadius: 2))
+                Text(cname).font(FSFont.ui(12)).foregroundStyle(FS.textBright).lineLimit(1)
                     .shadow(color: .black.opacity(0.85), radius: 0.4)
             }.padding(.leading, 4)
         }
