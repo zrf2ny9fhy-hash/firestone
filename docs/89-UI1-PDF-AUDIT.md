@@ -491,3 +491,8 @@
 - 新 ArenaLegendariesBackend：拉 static.zerotoheroes.com/api/arena/stats/legendary-buckets/{arena-underground|arena}/{last-patch|past-7|past-3|current-season|past-20}.gz.json?v=1；按 playerClass ALL / class 过滤。
 - rows: legendaryCardId 中文名/cost/type + packageCardIds (COMES WITH 3 张) + offered/picked/offeredHighWins/pickedHighWins/totalWinsWhenPicked → Pick rate/PR6+/Avg wins。
 - ArenaCardStatsView 的 Legendaries 子页：3 列 legend card、Hide low data、Sort(Offered/Pick rate/Average wins)、legendary picks · legendaries 信息行；数据异步加载。
+
+## v0.7.75 — Legendaries 卡按原软件样式
+- 左圆形 BGRoundArt(74) + 蓝费用圆章；卡名金色 + 中文类型（随从/法术/武器/地标）+ class crest；
+- 「包含」3 条用 FirestoneDeckCardRow(compactArena, height26) 做费用+卡名+横条卡图；
+- 底部 4 指标改中文「出现次数 / 选取率 / 6+胜选取率 / 平均胜场（x.xx/12）」，百分比用 ArenaMetricColor.rate 高低绿红。

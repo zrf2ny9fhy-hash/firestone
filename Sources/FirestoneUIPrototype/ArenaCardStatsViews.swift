@@ -143,39 +143,58 @@ struct ArenaCardStatsView: View {
     }
 
     private func legendCard(_ row: ArenaLegendaryRow, byID: [String: RefCard]) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .top, spacing: 8) {
-                Text("\(row.cost)").font(FSFont.ui(15, weight: .bold)).monospacedDigit().foregroundStyle(FS.background)
-                    .frame(width: 28, height: 28).background(FS.accent, in: RoundedRectangle(cornerRadius: 3))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(row.name).font(FSFont.ui(15, weight: .semibold)).foregroundStyle(FS.accent).lineLimit(1)
-                    Text(row.cardType).font(FSFont.ui(11)).foregroundStyle(FS.textDim)
+        let cardID = row.id.components(separatedBy: "|").first ?? row.id
+        let typeCN: String
+        switch row.cardType.lowercased() {
+        case "minion": typeCN = "随从"
+        case "spell": typeCN = "法术"
+        case "weapon": typeCN = "武器"
+        case "location": typeCN = "地标"
+        default: typeCN = row.cardType
+        }
+        return VStack(alignment: .leading, spacing: 7) {
+            HStack(alignment: .center, spacing: 12) {
+                ZStack(alignment: .topLeading) {
+                    BGRoundArt(size: 74) { CardArtView(cardID: cardID, height: 74) }
+                        .overlay(Circle().stroke(FS.accent.opacity(0.85), lineWidth: 1.5))
+                    Text("\(row.cost)").font(FSFont.ui(15, weight: .bold)).monospacedDigit().foregroundStyle(.white)
+                        .frame(width: 26, height: 26)
+                        .background(LinearGradient(colors: [Color(hex: 0x55a6ff), Color(hex: 0x2b62d9)], startPoint: .top, endPoint: .bottom), in: Circle())
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(row.name).font(FSFont.ui(20, weight: .semibold)).foregroundStyle(FS.accent).lineLimit(1).minimumScaleFactor(0.7)
+                    HStack(spacing: 5) {
+                        if let crest = ClassCrestStore.image(row.playerClass.lowercased()) {
+                            Image(nsImage: crest).resizable().scaledToFit().frame(width: 14, height: 14)
+                        }
+                        Text(typeCN).font(FSFont.ui(12)).foregroundStyle(FS.textDim)
+                    }
                 }
             }
-            Text("COMES WITH").font(FSFont.ui(10, weight: .semibold)).foregroundStyle(FS.textDim).padding(.top, 4)
+            Rectangle().fill(FS.line.opacity(0.6)).frame(height: 1)
+            Text("包含").font(FSFont.ui(11, weight: .medium)).foregroundStyle(FS.textDim)
             ForEach(Array(row.packageCardIds.enumerated()), id: \.offset) { _, id in
-                HStack(spacing: 6) {
-                    Text("\(byID[id]?.cost ?? 0)").font(FSFont.ui(11, weight: .bold)).foregroundStyle(FS.background)
-                        .frame(width: 18, height: 18).background(FS.accent, in: RoundedRectangle(cornerRadius: 2))
-                    Text(byID[id]?.name ?? id).font(FSFont.ui(12)).foregroundStyle(FS.textBright).lineLimit(1)
-                }
+                let c = byID[id]
+                FirestoneDeckCardRow(artID: id, cost: c?.cost ?? 0, name: c?.name ?? id, count: 1,
+                    isLegendary: c?.rarity?.lowercased() == "legendary", rarity: c?.rarity,
+                    height: 26, compactArena: true)
             }
             HStack(spacing: 0) {
-                legendMetric("Offered", row.offered.formatted())
-                legendMetric("Pick rate", String(format: "%.1f%%", row.pickRate))
-                legendMetric("PR 6+", String(format: "%.1f%%", row.pickRate6))
-                legendMetric("Avg wins", String(format: "%.2f", row.avgWins))
-            }.padding(.top, 4)
+                legendMetric("出现次数", row.offered.formatted(), nil)
+                legendMetric("选取率", String(format: "%.1f%%", row.pickRate), ArenaMetricColor.rate(row.pickRate))
+                legendMetric("6+胜选取率", String(format: "%.1f%%", row.pickRate6), ArenaMetricColor.rate(row.pickRate6))
+                legendMetric("平均胜场", String(format: "%.2f/12", row.avgWins), nil)
+            }.padding(.top, 3)
         }
-        .padding(12)
+        .padding(14)
         .background(FS.surface.opacity(0.30), in: RoundedRectangle(cornerRadius: 4))
         .overlay(RoundedRectangle(cornerRadius: 4).stroke(FS.line.opacity(0.4), lineWidth: 1))
     }
 
-    private func legendMetric(_ title: String, _ value: String) -> some View {
+    private func legendMetric(_ title: String, _ value: String, _ color: Color?) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).font(FSFont.ui(10)).foregroundStyle(FS.textDim)
-            Text(value).font(FSFont.ui(12, weight: .semibold)).monospacedDigit().foregroundStyle(FS.textBright)
+            Text(value).font(FSFont.ui(12, weight: .semibold)).monospacedDigit().foregroundStyle(color ?? FS.textBright)
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
 }
