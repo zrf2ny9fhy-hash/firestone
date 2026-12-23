@@ -12,6 +12,7 @@ struct FSFilterMenu: View {
     @Binding var selection: String
     let options: [String]
     var width: CGFloat = 155
+    var iconProvider: ((String) -> NSImage?)? = nil
     @State private var menuID = UUID()
     @StateObject private var coordinator = FSFilterMenuCoordinator.shared
     private var isOpen: Bool { coordinator.openMenuID == menuID }
@@ -24,7 +25,10 @@ struct FSFilterMenu: View {
         Button {
             coordinator.openMenuID = isOpen ? nil : menuID
         } label: {
-            HStack(spacing: 0) {
+            HStack(spacing: 6) {
+                if let icon = iconProvider?(selection) {
+                    Image(nsImage: icon).resizable().interpolation(.high).scaledToFit().frame(width: 20, height: 20)
+                }
                 Text(selection)
                     .font(FSFont.ui(13))
                     .foregroundStyle(textColor)
@@ -55,6 +59,9 @@ struct FSFilterMenu: View {
                                     coordinator.openMenuID = nil
                                 } label: {
                                     HStack {
+                                        if let icon = iconProvider?(option) {
+                                            Image(nsImage: icon).resizable().interpolation(.high).scaledToFit().frame(width: 18, height: 18)
+                                        }
                                         Text(option)
                                             .font(FSFont.ui(13))
                                             .foregroundStyle(textColor)

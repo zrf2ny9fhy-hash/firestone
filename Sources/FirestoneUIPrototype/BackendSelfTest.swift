@@ -26,21 +26,21 @@ enum BackendSelfTest {
         let builderLib = ReferenceLibraryBackend()
         await builderLib.loadIfNeeded(preferCachedUpdate: false)
         builder.configure(with: builderLib.cards)
-        if builder.totalCount != 13 { failures.append("expected initial deckbuilder count 13, got \(builder.totalCount)") }
+        if builder.totalCount != 0 { failures.append("expected empty initial deckbuilder, got \(builder.totalCount)") }
         if builder.cardPool.count != 6470 { failures.append("deckbuilder full wild pool expected 6470, got \(builder.cardPool.count)") }
         if builder.heroClassOptions.count != 11 { failures.append("deckbuilder should offer 11 hero classes") }
-        if builder.availableCount != 1781 { failures.append("deckbuilder wild Death Knight+Neutral FFB expected 1781, got \(builder.availableCount)") }
+        if builder.availableCount != 1882 { failures.append("deckbuilder wild Death Knight+Neutral empty expected 1882, got \(builder.availableCount)") }
         builder.format = "Standard"
-        if builder.availableCount != 350 { failures.append("deckbuilder standard DK+Neutral FFB expected 350, got \(builder.availableCount)") }
+        if builder.availableCount != 396 { failures.append("deckbuilder standard DK+Neutral empty expected 396, got \(builder.availableCount)") }
         builder.selectHeroClass("Mage")
         if builder.totalCount != 0 { failures.append("switching to Mage should start an empty deck") }
         if builder.availableCount != 384 { failures.append("deckbuilder standard Mage+Neutral expected 384, got \(builder.availableCount)") }
         builder.format = "Wild"
         if builder.availableCount != 2098 { failures.append("deckbuilder wild Mage+Neutral expected 2098, got \(builder.availableCount)") }
         builder.selectHeroClass("Death Knight")
-        if builder.totalCount != 13 { failures.append("returning to Death Knight did not restore 13 selected cards") }
-        if builder.runes != ["Frost", "Frost", "Blood"] { failures.append("DK runes should derive from selected cards FFB") }
-        if builder.displayRunes != ["Frost", "Frost", "Blood"] { failures.append("DK display runes FFB expected") }
+        if builder.totalCount != 0 { failures.append("returning to Death Knight did not restore empty initial deck") }
+        if !builder.runes.isEmpty { failures.append("empty initial DK should have no runes, got \(builder.runes)") }
+        if builder.displayRunes != ["", "", ""] { failures.append("empty DK display runes should be three empty slots") }
         builder.tribeFilter = "Beast"
         if builder.filteredCards.isEmpty || !builder.filteredCards.allSatisfy({ ($0.races ?? []).map(refTribeLabel).contains("Beast") }) { failures.append("deckbuilder tribe filter failed") }
         builder.tribeFilter = "All tribes"

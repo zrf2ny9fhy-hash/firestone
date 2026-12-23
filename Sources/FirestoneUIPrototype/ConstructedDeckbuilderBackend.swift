@@ -21,11 +21,6 @@ final class ConstructedDeckbuilderBackend: ObservableObject {
 
     private var didConfigure = false
     private var savedSelectionsByClass: [String: [String: Int]] = [:]
-    private static let initialNames: [String: Int] = [
-        "Horn of Winter": 1, "Bone Breaker": 1, "Noxious Cadaver": 1, "Runeforging": 1,
-        "Ymirjar Frostbreaker": 2, "Cold Feet": 1, "Frozen Over": 1, "Mosh Pit": 2,
-        "Acolyte of Death": 1, "Arcanite Ripper": 1, "Chillfallen Baron": 1
-    ]
 
     func updateCardPool(with cards: [RefCard]) {
         cardPool = cards
@@ -34,14 +29,8 @@ final class ConstructedDeckbuilderBackend: ObservableObject {
     func configure(with cards: [RefCard]) {
         cardPool = cards
         guard !didConfigure else { return }
-        var deathKnightSelection: [String: Int] = [:]
-        for (name, count) in Self.initialNames {
-            if let card = cards.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame || $0.nameEN?.caseInsensitiveCompare(name) == .orderedSame }) {
-                deathKnightSelection[card.id] = count
-            }
-        }
-        savedSelectionsByClass["Death Knight"] = deathKnightSelection
-        selected = deathKnightSelection
+        // First open: empty deck (no pre-filled cards).
+        selected = [:]
         didConfigure = true
     }
 

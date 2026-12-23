@@ -65,10 +65,9 @@ struct ConstructedDeckbuilderView: View {
     private var header: some View {
         HStack(alignment: .center, spacing: 9) {
             Text("Build your Deck").font(FSFont.ui(27, weight: .bold)).foregroundStyle(FS.textBright)
-            if let crest = ClassCrestStore.image(backend.heroClass) {
-                Image(nsImage: crest).resizable().scaledToFit().frame(width: 35, height: 35)
-            }
-            FSFilterMenu(selection: Binding(get: { backend.heroClass }, set: { backend.selectHeroClass($0) }), options: backend.heroClassOptions, width: 135)
+            FSFilterMenu(selection: Binding(get: { backend.heroClass }, set: { backend.selectHeroClass($0) }),
+                         options: backend.heroClassOptions, width: 170,
+                         iconProvider: { ClassCrestStore.image($0) })
             if backend.heroClass == "Death Knight" {
                 Text("DK runes").font(FSFont.ui(15)).foregroundStyle(FS.text)
                 HStack(spacing: 5) {

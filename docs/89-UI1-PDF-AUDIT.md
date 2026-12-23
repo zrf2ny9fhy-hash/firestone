@@ -189,3 +189,9 @@
 ## v0.6.8 — 拼装不需要卡牌详情
 - 拼装网格里点击卡牌不再打开 ConstructedCardDetail sheet：ForEach 直接 assembleCard(card)（去掉 Button），删除 `@State selectedCard` 与 `.sheet(item:)`。
 - 发现页的 hover/pinned `TrackerCardDetailOverlay` 详情保持不变。
+
+## v0.6.9 — 构筑套牌：职业徽章进下拉框 + 首次打开空卡组
+- FSFilterMenu 新增可选 `iconProvider: ((String)->NSImage?)?`：选中的值左侧和菜单每个选项左侧都显示 20px/18px 职业徽章；ConstructedDeckbuilder header 用 width170 的 FSFilterMenu + ClassCrestStore.image 替换框外 icon。
+- ConstructedDeckbuilderBackend.configure 删掉 initialNames 预填 13 张 → 默认 selected = []; 首次打开 Ongoing (0/30)、左侧无卡牌、Runes —、Wild DK pool 1882（原 1781）/Standard 396（原 350）。
+- BackendSelfTest 同步更新 6 条断言（initial total 0、1882、396、返回 DK 空、runes 空、displayRunes 3 空）；SELF TEST PASS。
+- 截图 /tmp/firestone-deckbuilder-empty.png。
