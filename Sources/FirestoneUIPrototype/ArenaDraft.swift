@@ -291,6 +291,7 @@ final class ArenaStore: ObservableObject {
     @Published private(set) var stats = ArenaStatsFile()
     @Published private(set) var error:String?
     var provider:any ArenaStatsProviding { stats }
+    private let database:ArenaDatabase?
     private var dirty = false
     private var modified:Date?
     var url:URL { root.appendingPathComponent("arena-runs.json") }
@@ -320,8 +321,15 @@ final class ArenaStore: ObservableObject {
     }
     init(root:URL) {
         self.root = root
-        if FileManager.default.fileExists(atPath:url.path) {
-            do { book = try JSONDecoder().decode(DraftBook.self,from:Data(contentsOf:url)) }
+        database = ArenaDatabase(root:root)
+        if let saved = database?.read(matching:url) {
+            book = saved
+        } else if FileManager.default.fileExists(atPath:url.path) {
+            do {
+                let bytes = try Data(contentsOf:url)
+                book = try JSONDecoder().decode(DraftBook.self,from:bytes)
+                if database?.store(bytes,matching:url) != true { error = "Arena SQLite unavailable · using JSON" }
+            }
             catch { self.error = "Arena history unreadable" }
         }
         // 0.3.42 classified the Chinese first-pick header as a redraft.
@@ -362,9 +370,10 @@ final class ArenaStore: ObservableObject {
         guard error != "Arena history unreadable" else { return }
         do {
             try FileManager.default.createDirectory(at:root,withIntermediateDirectories:true)
-            try JSONEncoder().encode(book).write(to:url,options:.atomic)
+            let bytes = try JSONEncoder().encode(book)
+            try bytes.write(to:url,options:.atomic)
             dirty = false
-            error = nil
+            error = database?.store(bytes,matching:url) == true ? nil : "Arena SQLite unavailable · using JSON"
         } catch { self.error = "Arena save failed"; dirty = true }
     }
     func consume(_ state:LiveSnapshot, catalog:[String:RefCard]) {

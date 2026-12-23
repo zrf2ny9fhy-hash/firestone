@@ -88,9 +88,9 @@ struct ArenaMetricLayer: View, Equatable {
                 ArenaMetricPanel(metrics:values[i],
                                  stage:hero ? .hero : package ? .package : first ? .pick : .redraft)
                     .frame(width:width,height:height)
-                    .position(x:min(w-width/2,max(width/2,p.x*w)),y:min(h-height/2,p.y*h))
+                    .hudMarker("arena.\(scan.stage).\(i)",x:min(w-width/2,max(width/2,p.x*w)),y:min(h-height/2,p.y*h),in:geo.size)
             }
-        }.allowsHitTesting(false)
+        }
     }
 }
 
@@ -247,12 +247,19 @@ struct ArenaRecap:View {
             Text("Season Recap").frame(maxWidth:.infinity).overlay(alignment:.trailing) {
                 Button(action:close) { Image(systemName:"xmark") }.buttonStyle(.plain)
             }.padding(.bottom,9)
-            HStack(spacing:3) {
-                Text("\(done.count) runs")
-                Button { allTime.toggle() } label: { Text(allTime ? "all time" : "season").underline() }.buttonStyle(.plain)
-                Spacer()
-                Text("Avg " + (done.isEmpty ? "–" : String(format:"%.2f",Double(done.map(\.wins).reduce(0,+))/Double(done.count)))).fontWeight(.bold)
-            }.padding(.bottom,5)
+            HStack {
+                VStack(spacing:2) {
+                    Text("\(done.count)").font(FSFont.ui(15,weight:.bold))
+                    Text("runs")
+                }.frame(maxWidth:.infinity)
+                VStack(spacing:2) {
+                    Text(done.isEmpty ? "–" : String(format:"%.2f",Double(done.map(\.wins).reduce(0,+))/Double(done.count)))
+                        .font(FSFont.ui(15,weight:.bold))
+                    Text("average wins")
+                }.frame(maxWidth:.infinity)
+            }
+            Button { allTime.toggle() } label: { Text(allTime ? "all time" : "this season").underline() }
+                .buttonStyle(.plain).frame(maxWidth:.infinity,alignment:.leading).padding(.bottom,5)
             ForEach(groups,id:\.lowerBound) { group in
                 let matches = done.filter { group.contains($0.wins) }
                 HStack(spacing:5) {
@@ -261,9 +268,9 @@ struct ArenaRecap:View {
                     Text("\(matches.count)").foregroundStyle(arenaGold).frame(width:24)
                     ForEach(matches.prefix(3)) { r in portrait(r) }
                     Spacer(minLength:0)
-                }.frame(height:21)
+                }.frame(height:28)
             }
-            Rectangle().fill(arenaBlue).frame(height:0.6).padding(.vertical,4)
+            if !all.isEmpty { Rectangle().fill(arenaBlue).frame(height:0.6).padding(.vertical,4) }
             ScrollView(showsIndicators:false) {
                 VStack(spacing:3) { ForEach(all) { run in history(run) } }
             }

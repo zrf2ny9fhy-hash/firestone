@@ -358,8 +358,14 @@ enum ReferencePoolBuilder {
             ],
             counts: counts, standardSets: layout.standard, arenaSets: layout.arena,
             wildSets: layout.wild)
+        let spells = raw.compactMap { c -> TavernSpell? in
+            guard c.type == "Battleground_spell", c.isBaconPool == true, !(c.mechanics ?? []).contains("BACON_TIMEWARPED"),
+                  let tier = c.techLevel, let name = c.name else { return nil }
+            let zh = c.dbfId.flatMap { chinese.cards[$0] }
+            return TavernSpell(id:c.id,name:zh?.name ?? name,tier:tier,cost:c.cost ?? 0,text:zh?.text ?? c.text)
+        }
         return RefLibrary(meta: meta, setNames: setNames, cards: cards, heroes: heroes,
-                          trinkets: trinkets, minions: minions)
+                          trinkets: trinkets, minions: minions,tavernSpells:spells)
     }
 }
 

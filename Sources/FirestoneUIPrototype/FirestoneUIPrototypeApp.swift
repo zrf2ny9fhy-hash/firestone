@@ -39,7 +39,23 @@ struct FirestoneUIPrototypeApp: App {
     @StateObject private var referenceLibrary = ReferenceLibraryBackend()
 
     init() {
+        if CommandLine.arguments.contains("--loopback-peer") { exit(OverlayChecks.peer()) }
         FSFonts.registerAll()
+        #if DEBUG
+        if let i = CommandLine.arguments.firstIndex(of:"--overlay-previews"),i+1 < CommandLine.arguments.count {
+            Task { @MainActor in
+                do { try await PreviewCheck.run(CommandLine.arguments[i+1]); exit(0) } catch { print(error); exit(1) }
+            }
+            return
+        }
+        #endif
+        if CommandLine.arguments.contains("--overlay-check") {
+            Task { @MainActor in
+                do { try await OverlayChecks.run(); exit(0) }
+                catch { print("Overlay check failed",error); exit(1) }
+            }
+            return
+        }
         if let i = CommandLine.arguments.firstIndex(of:"--bg-check") {
             Task { @MainActor in
                 do {try await BGCheck.run(Array(CommandLine.arguments.dropFirst(i+1)));exit(0)}
@@ -276,9 +292,10 @@ struct FirestoneUIPrototypeApp: App {
         .defaultSize(width: 1512, height: 942)
         .commands {
             CommandMenu("Live Tracker") {
-                Toggle("Constructed & Arena overlays", isOn: $live.enabled)
+                Toggle("Live overlays", isOn: $live.enabled)
                 Toggle("Click through", isOn: $live.locked)
-                Button("Reset windows") { live.hidden = []; live.positions = [:] }
+                Text("⌥ 拖动浮窗，⌥ 双击还原位置")
+                Button("Reset windows") { live.hidden = []; OverlayPosition.shared.resetAll() }
                 Text(live.state.phase.isEmpty ? "Waiting for Hearthstone" : live.state.phase)
             }
             CommandMenu("Navigate") {

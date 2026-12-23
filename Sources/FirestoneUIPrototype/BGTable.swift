@@ -103,6 +103,7 @@ struct BGSettings: View {
   @State private var region = "Unknown"
   @State private var tribes = Set<String>()
   @State private var place = 0
+  @AppStorage("bgReconnect") var reconnect = true
   @AppStorage("bgShowRecap") var recap = true
   @AppStorage("bgShowPool") var pool = true
   @AppStorage("bgShowOdds") var odds = true
@@ -117,8 +118,11 @@ struct BGSettings: View {
         Toggle("Session Recap", isOn: $recap)
         Toggle("Minions & Comps", isOn: $pool)
         Toggle("Combat odds", isOn: $odds)
+        Button("还原全部浮窗位置") { OverlayPosition.shared.resetAll() }.help("按住 ⌥ 拖动各浮窗，⌥ 双击还原单个浮窗")
       }
       HStack {
+        Toggle("左上角单击重新连接", isOn: $reconnect)
+          .help("仅在战棋中手动断开炉石进程的全部连接，可能重连失败。鼠标穿透时按钮仍可点击。")
         Toggle("Tribes", isOn: $races)
         Toggle("Opponent ratings", isOn: $ratings)
       }

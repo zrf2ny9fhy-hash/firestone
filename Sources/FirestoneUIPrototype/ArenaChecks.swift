@@ -54,6 +54,12 @@ enum ArenaChecks {
         let replay = await LiveFeed().poll(root:root)!
         store.consume(replay,catalog:[:])
         precondition(store.book.runs.count == 1 && store.current?.losses == 1 && store.book.awaitingRedraft)
+        let restored = ArenaDatabase(root:root)?.read(matching:store.url)
+        precondition(restored?.current?.losses == 1 && restored?.runs.count == 1)
+        precondition(ArenaStore(root:root).current?.losses == 1)
+        try JSONEncoder().encode(DraftBook()).write(to:store.url,options:.atomic)
+        precondition(ArenaStore(root:root).book.runs.isEmpty)
+        print("PASS Arena SQLite resume and JSON revision invalidation")
         print("PASS Arena feed: draft → mulligan → battle → result → redraft → replay without duplicate")
     }
 

@@ -127,8 +127,49 @@ final class LiveOverlay: ObservableObject {
     }
 
     @Published var manualCode: String? { didSet { updatePreview() } }
+    @Published var openingScope = OpeningScope() {
+        didSet { refreshOpening() }
+    }
+    @Published private(set) var openingGames = 0
+    @Published private(set) var exactMeta: MetaDeckRow?
+    private var previewCode: String?
+    private lazy var metaRows: [MetaDeckRow] = {
+        let files = [ConstructedMetaBackend.cacheURL] + FSResources.roots.map { $0.appendingPathComponent("MetaDecks/meta_decks_live.json") }
+        for url in files {
+            if let data = try? Data(contentsOf:url),
+               let snapshot = try? JSONDecoder().decode(MetaDeckSnapshot.self,from:data) { return snapshot.decks }
+        }
+        return []
+    }()
+    private func refreshOpening() {
+        guard let deck = selected else { openingGames = 0; rates = [:]; return }
+        let id = "live-" + deck.code
+        let sample = openingScope.sample(LocalHistory.shared.games,id:id)
+        openingGames = sample.count
+        rates = openingScope == OpeningScope() ? TrackerStatDatabase.shared.openingRates(deckID:id)
+                                             : OpeningScope.rates(sample)
+    }
     private func updatePreview() {
-        guard state.scene == "TOURNAMENT", let deck = selected else { previewTotals = nil; return }
+        guard state.scene == "TOURNAMENT", let deck = selected else {
+            previewCode = nil; previewTotals = nil; exactMeta = nil
+            if state.scene == "TOURNAMENT" { rates = [:]; openingGames = 0 }
+            return
+        }
+        if previewCode != deck.code {
+            previewCode = deck.code
+            exactMeta = metaRows.first { row in
+                guard row.detail.format == deck.format else { return false }
+                var counts = [String:Int]()
+                for (entries,sign) in [(row.detail.coreCards,1),(row.detail.removedCards,-1),(row.detail.addedCards,1)] {
+                    for card in entries {
+                        let id = card.id.split(separator:"-",maxSplits:1).last.map(String.init) ?? card.id
+                        counts[id,default:0] += sign * card.count
+                    }
+                }
+                return counts.filter { $0.value != 0 } == deck.cards
+            }
+        }
+        refreshOpening()
         previewTotals = TrackerStatDatabase.shared.modeTotals(deckID:"live-"+deck.code,mode:ladder?.format ?? deck.format)
     }
     /// After the match end, fill the result overview with the *settled* data:
@@ -147,9 +188,6 @@ final class LiveOverlay: ObservableObject {
     }
 
     @Published var hidden = Set<Int>()
-    // NOT @Published: dragging updates this on every mouse move. Publishing caused every
-    // LiveWidget (both columns + every circle) to re-evaluate on each move -> visible lag.
-    var positions = [Int:CGPoint]()
     /// Per-column user-set height (absolute, slot 0/1). Once set by the bottom-edge
     /// drag, the length stays fixed; expanding/collapsing zones or other content
     /// changes do not alter it. nil -> default height.
@@ -168,16 +206,9 @@ final class LiveOverlay: ObservableObject {
     private var resizeStartHeights = [Int:CGFloat]()
     private var resizeStartMice = [Int:CGPoint]()
     private var lastArea: CGRect?
-    /// Slot 0's anchor during the deck-select phase, restored when the post-match
-    /// settlement overview replaces the battle columns (battle drags must not move it).
-    private var deckSelectAnchor = CGPoint.zero
-    private var settlementPositionGame: String?
-    /// The currently dragged panel: present() must not reset its frame while the gesture
-    /// is moving the NSWindow directly (otherwise the 0.5s loop fights the drag -> jitter).
-    var draggingSlot: Int?
-    private var detail: NSPanel?
+    private var detail: OverlayPanel?
     private var detailSlot: Int?
-    private var panels = [Int:NSPanel]()
+    private var panels = [Int:OverlayPanel]()
     private var task: Task<Void,Never>?
     private let feed = LiveFeed()
     private(set) var catalog = [String:RefCard]()
@@ -194,6 +225,7 @@ final class LiveOverlay: ObservableObject {
 
     func start(_ library: ReferenceLibraryBackend) {
         guard task == nil else { return }
+        OverlayPosition.shared.watch()
         outside = NSEvent.addGlobalMonitorForEvents(matching:[.leftMouseDown,.rightMouseDown]) { [weak self] _ in
             Task { @MainActor in
                 guard let self, self.panels.values.contains(where: \.isVisible) else { return }
@@ -221,7 +253,6 @@ final class LiveOverlay: ObservableObject {
                         ocrCode = nil
                         lobbyEntered = Date()
                     }
-                    if state.scene == "TOURNAMENT" { deckSelectAnchor = positions[0] ?? .zero }
                     state = next
                     ArenaStore.shared.consume(next,catalog:catalog)
                     BGStore.shared.update(next)
@@ -255,7 +286,7 @@ final class LiveOverlay: ObservableObject {
                         self.receive(scan)
                     }
                 }
-                try? await Task.sleep(nanoseconds: 500_000_000)
+                try? await Task.sleep(nanoseconds: isBG ? 155_000_000 : 400_000_000)
             }
         }
     }
@@ -323,10 +354,6 @@ final class LiveOverlay: ObservableObject {
 
     private func capture(_ next:LiveSnapshot) {
         let match = next.match
-        if next.scene == "GAMEPLAY", match.phase == .ended, settlementPositionGame != next.gameKey {
-            settlementPositionGame = next.gameKey
-            positions[0] = deckSelectAnchor
-        }
         if next.scene != "GAMEPLAY" || match.phase != .ended { settlement = nil }
         let db = TrackerStatDatabase.shared
         for game in next.completed {
@@ -365,7 +392,7 @@ final class LiveOverlay: ObservableObject {
             liveDeck = summary
             let bucket = db.recognize(summary)
             record = db.modeRecord(deckID:summary.id,mode:summary.format,deckName:summary.deckName,rank:summary.rank) ?? bucket
-            rates = db.openingRates(deckID:summary.id)
+            refreshOpening()
         }
         matchup = match.classes[3-me].flatMap { db.liveMatchup(deckID:summary.id,opponent:$0,mode:summary.format) }
     }
@@ -396,7 +423,7 @@ final class LiveOverlay: ObservableObject {
         let frame = host.frame
         let rect = CGRect(x:slot == 0 ? frame.minX-size.width-5 : frame.maxX+5,
                           y:frame.maxY-mid-size.height/2,width:size.width,height:size.height).integral
-        let window = detail ?? NSPanel(contentRect:rect,styleMask:[.nonactivatingPanel,.borderless],backing:.buffered,defer:false)
+        let window = detail ?? OverlayPanel(contentRect:rect,styleMask:[.nonactivatingPanel,.borderless],backing:.buffered,defer:false)
         if detail == nil {
             window.ignoresMouseEvents = true
             window.isOpaque = false
@@ -408,13 +435,13 @@ final class LiveOverlay: ObservableObject {
             window.contentView = LiveCardPreview(frame:CGRect(origin:.zero,size:size))
             detail = window
         }
-        if window.frame != rect { window.setFrame(rect,display:false) }
+        window.place("detail.\(slot)",base:rect,in:lastArea ?? rect,pass:true)
         (window.contentView as? LiveCardPreview)?.update(primary:ref.id,tokens:tokens)
         if !window.isVisible { window.orderFrontRegardless() }
         detailSlot = slot
     }
 
-    private func counterItems(_ player:Int) -> [TrackerCounterSeed] {
+    func counterItems(_ player:Int) -> [TrackerCounterSeed] {
         let match = state.match
         let sources = [("CORPSES","Corpses","skull"),("FATIGUE","Fatigue","fatigue"),("NUM_TIMES_EXCAVATED","Excavate","dig")]
         var items: [TrackerCounterSeed] = sources.compactMap { key,label,icon in
@@ -540,21 +567,14 @@ final class LiveOverlay: ObservableObject {
         effects = .init(player:global(me),opponent:global(3-me))
     }
 
-    /// Move an existing panel immediately during a drag without invalidating SwiftUI views.
-    func movePanelBy(slot: Int, dx: CGFloat, dy: CGFloat) {
-        guard let panel = panels[slot] else { return }
-        // Origin-only move: setFrame(display:true) re-laid-out/redrew the whole hosting
-        // view on every mouse event and visibly lagged behind the pointer.
-        var origin = panel.frame.origin
-        origin.x += dx
-        origin.y += dy
-        panel.setFrameOrigin(origin)
+    func movePanel(slot:Int,end:Bool) {
+        panels[slot]?.dragDirectly(end:end)
     }
 
     func present(_ area: CGRect?, library: ReferenceLibraryBackend) {
         if area == nil || locked || state.phase.isEmpty || (detailSlot == 6 && state.match.secretIDs().isEmpty) || detailSlot.map({hidden.contains($0)}) == true { detail?.orderOut(nil) }
-        if let area { lastArea = area }
         if let area {
+            lastArea = area
             let phaseKey = "\(state.scene)|\(state.match.phase.rawValue)"
             if phaseKey != lastFitPhaseKey { lastFitPhaseKey = phaseKey; phaseFitPending = true }
             if state.scene == "TOURNAMENT" {
@@ -568,7 +588,9 @@ final class LiveOverlay: ObservableObject {
                 lobbyManualHeight = false
             }
         }
-        let current = Set(0...7).union(widgets.keys)
+        let opening = state.scene == "GAMEPLAY" && state.match.constructed && state.match.phase == .mulligan
+        let extras: Set<Int> = opening ? [8,9,30] : []
+        let current = Set(0...7).union(widgets.keys).union(extras)
         for (key,panel) in panels where !current.contains(key) && panel.isVisible { panel.orderOut(nil) }
         var lobbyFitChanged = false
         for slot in current.sorted() {
@@ -577,7 +599,7 @@ final class LiveOverlay: ObservableObject {
             let hasSecrets = !state.match.secretIDs().isEmpty && (state.match.isArena || ["Wild","Standard"].contains(state.match.format)) && state.match.me.flatMap { state.match.hero(3-$0) }?.isEmpty == false
             guard slot != 7 || !effects.player.isEmpty || !effects.opponent.isEmpty,
                   slot != 6 || hasSecrets, let area, !state.phase.isEmpty, !hidden.contains(slot),
-                  slot == 0 || battle || (slot == 1 && mulligan)
+                  slot == 0 || battle || extras.contains(slot) || (slot == 1 && mulligan)
                     || (slot == 3 && mulligan && !state.match.isArena) else {
                 panels[slot]?.orderOut(nil)
                 continue
@@ -585,10 +607,21 @@ final class LiveOverlay: ObservableObject {
             let w = min(250,max(175,area.width*0.18))
             let defaultH = min(790,area.height*0.79)
             let h = resolvedTrackerHeight(slot: slot, area: area)
-            let anchor = positions[slot] ?? .zero
             // Top stays put when the bottom grip resizes the column.
             var rect = CGRect(x:slot == 0 ? area.maxX-w-8 : area.minX+8, y:area.midY+defaultH/2-h, width:w,height:h)
             if slot == 1 && !battle { rect.size.width = min(330,area.width*0.28) }
+            let guide = (slot == 0 && state.scene == "TOURNAMENT") ||
+                (slot == 1 && mulligan && !state.match.isArena)
+            if guide {
+                let full = NSScreen.screens.contains { area.contains($0.frame.insetBy(dx:1,dy:1)) }
+                rect = OpeningLayout.frame(in:area,lobby:slot == 0,count:selected?.cards.count ?? 0,title:full ? 0 : 28)
+            } else if slot == 0 && mulligan && !state.match.isArena {
+                let title:CGFloat = NSScreen.screens.contains { area.contains($0.frame.insetBy(dx:1,dy:1)) } ? 0 : 28
+                let width = area.width * 0.095
+                let rows = CGFloat((selected?.cards.count ?? 22) + state.match.opening.count)
+                let panelHeight = min((area.height-title)*0.98,(200 + rows*31)*width/247)
+                rect = CGRect(x:area.minX+0.894*area.width,y:area.maxY-title-(area.height-title)*0.01-panelHeight,width:width,height:panelHeight)
+            }
             if slot == 2 {
                 let width = min(area.width-2*w-24, battle ? 300 : 450)
                 let height: CGFloat = battle ? 105 : 209
@@ -616,34 +649,30 @@ final class LiveOverlay: ObservableObject {
             if slot == 6 { rect = CGRect(x:area.minX+w+15-18,y:area.maxY-470,width:227+36,height:420) }
             // Default battle layout: Counters panel sits to the left of the hero.
             if slot == 7 { rect = CGRect(x:area.minX + area.width * 0.176 - 135, y:area.minY + area.height * 0.127,width:270,height:170) }
-            if slot >= 10 {
+            if (10..<30).contains(slot) {
                 let i = slot % 10
                 let x = CGFloat(i%4)*66
                 let y = CGFloat(i/4)*72
                 rect = CGRect(x:area.minX+w+16+x,y:slot >= 20 ? area.maxY-105-y : area.minY+20+y,width:60,height:70)
             }
-            if slot < 2 {
-                // The columns move freely, but keep at least 80pt on-screen in both
-                // axes so a drag can never lose a column off-screen (the 0.3.59
-                // unclamped move let a drag put slot0 at y=-908, invisible).
-                let visible: CGFloat = 80
-                rect.origin.x = min(area.maxX-visible, max(area.minX+visible-rect.width, rect.minX+anchor.x))
-                rect.origin.y = min(area.maxY-visible, max(area.minY+visible-rect.height, rect.minY+anchor.y))
-            } else {
-                rect.origin.x = min(area.maxX-rect.width,max(area.minX,rect.minX+anchor.x))
-                rect.origin.y = min(area.maxY-rect.height,max(area.minY,rect.minY+anchor.y))
+            let window: OverlayPanel
+            if extras.contains(slot) {
+                let title:CGFloat = NSScreen.screens.contains { area.contains($0.frame.insetBy(dx:1,dy:1)) } ? 0 : 28
+                let metrics:(CGFloat,CGFloat,CGFloat,CGFloat) = slot == 8 ? (0,0.053,0.095,0.27)
+                    : slot == 9 ? (0.853,0.51,0.073,0.64) : (0.661,0.10,0.092,0.52)
+                let width = metrics.2 * area.width, height = width * metrics.3
+                rect = CGRect(x:area.minX+metrics.0*area.width,y:area.maxY-title-metrics.1*(area.height-title)-height,width:width,height:height)
             }
-            let window: NSPanel
             if let existing = panels[slot] { window = existing }
             else {
-                window = NSPanel(contentRect: rect, styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
+                window = OverlayPanel(contentRect: rect, styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
                 window.isOpaque = false
                 window.backgroundColor = .clear
                 window.level = .floating
                 window.hasShadow = false
                 window.hidesOnDeactivate = false
                 window.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary,.ignoresCycle]
-                let view = NSHostingView(rootView: LiveWidget(model:self, slot:slot).environmentObject(library).preferredColorScheme(.dark))
+                let view = OverlayHost(rootView: LiveWidget(model:self, slot:slot).environmentObject(library).preferredColorScheme(.dark))
                 view.sizingOptions = []
                 // Use an AppKit container so the bottom resize grip is a real sibling NSView
                 // above the hosting view. A SwiftUI .overlay gesture lost to the column's
@@ -684,9 +713,14 @@ final class LiveOverlay: ObservableObject {
                     }
                 }
             }
-            window.ignoresMouseEvents = locked || slot == 3
-            if draggingSlot != slot, window.frame != rect.integral { window.setFrame(rect.integral,display:true) }
+            let mode = state.scene == "TOURNAMENT" ? "select" :
+                (state.match.isArena ? "arena." : "constructed.") + state.match.phase.rawValue
+            let key = slot == 3 ? "" : mode + "." + String(slot)
+            if slot == 3 { window.level = .init(rawValue:NSWindow.Level.floating.rawValue-1) }
+            window.place(key,base:rect,in:area,pass:locked || slot == 3)
             if !window.isVisible { window.orderFrontRegardless() }
+            if slot == 1, let box = window.contentView as? TrackerWindowContainer { box.grip?.isHidden = guide }
+            if guide || (mulligan && !state.match.isArena) { continue }
             // Auto-fit: deck-select tracks content continuously (unless manually dragged);
             // other phases fit once when entering the phase, then keep that length fixed.
             // During the mulligan phase fittingSize is unreliable for both views
@@ -724,6 +758,24 @@ final class LiveOverlay: ObservableObject {
         if lobbyFitChanged, let area { present(area, library: library) }
     }
 
+    #if DEBUG
+    func configureExample(_ lib:ReferenceLibraryBackend) {
+        state.scene = "TOURNAMENT"
+        let cards = Array((lib.data?.cards ?? []).filter { $0.isStandard }.prefix(20))
+        catalog = Dictionary(uniqueKeysWithValues:cards.map { ($0.id,$0) })
+        let deck = LiveDeck(name:"自定义 潜行者",code:"example",cards:catalog.mapValues { _ in 1 },format:"Standard")
+        state.decks.selected = deck
+        state.decks.queues = [("11:30:00",deck)]
+        state.match.startStamp = "11:31:00"
+        ladder = LadderReading(format:"Standard",rank:"Diamond 5",stars:1)
+        for (i,c) in cards.enumerated() {
+            rates[c.id] = .init(games:10,kept:99-Double(i)*5,impact:3-Double(i)*0.32)
+            if [0,3,17].contains(i) { state.match.opening[i] = c.id }
+        }
+        previewTotals = TrackerStatTotals(wins:7,losses:3)
+        openingGames = 10
+    }
+    #endif
     func checkWindows(_ library: ReferenceLibraryBackend) -> Bool {
         let bounds = CGRect(x:-12000,y:-12000,width:1152,height:720)
         defer { present(nil,library:library) }
@@ -745,7 +797,7 @@ final class LiveOverlay: ObservableObject {
         state.match.phase = .mulligan
         present(bounds,library:library)
         // The per-card overlay (slot3) replaces the redundant Starting Hand list panel (slot2).
-        guard panels.values.filter(\.isVisible).count == 3, panels[3]?.isVisible == true,
+        guard panels.values.filter(\.isVisible).count == 6, panels[3]?.isVisible == true,
               panels[2]?.isVisible != true else { return false }
         state.match.phase = .battle
         present(bounds,library:library)
@@ -798,7 +850,7 @@ final class LiveOverlay: ObservableObject {
 
 /// Live mulligan numbers: Kept% runs red (0) → yellow (50) → green (100);
 /// Impact is green when positive and red when negative.
-private func mulliganKeptRateColor(_ value: Double) -> Color {
+func mulliganKeptRateColor(_ value: Double) -> Color {
     let v = min(100, max(0, value))
     let low = (r: 255.0, g: 71.0, b: 71.0), mid = (r: 242.0, g: 210.0, b: 80.0), high = (r: 97.0, g: 255.0, b: 71.0)
     let a: (r: Double, g: Double, b: Double), b: (r: Double, g: Double, b: Double), t: Double
@@ -807,7 +859,7 @@ private func mulliganKeptRateColor(_ value: Double) -> Color {
     return Color(red: (a.r + (b.r - a.r) * t) / 255, green: (a.g + (b.g - a.g) * t) / 255,
                  blue: (a.b + (b.b - a.b) * t) / 255)
 }
-private func mulliganImpactColor(_ value: Double) -> Color { value >= 0 ? TrackerColors.win : TrackerColors.loss }
+func mulliganImpactColor(_ value: Double) -> Color { value >= 0 ? TrackerColors.win : TrackerColors.loss }
 
 private struct LiveMulliganKeptStats: View {
     let rate: TrackerStatDatabase.OpeningRate?
@@ -815,14 +867,14 @@ private struct LiveMulliganKeptStats: View {
     var body: some View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
-                Text("Kept%").font(FSFont.ui(10)).foregroundStyle(TrackerColors.blue)
+                Text("留牌率").font(FSFont.ui(10)).foregroundStyle(TrackerColors.blue)
                 Text(rate.map { String(format: "%.1f%%", $0.kept) } ?? "–")
                     .font(FSFont.ui(12, weight: .semibold)).monospacedDigit()
                     .foregroundStyle(rate.map { mulliganKeptRateColor($0.kept) } ?? TrackerColors.blue)
             }.frame(maxWidth: .infinity)
             Rectangle().fill(Color.white.opacity(0.12)).frame(width: 1, height: 26)
             VStack(spacing: 0) {
-                Text("Impact").font(FSFont.ui(10)).foregroundStyle(TrackerColors.blue)
+                Text("影响").font(FSFont.ui(10)).foregroundStyle(TrackerColors.blue)
                 Text(rate?.impact.map { String(format: "%.2f", $0) } ?? "–")
                     .font(FSFont.ui(12, weight: .semibold)).monospacedDigit()
                     .foregroundStyle(rate?.impact.map { mulliganImpactColor($0) } ?? TrackerColors.blue)
@@ -871,11 +923,7 @@ struct LiveWidget: View {
     @State private var hovered: String?
     @State private var pinned: String?
     @State private var rowMid: CGFloat = -1
-    @State private var sort = 0
-    @State private var ascending = false
     @State private var compact = false
-    @State private var dragStart: CGPoint?
-    @State private var dragMouseStart: CGPoint?
     private var match: LiveMatch { model.state.match }
     private var lobby: Bool { model.state.scene == "TOURNAMENT" }
     private var own: Bool { slot == 0 }
@@ -885,6 +933,10 @@ struct LiveWidget: View {
             if let item = model.widgets[slot] {
                 TrackerKnownCounterWidget(useWindowDrag:true,counter:item,isPlayer:slot<20)
                     .simultaneousGesture(drag)
+            } else if slot == 8, let player {
+                liveColumn(player).hudWidth(247)
+            } else if slot == 9 || slot == 30 {
+                OpeningExtras(model:model,timer:slot == 9).hudWidth(slot == 9 ? 190 : 240).simultaneousGesture(drag)
             } else if slot == 7 {
                 TrackerGlobalEffectPanel(useWindowDrag:true,effects:model.effects)
                     .frame(maxHeight:.infinity,alignment:.top).simultaneousGesture(drag)
@@ -909,7 +961,13 @@ struct LiveWidget: View {
                     .coordinateSpace(name:"liveSecrets").simultaneousGesture(drag)
                 }
             }
+            else if (slot == 0 && lobby) || (slot == 1 && match.phase == .mulligan && !match.isArena) {
+                OpeningGuide(model:model,lobby:lobby).simultaneousGesture(drag)
+            }
             else if slot == 2 || (slot == 1 && match.phase == .mulligan) { center }
+            else if slot == 0 && match.phase == .mulligan && !match.isArena {
+                column.hudWidth(247)
+            }
             else if slot < 2 { column.padding(.horizontal, 12) }
         }
         .foregroundStyle(TrackerColors.blue)
@@ -924,33 +982,13 @@ struct LiveWidget: View {
     }
 
     private var drag: some Gesture {
-        DragGesture(minimumDistance: 3, coordinateSpace: .global)
-            .onChanged { _ in
-                if model.resizingSlot != nil { return }
-                // Follow the actual mouse location in Cocoa screen coordinates. Using
-                // SwiftUI's drag translation lagged/jittered once this window itself moved.
-                let mouse = NSEvent.mouseLocation
-                if dragStart == nil {
-                    dragStart = model.positions[slot] ?? .zero
-                    dragMouseStart = mouse
-                    model.draggingSlot = slot
-                }
-                guard let start = dragStart, let mouseStart = dragMouseStart else { return }
-                let old = model.positions[slot] ?? .zero
-                let next = CGPoint(x: start.x + mouse.x - mouseStart.x,
-                                   y: start.y + mouse.y - mouseStart.y)
-                model.positions[slot] = next
-                model.movePanelBy(slot: slot, dx: next.x-old.x, dy: next.y-old.y)
-            }.onEnded { _ in
-                dragStart = nil
-                dragMouseStart = nil
-                model.draggingSlot = nil
-            }
+        DragGesture(minimumDistance:3,coordinateSpace:.global)
+            .onChanged { _ in if model.resizingSlot == nil { model.movePanel(slot:slot,end:false) } }
+            .onEnded { _ in model.movePanel(slot:slot,end:true) }
     }
 
     @ViewBuilder private var column: some View {
-        if lobby, let deck = model.selected { lobbyColumn(deck) }
-        else if match.phase == .ended, match.isArena,
+        if match.phase == .ended, match.isArena,
                 let run = ArenaStore.shared.current, !run.finished, run.cards.count >= 30 {
             // Arena已由 ArenaOverlay 的 ArenaDeckPanel（战士 ☆–）显示牌表；
             // 这里再画 settlementColumn（带胜率的 deckOverview）会先后出现两个记牌器。
@@ -961,19 +999,12 @@ struct LiveWidget: View {
         else { legacyColumn }
     }
 
-    /// Tournament deck-select screen: right-side flat decklist like Firestone's overlay
-    /// (winrate row, cost/name/count list — no "Choose Your Deck" prompt or zone headers).
-    private func lobbyColumn(_ deck: LiveDeck) -> some View {
-        deckOverviewColumn(deck, totals: model.previewTotals,
-                           rankText: model.ladder?.localized ?? "识别中…")
-    }
-
     private func settlementColumn(_ deck: LiveDeck) -> some View {
         deckOverviewColumn(deck, totals: model.settlement?.totals,
                            rankText: model.settlement?.rankLabel ?? "结算中…")
     }
 
-    /// Shared by the deck-select lobby and the win/loss result screen (same layout).
+    /// Post-match result overview.
     private func deckOverviewColumn(_ deck: LiveDeck, totals: TrackerStatTotals?, rankText: String) -> some View {
         let rows = zones.first?.cards ?? []
         return VStack(spacing: 0) {
@@ -1029,7 +1060,7 @@ struct LiveWidget: View {
             globalEffects: [], zones: zones)
         let title: String
         if own {
-            title = match.displayNames[player] ?? "Player"
+            title = match.phase == .mulligan && match.constructed ? model.selected?.name ?? "Player" : match.displayNames[player] ?? "Player"
         } else {
             // Opponent identity row: show/copy only their Hearthstone ID (BattleTag),
             // never the class prefix (was "Rogue 郭斯宇#5702").
@@ -1050,7 +1081,8 @@ struct LiveWidget: View {
                               onHover: { key, _, inside in
                                   if inside { hovered = key } else if hovered == key { hovered = nil }
                               },
-                              onTap: { key, _ in pinned = pinned == key ? nil : key })
+                              onTap: { key, _ in pinned = pinned == key ? nil : key },
+                              opening:match.phase == .mulligan && match.constructed)
                 .frame(maxWidth: .infinity)
         }
             // Like the old vertical stack (and the deck overview), the ScrollView must
@@ -1059,7 +1091,7 @@ struct LiveWidget: View {
             .scrollClipDisabledIfAvailable()
             // The vertical ScrollView is only for top anchoring. The user does not want
             // the mouse wheel to scroll these battle columns.
-            .scrollDisabled(true)
+            .scrollDisabled(match.phase != .mulligan)
             .coordinateSpace(name: "trackerBattle")
             .onPreferenceChange(TrackerActiveRowMidYKey.self) { y in
                 rowMid = y
@@ -1239,53 +1271,6 @@ struct LiveWidget: View {
     @ViewBuilder private var center: some View {
         if match.isArena && match.phase == .mulligan, let run = ArenaStore.shared.current {
             ArenaDeckPanel(run:run,stats:ArenaStore.shared.stats,catalog:model.catalog,discard:true)
-        } else if match.phase == .mulligan {
-            VStack(spacing:4) {
-                let samples = model.rates.values.map(\.games).max() ?? 0
-                VStack(alignment: .leading, spacing: 1) {
-                    HStack(alignment: .top) {
-                        Text(slot == 1 ? "Mulligan \(model.selected?.name ?? "")" : "Starting Hand")
-                            .font(FSFont.ui(14, weight: .bold)).foregroundStyle(FS.textBright)
-                        Spacer(minLength: 0)
-                        Text("ⓘ").foregroundStyle(FS.textDim)
-                    }
-                    Text(slot == 1 ? "vs All classes · Last patch · Coin and Play" : "Personal history")
-                        .font(FSFont.ui(9)).foregroundStyle(FS.textDim)
-                    if samples > 0 { Text("\(samples) games").font(FSFont.ui(9)).foregroundStyle(FS.textDim) }
-                }
-                    .frame(maxWidth:.infinity, alignment:.leading).contentShape(Rectangle()).gesture(drag)
-                // Match the data columns (left 54, flexible card, right 49; spacing 8) so the
-                // Kept% header sits over the percentages and Impact over the impact values,
-                // instead of all three headers being packed into equal thirds.
-                HStack(spacing: 8) {
-                    ForEach(0..<3,id:\.self) { i in
-                        Button(["Kept%","Card","Impact"][i] + (sort == i ? (ascending ? " ↑" : " ↓") : "")) {
-                            ascending = sort == i ? !ascending : i == 1
-                            sort = i
-                        }
-                        .frame(width: i == 1 ? nil : (i == 0 ? 54 : 49))
-                        .frame(maxWidth: i == 1 ? .infinity : nil)
-                    }
-                }.buttonStyle(.plain)
-                ScrollView(showsIndicators:false) {
-                ForEach(opening, id:\.self) { id in
-                    let rate = model.rates[id]
-                    let card = model.catalog[id]
-                    HStack {
-                        Text(rate.map { String(format:"%.1f%%",$0.kept) } ?? "–")
-                            .foregroundStyle(rate.map { mulliganKeptRateColor($0.kept) } ?? TrackerColors.blue)
-                            .frame(width:54)
-                        FirestoneDeckCardRow(artID:id,cost:card?.cost ?? 0,name:card?.name ?? id,
-                            count:slot == 1 ? model.selected?.cards[id] ?? 1 : match.opening.values.filter{$0 == id}.count,
-                            isLegendary:card?.rarity?.uppercased()=="LEGENDARY",rarity:card?.rarity,height:25)
-                        Text(rate?.impact.map { String(format:"%+.1f",$0) } ?? "–")
-                            .foregroundStyle(rate?.impact.map { mulliganImpactColor($0) } ?? TrackerColors.blue)
-                            .frame(width:49)
-                    }.help("Opening hands: \(rate?.games ?? 0)")
-                }
-                }
-                if model.rates.isEmpty { Text("No personal samples yet").font(FSFont.ui(10)) }
-            }.padding(9).background(TrackerColors.panel.opacity(0.94),in:RoundedRectangle(cornerRadius:7))
         } else {
             TimelineView(.periodic(from: .now, by:1)) { ctx in
                 let seconds = max(0,Int(ctx.date.timeIntervalSince(match.started)))
@@ -1304,25 +1289,21 @@ struct LiveWidget: View {
             }
         }
     }
-    private var opening: [String] {
-        func value(_ id:String) -> Double? {
-            if sort == 1 { return model.catalog[id]?.cost.map(Double.init) }
-            return sort == 0 ? model.rates[id]?.kept : model.rates[id]?.impact
-        }
-        let ids = slot == 1 ? Set(model.selected?.cards.keys.map { $0 } ?? []) : Set(match.opening.values)
-        return ids.sorted {
-            let a = value($0), b = value($1)
-            if a == b { return $0 < $1 }
-            guard let a, let b else { return a != nil }
-            return ascending ? a < b : a > b
-        }
-    }
-
     private func clock(_ n:Int) -> String { String(format:"%02d:%02d",n/60,n%60) }
     @ViewBuilder private var markers: some View {
         if let me = match.me {
             GeometryReader { geo in
                 if match.phase == .mulligan {
+                    let field = geo.size.height - model.gameTitleHeight
+                    OpponentHandBadges(hand:match.opponentHand,movable:true).padding(.top,model.gameTitleHeight)
+                    ForEach([me,3-me],id:\.self) { seat in
+                        let radius = max(18,field*0.034)
+                        Text(String(match.attack(seat))).font(FSFont.ui(radius*0.61))
+                            .frame(width:radius,height:radius).background(TrackerColors.panel,in:Circle())
+                            .overlay(Circle().stroke(TrackerColors.blue,lineWidth:1))
+                            .hudMarker(seat == me ? "opening.attack.me" : "opening.attack.them",
+                                       x:geo.size.width/2+field*0.17,y:model.gameTitleHeight+field*(seat == me ? 0.63 : 0.09),in:geo.size)
+                    }
                     // Per-starting-card Kept% / Impact headers, positioned like Firestone's
                     // constructed-mulligan-hand widget: container left 23vh, top 22vh,
                     // width 94.5vh, 3/4 equal columns (header bottom at 30vh).
@@ -1332,7 +1313,7 @@ struct LiveWidget: View {
                     }.map(\.value)
                     let n = ordered.count
                     if n > 0 {
-                        let h = geo.size.height
+                        let h = geo.size.height - model.gameTitleHeight
                         // Measured against the real cards (1512x894):
                         // 3 cards: centres 487/755/1027pt, pitch 270pt → .907h.
                         // 4 cards: header pitch was 211.5pt but the card pitch is about
@@ -1341,8 +1322,8 @@ struct LiveWidget: View {
                         let total = h * (n == 3 ? 0.907 : (n == 4 ? 0.925 : 0.945))
                         let left = (geo.size.width - total) / 2
                         let col = total / CGFloat(n)
-                        let boxWidth = min(166, max(90, col - 16))
-                        let centerY = h * 0.22 + h * 0.08 - 17
+                        let boxWidth = min(166, max(90, h * 0.177))
+                        let centerY = model.gameTitleHeight + h * 0.272
                         ForEach(Array(ordered.enumerated()), id:\.offset) { i, card in
                             Group {
                                 if match.isArena, let run = ArenaStore.shared.current {
@@ -1351,11 +1332,11 @@ struct LiveWidget: View {
                                 } else {
                                     LiveMulliganKeptStats(rate: model.rates[card], width: boxWidth)
                                 }
-                            }.position(x: left + (CGFloat(i) + 0.5) * col, y: centerY)
+                            }.hudMarker("opening.\(n).\(i)",x:left+(CGFloat(i)+0.5)*col,y:centerY,in:geo.size)
                         }
                     }
                 } else {
-                    OpponentHandBadges(hand:match.opponentHand)
+                    OpponentHandBadges(hand:match.opponentHand, movable:true)
                         .padding(.top,model.gameTitleHeight)
                     let board = match.cards(3-me,"PLAY").filter { $0.type == "MINION" || $0.type == "LOCATION" }
                     ForEach(Array(board.enumerated()),id:\.offset) { i,e in
@@ -1367,7 +1348,7 @@ struct LiveWidget: View {
                             // Board minions: top-center of the card (arrow-indicated), unlike hand cards.
                             // 0.125 (not 0.13): measured 5-minion row on the screenshot has centres
                             // ~111pt apart at h=894; with 0.13 the edge badges 1 & 4 sat ~5-10pt outward.
-                            .position(x:geo.size.width/2 + x*geo.size.height*0.125, y:geo.size.height*0.325)
+                            .hudMarker("board.\(i)",x:geo.size.width/2 + x*geo.size.height*0.125,y:geo.size.height*0.325,in:geo.size)
                     }
                 }
             }

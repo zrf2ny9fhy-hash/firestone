@@ -1,0 +1,188 @@
+import AppKit
+import SwiftUI
+
+/// Offsets are relative to a scene's reference layout, not the desktop.
+/// Transparent overlays never need to intercept game events outside edit mode.
+@MainActor final class OverlayPosition: ObservableObject {
+  static let shared = OverlayPosition()
+  @Published private(set) var editing = false
+  @Published private var offsets: [String: [Double]]
+  private let defaults: UserDefaults
+  private var timer: Timer?
+  private let storage = "hud.positions.v1"
+
+  init(defaults: UserDefaults = .standard) {
+    self.defaults = defaults
+    offsets = defaults.dictionary(forKey: storage) as? [String: [Double]] ?? [:]
+  }
+
+  func watch() {
+    guard timer == nil else { return }
+    let timer = Timer(timeInterval: 0.075, repeats: true) { _ in
+      MainActor.assumeIsolated {
+        let edit = NSEvent.modifierFlags.contains(.option)
+        if self.editing != edit { self.editing = edit }
+        for case let p as OverlayPanel in NSApp.windows where p.isVisible { p.refreshInput() }
+      }
+    }
+    RunLoop.main.add(timer, forMode: .common)
+    self.timer = timer
+  }
+  func delta(_ key: String, in size: CGSize) -> CGPoint {
+    guard let pair = offsets[key], pair.count == 2 else { return .zero }
+    return CGPoint(x: pair[0] * size.width, y: pair[1] * size.height)
+  }
+  func save(_ key: String, delta: CGPoint, in size: CGSize) {
+    guard size.width > 0, size.height > 0 else { return }
+    offsets[key] = [delta.x / size.width, delta.y / size.height]
+    defaults.set(offsets, forKey: storage)
+  }
+  func reset(_ key: String) {
+    offsets[key] = nil
+    defaults.set(offsets, forKey: storage)
+  }
+  func resetAll() {
+    offsets = [:]
+    defaults.removeObject(forKey: storage)
+  }
+
+  static func clamp(_ frame: CGRect, in bounds: CGRect) -> CGRect {
+    var r = frame
+    r.origin.x = max(bounds.minX, min(bounds.maxX - r.width, r.minX))
+    r.origin.y = max(bounds.minY, min(bounds.maxY - r.height, r.minY))
+    return r
+  }
+}
+
+/// Option-drag is handled before NSHostingView, so moving a control can never
+/// click the control beneath it (particularly the reconnect button).
+final class OverlayPanel: NSPanel {
+  private var origin = CGRect.zero, bounds = CGRect.zero
+  private var key = ""
+  private var pass = false
+  private var directStart: (mouse: CGPoint, frame: CGRect)?
+  func dragDirectly(end: Bool) {
+    guard !key.isEmpty, !moving else { return }
+    let mouse = NSEvent.mouseLocation
+    if directStart == nil {
+      guard !end else { return }
+      directStart = (mouse, frame)
+    }
+    guard let initial = directStart else { return }
+    let f = OverlayPosition.clamp(
+      initial.frame.offsetBy(dx: mouse.x - initial.mouse.x, dy: mouse.y - initial.mouse.y),
+      in: bounds)
+    setFrameOrigin(f.origin)
+    if end {
+      directStart = nil
+      OverlayPosition.shared.save(
+        key, delta: CGPoint(x: f.minX - origin.minX, y: f.minY - origin.minY), in: bounds.size)
+    }
+  }
+  private var start: (mouse: CGPoint, frame: CGRect)?
+  private var outlined = false
+  private var freeMove = false
+  var moving: Bool { start != nil }
+  func place(_ key: String, base: CGRect, in area: CGRect, pass: Bool, freeMove: Bool = false) {
+    if self.key != key || bounds != area {
+      start = nil
+      directStart = nil
+    }
+    self.key = key
+    self.pass = pass
+    self.freeMove = freeMove
+    origin = base
+    bounds = area
+    refreshInput()
+    guard !moving, directStart == nil else { return }
+    let d = OverlayPosition.shared.delta(key, in: area.size)
+    let target =
+      key.isEmpty ? base : OverlayPosition.clamp(base.offsetBy(dx: d.x, dy: d.y), in: area)
+    if frame != target.integral { setFrame(target.integral, display: true) }
+  }
+
+  func refreshInput() {
+    let edit = OverlayPosition.shared.editing
+    let ignore = pass && !edit && !moving
+    if ignoresMouseEvents != ignore { ignoresMouseEvents = ignore }
+    guard outlined != edit, !key.isEmpty else { return }
+    outlined = edit
+    contentView?.wantsLayer = true
+    contentView?.layer?.borderColor = NSColor.systemOrange.cgColor
+    contentView?.layer?.borderWidth = edit ? 1.5 : 0
+  }
+  override func sendEvent(_ event: NSEvent) {
+    if !key.isEmpty {
+      switch event.type {
+      case .leftMouseDown
+      where event.modifierFlags.contains(.option) || OverlayPosition.shared.editing
+        || (freeMove && !pass):
+        if event.clickCount == 2 {
+          OverlayPosition.shared.reset(key)
+          setFrame(OverlayPosition.clamp(origin, in: bounds), display: true)
+        } else {
+          start = (NSEvent.mouseLocation, frame)
+        }
+        return
+      case .leftMouseDragged, .leftMouseUp:
+        if let start {
+          let mouse = NSEvent.mouseLocation
+          let f = OverlayPosition.clamp(
+            start.frame.offsetBy(dx: mouse.x - start.mouse.x, dy: mouse.y - start.mouse.y),
+            in: bounds)
+          setFrameOrigin(f.origin)
+          if event.type == .leftMouseUp {
+            self.start = nil
+            OverlayPosition.shared.save(
+              key, delta: CGPoint(x: f.minX - origin.minX, y: f.minY - origin.minY), in: bounds.size
+            )
+            refreshInput()
+          }
+          return
+        }
+      default: break
+      }
+    }
+    super.sendEvent(event)
+  }
+  override func orderOut(_ sender: Any?) {
+    start = nil
+    directStart = nil
+    super.orderOut(sender)
+  }
+}
+
+// Small indicators share a click-through window. Only their own rectangle
+// is draggable and each has a separate offset.
+struct HUDMarker: ViewModifier {
+  @ObservedObject var layout = OverlayPosition.shared
+  let key: String
+  let point: CGPoint
+  let size: CGSize
+  @GestureState private var movement = CGSize.zero
+  func body(content: Content) -> some View {
+    let d = layout.delta(key, in: size)
+    let cx = min(size.width - 16, max(16, point.x + d.x))
+    let cy = min(size.height - 12, max(12, point.y + d.y))
+    return content.overlay {
+      if layout.editing {
+        Rectangle().fill(Color.orange.opacity(0.16)).border(Color.orange)
+          .contentShape(Rectangle())
+          .onTapGesture(count: 2) { layout.reset(key) }
+          .gesture(
+            DragGesture(coordinateSpace: .global).updating($movement) { value, state, _ in
+              state = value.translation
+            }.onEnded { value in
+              let x = min(size.width - 16, max(16, cx + value.translation.width))
+              let y = min(size.height - 12, max(12, cy + value.translation.height))
+              layout.save(key, delta: CGPoint(x: x - point.x, y: y - point.y), in: size)
+            })
+      }
+    }.position(x: cx + movement.width, y: cy + movement.height)
+  }
+}
+extension View {
+  func hudMarker(_ key: String, x: CGFloat, y: CGFloat, in size: CGSize) -> some View {
+    modifier(HUDMarker(key: key, point: CGPoint(x: x, y: y), size: size))
+  }
+}

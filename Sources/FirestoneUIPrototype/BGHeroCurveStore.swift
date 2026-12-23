@@ -74,7 +74,7 @@ struct BGHeroCurveFile: Codable {
     }
   }
 
-  var derivedHeroCount: Int { derived.count }
+  var derivedHeroCount: Int { derived.keys.filter { $0 != "*" }.count }
   func guide(for heroId: String) -> BGHeroCurveGuide? {
     (localOverride[heroId] ?? apiOverride[heroId] ?? derived[heroId])?.first
   }
@@ -123,7 +123,9 @@ struct BGHeroCurveFile: Codable {
   private func derive(_ games: [BGGame]) {
     let done = games.filter { $0.placement != nil && !$0.rounds.isEmpty }
     var out: [String: [BGHeroCurveGuide]] = [:]
-    for (hero, list) in Dictionary(grouping: done, by: \.hero) {
+    var groups = Dictionary(grouping: done, by: \.hero)
+    groups["*"] = done
+    for (hero, list) in groups {
       var paths: [[Int]: [Int]] = [:]
       var reaches: [Int: Int] = [:]
       for g in list {

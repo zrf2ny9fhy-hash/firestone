@@ -1,0 +1,316 @@
+import SwiftUI
+
+struct OpeningScope: Equatable {
+  var rank = "All ranks"
+  var opponent = ""
+  var time = "All time"
+  var first: Bool?
+
+  func sample(_ games: [LocalGame], id: String) -> [LocalGame] {
+    games.filter {
+      $0.won != nil && $0.matches(time: time, rank: rank, deckID: id)
+        && (opponent.isEmpty || $0.opponent == opponent)
+        && (first == nil || $0.first == first)
+    }
+  }
+
+  static func rates(_ games: [LocalGame]) -> [String: TrackerStatDatabase.OpeningRate] {
+    var rows = [String: [Bool: [Double]]]()
+    for game in games {
+      guard let won = game.won else { continue }
+      for (id, kept) in game.kept {
+        rows[id, default: [:]][kept, default: []].append(won ? 100 : 0)
+      }
+    }
+    return rows.mapValues { row in
+      let kept = row[true] ?? []
+      let swapped = row[false] ?? []
+      let n = kept.count + swapped.count
+      let impact =
+        kept.isEmpty || swapped.isEmpty
+        ? nil
+        : kept.reduce(0, +) / Double(kept.count) - swapped.reduce(0, +) / Double(swapped.count)
+      return .init(games: n, kept: 100 * Double(kept.count) / Double(n), impact: impact)
+    }
+  }
+}
+
+enum OpeningLayout {
+  static func frame(in area: CGRect, lobby: Bool, count: Int, title: CGFloat) -> CGRect {
+    let h = area.height - title
+    let scale = min(1.6, max(0.68, min(area.width * 0.145 / 240, h / 848)))
+    let w = 240 * scale
+    let height = min(
+      h * (lobby ? 0.89 : 0.80),
+      (CGFloat(max(1, count)) * 19.4 + (lobby ? 330 : 142)) * scale)
+    let x = lobby ? area.maxX - area.width * 0.052 - w : area.minX + area.width * 0.076
+    let y =
+      lobby
+      ? area.maxY - title - h * 0.054 - height
+      : area.maxY - title - min(h * 0.24, h - height) - height
+    return CGRect(x: x, y: y, width: w, height: height)
+  }
+}
+
+// A single component for both the pre-queue and in-match deck lists.
+// Use fixed design units for the columns so the header and rows stay aligned.
+struct OpeningGuide: View {
+  @ObservedObject var model: LiveOverlay
+  let lobby: Bool
+  private var deck: LiveDeck? { model.selected }
+  @State private var sort = 0
+  @State private var ascending = false
+  private var ids: [String] {
+    func metric(_ id: String) -> Double? {
+      if sort == 1 { return model.catalog[id]?.cost.map(Double.init) }
+      return sort == 0 ? model.rates[id]?.kept : model.rates[id]?.impact
+    }
+    let ids = deck.map { Array($0.cards.keys) } ?? Array(Set(model.state.match.opening.values))
+    return ids.sorted {
+      let a = metric($0)
+      let b = metric($1)
+      if a == b { return (model.catalog[$0]?.cost ?? 0, $0) < (model.catalog[$1]?.cost ?? 0, $1) }
+      guard let a, let b else { return a != nil }
+      return ascending ? a < b : a > b
+    }
+  }
+  private var opponents: [String] {
+    Array(
+      Set(
+        LocalHistory.shared.games.filter { $0.deck.id == "live-" + (deck?.code ?? "") }.map(
+          \.opponent))
+    ).sorted()
+  }
+
+  var body: some View {
+    GeometryReader { geo in
+      let scale = geo.size.width / 240
+      VStack(spacing: 0) {
+        header.frame(height: lobby ? 119 : 106)
+        HStack(spacing: 0) {
+          ForEach(0..<3, id: \.self) { index in
+            Button {
+              ascending = sort == index ? !ascending : index == 1
+              sort = index
+            } label: {
+              HStack(spacing: 2) {
+                Text(["留牌率%", "卡牌", "换牌胜率影响"][index])
+                Image(
+                  systemName: sort == index
+                    ? (ascending ? "arrowtriangle.up.fill" : "arrowtriangle.down.fill")
+                    : "arrowtriangle.up.arrowtriangle.down.fill"
+                )
+                .font(.system(size: 6)).foregroundStyle(sort == index ? TrackerColors.gold : .white)
+              }.frame(width: index == 1 ? 122 : 59).contentShape(Rectangle())
+            }
+          }
+        }.buttonStyle(.plain).font(FSFont.ui(9.1, weight: .semibold)).foregroundStyle(
+          Color(hex: 0xE9D2BB)
+        ).frame(height: 28)
+        ScrollView(showsIndicators: false) {
+          VStack(spacing: 1.4) {
+            ForEach(ids, id: \.self) { id in row(id) }
+          }
+        }
+        if lobby {
+          VStack(spacing: 9) {
+            Text("牌组统计").font(FSFont.ui(12, weight: .semibold)).foregroundStyle(TrackerColors.gold)
+            totals("同卡表全球统计数据", games: model.exactMeta?.games, rate: model.exactMeta?.winrateLabel)
+              .help("仅当环境快照与当前完整牌表一致时显示")
+            let personal = model.previewTotals
+            totals(
+              "个人对战统计", games: personal?.games,
+              rate: (personal?.games ?? 0) > 0 ? personal?.winRateLabel : nil)
+          }.frame(height: 171)
+        }
+      }.padding(.vertical, 4)
+        .frame(width: 240, height: geo.size.height / scale)
+        .foregroundStyle(TrackerColors.blue).font(FSFont.ui(10))
+        .background(TrackerColors.panel.opacity(0.97), in: RoundedRectangle(cornerRadius: 9))
+        .scaleEffect(scale, anchor: .topLeading)
+    }
+  }
+
+  private var header: some View {
+    VStack(spacing: 5) {
+      Text(lobby ? "牌组起手换牌指南" : "起手换牌").font(FSFont.ui(12, weight: .semibold)).foregroundStyle(
+        TrackerColors.gold)
+      if lobby {
+        Menu {
+          Button("自动识别") { model.manualCode = nil }
+          Divider()
+          ForEach(model.state.decks.decks.keys.sorted(), id: \.self) { key in
+            if let d = model.state.decks.decks[key] {
+              Button(d.name) { model.manualCode = d.code }
+            }
+          }
+        } label: {
+          Text(deck?.name ?? "选择套牌").frame(width: 126, height: 19)
+        }.menuStyle(.borderlessButton).frame(width: 145).padding(.horizontal, 4)
+          .background(TrackerColors.panelAlt).border(TrackerColors.blue.opacity(0.45))
+        Text(model.ladder?.localized ?? "段位识别中…").foregroundStyle(TrackerColors.gold)
+      } else {
+        Text(deck?.name ?? "起手牌").foregroundStyle(TrackerColors.gold).font(FSFont.ui(12))
+      }
+      filters
+      let format = model.ladder?.format ?? deck?.format ?? model.state.match.format
+      Text("\(LadderReading(format:format,rank:nil).localized) · \(model.openingGames) 场对战").font(
+        FSFont.ui(9))
+    }.lineLimit(1).minimumScaleFactor(0.75)
+  }
+
+  private var filters: some View {
+    VStack(spacing: 3) {
+      HStack(spacing: 4) {
+        Menu {
+          ForEach(LocalGame.ranks, id: \.self) { rank in
+            Button(rankName(rank)) { model.openingScope.rank = rank }
+          }
+        } label: {
+          Text(rankName(model.openingScope.rank)).underline()
+        }
+        Text("·")
+        Menu {
+          Button("所有职业") { model.openingScope.opponent = "" }
+          ForEach(opponents, id: \.self) { op in Button(op) { model.openingScope.opponent = op } }
+        } label: {
+          Text("对战 " + (model.openingScope.opponent.isEmpty ? "所有职业" : model.openingScope.opponent))
+            .underline()
+        }
+        Text("·")
+        Menu {
+          ForEach(["All time", "Past 7 days", "Past 30 days"], id: \.self) { t in
+            Button(period(t)) { model.openingScope.time = t }
+          }
+        } label: {
+          Text(period(model.openingScope.time)).underline()
+        }
+      }
+      HStack(spacing: 5) {
+        Menu {
+          Button("所有先后攻") { model.openingScope.first = nil }
+          Button("先攻") { model.openingScope.first = true }
+          Button("后攻") { model.openingScope.first = false }
+        } label: {
+          Text(model.openingScope.first.map { $0 ? "先攻" : "后攻" } ?? "所有先后攻").underline()
+        }
+        Text("·  个人样本 ⓘ").help("留牌率为起手出现时保留的比例。影响为保留胜率减换走胜率，单位是百分点。缺样本时显示横线。")
+      }
+    }.menuStyle(.borderlessButton).menuIndicator(.hidden).controlSize(.mini).fixedSize().font(
+      FSFont.ui(9.5))
+  }
+  private func rankName(_ rank: String) -> String {
+    rank == "All ranks"
+      ? "所有段位" : rank == "Unknown" ? "未知" : LadderReading(format: rank, rank: nil).localized
+  }
+  private func period(_ t: String) -> String {
+    t == "All time" ? "全部时间" : t == "Past 7 days" ? "近7天" : "近30天"
+  }
+
+  private func row(_ id: String) -> some View {
+    let rate = model.rates[id]
+    let card = model.catalog[id]
+    let inHand = !lobby && model.state.match.opening.values.contains(id)
+    return HStack(spacing: 0) {
+      Text(rate.map { String(format: "%.1f%%", $0.kept) } ?? "–")
+        .foregroundStyle(rate.map { mulliganKeptRateColor($0.kept) } ?? TrackerColors.loss).frame(
+          width: 59)
+      FirestoneDeckCardRow(
+        artID: id, cost: card?.cost ?? 0, name: card?.name ?? id, count: 1,
+        isLegendary: card?.rarity?.uppercased() == "LEGENDARY", rarity: card?.rarity, height: 25,
+        compactArena: true
+      )
+      .frame(width: 169.44).scaleEffect(0.72).frame(width: 122, height: 18)
+      Text(rate?.impact.map { String(format: "%.2f", $0) } ?? "–")
+        .foregroundStyle(rate?.impact.map(mulliganImpactColor) ?? TrackerColors.gold).frame(
+          width: 59)
+    }.font(FSFont.ui(10, weight: .semibold)).monospacedDigit()
+      .background(inHand ? TrackerColors.blue.opacity(0.24) : .clear)
+      .help("\(card?.name ?? id) ×\(deck?.cards[id] ?? 1) · \(rate?.games ?? 0) 次起手")
+  }
+  private func totals(_ title: String, games: Int?, rate: String?) -> some View {
+    VStack(spacing: 5) {
+      Text(title).font(FSFont.ui(11, weight: .semibold)).foregroundStyle(TrackerColors.gold)
+      HStack(spacing: 26) {
+        VStack(spacing: 2) {
+          Text("总对战场数")
+          Text(games.map(String.init) ?? "–")
+        }
+        VStack(spacing: 2) {
+          Text("胜率")
+          Text(rate ?? "–")
+        }
+      }
+    }
+  }
+}
+
+struct OpeningExtras: View {
+  @ObservedObject var model: LiveOverlay
+  let timer: Bool
+  @State private var collapsed = false
+  var body: some View {
+    let match = model.state.match
+    let me = match.me ?? 1
+    VStack(spacing: 5) {
+      if timer {
+        TimelineView(.periodic(from: .now, by: 1)) { ctx in
+          let seconds = max(0, Int(ctx.date.timeIntervalSince(match.started)))
+          Text("Mulligan    " + String(format: "%02d:%02d", seconds / 60, seconds % 60))
+            .monospacedDigit()
+        }
+      } else {
+        Button {
+          collapsed.toggle()
+        } label: {
+          Text("Counters").frame(maxWidth: .infinity).overlay(alignment: .trailing) {
+            Image(systemName: collapsed ? "chevron.up" : "chevron.down")
+          }
+        }.buttonStyle(.plain)
+      }
+      if !collapsed {
+        HStack(alignment: .top) {
+          ForEach([me, 3 - me], id: \.self) { seat in
+            VStack(spacing: 5) {
+              if timer {
+                Text(match.displayNames[seat] ?? (seat == me ? "You" : "Opponent"))
+                Text("–").padding(.top, 12)
+              } else {
+                Text(seat == me ? "You" : "Opponent").foregroundStyle(
+                  seat == me ? TrackerColors.win : TrackerColors.loss)
+                ScrollView(showsIndicators: false) {
+                  ForEach(model.counterItems(seat)) { counter in
+                    counterRow(counter, own: seat == me)
+                  }
+                }
+              }
+            }.frame(maxWidth: .infinity)
+          }
+        }
+      }
+    }.font(FSFont.ui(15)).lineLimit(1).padding(6).frame(
+      maxWidth: .infinity, maxHeight: .infinity, alignment: .top
+    )
+    .background(TrackerColors.panel.opacity(0.94), in: RoundedRectangle(cornerRadius: 7))
+  }
+  private func counterRow(_ counter: TrackerCounterSeed, own: Bool) -> some View {
+    HStack {
+      if let id = counter.cardID {
+        AsyncImage(url: URL(string: "https://art.hearthstonejson.com/v1/tiles/\(id).png")) {
+          image in
+          image.resizable().scaledToFill()
+        } placeholder: {
+          Image(systemName: "circle.hexagongrid")
+        }
+        .frame(width: 32, height: 32).clipShape(Circle())
+      } else {
+        Text(counter.label)
+      }
+      Spacer()
+      Text(counter.value).foregroundStyle(.white)
+    }.padding(5).background(
+      (own ? Color.green : Color.red).opacity(0.23), in: RoundedRectangle(cornerRadius: 6)
+    )
+    .help(counter.tooltip ?? counter.label)
+  }
+}

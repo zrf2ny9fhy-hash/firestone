@@ -1,0 +1,57 @@
+#if DEBUG
+  import SwiftUI
+  import AppKit
+
+  @MainActor enum PreviewCheck {
+    static func run(_ path: String) async throws {
+      let lib = ReferenceLibraryBackend()
+      await lib.loadIfNeeded()
+      let root = URL(fileURLWithPath: path)
+      func save<V: View>(_ view: V, _ file: String, _ w: CGFloat, _ h: CGFloat) async throws {
+        let r = CGRect(x: -12000, y: -12000, width: w, height: h)
+        let window = NSPanel(
+          contentRect: r, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
+          defer: false)
+        let host = NSHostingView(rootView: view.environmentObject(lib).preferredColorScheme(.dark))
+        host.sizingOptions = []
+        window.contentView = host
+        window.backgroundColor = .clear
+        window.isOpaque = false
+        window.orderFrontRegardless()
+        defer { window.orderOut(nil) }
+        try await Task.sleep(nanoseconds: 400_000_000)
+        host.layoutSubtreeIfNeeded()
+        let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
+        host.cacheDisplay(in: host.bounds, to: rep)
+        try rep.representation(using: .png, properties: [:])!.write(
+          to: root.appendingPathComponent(file + ".png"))
+      }
+      let model = LiveOverlay()
+      model.configureExample(lib)
+      try await save(OpeningGuide(model: model, lobby: true), "guide", 240, 718)
+      model.state.scene = "GAMEPLAY"
+      model.state.match.phase = .mulligan
+      try await save(OpeningGuide(model: model, lobby: false), "guide2", 240, 530)
+      let store = BGStore.shared
+      let offers = Array((store.external.heroes ?? []).prefix(4).map(\.id))
+      var g = BGGame(id: "preview", start: Date(), mode: "GT_BATTLEGROUNDS", offers: offers)
+      g.tribes = ["Mechs", "Elementals", "Murlocs", "Undead", "Quilboar"]
+      try await save(BGHeroSelectionWindow(store: store, game: g, close: {}), "heroes", 1180, 688)
+      try await save(
+        BGPool(store: store, turn: 4, races: g.tribes, currentTier: 3), "pool", 214, 680)
+      try await save(BGRecap(store: store, close: {}), "recap", 162, 350)
+      try await save(ArenaRecap(book: DraftBook(), catalog: [:], close: {}), "arena", 194, 368)
+      let guide = BGHeroCurveGuide(
+        heroId: "fixture", fromTier: 3, toTier: 4,
+        best: .init(turns: [2, 3, 4], vsAverage: -0.23, playedPercent: 6),
+        mostPlayed: .init(turns: [2, 4, 5], vsAverage: -0.02, playedPercent: 40),
+        reaches: ["4": 3, "5": 37, "6": 50, "7": 9, "8": 1])
+      try await save(
+        BGCurveTooltip(name: "Ambassador Faelin", guide: guide, turn: 5), "curve", 350, 226)
+      var odds = BGForecast(
+        wins: 12300, losses: 0, ties: 37699, dealt: 49200, dealtMin: 4, dealtMax: 4)
+      odds.engine = "Firestone"
+      try await save(BGOddsView(odds: odds), "odds", 312, 44)
+    }
+  }
+#endif

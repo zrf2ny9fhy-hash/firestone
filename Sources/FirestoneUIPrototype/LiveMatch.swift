@@ -340,6 +340,7 @@ struct LiveMatch {
                 if let startDate { duration = max(0,Int(logDate(line).timeIntervalSince(startDate))) }
                 phase = .ended
             } else if tag == "STEP" && value == "BEGIN_MULLIGAN" {
+                started = logDate(line)
                 phase = .mulligan
                 if me == nil && masked.isEmpty && localCandidates.count == 1 { me = localCandidates.first }
                 markEntitiesInMyDeck()

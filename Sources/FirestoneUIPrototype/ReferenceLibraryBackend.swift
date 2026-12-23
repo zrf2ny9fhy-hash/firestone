@@ -20,6 +20,7 @@ struct RefLibrary: Codable {
     let heroes: [RefHero]
     let trinkets: [RefTrinket]
     let minions: [RefMinion]
+    var tavernSpells: [TavernSpell]? = nil
 }
 struct RefCard: Codable, Identifiable, Hashable {
     let id: String

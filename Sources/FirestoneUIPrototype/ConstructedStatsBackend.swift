@@ -84,7 +84,10 @@ final class ConstructedStatsBackend: ObservableObject {
 
     private var selectedGames:[LocalGame] {
         let id = statDeckID
-        return games.filter { $0.won != nil && $0.matches(format:format,time:time,rank:rank,deckID:id) }
+        let mode = format == "所有模式" ? "All formats" : (formatValue[format] ?? format)
+        let period = statDays.map { "Past \($0) days" } ?? time
+        let bracket = rankValue[rank] ?? rank
+        return games.filter { $0.won != nil && $0.matches(format:mode,time:period,rank:bracket,deckID:id) }
     }
 
     private func slices(_ key: (LocalGame) -> String) -> [ClassBreakdownSlice] {

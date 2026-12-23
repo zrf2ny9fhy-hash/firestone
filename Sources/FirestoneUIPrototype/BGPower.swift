@@ -8,6 +8,14 @@ private struct BGObject {
   var owner: Int { self["CONTROLLER"] }
   var seat: Int { self["PLAYER_ID"] }
   var base: String { card.components(separatedBy: "_SKIN").first ?? card }
+  var scripts: [Int:Int] {
+    var values = [Int:Int]()
+    for i in 1...6 { values[i] = tags["TAG_SCRIPT_DATA_NUM_\(i)"] }
+    return values
+  }
+  func effect(_ id: Int) -> BGEffect {
+    BGEffect(id:id,card:card,values:scripts,used:self["BACON_HERO_POWER_ACTIVATED"] > 0 || self["EXHAUSTED"] > 0)
+  }
   func unit(_ id: Int) -> BGUnit {
     var m = BGUnit(
       id: id, card: card, attack: self["ATK"], health: hp, tier: max(1, self["TECH_LEVEL"]))
@@ -16,7 +24,10 @@ private struct BGObject {
     m.reborn = self["REBORN"] > 0
     m.poison = self["POISONOUS"] > 0
     m.venom = self["VENOMOUS"] > 0
-    m.windfury = self["WINDFURY"] > 0
+    m.windfury = self["WINDFURY"] > 0 || self["MEGA_WINDFURY"] > 0
+    m.stealth = self["STEALTH"] > 0
+    m.maxHealth = self["HEALTH"]
+    m.scripts = scripts
     m.golden = self["PREMIUM"] > 0 || self["BACON_GOLDEN"] > 0 || card.hasPrefix("TB_BaconUps_")
     return m
   }
@@ -35,6 +46,9 @@ struct BGPower {
   private var key = ""
   private var data = BGFrame(game: BGGame(id: "", start: .distantPast, mode: ""))
   private var active = false
+  private var blockDepth = 0
+  private var setupDepth: Int?
+  private var ownCasts = Set<Int>()
   var finished: Bool { data.game.ended }
   var frame: BGFrame? {
     guard active else { return nil }
@@ -50,7 +64,7 @@ struct BGPower {
       let level = seat == data.game.me ? objects[playerID]?["PLAYER_TECH_LEVEL"] ?? 0 : 0
       return BGPlayer(
         id: seat, hero: e.base, health: max(0, e.hp), rank: e["PLAYER_LEADERBOARD_PLACE"],
-        tier: max(1, level, e["PLAYER_TECH_LEVEL"]), triples: e["NUM_TRIPLES"],
+        tier: max(1, level, e["PLAYER_TECH_LEVEL"]), triples: max(e["NUM_TRIPLES"],e["PLAYER_TRIPLES"]),
         power: objects[e["HERO_POWER_ENTITY"]]?.card)
     }.sorted { ($0.rank, $0.id) < ($1.rank, $1.id) }
   }
@@ -62,11 +76,79 @@ struct BGPower {
       .map { $0.value.unit($0.key) }
   }
   private mutating func capture() {
-    guard data.turn > 0, data.combat, data.game.rounds.last?.id != data.turn else { return }
-    data.game.rounds.append(
-      BGRound(
-        id: data.turn, rival: data.opponent, mine: board(data.game.me),
-        theirs: board(dummy), players: players(), cap: data.cap))
+    guard data.turn > 0, data.combat, data.game.rounds.last?.id != data.turn,
+          data.game.me > 0, dummy > 0 else { return }
+    let activeCards = objects.filter { !$0.value.card.isEmpty && ["PLAY","HAND","SECRET"].contains($0.value.zone) }
+      .sorted { $0.key < $1.key }
+    var attached = [Int:[BGEffect]]()
+    for (id,e) in activeCards where e.kind == "ENCHANTMENT" && e.zone == "PLAY" && e["ATTACHED"] > 0 {
+      attached[e["ATTACHED"],default:[]].append(e.effect(id))
+    }
+    func enriched(_ unit:BGUnit) -> BGUnit {
+      var copy = unit
+      copy.enchantments = attached[unit.id]
+      return copy
+    }
+    func effects(owner:Int,seat:Int) -> BGSideEffects {
+      var side = BGSideEffects()
+      let hero = activeCards.last { _,e in e.kind == "HERO" && e.zone == "PLAY" && e.owner == owner && e.seat == seat }
+      let heroID = hero?.key ?? heroes[seat] ?? 0
+      let player = objects.first { $0.value.kind == "PLAYER" && $0.value.seat == owner }
+      let sources = [heroID,player?.key ?? 0].filter { $0 > 0 }
+      side.enchantments = sources.flatMap { attached[$0] ?? [] }
+      let globals = ["BACON_BLOODGEMBUFFATKVALUE":"BloodGemAttackBonus",
+                     "BACON_BLOODGEMBUFFHEALTHVALUE":"BloodGemHealthBonus",
+                     "NUM_SPELLS_PLAYED_THIS_GAME":"SpellsCastThisGame",
+                     "NUM_CARDS_PLAYED_THIS_TURN":"CardsPlayedThisTurn"]
+      for source in sources {
+        for (tag,name) in globals {
+          if let value = objects[source]?.tags[tag] { side.counters[name] = value }
+        }
+      }
+      if owner == data.game.me { side.counters["TavernSpellsCastThisGame"] = ownCasts.count }
+      for (id,e) in activeCards where e.owner == owner {
+        if e.zone == "HAND" {
+          // Only our own hand. Opposing shop and hidden entities are not hand data.
+          if owner == data.game.me && ["MINION","BATTLEGROUND_SPELL","SPELL"].contains(e.kind) {
+            side.hand.append(enriched(e.unit(id)))
+          }
+          continue
+        }
+        switch e.kind {
+        case "HERO_POWER" where e.zone == "PLAY":
+          var power = e.effect(id)
+          if hero?.value["BACON_HERO_POWER_ACTIVATED"] == 1 { power.used = true }
+          side.powers.append(power)
+        case "BATTLEGROUND_TRINKET": side.trinkets.append(e.effect(id))
+        case "BATTLEGROUND_QUEST_REWARD": side.rewards.append(e.effect(id))
+        default:
+          if e.zone == "SECRET" && e["QUEST"] == 0 { side.secrets.append(e.effect(id)) }
+        }
+      }
+      side.hand.sort { (objects[$0.id]?["ZONE_POSITION"] ?? 0) < (objects[$1.id]?["ZONE_POSITION"] ?? 0) }
+      return side
+    }
+    let friendly = effects(owner:data.game.me,seat:data.game.me)
+    let enemy = effects(owner:dummy,seat:data.opponent)
+    var seats = players()
+    for i in seats.indices {
+      let seat = seats[i].id
+      if seat == data.game.me || seat == data.opponent {
+        let own = seat == data.game.me
+        if let power = (own ? friendly : enemy).powers.first { seats[i].power = power.card }
+        if let hero = activeCards.last(where:{ _,e in e.kind == "HERO" && e.seat == seat && e.zone == "PLAY" && e.owner == (own ? data.game.me : dummy) })?.value {
+          seats[i].tier = max(seats[i].tier,hero["PLAYER_TECH_LEVEL"])
+          seats[i].health = max(0,hero.hp)
+        }
+      }
+    }
+    let anomalies = activeCards.compactMap { _,e in e.kind == "BATTLEGROUND_ANOMALY" ? e.card : nil }
+    data.game.rounds.append(BGRound(id:data.turn,rival:data.opponent,
+      mine:board(data.game.me).map(enriched),theirs:board(dummy).map(enriched),
+      players:seats,cap:data.cap,friendlyEffects:friendly,enemyEffects:enemy,anomalies:anomalies))
+    let index = data.game.rounds.count - 1
+    data.game.rounds[index].hud = BGRoundHUD(actions:data.actions,peakApm:data.peakApm,
+                                               avgApm:data.avgApm,counters:data.counters)
   }
   private mutating func closeCombat() {
     if data.combat, let i = data.game.rounds.indices.last, data.game.rounds[i].id == data.turn,
@@ -74,9 +156,20 @@ struct BGPower {
     {
       data.game.rounds[i].damage = 0
     }
+    setupDepth = nil
     data.combat = false
   }
   mutating func consume(_ line: String, session: URL) {
+    if line.contains("PowerTaskList.DebugPrintPower()"), active, !data.game.ended,
+       line.contains("tag=BACON_IN_COMBAT_PHASE ") {
+      // Consume this one playback tag ONLY. Never replay attacks or deltas.
+      if line.contains("value=1") {
+        data.animationTurn = data.game.rounds.last?.id == data.turn || !data.combat
+          ? data.game.rounds.last?.id ?? data.turn : data.turn
+        data.combatBegan = bgLineDate(line)
+      } else if line.contains("value=0") { data.animationTurn = nil }
+      return
+    }
     guard let marker = line.range(of: "GameState.DebugPrint") else { return }
     let rest = line[marker.upperBound...]
     if rest.hasPrefix("Game() - GameType=") {
@@ -104,6 +197,22 @@ struct BGPower {
     func field(_ label: String) -> String {
       guard let r = s.range(of: label) else { return "" }
       return String(s[r.upperBound...].prefix { !$0.isWhitespace && $0 != "]" })
+    }
+    // Snapshot at the end of the opponent-board setup block. Waiting for
+    // PROPOSED_ATTACKER would apply start-of-combat effects a second time.
+    if s.hasPrefix("BLOCK_START") {
+      if s.contains("BlockType=ATTACK") { capture() }
+      if s.contains("BlockType=PLAY"),let source = Int(field(" id=")) ?? Int(field("Entity=")),
+         let e = objects[source],e.owner == data.game.me,e.kind == "BATTLEGROUND_SPELL" { ownCasts.insert(source) }
+      blockDepth += 1
+      focus = 0
+      return
+    }
+    if s == "BLOCK_END" {
+      if setupDepth == blockDepth { capture(); setupDepth = nil }
+      blockDepth = max(0,blockDepth-1)
+      focus = 0
+      return
     }
     if s.hasPrefix("GameEntity EntityID=") {
       gameID = Int(field("EntityID=")) ?? 0
@@ -149,6 +258,11 @@ struct BGPower {
     objects[id] = obj
     if id == playerID && tag == "PLAYER_ID" { data.game.me = n }
     guard active else { return }
+    if data.combat && obj.kind == "HERO" && obj.owner == dummy && obj.zone == "PLAY"
+      && tag == "BACON_COMBAT_PHASE_HERO" && n == 1 && blockDepth > 0 {
+      setupDepth = blockDepth
+      if obj.seat > 0 { data.opponent = obj.seat }
+    }
     if id == playerID && tag == "NUM_CARDS_PLAYED_THIS_TURN" && n != data.actions {
       let now = bgLineDate(line)
       if turnStartedAt == nil || now < turnStartedAt! { turnStartedAt = now }
@@ -179,10 +293,14 @@ struct BGPower {
       case "BACON_COMBAT_DAMAGE_CAP": data.cap = n
       case "BACON_COMBAT_DAMAGE_CAP_ENABLED": if n == 0 { data.cap = 0 }
       case "BACON_IN_COMBAT_PHASE":
-        if n > 0 { data.combat = true } else { closeCombat() }
+        if n > 0 {
+          data.combat = true
+          data.animationTurn = nil
+          data.combatBegan = bgLineDate(line)
+        } else { closeCombat() }
       case "STEP":
         if raw == "MAIN_ACTION" { capture() }
-        if raw == "MAIN_END" { closeCombat() }
+        if raw == "MAIN_END" { capture(); closeCombat() }
       case "PROPOSED_ATTACKER": attacker = n
       case "PROPOSED_DEFENDER":
         if n > 0, attacker > 0, data.combat, let a = objects[attacker], let b = objects[n] {
@@ -261,6 +379,7 @@ struct BGPower {
       m.sessionDate = started
       data.game.duration = max(0, Int(m.logDate(line).timeIntervalSince(started)))
     }
+    data.animationTurn = nil
     data.game.ended = true
   }
 }

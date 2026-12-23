@@ -126,12 +126,41 @@ enum LiveChecks {
         precondition(library.filteredDecks.first?.rank == "Diamond 4")
         stats.rank = "Diamond"
         precondition(stats.totalGames == 1 && stats.grandTotal.wins == 1 && stats.winrateCoin == 100)
+        stats.format = "标准模式"
+        stats.time = "过去7天"
+        stats.rank = "钻石"
+        precondition(stats.totalGames == 1 && stats.grandTotal.wins == 1)
+        stats.format = "狂野模式"
+        precondition(stats.totalGames == 0 && stats.grandTotal.games == 0)
+        stats.format = "所有模式"
         stats.goingFirstOnly = true
         precondition(stats.grandTotal.games == 0)
         stats.coinOnly = true
         precondition(stats.grandTotal.games == 1)
         precondition(ranking.displayedPoints.first?.value == 9+1.0/4.75)
         precondition(replay.records.count == 1 && replay.selectedReplay.timeline.count == 3)
+        model.state.scene = "TOURNAMENT"
+        model.state.decks = log
+        model.state.decks.selected = deck
+        model.manualCode = nil
+        precondition(model.rates["A"]?.kept == 100 && model.rates["A"]?.impact == nil)
+        m.type = "GT_RANKED"
+        m.format = "Standard"
+        m.outcome = false
+        m.decisions = ["A":false]
+        let next = LocalGame(.init(key:game.id+"-swapped",match:m,deck:deck),deck:d)
+        let savedSecond = db.persist(next)
+        precondition(savedSecond)
+        LocalHistory.shared.reload()
+        model.manualCode = nil
+        precondition(model.rates["A"]?.kept == 50 && model.rates["A"]?.impact == 100)
+        model.state.scene = "GAMEPLAY"
+        model.state.match = m
+        model.state.match.type = "GT_RANKED"
+        model.state.match.phase = .mulligan
+        model.openingScope.rank = "Diamond"
+        precondition(model.openingGames == 2 && model.rates["A"]?.kept == 50 && model.rates["A"]?.impact == 100)
+        print("PASS: SQLite to lobby, filtered mulligan and localized matchups")
         print("PASS: Standard + Wild 0-3 stars, lobby, midnight, duplicate, format conflict, post-game, SQLite, deck filters, coin, chart and replay")
     }
 

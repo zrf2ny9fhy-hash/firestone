@@ -33,19 +33,22 @@ enum OpponentHandLayout {
 
 struct OpponentHandBadges: View {
     let hand: [OpponentHandEntry]
+    var movable = false
 
     var body: some View {
         GeometryReader { geo in
             let diameter = min(23,max(10,geo.size.height * 0.0265),geo.size.height * 0.31 / CGFloat(max(1,hand.count)))
             ForEach(Array(hand.enumerated()),id:\.element.entityID) { i,entry in
-                Text(entry.fromMulligan == true ? "M" : "\(entry.round)").font(FSFont.ui(diameter*0.52,weight:.semibold))
+                let center = OpponentHandLayout.corner(index:i,count:hand.count,size:geo.size)
+                let marker = Text(entry.fromMulligan == true ? "M" : "\(entry.round)").font(FSFont.ui(diameter*0.52,weight:.semibold))
                     .monospacedDigit().lineLimit(1).minimumScaleFactor(0.65)
                     .foregroundStyle(TrackerColors.blue)
                     .frame(width:diameter,height:diameter).background(TrackerColors.panel,in:Circle())
                     .overlay(Circle().stroke(TrackerColors.blue,lineWidth:1.5))
-                    .position(OpponentHandLayout.corner(index:i,count:hand.count,size:geo.size))
+                if movable { marker.hudMarker("opponent.hand.\(i)",x:center.x,y:center.y,in:geo.size) }
+                else { marker.position(center) }
             }
-        }.allowsHitTesting(false)
+        }.allowsHitTesting(movable)
     }
 }
 

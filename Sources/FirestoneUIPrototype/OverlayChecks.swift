@@ -1,0 +1,166 @@
+import Darwin
+import SwiftUI
+
+enum OverlayChecks {
+  // A child owns both ends, never connects to a remote host, and receives
+  // no target identifier from the command line.
+  static func peer() -> Int32 {
+    func pair() -> (Int32, Int32)? {
+      let listener = socket(AF_INET, SOCK_STREAM, 0)
+      defer { close(listener) }
+      var addr = sockaddr_in()
+      addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+      addr.sin_family = sa_family_t(AF_INET)
+      addr.sin_addr.s_addr = inet_addr("127.0.0.1")
+      var length = socklen_t(addr.sin_len)
+      return withUnsafeMutablePointer(to: &addr) { ptr in
+        ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { local in
+          guard bind(listener, local, length) == 0, listen(listener, 1) == 0,
+            getsockname(listener, local, &length) == 0
+          else { return nil }
+          let client = socket(AF_INET, SOCK_STREAM, 0)
+          guard connect(client, local, length) == 0 else { return nil }
+          let accepted = accept(listener, nil, nil)
+          return accepted < 0 ? nil : (client, accepted)
+        }
+      }
+    }
+    guard let (client, server) = pair() else { return 2 }
+    var t = timeval(tv_sec: 5, tv_usec: 0)
+    _ = setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &t, socklen_t(MemoryLayout.size(ofValue: t)))
+    FileHandle.standardOutput.write(Data([1]))
+    var value: UInt8 = 0
+    let result = recv(client, &value, 1, 0)
+    let failure = errno
+    guard
+      result == 0
+        || (result == -1 && [EBADF, ECONNRESET, ENOTCONN, ECONNABORTED].contains(failure))
+    else { return 3 }
+    close(client)
+    close(server)
+    guard let (a, b) = pair() else { return 4 }
+    value = 42
+    guard send(a, &value, 1, 0) == 1, recv(b, &value, 1, 0) == 1, value == 42 else { return 5 }
+    FileHandle.standardOutput.write(Data([2]))
+    _ = FileHandle.standardInput.readData(ofLength: 1)
+    close(a)
+    close(b)
+    return 0
+  }
+
+  static func loopback() throws {
+    let peer = Process()
+    let output = Pipe()
+    let input = Pipe()
+    peer.executableURL = Bundle.main.executableURL
+    peer.arguments = ["--loopback-peer"]
+    peer.standardOutput = output
+    peer.standardInput = input
+    try peer.run()
+    defer { try? input.fileHandleForWriting.close() }
+    guard output.fileHandleForReading.readData(ofLength: 1) == Data([1]) else {
+      throw CocoaError(.fileReadUnknown)
+    }
+    let pid = peer.processIdentifier
+    guard peer.isRunning, BGSocketReset.connected(pid) else { throw CocoaError(.fileReadUnknown) }
+    try BGSocketReset.disconnect(pid)
+    guard output.fileHandleForReading.readData(ofLength: 1) == Data([2]),
+      BGSocketReset.connected(pid)
+    else {
+      throw CocoaError(.fileReadCorruptFile)
+    }
+    input.fileHandleForWriting.write(Data([1]))
+    peer.waitUntilExit()
+    precondition(peer.terminationStatus == 0)
+    print(
+      "PASS isolated loopback: old connection closed, same process connected again and transferred data"
+    )
+  }
+
+  @MainActor static func run() async throws {
+    let suite = "hud-test-" + UUID().uuidString
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let layout = OverlayPosition(defaults: defaults)
+    let s = CGSize(width: 1280, height: 720)
+    layout.save("a", delta: CGPoint(x: 32, y: -18), in: s)
+    precondition(BGHover.rank(x: -0.605, y: 0.631) == 6)
+    precondition(BGHover.rank(x: -0.605, y: 0.86) == nil)
+    precondition(BGHover.curve(x: -0.16, y: 0.19))
+    precondition(!BGHover.curve(x: 0, y: 0.19))
+    precondition(layout.delta("b", in: s) == .zero)
+    precondition(
+      OverlayPosition(defaults: defaults).delta("a", in: CGSize(width: 2560, height: 1440))
+        == CGPoint(x: 64, y: -36))
+    layout.reset("a")
+    precondition(layout.delta("a", in: s) == .zero)
+    for size in [
+      s, CGSize(width: 1440, height: 900), CGSize(width: 1920, height: 1080),
+      CGSize(width: 960, height: 640),
+    ] {
+      let area = CGRect(origin: CGPoint(x: -500, y: 120), size: size)
+      for n in [0, 15, 20, 30, 40] {
+        for lobby in [false, true] {
+          let f = OpeningLayout.frame(in: area, lobby: lobby, count: n, title: 28)
+          precondition(area.contains(f) && (lobby ? f.midX > area.midX : f.midX < area.midX))
+        }
+      }
+    }
+    print("PASS 40 guide geometry cases, normalized positions, phase isolation and reset")
+    let dir = URL(fileURLWithPath: "/tmp/Hearthstone_2026_12_21_10_00_00")
+    var power = BGPower()
+    func event(_ s: String, playback: Bool = false) {
+      power.consume(
+        "D 10:02:03.0000000 " + (playback ? "PowerTaskList" : "GameState") + ".DebugPrintPower() - "
+          + s, session: dir)
+    }
+    event("CREATE_GAME")
+    event("GameEntity EntityID=1")
+    event("Player EntityID=2")
+    event("tag=PLAYER_ID value=2")
+    power.consume(
+      "D 10:02:03.0000000 GameState.DebugPrintGame() - GameType=GT_BATTLEGROUNDS", session: dir)
+    event("TAG_CHANGE Entity=GameEntity tag=TURN value=4")
+    event("TAG_CHANGE Entity=GameEntity tag=BACON_IN_COMBAT_PHASE value=1")
+    event("TAG_CHANGE Entity=GameEntity tag=BACON_IN_COMBAT_PHASE value=1", playback: true)
+    event("TAG_CHANGE Entity=GameEntity tag=STEP value=MAIN_END")
+    event("TAG_CHANGE Entity=GameEntity tag=TURN value=5")
+    event("TAG_CHANGE Entity=GameEntity tag=BACON_IN_COMBAT_PHASE value=0")
+    guard var frame = power.frame, let now = frame.combatBegan else {
+      throw CocoaError(.fileReadCorruptFile)
+    }
+    let key = frame.game.id
+    precondition(frame.turn == 3 && !frame.combat && frame.visibleTurn == 2)
+    precondition(
+      BGReconnect.eligible(frame, gameID: key, round: 2, now: now.addingTimeInterval(20)))
+    precondition(
+      !BGReconnect.eligible(frame, gameID: key, round: 2, now: now.addingTimeInterval(200)))
+    frame.game.mode = "GT_RANKED"
+    precondition(!BGReconnect.eligible(frame, gameID: key, round: 2, now: now))
+    frame.game.mode = "GT_BATTLEGROUNDS"
+    frame.game.ended = true
+    precondition(!BGReconnect.eligible(frame, gameID: key, round: 2, now: now))
+    event("TAG_CHANGE Entity=GameEntity tag=BACON_IN_COMBAT_PHASE value=0", playback: true)
+    precondition(!BGReconnect.eligible(power.frame, gameID: key, round: 2, now: now))
+    print("PASS playback lag, recruit, stale session, game end and non-BG guards")
+    try loopback()
+    var a = BGUnit(id: 11, card: "BG36_098", attack: 8, health: 8)
+    a.enchantments = [BGEffect(id: 303, card: "BG31_816e", values: [1: 2])]
+    let b = BGUnit(id: 12, card: "BG33_886", attack: 1, health: 1)
+    var r = BGRound(id: 1, rival: 2, mine: [a], theirs: [b], players: [], cap: 0)
+    r.enemyEffects = BGSideEffects(powers: [
+      BGEffect(id: 48, card: "BG33_HERO_001p_ALT", values: [1: 10], used: true)
+    ])
+    let source = BGEngine.side(r, seat: 1, friendly: true)
+    let target = BGEngine.side(r, seat: 2, friendly: false)
+    let pieces = source["board"] as! [[String: Any]]
+    let effects = pieces[0]["enchantments"] as! [[String: Any]]
+    let hero = target["player"] as! [String: Any]
+    let powers = hero["heroPowers"] as! [[String: Any]]
+    precondition(
+      effects.first?["tagScriptDataNum1"] as? Int == 2 && powers.first?["used"] as? Bool == true)
+    let odds = await BGEngine.shared.run(r, me: 1, trials: 75_000)
+    precondition(odds.count > 0 && odds.count <= 49_999)
+    print("PASS effects, powers and simulation cap:", odds.engine, odds.count)
+  }
+}

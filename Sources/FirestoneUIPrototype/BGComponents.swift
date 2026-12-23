@@ -120,42 +120,46 @@ struct BGSeries: View {
 struct BGOddsView: View {
   var odds: BGForecast
   var body: some View {
-    HStack(spacing: 12) {
-      value("Win", odds.percent(odds.wins), FS.win)
+    HStack(spacing: 10) {
+      value("Win", odds.percent(odds.wins), TrackerColors.win)
       value("Tie", odds.percent(odds.ties), FS.textBright)
-      value("Loss", odds.percent(odds.losses), FS.loss)
+      value("Loss", odds.percent(odds.losses), TrackerColors.loss)
       Divider()
       VStack(alignment: .leading, spacing: 2) {
         HStack(spacing: 10) {
           Text("⚔ " + range(odds.dealt, odds.dealtMin, odds.dealtMax, odds.wins))
             .foregroundStyle(FS.win)
-          Text("☠ " + lethal(odds.kills, odds.count)).foregroundStyle(FS.win)
+          Text("☠ " + lethal(odds.kills, odds.count, odds.wins)).foregroundStyle(FS.win)
         }
         HStack(spacing: 10) {
           Text("⚔ " + range(odds.taken, odds.takenMin, odds.takenMax, odds.losses))
             .foregroundStyle(FS.loss)
-          Text("☠ " + lethal(odds.deaths, odds.count)).foregroundStyle(FS.loss)
+          Text("☠ " + lethal(odds.deaths, odds.count, odds.losses)).foregroundStyle(FS.loss)
         }
       }
-    }.font(FSFont.ui(11, weight: .medium)).monospacedDigit().fixedSize().help(
-      odds.engine + " · " + String(odds.count)
-    ).padding(.horizontal, 13).padding(.vertical, 6)
-      .background(
-        LinearGradient(
-          colors: [FS.rail, FS.surface.opacity(0.93)], startPoint: .top, endPoint: .bottom))
+      if odds.count > 0 {
+        VStack(spacing:2) {
+          Text(odds.engine.hasPrefix("Firestone") ? "模拟" : "基础估算").foregroundStyle(BGInk.light)
+          Text(String(odds.count)).foregroundStyle(BGInk.gold)
+        }.font(FSFont.ui(8)).frame(width:30)
+      }
+    }.font(FSFont.ui(10, weight: .medium)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.72).help(
+      odds.engine + " · " + String(odds.count) + " 次有效推演 · 仅含已知效果，隐藏信息与双打队友可能不完整"
+    ).padding(.horizontal,9).frame(width:312,height:44)
+      .background(BGInk.glass.opacity(0.93)).overlay(alignment:.bottom) { Rectangle().fill(BGInk.gold.opacity(0.5)).frame(height:1) }
   }
   func value(_ label: String, _ text: String, _ color: Color) -> some View {
     VStack(spacing: 2) {
-      Text(label).foregroundStyle(FS.text)
-      Text(text).foregroundStyle(color)
+      Text(label).foregroundStyle(BGInk.light)
+      Text(text).foregroundStyle(color).frame(width:40)
     }
   }
   func range(_ total: Int, _ lo: Int, _ hi: Int, _ count: Int) -> String {
     guard count > 0, hi > 0, lo != Int.max else { return "–" }
     return String(format: "%.1f (%d-%d)", Double(total) / Double(count), lo, hi)
   }
-  func lethal(_ n: Int, _ count: Int) -> String {
-    count > 0 && n > 0 ? String(format: "%.1f%%", 100 * Double(n) / Double(count)) : "–"
+  func lethal(_ n: Int, _ count: Int, _ outcomes:Int) -> String {
+    count > 0 && outcomes > 0 ? String(format: "%.1f%%", 100 * Double(n) / Double(count)) : "–"
   }
 }
 struct BGRecap: View {
@@ -163,57 +167,56 @@ struct BGRecap: View {
   @EnvironmentObject var lib: ReferenceLibraryBackend
   var close: () -> Void
   @State private var hover: String?
+  @State private var settings = false
   @AppStorage("bgRecapStart") private var start = 0.0
   var body: some View {
     let games = store.complete.filter { $0.start.timeIntervalSince1970 >= start }
     let deltas = games.compactMap(\.change)
-    VStack(spacing: 6) {
-      HStack {
-        Text("Session Recap").foregroundStyle(FS.tabInactive)
-        Spacer()
-        Button {
-          start = start > 0 ? 0 : Date().timeIntervalSince1970
-        } label: {
-          Image(systemName: "arrow.clockwise")
+    VStack(spacing:0) {
+      HStack(spacing:8) {
+        Text("Session Recap").foregroundStyle(BGInk.light)
+        Spacer(minLength:0)
+        Button { settings.toggle() } label: { Image(systemName:"gearshape.fill") }
+          .popover(isPresented:$settings) { BGSettings(store:store).padding() }
+        Button { start = start > 0 ? 0 : Date().timeIntervalSince1970 } label: {
+          Image(systemName:"arrow.clockwise")
         }.help("Reset session / Show all")
-        Button(action: close) { Image(systemName: "xmark") }
-      }
-      HStack {
+        Button(action:close) { Image(systemName:"xmark") }
+      }.frame(height:22)
+      HStack(spacing:5) {
         Text("\(games.count) games")
         Spacer()
-        Text(games.first?.after.map(String.init) ?? "–").bold()
-        Text(bgDelta(deltas.isEmpty ? nil : deltas.reduce(0, +))).foregroundStyle(
-          (deltas.reduce(0, +) >= 0) ? FS.win : FS.loss)
-      }
-      ForEach(1...8, id: \.self) { place in
+        if let rating = games.first?.after {
+          Image(systemName:"crown.fill").foregroundStyle(BGInk.muted)
+          Text(String(rating)).bold().foregroundStyle(.white)
+        }
+        if !deltas.isEmpty {
+          Text(bgDelta(deltas.reduce(0,+))).foregroundStyle(deltas.reduce(0,+) >= 0 ? TrackerColors.win : TrackerColors.loss)
+        }
+      }.frame(height:31)
+      ForEach(1...8,id:\.self) { place in
         let group = games.filter { $0.placement == place }
-        HStack(spacing: 4) {
-          Text(["1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th"][place - 1]).frame(
-            width: 26, alignment: .leading)
-          Text(String(group.count)).foregroundStyle(FS.accent).frame(width: 22)
+        HStack(spacing:3) {
+          Text(["1st","2nd","3rd","4th","5th","6th","7th","8th"][place-1]).frame(width:26,alignment:.leading)
+          Text(String(group.count)).foregroundStyle(BGInk.gold).frame(width:22)
           ForEach(group.prefix(3)) { g in
-            BGPortrait(hero: g.hero, width: 23).onHover { hover = $0 ? g.id : nil }
-              .help(lib.bgName(g.hero))
+            BGPortrait(hero:g.hero,width:21).onHover { hover = $0 ? g.id : nil }.help(lib.bgName(g.hero))
           }
-          Spacer(minLength: 0)
-        }.frame(height: 27)
+          Spacer(minLength:0)
+        }.frame(height:27)
       }
-      Divider()
+      if !games.isEmpty { Divider().padding(.vertical,4) }
       ForEach(games.prefix(5)) { g in
-        HStack(spacing: 4) {
-          BGPortrait(hero: g.hero, width: 22)
+        HStack(spacing:4) {
+          BGPortrait(hero:g.hero,width:20)
           Text(lib.bgName(g.hero)).lineLimit(1)
-          Spacer(minLength: 0)
-          Text("#" + String(g.placement ?? 0)).foregroundStyle(FS.tabInactive)
-          Text(bgDelta(g.change)).foregroundStyle((g.change ?? 0) < 0 ? FS.loss : FS.win)
-        }.onHover { hover = $0 ? g.id : nil }
+          Spacer(minLength:0)
+          Text("#"+String(g.placement ?? 0)).foregroundStyle(BGInk.light)
+          Text(bgDelta(g.change)).foregroundStyle((g.change ?? 0) < 0 ? TrackerColors.loss : TrackerColors.win)
+        }.frame(height:30).onHover { hover = $0 ? g.id : nil }
       }
-    }.font(FSFont.ui(12)).foregroundStyle(FS.textBright).buttonStyle(.plain).padding(10)
-      .background(
-        LinearGradient(
-          colors: [FS.rail.opacity(0.94), FS.surface.opacity(0.94), FS.background.opacity(0.96)],
-          startPoint: .topLeading, endPoint: .bottomTrailing)
-      )
+    }.font(FSFont.ui(10)).foregroundStyle(BGInk.light).buttonStyle(.plain).padding(.horizontal,7).padding(.vertical,5)
+      .background(BGInk.glass.opacity(0.89))
       .popover(
         isPresented: Binding(get: { hover != nil }, set: { if !$0 { hover = nil } }),
         arrowEdge: .trailing

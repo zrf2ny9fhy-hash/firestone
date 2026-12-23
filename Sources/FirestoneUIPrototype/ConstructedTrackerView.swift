@@ -894,16 +894,22 @@ struct TrackerColumnView: View {
     let onHover: (String, String, Bool) -> Void
     let onTap: (String, String) -> Void
 
+    var opening = false
     var body: some View {
         VStack(spacing: 2) {
             TrackerWindowBar()
             trackerIdentityRow
-            if isPlayer { playerStatRows }
-            if let record, isPlayer { localDatabaseRow(record) }
+            if isPlayer && opening {
+                TrackerRateRow(label:"Deck winrate",rate:record.flatMap { $0.games > 0 ? $0.winRate : nil },
+                               wins:record?.wins,losses:record?.losses)
+            } else if isPlayer {
+                playerStatRows
+                if let record { localDatabaseRow(record) }
+            }
             if !side.globalEffects.isEmpty {
                 TrackerGlobalEffectsBlock(effects: side.globalEffects)
             }
-            ForEach(side.zones) { zone in
+            ForEach(opening && !isPlayer ? [] : side.zones) { zone in
                 TrackerZoneBlock(zone: zone, highlightedNames: highlightedNames, focusRowKey: focusRowKey, onHover: onHover, onTap: onTap)
             }
         }

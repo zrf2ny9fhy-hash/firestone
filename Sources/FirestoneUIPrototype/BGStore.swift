@@ -221,6 +221,16 @@ struct BGImport: Codable {
     var g = input
     if let old = games.first(where: { $0.id == g.id }) {
       if old.ended && !g.ended { return old }
+      g.reconnectRound = old.reconnectRound ?? g.reconnectRound
+      for i in g.rounds.indices {
+        let r = g.rounds[i]
+        guard let previous = old.rounds.first(where: { $0.id == r.id && $0.rival == r.rival }) else { continue }
+        if r.mine == previous.mine && r.theirs == previous.theirs &&
+           r.friendlyEffects == previous.friendlyEffects && r.enemyEffects == previous.enemyEffects {
+          g.rounds[i].forecast = previous.forecast ?? r.forecast
+        }
+        if r.hud == nil { g.rounds[i].hud = previous.hud }
+      }
       g.before = old.before
       g.after = old.after
       g.region = old.region
@@ -228,6 +238,25 @@ struct BGImport: Codable {
       if old.ended && old.placement != nil { g.placement = old.placement }
     }
     return g
+  }
+  func markReconnect(gameID:String, round:Int) {
+    guard var game = live?.game, game.id == gameID else { return }
+    game.reconnectRound = round
+    record(game)
+  }
+
+  func saveForecast(_ result:BGForecast,gameID:String,round:Int) {
+    guard result.count > 0, var game = games.first(where: { $0.id == gameID }),
+          let index = game.rounds.firstIndex(where: { $0.id == round }) else { return }
+    game.rounds[index].forecast = result
+    record(game)
+  }
+
+  func setLiveTribes(_ tribes:[String],gameID:String) {
+    guard var frame = live, frame.game.id == gameID, !frame.game.ended else { return }
+    frame.game.tribes = tribes
+    live = frame
+    record(frame.game)
   }
   func update(_ snapshot: LiveSnapshot) {
     for g in snapshot.bgCompleted { record(merge(g)) }
@@ -245,16 +274,33 @@ struct BGImport: Codable {
     live = frame
     let g = frame.game
     record(g)
-    guard let r = g.rounds.last else { return }
+    guard !g.ended, let r = g.rounds.last else {
+      recentKey = ""
+      simulation?.cancel()
+      odds = BGForecast()
+      return
+    }
     let key = g.id + "-" + String(r.id)
     guard recentKey != key else { return }
     recentKey = key
     combatAt = Date()
     simulation?.cancel()
+    if let saved = r.forecast, saved.count > 0 {
+      odds = saved
+      return
+    }
     odds = BGForecast()
     simulation = Task {
-      let result = await BGEngine.shared.run(r, me: g.me, tribes: g.tribes)
-      if !Task.isCancelled && self.recentKey == key { self.odds = result }
+      let result = await BGEngine.shared.run(r, me:g.me, tribes:g.tribes) { partial in
+        await self.publish(partial,key:key)
+      }
+      if !Task.isCancelled && self.recentKey == key {
+        self.odds = result
+        self.saveForecast(result,gameID:g.id,round:r.id)
+      }
     }
+  }
+  private func publish(_ partial:BGForecast,key:String) {
+    if recentKey == key && !Task.isCancelled { odds = partial }
   }
 }

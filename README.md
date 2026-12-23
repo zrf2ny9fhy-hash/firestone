@@ -1,5 +1,7 @@
 # Firestone for macOS
 
+v0.7.12 adds [movable overlays, a shared mulligan guide, local database updates and Battlegrounds combat simulation and reconnect controls](docs/92-OVERLAYS-0.7.12.md).
+
 v0.3.67 updates [Battlegrounds tribe icons and placement impact rings](docs/86-BATTLEGROUNDS.md#v0367).
 
 v0.3.66 adds [Battlegrounds tracking, local match history, overlay controls and optional simulation engine](docs/86-BATTLEGROUNDS.md). This is a partial implementation.

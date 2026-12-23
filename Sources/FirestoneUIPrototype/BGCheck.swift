@@ -28,6 +28,11 @@ enum BGCheck {
     precondition(
       check.complete.count == 1 && check.complete.first == sample
         && check.complete.first?.change == 12)
+    store.saveForecast(result,gameID:sample.id,round:1)
+    let restored = BGStore(root:root)
+    precondition(restored.merge(sample).rounds.first?.forecast == result)
+    precondition(restored.games.count == 1)
+    print("PASS SQLite forecast persisted and preserved on log replay")
     var first = sample
     first.tribes = ["Demons", "Mechs"]
     let single = BGTribeImpact.best(imported: nil, samples: [first, sample])
@@ -103,7 +108,12 @@ enum BGCheck {
         let o = await BGEngine.shared.run(r, me: g.me, tribes: tribes, trials: 100)
         print(o.engine, o.count, o.wins, o.ties, o.losses)
       }
+      let sides = g.rounds.flatMap { [$0.friendlyEffects,$0.enemyEffects].compactMap { $0 } }
+      let units = g.rounds.flatMap { $0.mine + $0.theirs }
+      print("effects",sides.flatMap(\.powers).count,"powers",units.flatMap { $0.enchantments ?? [] }.count,"buffs",sides.flatMap(\.hand).count,"hand")
       for r in g.rounds {
+        let outcome = await BGEngine.shared.run(r,me:g.me,tribes:g.tribes,trials:100)
+        print("replay",r.id,outcome.engine,outcome.count,r.hud?.actions ?? -1)
         print(
           r.id, r.rival, r.mine.map(\.card), r.theirs.map(\.card), r.damage ?? -999, r.attacks.count
         )

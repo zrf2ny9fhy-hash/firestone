@@ -1,5 +1,21 @@
 import Foundation
 
+// Optional fields keep pre-0.7.12 saved games decodable.
+struct BGEffect: Codable, Equatable {
+  var id: Int
+  var card: String
+  var values: [Int:Int] = [:]
+  var used = false
+}
+struct BGSideEffects: Codable, Equatable {
+  var powers = [BGEffect]()
+  var enchantments = [BGEffect]()
+  var trinkets = [BGEffect]()
+  var secrets = [BGEffect]()
+  var rewards = [BGEffect]()
+  var hand = [BGUnit]()
+  var counters = [String:Int]()
+}
 struct BGUnit: Codable, Equatable, Identifiable {
   var id: Int
   var card: String
@@ -8,6 +24,10 @@ struct BGUnit: Codable, Equatable, Identifiable {
   var tier = 1
   var shield = false, taunt = false, reborn = false, venom = false, poison = false
   var windfury = false, golden = false
+  var maxHealth: Int?
+  var stealth: Bool?
+  var scripts: [Int:Int]?
+  var enchantments: [BGEffect]?
   var strength: Int { attack + health }
   init(id: Int, card: String, attack: Int, health: Int, tier: Int = 1) {
     self.id = id
@@ -38,6 +58,13 @@ struct BGPlayer: Codable, Equatable, Identifiable {
   var quest: String?
   var power: String?
 }
+struct BGRoundHUD: Codable, Equatable {
+  var actions: Int
+  var peakApm: Double
+  var avgApm: Double
+  var counters: [String:Int]
+}
+
 struct BGRound: Codable, Equatable, Identifiable {
   var id: Int
   var rival: Int
@@ -45,6 +72,11 @@ struct BGRound: Codable, Equatable, Identifiable {
   var theirs: [BGUnit]
   var players: [BGPlayer]
   var cap: Int
+  var forecast: BGForecast?
+  var hud: BGRoundHUD?
+  var friendlyEffects: BGSideEffects?
+  var enemyEffects: BGSideEffects?
+  var anomalies: [String]?
   var damage: Int?
   var attacks = [String]()
   var strength: Int { mine.reduce(0) { $0 + $1.strength } }
@@ -64,6 +96,7 @@ struct BGGame: Codable, Equatable, Identifiable {
   var duration = 0
   var ended = false
   var region: String?
+  var reconnectRound: Int?
   var quest: String?, reward: String?, questTurn: Int?
   var change: Int? {
     guard let before, let after else { return nil }
@@ -79,6 +112,12 @@ struct BGFrame: Equatable {
   var game: BGGame
   var turn = 0, opponent = 0, cap = 0
   var combat = false
+  // Client playback often trails the logical game by an entire turn.
+  var animationTurn: Int?
+  var combatBegan: Date?
+  var visibleTurn: Int { animationTurn ?? turn }
+  var showingCombat: Bool { animationTurn != nil || combat }
+  var skipRound: Int? { animationTurn ?? (combat ? turn : nil) }
   var board = [BGUnit](), shop = [BGUnit]()
   var counters = [String: Int]()
   var actions = 0
@@ -87,7 +126,7 @@ struct BGFrame: Equatable {
 }
 
 // Basic combat model. No card-script effects are inferred from card text.
-struct BGForecast: Equatable {
+struct BGForecast: Codable, Equatable {
   var wins = 0, losses = 0, ties = 0, dealt = 0, taken = 0, kills = 0, deaths = 0
   var dealtMin = Int.max, dealtMax = 0, takenMin = Int.max, takenMax = 0
   var engine = "Basic estimate"
