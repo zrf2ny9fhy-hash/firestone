@@ -114,8 +114,12 @@ struct ConstructedDeckbuilderView: View {
     private var classSelection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
-                Button { step = 0 } label: { Image(systemName: "chevron.left").font(.system(size: 18, weight: .semibold)).foregroundStyle(FS.textBright) }.buttonStyle(.plain)
                 Text("选择职业").font(FSFont.ui(24, weight: .medium)).foregroundStyle(FS.accent)
+                Button { step = 0 } label: {
+                    if let im = modeIcon(chosenMode == "Standard" ? "Mode_Standard_Scarab" : "Mode_Wild") {
+                        Image(nsImage: im).resizable().interpolation(.high).scaledToFit().frame(width: 30, height: 30)
+                    }
+                }.buttonStyle(.plain)
             }.padding(.top, 8)
             Spacer(minLength: 0)
             VStack(spacing: 30) {

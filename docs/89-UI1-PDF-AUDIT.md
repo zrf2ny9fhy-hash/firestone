@@ -448,3 +448,6 @@
 
 ## v0.7.63 — 模式选择布局美化
 - 两个 modeChoice 改 HStack(spacing:0) 各 .frame(maxWidth:.infinity)（padding.horizontal80）→ 中心约 25%/75% 与原版一致；icon 210→230，VStack spacing 22→26。
+
+## v0.7.64 — 职业选择页显示已选模式徽章，点击返回
+- classSelection header: 去 chevron，右加 Button{modeIcon(chosenMode=="Standard" ? Scarab : Wild)} 30×30，点击 step=0 回模式层。
