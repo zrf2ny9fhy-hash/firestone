@@ -36,13 +36,16 @@ struct BGPiece: View {
   var size: CGFloat = 44
   var replay = false
   var body: some View {
-    // Square card art can include up to 39 px of white matte per side at 256 px.
-    // Center the safe 68% across the oval, keeping the frame and stats at their original size.
-    let artSide = size / 0.68
-    CardArtView(cardID: unit.card, height: artSide)
-      .frame(width: artSide, height: artSide)
+    // Full-bleed oval art: same zoom-fill approach as BGRoundArt (scale 1.3 + 0.88 mask),
+    // with an Ellipse mask/background so no square matte corners show inside the oval.
+    ZStack {
+      Ellipse().fill(Color(hex: 0x3b092d))
+      CardArtView(cardID: unit.card, height: size * 1.18)
+        .frame(width: size * 1.18, height: size * 1.18)
+        .scaleEffect(1.3)
+        .mask(Ellipse().scaleEffect(0.88))
+    }
       .frame(width: size, height: size * 1.18)
-      .clipShape(Ellipse())
       .overlay(
         Ellipse().stroke(
           unit.golden ? FS.accent : unit.taunt ? FS.textBright : FS.tabInactive,

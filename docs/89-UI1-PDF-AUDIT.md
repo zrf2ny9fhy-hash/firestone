@@ -645,3 +645,6 @@
 - Last warbands 显示英雄头像、名次和右侧阵容。正六边形种族、酒馆星级徽章及各等级升本悬停同步更新。
 - 识别战棋评分、单场加减分和名次。回放列表区分构筑段位与战棋赛前分。
 - 战棋对局内各阶段均可手动重连，恢复同局回合与历史。详见[本版说明与限制](93-BG-REPLAYS-0.9.2.md)。
+
+## v0.9.1 — BGPiece 椭圆卡图撑满（延续 BGRoundArt 做法）
+- BGComponents.BGPiece: old artSide size/0.68 + clip Ellipse → ZStack Ellipse 底 + CardArtView(size*1.18) scaleEffect(1.3).mask(Ellipse().scaleEffect(0.88)) → full bleed oval art。
