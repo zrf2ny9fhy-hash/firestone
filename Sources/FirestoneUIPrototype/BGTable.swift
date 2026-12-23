@@ -410,45 +410,15 @@ struct BGCardCatalogView: View {
           if list.isEmpty {
             Text("No cards match these filters").foregroundStyle(FS.textDim).padding(20)
           }
-          ForEach(byTier, id: \.key) { tier, cards in
-            Text("Tavern Tier \(tier)").font(FSFont.ui(18)).foregroundStyle(FS.accent).padding(.vertical, 8)
-            let byRace = Dictionary(grouping: cards, by: { Self.raceLabel($0) })
-            ForEach(byRace.keys.sorted(), id: \.self) { race in
-              Text(race).font(FSFont.ui(16)).foregroundStyle(FS.accent.opacity(0.9)).padding(.vertical, 5)
-              ForEach(byRace[race] ?? []) { m in
-                let isActive = (pinnedMini ?? hoveredMini)?.id == m.id
-                HStack(spacing: 5) {
-                  BGTierShield(tier: m.tier).frame(width: 70, alignment: .leading)
-                  BGMinionCircle(cardID: m.id, size: 40)
-                  let local = localSamples[m.id] ?? []
-                let localAvg = bgAvg(local)
-                let localImpact = games.count > local.count ? (bgAvg(games.compactMap(\.placement)) ?? 0) - (localAvg ?? 0) : nil
-                let shownGames = (statsByID[m.id]?.games ?? 0) > 0 ? (statsByID[m.id]?.games ?? 0) : local.count
-                let shownImpact = statsByID[m.id]?.impact ?? localImpact
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(m.name).foregroundStyle(FS.accent)
-                    Text("\(BGTable.comma(shownGames)) games").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
-                  }.padding(.leading, 6).frame(width: 375, alignment: .leading)
-                  Spacer(minLength: 0)
-                  if let impact = shownImpact {
-                    Text(bgNum(impact)).foregroundStyle(impact < 0 ? FS.loss : FS.win).frame(width: 120, alignment: .trailing)
-                  } else {
-                    Text("–").foregroundStyle(FS.textDim).frame(width: 120, alignment: .trailing)
-                  }
-                }.padding(.horizontal, 12).frame(height: 52).background(Color.white.opacity(0.045))
-                  .zIndex(isActive ? 100 : 0)
-                  .onHover { inside in
-                    if inside { hoveredMini = m }
-                    else if hoveredMini?.id == m.id { hoveredMini = nil }
-                  }
-                  .onTapGesture {
-                    if pinnedMini?.id == m.id { pinnedMini = nil; hoveredMini = nil } else { pinnedMini = m }
-                  }
-                  .overlay(alignment: .trailing) {
-                    if isActive, m.tier > 0 {
-                      BGMinionDetailPair(card: m).padding(.trailing, 8).allowsHitTesting(false)
-                    }
-                  }
+          if sortColumn == "Impact" {
+            ForEach(list) { m in cardRow(m, statsByID: statsByID, localSamples: localSamples) }
+          } else {
+            ForEach(byTier, id: \.key) { tier, cards in
+              Text("Tavern Tier \(tier)").font(FSFont.ui(18)).foregroundStyle(FS.accent).padding(.vertical, 8)
+              let byRace = Dictionary(grouping: cards, by: { Self.raceLabel($0) })
+              ForEach(byRace.keys.sorted(), id: \.self) { race in
+                Text(race).font(FSFont.ui(16)).foregroundStyle(FS.accent.opacity(0.9)).padding(.vertical, 5)
+                ForEach(byRace[race] ?? []) { m in cardRow(m, statsByID: statsByID, localSamples: localSamples) }
               }
             }
           }
@@ -456,5 +426,41 @@ struct BGCardCatalogView: View {
       }
     }
     .background(Color.black.opacity(0.0001).contentShape(Rectangle()).onTapGesture { pinnedMini = nil; hoveredMini = nil })
+  }
+
+  @ViewBuilder private func cardRow(_ m: RefMinion, statsByID: [String: BGImport.Stat], localSamples: [String: [Int]]) -> some View {
+    let local = localSamples[m.id] ?? []
+    let localAvg = bgAvg(local)
+    let localImpact = games.count > local.count ? (bgAvg(games.compactMap(\.placement)) ?? 0) - (localAvg ?? 0) : nil
+    let shownGames = (statsByID[m.id]?.games ?? 0) > 0 ? (statsByID[m.id]?.games ?? 0) : local.count
+    let shownImpact = statsByID[m.id]?.impact ?? localImpact
+    let isActive = (pinnedMini ?? hoveredMini)?.id == m.id
+    HStack(spacing: 5) {
+      BGTierShield(tier: m.tier).frame(width: 70, alignment: .leading)
+      BGMinionCircle(cardID: m.id, size: 40)
+      VStack(alignment: .leading, spacing: 2) {
+        Text(m.name).foregroundStyle(FS.accent)
+        Text("\(BGTable.comma(shownGames)) games").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
+      }.padding(.leading, 6).frame(width: 375, alignment: .leading)
+      Spacer(minLength: 0)
+      if let impact = shownImpact {
+        Text(bgNum(impact)).foregroundStyle(impact < 0 ? FS.loss : FS.win).frame(width: 120, alignment: .trailing)
+      } else {
+        Text("–").foregroundStyle(FS.textDim).frame(width: 120, alignment: .trailing)
+      }
+    }.padding(.horizontal, 12).frame(height: 52).background(Color.white.opacity(0.045))
+      .zIndex(isActive ? 100 : 0)
+      .onHover { inside in
+        if inside { hoveredMini = m }
+        else if hoveredMini?.id == m.id { hoveredMini = nil }
+      }
+      .onTapGesture {
+        if pinnedMini?.id == m.id { pinnedMini = nil; hoveredMini = nil } else { pinnedMini = m }
+      }
+      .overlay(alignment: .trailing) {
+        if isActive, m.tier > 0 {
+          BGMinionDetailPair(card: m).padding(.trailing, 8).allowsHitTesting(false)
+        }
+      }
   }
 }

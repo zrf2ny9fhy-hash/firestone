@@ -81,7 +81,7 @@ struct BGWorkspace: View {
   }
   private var cardTribeOptions: [MetaMultiFilterOption] {
     ["Aberrations", "Beasts", "Demons", "Dragons", "Elementals", "Mechs", "Murlocs", "Naga", "No tribe", "Pirates", "Quilboar", "Undead"].map { t in
-      MetaMultiFilterOption(id: t, label: t, icon: nil)
+      MetaMultiFilterOption(id: t, label: t, icon: t == "No tribe" ? nil : BGHeroArtStore.tribeImage(t))
     }
   }
   private var cardTierOptions: [MetaMultiFilterOption] {

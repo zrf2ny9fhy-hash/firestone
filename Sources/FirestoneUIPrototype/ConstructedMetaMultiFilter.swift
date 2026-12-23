@@ -64,13 +64,15 @@ struct MetaMultiFilterMenu: View {
                                             }
                                         }
                                         if let icon = opt.icon {
-                                            Image(nsImage: icon).resizable().interpolation(.high).scaledToFit().frame(width: 22, height: 22)
+                                            Image(nsImage: icon).resizable().interpolation(.high).scaledToFill()
+                                                .frame(width: 24, height: 24).clipShape(Circle())
                                         }
                                         Text(opt.label).font(FSFont.ui(13)).foregroundStyle(textColor).lineLimit(1).minimumScaleFactor(0.7)
                                         Spacer(minLength: 0)
                                     }
-                                    .padding(.horizontal, 8).frame(height: 30)
+                                    .padding(.horizontal, 8).frame(height: 31)
                                     .background(draft.contains(opt.id) ? Color(hex: 0x5f0b47).opacity(0.55) : Color.clear)
+                                    .overlay(alignment: .bottom) { Rectangle().fill(FS.line.opacity(0.35)).frame(height: 1) }
                                     .contentShape(Rectangle())
                                 }.buttonStyle(.plain)
                             }

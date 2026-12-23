@@ -338,3 +338,8 @@
 - 新 BGMinionCircle：BGRoundArt + ConstructedCardArtCache 缓存加载，替代 AsyncImage（解决部分占位卡图）。
 - BGCardCatalogView hoveredMini/pinnedMini；行 onHover/onTapGesture，active 行 overlay BGMinionDetailPair（普通+金色 BGMinionCardFace 各 220×344，verticall center on row）；点空白清 pinned/hover。
 - BGMinionCardFace：art 220 + 名称 + refPlainText + ⚔/♥ + tier 星盾；金色用金边+金色渐变。
+
+## v0.7.35 — Impact 全局排序 + tribes 圆形图标
+- sortColumn == "Impact" → 扁平全 list 排序（不再 tier/race 分组）；Tavern 排序仍分组。
+- cardTribeOptions icon = BGHeroArtStore.tribeImage(t)（No tribe nil）。
+- MetaMultiFilterMenu option 图：24px scaledToFill + clipShape(Circle())，行高31 + 底分隔线。
