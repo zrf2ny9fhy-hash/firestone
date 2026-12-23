@@ -211,3 +211,67 @@ struct BGSettings: View {
     }
   }
 }
+
+/// ui3 Battlegrounds Cards tab: searchable catalog of the whole minion pool
+/// (1913 reference minions), not just cards that appeared in local games.
+struct BGCardCatalogView: View {
+  @EnvironmentObject var lib: ReferenceLibraryBackend
+  let query: String
+  let tribe: String
+  let tierFilter: String
+  let patch: String
+  let external: BGImport
+
+  private var minions: [RefMinion] {
+    let wantedTier = Int(tierFilter.replacingOccurrences(of: "Tavern Tier ", with: "")) ?? 0
+    let statsByID = Dictionary(uniqueKeysWithValues: (external.cards ?? []).map { ($0.id, $0) })
+    return lib.minions.filter { m in
+      if patch == "补丁 37.2.2" && !m.isBaconPool { return false }
+      if tierFilter != "All tiers" && wantedTier > 0 && m.tier != wantedTier { return false }
+      if tribe != "All tribes" {
+        let names = (m.races ?? []).map { BGStore.tribe($0) }
+        if !names.contains(tribe) { return false }
+      }
+      if !query.isEmpty && !m.name.localizedCaseInsensitiveContains(query) { return false }
+      _ = statsByID
+      return true
+    }.sorted { ($0.tier, $0.name) < ($1.tier, $1.name) }
+  }
+
+  var body: some View {
+    let list = minions
+    let statsByID = Dictionary(uniqueKeysWithValues: (external.cards ?? []).map { ($0.id, $0) })
+    let byTier = Dictionary(grouping: list, by: { $0.tier }).sorted { $0.key < $1.key }
+    VStack(spacing: 0) {
+      HStack {
+        Text("Card").frame(maxWidth: .infinity, alignment: .leading)
+        Text("Impact").frame(width: 120, alignment: .trailing)
+      }.padding(12)
+      FSPageScroll {
+        LazyVStack(alignment: .leading, spacing: 2) {
+          if list.isEmpty {
+            Text("No cards match these filters").foregroundStyle(FS.textDim).padding(20)
+          }
+          ForEach(byTier, id: \.key) { tier, cards in
+            Text("Tavern Tier \(tier)").font(FSFont.ui(18)).foregroundStyle(FS.accent).padding(.vertical, 8)
+            ForEach(cards) { m in
+              HStack(spacing: 8) {
+                BGRoundArt(size: 40) { CardArtView(cardID: m.id, height: 40) }
+                VStack(alignment: .leading, spacing: 2) {
+                  Text(m.name).foregroundStyle(FS.accent)
+                  Text("\(BGTable.comma(statsByID[m.id]?.games ?? 0)) games").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
+                }
+                Spacer(minLength: 0)
+                if let s = statsByID[m.id], let impact = s.impact {
+                  Text(bgNum(impact)).foregroundStyle(impact < 0 ? FS.loss : FS.win).frame(width: 120, alignment: .trailing)
+                } else {
+                  Text("–").foregroundStyle(FS.textDim).frame(width: 120, alignment: .trailing)
+                }
+              }.padding(.horizontal, 12).frame(height: 52).background(Color.white.opacity(0.045))
+            }
+          }
+        }
+      }
+    }
+  }
+}

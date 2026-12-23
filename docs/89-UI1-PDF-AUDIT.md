@@ -287,3 +287,8 @@
 ## v0.7.23 — 等级 Rating 页 ui3
 - BGWorkspace.rating: HStack 左 Rating / Matches 小标 + BGSeries 面积图；右 300 宽 Last N replays 面板：评分粉标、BGPortrait、回合数、Watch（打开 replay sheet）/ Copy link（写剪贴板 firestone://bg/<id>）。
 - v0.7.20 已有 mode/patch/Show each match 三筛选。
+
+## v0.7.24 — 酒馆战棋 卡牌页 全量卡池目录（版本/种族/星级检索）
+- 新增 BGCardCatalogView (BGTable.swift)：数据源 lib.minions（reference_library.json 1913 张，tier/races/isBaconPool/name）；query 搜索名，tribe 用 races→BGStore.tribe 映射过滤，cardTier 数字过滤，patch「全部版本」=全部 1913 /「补丁 37.2.2」=isBaconPool 453。
+- statistics 的 meta-cards 改为 BGCardCatalogView(...)；卡片 Impact/Games 从 external.cards 按 id 叠加（缺失显示 – / 0 games）。
+- cards controls 的 patch 菜单加「全部版本」；默认仍补丁37.2.2。

@@ -104,7 +104,7 @@ struct BGWorkspace: View {
           FSFilterMenu(selection: $ranks, options: ["All ranks", "Top 500 (5700+)", "Top 2500 (6700+)", "Top 10% (7800+)"], width: 150)
           FSFilterMenu(selection: $time, options: ["All time", "Past 30 days", "Past 7 days", "Past 3 days"], width: 126)
         } else if tab == "meta-cards" {
-          FSFilterMenu(selection: $patch, options: ["补丁 37.2.2", "补丁 37.2.0", "补丁 37.0.0"], width: 140)
+          FSFilterMenu(selection: $patch, options: ["全部版本", "补丁 37.2.2", "补丁 37.2.0", "补丁 37.0.0"], width: 140)
           FSFilterMenu(selection: $cardType, options: ["Minions", "Spells", "Timewarped cards"], width: 170)
           FSFilterMenu(selection: $tribe, options: ["All tribes"] + BGStore.tribes, width: 120)
           FSFilterMenu(selection: $cardTier, options: ["Tavern Tier 1", "Tavern Tier 2", "Tavern Tier 3", "Tavern Tier 4", "Tavern Tier 5", "Tavern Tier 6", "Tavern Tier 7"], width: 140)
@@ -506,9 +506,13 @@ struct BGWorkspace: View {
   }
   func itemsRow(_ s: BGImport.Stat) -> String { s.achievements?.first ?? "-" }
 
-  var statistics: some View {
-    BGTable(
-      tab: tab, category: section, query: query, sort: sort, games: games,
-      external: time == "All time" && mode == "Battlegrounds" ? store.external : BGImport())
+  @ViewBuilder var statistics: some View {
+    if tab == "meta-cards" {
+      BGCardCatalogView(query: query, tribe: tribe, tierFilter: cardTier, patch: patch, external: store.external)
+    } else {
+      BGTable(
+        tab: tab, category: section, query: query, sort: sort, games: games,
+        external: time == "All time" && mode == "Battlegrounds" ? store.external : BGImport())
+    }
   }
 }
