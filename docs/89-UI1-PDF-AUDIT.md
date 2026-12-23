@@ -467,3 +467,8 @@
 - ArenaTierListBackend 去 Mock 默认：从 ArenaStore.book 真 runs/games 算 winrate/games，按 winrate 排名分 Tier A/B/C，winsProfile = run.wins 0..12 分布；How to play 接口 howToPlay:String? 留空。
 - UI 筛选 arena/patch/useClassIcons；Last updated just now · Total games 真值；列 Name/Winrate/Wins profile/How to play；profile bar normalize。
 - self-test tier 改 fixtures:true。
+
+## v0.7.69 — ui4 第6页 Arena Cards Stats
+- ArenaCardStatsBackend 去 Mock 默认：ArenaStore.book picked/offered/games/draws 真算；deckWR/drawnWR/pickRate6/pickRate/Total games/Total offered；Mulligan WR/Kept% 留 nil → –；attachCards 填 name/cost/cardClass/cardType；totalGames/totalCardsDrafted。
+- ArenaCardStatsView：筛选 arena/patch/class/card class/card type + Advanced stats + Use class icons + Search; subtab Stats/Assemble/Discover/Legendaries（非 Stats 空占位）；9 列排序表头；Last updated just now 真 counts。
+- self-test arenaCards 改 fixtures:true。

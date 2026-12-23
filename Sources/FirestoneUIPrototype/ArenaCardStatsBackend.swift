@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import Combine
 
 struct ArenaCardStatRow: Identifiable, Hashable {
     let id: String
@@ -14,46 +15,128 @@ struct ArenaCardStatRow: Identifiable, Hashable {
     let playerClass: String
     let cardClass: String
     let cardType: String
+    var deckWR: Double? = nil
+    var mulliganWR: Double? = nil
+    var keptPct: Double? = nil
+    var totalGames: Int = 0
 }
 
 enum ArenaCardSort: String {
-    case name, cost, totalDrawn, drawnWR, pickDelta, totalOffered, pickRate, pickRate6Plus
+    case name, cost, totalDrawn, drawnWR, pickDelta, totalOffered, pickRate, pickRate6Plus, deckWR, totalGames, mulliganWR, keptPct
 }
 
 @MainActor
 final class ArenaCardStatsBackend: ObservableObject {
-    @Published var timeFilter = "Past 3 days"
+    @Published var arenaType = "Underground Arena"
+    @Published var patchFilter = "Patch 37.2.2"
     @Published var classFilter = "All classes"
     @Published var cardClassFilter = "All card classes"
     @Published var cardTypeFilter = "All card types"
+    @Published var advancedStats = false
+    @Published var useClassIcons = false
     @Published var query = ""
     @Published var sort: ArenaCardSort = .drawnWR
     @Published var sortAscending = false
     @Published var isLoading = false
+    @Published private(set) var rows: [ArenaCardStatRow] = []
+    @Published private(set) var totalGames = 0
+    @Published private(set) var totalCardsDrafted = 0
 
-    let timeOptions = ["Past 3 days", "Past 7 days", "Past 30 days", "All time"]
-    let classOptions = ["All classes", "Death Knight", "Mage", "Neutral"]
-    let cardClassOptions = ["All card classes", "Death Knight", "Neutral", "Mage"]
+    let arenaOptions = ["All Arena", "Underground Arena", "Arena", "Arena Legacy"]
+    let patchOptions = ["All time", "Patch 37.2.2", "Current season", "Past 7 days", "Past 3 days"]
+    let classOptions = ["All classes", "Death Knight", "Demon Hunter", "Druid", "Hunter", "Mage", "Paladin", "Priest", "Rogue", "Shaman", "Warlock", "Warrior"]
+    let cardClassOptions = ["All card classes", "Death Knight", "Demon Hunter", "Druid", "Hunter", "Mage", "Paladin", "Priest", "Rogue", "Shaman", "Warlock", "Warrior", "Neutral"]
     let cardTypeOptions = ["All card types", "Minion", "Spell", "Weapon"]
-    let totalCardsDrafted = "940,833"
-    let rows: [ArenaCardStatRow] = MockArenaCardData.rows
+
+    private var cardsByID: [String: RefCard] = [:]
+    private var subscription: AnyCancellable?
+
+    init(fixtures: Bool = false) {
+        if fixtures { rows = MockArenaCardData.rows; totalGames = 553255; totalCardsDrafted = 940833; return }
+        rebuild()
+        subscription = ArenaStore.shared.$book.sink { [weak self] _ in self?.rebuild() }
+    }
+
+    func attachCards(_ cards: [RefCard]) {
+        cardsByID = Dictionary(uniqueKeysWithValues: cards.map { ($0.id, $0) })
+        rebuild()
+    }
+
+    private func patchOK(_ r: DraftRun, book: DraftBook, now: Date) -> Bool {
+        let age = Int(now.timeIntervalSince(r.created) / 86400)
+        if patchFilter == "All time" { return true }
+        if patchFilter == "Current season" { return !book.season.isEmpty && r.season == book.season }
+        if patchFilter == "Past 7 days" { return age <= 7 }
+        if patchFilter == "Past 3 days" { return age <= 3 }
+        return r.patch == patchFilter
+    }
+
+    func rebuild() {
+        let book = ArenaStore.shared.book
+        let now = Date()
+        let chosen = book.runs.filter { r in
+            let modeOK = arenaType == "All Arena" || (arenaType == "Underground Arena" ? r.mode == "Underground" : r.mode == arenaType)
+            return modeOK && patchOK(r, book: book, now: now)
+        }
+        var offered = [String: Int](), picked = [String: Int]()
+        var offered6 = [String: Int](), picked6 = [String: Int]()
+        var gamesN = [String: Int](), gamesW = [String: Int]()
+        var drawnN = [String: Int](), drawnW = [String: Int]()
+        var byClass = [String: String](), costs = [String: Int]()
+        for run in chosen {
+            for pick in run.picks ?? [] {
+                for id in pick.offered { offered[id, default: 0] += 1 }
+                picked[pick.selected, default: 0] += 1
+                if run.wins >= 6 {
+                    for id in pick.offered { offered6[id, default: 0] += 1 }
+                    picked6[pick.selected, default: 0] += 1
+                }
+                byClass[pick.selected] = run.heroClass
+            }
+            for g in run.games where g.won != nil {
+                let won = g.won == true
+                for id in Set(g.deck ?? []) {
+                    gamesN[id, default: 0] += 1
+                    if won { gamesW[id, default: 0] += 1 }
+                }
+                for id in Set(g.draws ?? []) {
+                    drawnN[id, default: 0] += 1
+                    if won { drawnW[id, default: 0] += 1 }
+                }
+            }
+        }
+        totalGames = chosen.reduce(0) { $0 + $1.games.filter { $0.won != nil }.count }
+        totalCardsDrafted = chosen.reduce(0) { $0 + ($1.picks?.count ?? 0) }
+        rows = offered.keys.map { id in
+            let c = cardsByID[id]
+            costs[id] = c?.cost ?? 0
+            let gN = gamesN[id] ?? 0, gW = gamesW[id] ?? 0
+            let dN = drawnN[id] ?? 0, dW = drawnW[id] ?? 0
+            let off = offered[id] ?? 0, pk = picked[id] ?? 0
+            let o6 = offered6[id] ?? 0, p6 = picked6[id] ?? 0
+            return ArenaCardStatRow(id: id, name: c?.name ?? id, cost: c?.cost ?? 0,
+                totalDrawn: dN, drawnWR: dN > 0 ? Double(dW) / Double(dN) * 100 : 0, pickDelta: 0,
+                totalOffered: off, pickRate: off > 0 ? Double(pk) / Double(off) * 100 : 0,
+                pickRate6Plus: o6 > 0 ? Double(p6) / Double(o6) * 100 : 0,
+                playerClass: byClass[id] ?? "", cardClass: c?.classes?.first ?? (c == nil ? "" : "Neutral"),
+                cardType: c?.type.capitalized ?? "", deckWR: gN > 0 ? Double(gW) / Double(gN) * 100 : nil,
+                mulliganWR: nil, keptPct: nil, totalGames: gN)
+        }
+    }
 
     var filteredRows: [ArenaCardStatRow] {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let filtered = rows.filter { row in
-            (needle.isEmpty || row.name.localizedCaseInsensitiveContains(needle))
+            (needle.isEmpty || row.name.localizedCaseInsensitiveContains(needle) || row.id.localizedCaseInsensitiveContains(needle))
                 && (classFilter == "All classes" || row.playerClass == classFilter)
                 && (cardClassFilter == "All card classes" || row.cardClass == cardClassFilter)
-                && (cardTypeFilter == "All card types" || row.cardType == cardTypeFilter)
+                && (cardTypeFilter == "All card types" || row.cardType.lowercased() == cardTypeFilter.lowercased())
         }
         return filtered.sorted { a, b in
             let ascending: Bool
             let equal: Bool
             switch sort {
-            case .name:
-                return sortAscending
-                    ? a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
-                    : a.name.localizedCaseInsensitiveCompare(b.name) == .orderedDescending
+            case .name: return sortAscending ? a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending : a.name.localizedCaseInsensitiveCompare(b.name) == .orderedDescending
             case .cost: equal = a.cost == b.cost; ascending = a.cost < b.cost
             case .totalDrawn: equal = a.totalDrawn == b.totalDrawn; ascending = a.totalDrawn < b.totalDrawn
             case .drawnWR: equal = a.drawnWR == b.drawnWR; ascending = a.drawnWR < b.drawnWR
@@ -61,6 +144,10 @@ final class ArenaCardStatsBackend: ObservableObject {
             case .totalOffered: equal = a.totalOffered == b.totalOffered; ascending = a.totalOffered < b.totalOffered
             case .pickRate: equal = a.pickRate == b.pickRate; ascending = a.pickRate < b.pickRate
             case .pickRate6Plus: equal = a.pickRate6Plus == b.pickRate6Plus; ascending = a.pickRate6Plus < b.pickRate6Plus
+            case .deckWR: equal = (a.deckWR ?? -1) == (b.deckWR ?? -1); ascending = (a.deckWR ?? -1) < (b.deckWR ?? -1)
+            case .totalGames: equal = a.totalGames == b.totalGames; ascending = a.totalGames < b.totalGames
+            case .mulliganWR: equal = (a.mulliganWR ?? -1) == (b.mulliganWR ?? -1); ascending = (a.mulliganWR ?? -1) < (b.mulliganWR ?? -1)
+            case .keptPct: equal = (a.keptPct ?? -1) == (b.keptPct ?? -1); ascending = (a.keptPct ?? -1) < (b.keptPct ?? -1)
             }
             if equal { return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending }
             return sortAscending ? ascending : !ascending

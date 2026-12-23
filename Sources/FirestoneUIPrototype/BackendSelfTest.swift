@@ -172,7 +172,7 @@ enum BackendSelfTest {
         if arenaTier.tiers.first?.name != "Tier A" { failures.append("arena tier A missing") }
         if arenaTier.rows.first(where: { $0.heroClass == "Warlock" })?.winrate != 59.1 { failures.append("arena Warlock winrate changed") }
 
-        let arenaCards = ArenaCardStatsBackend()
+        let arenaCards = ArenaCardStatsBackend(fixtures: true)
         if arenaCards.rows.count != 20 { failures.append("expected 20 arena card stats rows") }
         if arenaCards.filteredRows.first?.name != "Drilly the Kid" { failures.append("arena card default sort should start with Drilly the Kid") }
         arenaCards.query = "Rheastrasza"
