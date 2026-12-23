@@ -685,3 +685,6 @@
 ## v0.9.14 — 同局第二次拔线重连修复
 - click: current = BGStore.live ?? LiveOverlay.state.battleground；disconnect 验证去掉 raw.segmentID == frame.segmentID 严格相等。
 - success 分支彻底 reset：blockedSegment=nil, failedGame=nil, retryAfter=Date()。
+
+## v0.9.15 — 决赛胜率 overlay 不显示
+- BGWindows odds valid: 去掉 rounds.last.id 与 turn/visibleTurn 的严格条件，改为 !game.rounds.isEmpty && !game.ended → 决赛阶段显示 store.odds。

@@ -185,10 +185,7 @@ struct BGAPMView: View {
       let r = CGRect(
         x: area.midX + 0.015 * w - width / 2, y: area.maxY - 0.009 * h - 44 * scale, width: width,
         height: 44 * scale)
-      let valid =
-        game.rounds.last.map {
-          frame.showingCombat ? $0.id == frame.visibleTurn : $0.id >= frame.turn - 1
-        } ?? false
+      let valid = !game.rounds.isEmpty && !game.ended
       show(
         4, "odds", r, locked, BGOddsView(odds: valid ? store.odds : BGForecast()).hudWidth(312),
         move: true)
