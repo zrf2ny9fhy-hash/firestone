@@ -35,8 +35,13 @@ struct BGPiece: View {
   let unit: BGUnit
   var size: CGFloat = 44
   var body: some View {
-    CardArtView(cardID: unit.card, height: size * 1.18)
-      .frame(width: size, height: size * 1.18).clipShape(Ellipse())
+    // Square card art can include up to 39 px of white matte per side at 256 px.
+    // Center the safe 68% across the oval, keeping the frame and stats at their original size.
+    let artSide = size / 0.68
+    CardArtView(cardID: unit.card, height: artSide)
+      .frame(width: artSide, height: artSide)
+      .frame(width: size, height: size * 1.18)
+      .clipShape(Ellipse())
       .overlay(
         Ellipse().stroke(
           unit.golden ? FS.accent : unit.taunt ? FS.textBright : FS.tabInactive,
@@ -46,9 +51,11 @@ struct BGPiece: View {
       .overlay(alignment: .bottom) {
         HStack(spacing: 0) {
           Text(String(unit.attack)).foregroundStyle(FS.win)
-          Spacer(minLength: 0)
+          Spacer(minLength: size * 0.05)
           Text(String(unit.health)).foregroundStyle(FS.textBright)
-        }.font(FSFont.ui(max(9, size * 0.25), weight: .bold)).shadow(color: .black, radius: 1)
+        }.font(FSFont.ui(max(8, size * 0.25), weight: .bold))
+          .lineLimit(1).minimumScaleFactor(0.6)
+          .shadow(color: .black, radius: 1)
           .background(Color.black.opacity(0.6), in: Capsule()).offset(y: 2)
       }
   }
