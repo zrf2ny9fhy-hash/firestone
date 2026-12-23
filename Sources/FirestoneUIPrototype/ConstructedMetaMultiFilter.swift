@@ -13,6 +13,7 @@ struct MetaMultiFilterMenu: View {
     let width: CGFloat
     let menuWidth: CGFloat
     let emptyLabel: String
+    var menuHeight: CGFloat? = nil
 
     @State private var menuID = UUID()
     @StateObject private var coordinator = FSFilterMenuCoordinator.shared
@@ -88,7 +89,7 @@ struct MetaMultiFilterMenu: View {
                         .frame(width: 82, height: 24).background(Color(hex: 0x9e3b79))
                     }.padding(6)
                 }
-                .frame(width: menuWidth, height: 400, alignment: .top)
+                .frame(width: menuWidth, height: menuHeight ?? min(CGFloat(options.count) * 30 + 44, 400), alignment: .top)
                 .background(menuBackground)
                 .overlay(Rectangle().stroke(borderColor, lineWidth: 1))
                 .clipShape(Rectangle())

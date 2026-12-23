@@ -324,3 +324,7 @@
 ## v0.7.31 — 用官方酒馆战棋 1–7 星徽章资源
 - 来源 npm `battlegrounds-card-renderer@1.3.1` → `assets/images/battlegrounds/tavern-tiers/{1..7}.png`（紫盾+金星，129×134）；下载到 Resources/TavernTiers/。
 - BGTierArtStore 加载 FSResources.root/TavernTiers/N.png；BGTierShield 改为原版 PNG 34×38，无图 fallback SF shield。
+
+## v0.7.32 — Tier 下拉菜单贴合内容 + 每个选项带官方 1–7 星徽章
+- MetaMultiFilterMenu 新增 var menuHeight: CGFloat? = nil；默认 = min(options.count*30+44,400)；Tier 7 项→254 高度，不再空。
+- cardTierOptions icon 传 BGTierArtStore.images[tier]（官方紫盾金星 PNG）。

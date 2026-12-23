@@ -85,7 +85,7 @@ struct BGWorkspace: View {
     }
   }
   private var cardTierOptions: [MetaMultiFilterOption] {
-    (1...7).map { MetaMultiFilterOption(id: String($0), label: "Tier \($0)", icon: nil) }
+    (1...7).map { MetaMultiFilterOption(id: String($0), label: "Tier \($0)", icon: BGTierArtStore.images[$0]) }
   }
   @ViewBuilder var controls: some View {
     HStack(spacing: 7) {
