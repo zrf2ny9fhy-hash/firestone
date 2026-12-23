@@ -179,16 +179,13 @@ struct BGMinionDetailPair: View {
     Group {
       if let normal, let golden {
         HStack(alignment: .top, spacing: 4) {
-          Image(nsImage: normal).resizable().interpolation(.high).scaledToFit().frame(width: 264)
+          Image(nsImage: normal).resizable().interpolation(.high).scaledToFit().frame(width: 340)
             .shadow(color: .black.opacity(0.62), radius: 6, x: 0, y: 2)
-          Image(nsImage: golden).resizable().interpolation(.high).scaledToFit().frame(width: 264)
+          Image(nsImage: golden).resizable().interpolation(.high).scaledToFit().frame(width: 340)
             .shadow(color: .black.opacity(0.62), radius: 6, x: 0, y: 2)
         }.padding(4)
       } else {
-        HStack(spacing: 12) {
-          BGMinionCardFace(card: card, golden: false)
-          BGMinionCardFace(card: card, golden: true)
-        }
+        ProgressView().controlSize(.large).frame(width: 684, height: 440)
       }
     }.task(id: card.name) {
       if tried { return }

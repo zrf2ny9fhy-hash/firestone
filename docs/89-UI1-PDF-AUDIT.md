@@ -359,3 +359,6 @@
 ## v0.7.39 — BG 卡牌详情按构筑 TrackerCardDetailOverlay 样式
 - hsbg.cards API 加 locale=zh-cn → 中文官方完整卡面 (locales/zh-cn/...webp)。
 - BGMinionDetailPair 官方普通+三连图各 264 宽，spacing4+padding4+shadow（同构筑详情），弃掉 220 宽无阴影的自绘框；失败仍回退 BGMinionCardFace。
+
+## v0.7.40 — 官图加载时不露自绘 fallback；详情放大 264→340
+- BGMinionDetailPair nil 时改 ProgressView（width 684 height 440），不再显示 BGMinionCardFace。官方图 340 宽 x2。
