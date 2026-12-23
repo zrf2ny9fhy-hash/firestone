@@ -221,6 +221,8 @@ struct BGCardCatalogView: View {
   let tiers: Set<Int>
   let patch: String
   let external: BGImport
+  let games: [BGGame]
+  let turns: String
 
   static func raceLabel(_ m: RefMinion) -> String {
     guard let first = m.races?.first else { return "No tribe" }
@@ -231,6 +233,19 @@ struct BGCardCatalogView: View {
     guard let first = m.races?.first else { return "No tribe" }
     return BGStore.tribe(first)
   }
+  private var localSamples: [String: [Int]] {
+    var out = [String: [Int]]()
+    for g in games {
+      for id in Set(g.rounds.flatMap { $0.mine.map(\.card) }) {
+        out[id, default: []].append(g.placement ?? 8)
+      }
+    }
+    return out
+  }
+  private var turnCardIDs: Set<String>? {
+    guard turns != "All turns", let n = Int(turns.replacingOccurrences(of: "Turn ", with: "")) else { return nil }
+    return Set(games.flatMap { g in g.rounds.filter { $0.id == n }.flatMap { $0.mine.map(\.card) } })
+  }
   private var minions: [RefMinion] {
     let statsByID = Dictionary(uniqueKeysWithValues: (external.cards ?? []).map { ($0.id, $0) })
     return lib.minions.filter { m in
@@ -238,6 +253,7 @@ struct BGCardCatalogView: View {
       if !tiers.isEmpty && !tiers.contains(m.tier) { return false }
       if !tribes.isEmpty && !tribes.contains(Self.raceSetLabel(m)) { return false }
       if !query.isEmpty && !m.name.localizedCaseInsensitiveContains(query) { return false }
+      if let ids = turnCardIDs, !ids.contains(m.id) { return false }
       _ = statsByID
       return true
     }.sorted { ($0.tier, $0.name) < ($1.tier, $1.name) }
@@ -277,12 +293,17 @@ struct BGCardCatalogView: View {
                       BGRoundArt(size: 40) { CardArtView(cardID: m.id + "_G", height: 40) }
                     }
                   }
-                  VStack(alignment: .leading, spacing: 2) {
+                  let local = localSamples[m.id] ?? []
+                let localAvg = bgAvg(local)
+                let localImpact = games.count > local.count ? (bgAvg(games.compactMap(\.placement)) ?? 0) - (localAvg ?? 0) : nil
+                let shownGames = (statsByID[m.id]?.games ?? 0) > 0 ? (statsByID[m.id]?.games ?? 0) : local.count
+                let shownImpact = statsByID[m.id]?.impact ?? localImpact
+                VStack(alignment: .leading, spacing: 2) {
                     Text(m.name).foregroundStyle(FS.accent)
-                    Text("\(BGTable.comma(statsByID[m.id]?.games ?? 0)) games").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
+                    Text("\(BGTable.comma(shownGames)) games").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
                   }.padding(.leading, 6)
                   Spacer(minLength: 0)
-                  if let s = statsByID[m.id], let impact = s.impact {
+                  if let impact = shownImpact {
                     Text(bgNum(impact)).foregroundStyle(impact < 0 ? FS.loss : FS.win).frame(width: 120, alignment: .trailing)
                   } else {
                     Text("–").foregroundStyle(FS.textDim).frame(width: 120, alignment: .trailing)

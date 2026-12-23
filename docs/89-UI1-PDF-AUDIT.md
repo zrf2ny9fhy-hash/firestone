@@ -300,3 +300,8 @@
 - 每行双圆图（普通 id + 金色 id+"_G"）。
 - Tribes 改 MetaMultiFilterMenu 多选（自带 checkbox / Clear / Apply），Tier 也改多选 Set<Int>；turns 仍单选 All turns+1-10；ranks 选项改 All ranks/Top 50% (5700+)/Top 25% (6700+)/Top 10% (7800+)。
 - BGCardCatalogView 参数 tribes:Set<String>, tiers:Set<Int>。
+
+## v0.7.26 — 卡牌页接本地对战统计 + Turns 真过滤
+- BGCardCatalogView 新参 games:[BGGame], turns:String；localSamples：对每局取所有 round 的 mine card ids 收集 placement，显示 games=local count；impact=basePlacement(所有games) − 该卡avg placement（与旧 BGTable 同法）。
+- turnCardIDs：turns!="All turns" 时仅保留该回合出现过的卡。
+- external.cards games>0 时优先 external；否则 local。

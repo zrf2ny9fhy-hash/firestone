@@ -518,7 +518,7 @@ struct BGWorkspace: View {
 
   @ViewBuilder var statistics: some View {
     if tab == "meta-cards" {
-      BGCardCatalogView(query: query, tribes: cardTribes, tiers: cardTiers, patch: patch, external: store.external)
+      BGCardCatalogView(query: query, tribes: cardTribes, tiers: cardTiers, patch: patch, external: store.external, games: games, turns: turns)
     } else {
       BGTable(
         tab: tab, category: section, query: query, sort: sort, games: games,
