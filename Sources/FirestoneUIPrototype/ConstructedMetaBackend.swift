@@ -28,7 +28,7 @@ struct MetaDeckDetail: Hashable, Codable {
     let addedCards: [MetaCardEntry]
 }
 
-struct MetaDeckSnapshot: Decodable {
+struct MetaDeckSnapshot: Codable {
     let source: String
     let lastUpdated: String
     let dataPoints: Int
@@ -106,6 +106,7 @@ final class ConstructedMetaBackend: ObservableObject {
             loadError = nil
         } catch { loadError = "Could not decode meta_decks_live.json: \(error.localizedDescription)" }
         startAutoRefreshIfConfigured()
+        Task { await self.refreshFromFirestoneIfStale() }
     }
 
     private var autoTimer: Timer?
@@ -155,5 +156,103 @@ final class ConstructedMetaBackend: ObservableObject {
             }
         }
         return nil
+    }
+}
+
+
+private struct FirestoneMetaOverview: Decodable {
+    let lastUpdated: String
+    let dataPoints: Int
+    let deckStats: [FirestoneMetaDeckStat]
+}
+
+private struct FirestoneMetaCardVariations: Decodable {
+    let added: [String]?
+    let removed: [String]?
+}
+
+private struct FirestoneMetaDeckStat: Decodable {
+    let archetypeId: Int?
+    let decklist: String?
+    let format: String
+    let playerClass: String
+    let totalGames: Int
+    let winrate: Double?
+    let archetypeCoreCards: [String]?
+    let cardVariations: FirestoneMetaCardVariations?
+    let archetypeName: String?
+}
+
+extension ConstructedMetaBackend {
+    @MainActor
+    func refreshFromFirestoneIfStale() async {
+        let key = "firestoneMetaRefreshDate"
+        if let d = UserDefaults.standard.object(forKey: key) as? Date, Date().timeIntervalSince(d) < 6 * 3600 { return }
+        await refreshFromFirestone()
+    }
+
+    @MainActor
+    func refreshFromFirestone() async {
+        var overviews: [FirestoneMetaOverview] = []
+        for fmt in ["standard", "wild"] {
+            guard let url = URL(string: "https://static.zerotoheroes.com/api/constructed/stats/decks/\(fmt)/legend/last-patch/overview-from-hourly.gz.json") else { continue }
+            guard let (data, _) = try? await URLSession.shared.data(from: url),
+                  let overview = try? JSONDecoder().decode(FirestoneMetaOverview.self, from: data) else { continue }
+            overviews.append(overview)
+        }
+        guard !overviews.isEmpty else { return }
+        var converted: [MetaDeckRow] = []
+        for ov in overviews {
+            let fmt = ov.deckStats.first?.format.lowercased() ?? ""
+            var best: [Int: FirestoneMetaDeckStat] = [:]
+            for st in ov.deckStats {
+                let id = st.archetypeId ?? 0
+                if let old = best[id], old.totalGames >= st.totalGames { continue }
+                best[id] = st
+            }
+            let list = best.values.sorted { $0.totalGames > $1.totalGames }.prefix(20)
+            for st in list {
+                let core = (st.archetypeCoreCards ?? []).reduce(into: [String:Int]()) { $0[$1, default: 0] += 1 }
+                let added = (st.cardVariations?.added ?? []).reduce(into: [String:Int]()) { $0[$1, default: 0] += 1 }
+                let removed = (st.cardVariations?.removed ?? []).reduce(into: [String:Int]()) { $0[$1, default: 0] += 1 }
+                func entries(_ counts: [String:Int]) -> [MetaCardEntry] {
+                    counts.map { id, n in
+                        let c = OfficialCardCatalog.shared.byID[id]
+                        return MetaCardEntry(id: id, name: c?.name ?? id, cost: c?.cost ?? 0,
+                                             count: n, isLegendary: c?.rarity?.uppercased() == "LEGENDARY")
+                    }.sorted { $0.cost == $1.cost ? $0.name < $1.name : $0.cost < $1.cost }
+                }
+                let dustMap = ["COMMON":40,"RARE":100,"EPIC":400,"LEGENDARY":1600]
+                var dust = 0
+                for (id,n) in core.merging(added, uniquingKeysWith: +) {
+                    let rarity = OfficialCardCatalog.shared.byID[id]?.rarity?.uppercased() ?? "COMMON"
+                    dust += (dustMap[rarity] ?? 40) * n
+                }
+                let slug = st.archetypeName ?? "Archetype \(st.archetypeId ?? 0)"
+                let pretty = slug.split(separator: "-").map { part -> String in
+                    let p = part.lowercased()
+                    if p == "dk" { return "DK" }
+                    return p.prefix(1).uppercased() + p.dropFirst()
+                }.joined(separator: " ")
+                let hero: String
+                switch st.playerClass.lowercased() {
+                case "deathknight": hero = "Death Knight"
+                case "demonhunter": hero = "Demon Hunter"
+                default: hero = st.playerClass.prefix(1).uppercased() + st.playerClass.dropFirst().lowercased()
+                }
+                converted.append(MetaDeckRow(id: "fs-\(fmt)-\(st.archetypeId ?? 0)-\(st.decklist?.suffix(8) ?? "")",
+                    heroClass: hero, archetype: pretty, cost: dust,
+                    winrate: (st.winrate ?? 0) * 100, games: st.totalGames,
+                    detail: MetaDeckDetail(format: st.format.lowercased() == "wild" ? "Wild" : "Standard",
+                                           coreCards: entries(core), removedCards: entries(removed), addedCards: entries(added))))
+            }
+        }
+        guard !converted.isEmpty else { return }
+        let snapshot = MetaDeckSnapshot(source: "Firestone constructed meta decks API (static.zerotoheroes.com)",
+                                        lastUpdated: overviews.map(\.lastUpdated).max() ?? "",
+                                        dataPoints: overviews.reduce(0) { $0 + $1.dataPoints }, decks: converted)
+        apply(snapshot, suffix: "firestone-live")
+        if let data = try? JSONEncoder().encode(snapshot) { try? data.write(to: Self.cacheURL, options: .atomic) }
+        UserDefaults.standard.set(Date(), forKey: "firestoneMetaRefreshDate")
     }
 }

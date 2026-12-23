@@ -57,6 +57,19 @@ enum OpeningLayout {
 struct OpeningGuide: View {
   @ObservedObject var model: LiveOverlay
   @ObservedObject private var official = OfficialCardCatalog.shared
+  @StateObject private var firestone = FirestoneMulliganBackend()
+  private var fsActive: Bool { firestone.games > 0 && model.openingScope == OpeningScope() }
+  private var fsClassSlug: String {
+    guard let deck else { return "" }
+    var counts = [String: Int]()
+    for (id, n) in deck.cards {
+      for c in model.catalog[id]?.classes ?? [] where c != "NEUTRAL" { counts[c, default: 0] += n }
+    }
+    return counts.max { $0.value < $1.value }?.key.lowercased() ?? ""
+  }
+  private var firestoneTaskKey: String {
+    [deck?.format ?? "", fsClassSlug, deck?.code ?? ""].joined(separator: "|")
+  }
   let lobby: Bool
   private var deck: LiveDeck? { model.selected }
   @State private var sort = 0
@@ -130,6 +143,10 @@ struct OpeningGuide: View {
         .background(TrackerColors.panel.opacity(0.97), in: RoundedRectangle(cornerRadius: 9))
         .scaleEffect(scale, anchor: .topLeading)
     }
+    .task(id: firestoneTaskKey) {
+      guard let deck, OpeningScope() == model.openingScope else { return }
+      await firestone.load(format: deck.format, classSlug: fsClassSlug, deckCards: deck.cards)
+    }
   }
 
   private var header: some View {
@@ -155,8 +172,13 @@ struct OpeningGuide: View {
       }
       filters
       let format = model.ladder?.format ?? deck?.format ?? model.state.match.format
-      Text("\(LadderReading(format:format,rank:nil).localized) · \(model.openingGames) 场对战").font(
-        FSFont.ui(9))
+      if fsActive {
+        Text("\(LadderReading(format:format,rank:nil).localized) · Firestone \(firestone.games) 场").font(
+          FSFont.ui(9))
+      } else {
+        Text("\(LadderReading(format:format,rank:nil).localized) · \(model.openingGames) 场对战").font(
+          FSFont.ui(9))
+      }
     }.lineLimit(1).minimumScaleFactor(0.75)
   }
 
@@ -195,7 +217,7 @@ struct OpeningGuide: View {
         } label: {
           Text(model.openingScope.first.map { $0 ? "先攻" : "后攻" } ?? "所有先后攻").underline()
         }
-        Text("·  个人样本 ⓘ").help("留牌率为起手出现时保留的比例。影响为保留胜率减换走胜率，单位是百分点。缺样本时显示横线。")
+        Text(fsActive ? "·  Firestone 样本 ⓘ" : "·  个人样本 ⓘ").help("留牌率为起手出现时保留的比例。影响为 Firestone 的大数据留牌影响（百分点）。缺样本时显示横线。")
       }
     }.menuStyle(.borderlessButton).menuIndicator(.hidden).controlSize(.mini).fixedSize().font(
       FSFont.ui(9.5))
@@ -209,7 +231,7 @@ struct OpeningGuide: View {
   }
 
   private func row(_ id: String) -> some View {
-    let rate = model.rates[id]
+    let rate = (fsActive ? firestone.rates[id] : nil) ?? model.rates[id]
     let card = model.catalog[id]
     let cardName = official.name(id) ?? card?.name ?? id
     let cardCost = card?.cost ?? official.cost(id) ?? 0

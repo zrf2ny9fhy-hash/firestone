@@ -665,3 +665,7 @@
 ## v0.9.9 — 断线后「请重新启动」对话框自动处理
 - BGReconnect: 检测 FATAL_ERROR/LOGIN 或每 8 tick OCR 屏幕「重新启动/restart」提示 → 发 Return 确定 → terminate + NSWorkspace.openApplication 重启炉石 → 新 pid 重置 started/gate 继续等回桌（总 320 ticks）。
 - 新增 restartPromptVisible() (DeckSelectOCR.captureWindow + VNRecognizeTextRequest) 和 relaunchAfterDisconnect()。
+
+## v0.9.10 — Firestone 公开大数据：构筑 Meta 自动刷新 + Mulligan 留牌统计
+- ConstructedMetaBackend: refreshFromFirestone() 拉 standard/wild legend last-patch overview-from-hourly.gz.json → group archetypeId/top20 → MetaDeckSnapshot（core/added/removed/Cards + dust + winrate），写 constructed_meta_cache.json，6h stale 自动刷新，source firestone-live。
+- 新 FirestoneMulliganBackend: 拉 constructed/stats/archetypes/{format}/legend/last-patch/mulligan-{class}.gz.json；按 deck.cards 重叠 coreCards 选 archetype；keepRate=keptInMulligan/drawnBeforeMulligan*100; impact=(inHandAfterMulliganThenWin/inHandAfterMulligan−winrate)*100；OpeningGuide 默认 scope 时优先 Firestone rates，表头显示 Firestone N 场、来源标注。
