@@ -97,7 +97,6 @@ struct ReplaysListView: View {
     @ViewBuilder private func heroPortrait(_ heroClass: String, size: CGFloat) -> some View {
         if let art = HeroPortraitStore.image(heroClass) {
             Image(nsImage: art).resizable().interpolation(.high).scaledToFit().frame(width: size, height: size).clipShape(Circle())
-                .overlay(Circle().stroke(FS.accent.opacity(0.5), lineWidth: 1))
         } else if let crest = ClassCrestStore.image(heroClass) {
             Image(nsImage: crest).resizable().interpolation(.high).scaledToFit().frame(width: size, height: size).clipShape(Circle())
         } else { heroIcon(heroClass, size: size) }
@@ -107,7 +106,6 @@ struct ReplaysListView: View {
         if backend.useClassIcons, let crest = ClassCrestStore.image(heroClass) {
             Image(nsImage: crest).resizable().interpolation(.high).scaledToFit()
                 .frame(width: size, height: size).clipShape(Circle())
-                .overlay(Circle().stroke(FS.accent.opacity(0.5), lineWidth: 1))
         } else {
             heroPortrait(heroClass, size: size)
         }
@@ -115,11 +113,7 @@ struct ReplaysListView: View {
 
     @ViewBuilder private func coinIcon(_ isFirst: Bool?) -> some View {
         if isFirst == false {
-            Image(systemName: "circle.fill").font(.system(size: 18))
-                .foregroundStyle(Color(hex: 0xe7b12a))
-                .overlay(Image(systemName: "star.fill").font(.system(size: 7)).foregroundStyle(Color(hex: 0x6a4500)))
-        } else if isFirst == true {
-            Image(systemName: "circle").font(.system(size: 17)).foregroundStyle(FS.textDim.opacity(0.8))
+            ClassicCoinView()
         }
     }
 
@@ -402,5 +396,19 @@ struct LocalReplayView:View {
             Text("T\(game.turns)   "+game.result).foregroundStyle(FS.accent)
         }.font(FSFont.ui(14)).foregroundStyle(FS.textBright).padding(14).frame(maxWidth:.infinity,alignment:.leading)
         .background(FS.surface.opacity(0.4))
+    }
+}
+
+private struct ClassicCoinView: View {
+    @State private var image: NSImage?
+    var body: some View {
+        Group {
+            if let image {
+                Image(nsImage: image).resizable().interpolation(.high).scaledToFill()
+            } else { Color.clear }
+        }
+        .frame(width: 22, height: 22)
+        .clipShape(Circle())
+        .task { image = await ConstructedCardArtCache.shared.load("GAME_005") }
     }
 }

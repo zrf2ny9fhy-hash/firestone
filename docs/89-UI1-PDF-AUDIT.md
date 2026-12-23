@@ -584,3 +584,7 @@
 
 ## v0.7.97 — Replays Use class icons 开关
 - constructedReplayRow 的 player/opponent 头像改 replayHeroIcon：backend.useClassIcons==true → ClassCrestStore 职业徽章；false → HeroPortraitStore 英雄皮肤头像。BG 行保持 BGHeroArtStore 英雄头像。
+
+## v0.7.98 — 英雄头像去圆框，幸运币用 GAME_005 官方图
+- heroPortrait / replayHeroIcon 去掉 Circle().stroke overlay；保留圆形裁切。BG 头像仍自带描边？(BGHero still stroke; 未指定)
+- coinIcon(second) → ClassicCoinView: ConstructedCardArtCache load("GAME_005") 256x 官方幸运币原画，22×22 Circle clip。
