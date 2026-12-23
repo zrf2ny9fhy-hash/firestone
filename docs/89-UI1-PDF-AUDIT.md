@@ -429,3 +429,6 @@
 - cardRow 不再渲染详情，只用 GeometryReader 在 onAppear 记录 detailMidY（.named("cardRoot") 坐标）。
 - BGCardCatalogView VStack 加 .coordinateSpace(name:"cardRoot") + .overlay(alignment:.topLeading) GeometryReader：active 时 BGMinionDetailPair(452×296).position(x: width−380−226, y: clamp(detailMidY,158,height−158)) → 层级高于表头。
 - 表头 z20 恒在上，滚动行 z0 不再盖表头；详情 overlay 可盖表头。
+
+## v0.7.59 — 我的套牌 所有分段 / 所有回放 下拉文字显示全
+- 两处 FSFilterMenu width u*0.087 → u*0.115（侧栏 450 后 u 变小导致 所... 截断），其余 filter 宽度不变。

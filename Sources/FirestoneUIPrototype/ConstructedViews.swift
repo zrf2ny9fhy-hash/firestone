@@ -72,7 +72,7 @@ struct ConstructedDecksView: View {
                     FSFilterMenu(selection: $region, options: ["所有地区", "中国", "亚太", "欧洲", "美洲"], width: u * 0.124)
                     FSFilterMenu(selection: $backend.formatFilter, options: backend.formatOptions, width: u * 0.117)
                     FSFilterMenu(selection: $backend.timeFilter, options: backend.timeOptions, width: u * 0.136)
-                    FSFilterMenu(selection: $backend.rankFilter, options: backend.rankOptions, width: u * 0.087)
+                    FSFilterMenu(selection: $backend.rankFilter, options: backend.rankOptions, width: u * 0.115)
                 }.zIndex(3)
                 HStack(spacing: u * 0.011) {
                     FSFilterMenu(selection: $heroClass, options: ["所有职业", "死亡骑士", "恶魔猎手", "德鲁伊", "猎人", "法师", "圣骑士", "牧师", "潜行者", "萨满祭司", "术士", "战士"], width: u * 0.124)
@@ -81,7 +81,7 @@ struct ConstructedDecksView: View {
                         .textFieldStyle(.plain).font(FSFont.ui(13)).foregroundStyle(FS.textBright)
                         .padding(.horizontal, 10).frame(width: u * 0.136, height: 30)
                         .background(Color.white.opacity(0.08)).overlay(Rectangle().stroke(FS.lineStrong, lineWidth: 1))
-                    FSFilterMenu(selection: $replayFilter, options: ["所有回放", "有回放", "无回放"], width: u * 0.087)
+                    FSFilterMenu(selection: $replayFilter, options: ["所有回放", "有回放", "无回放"], width: u * 0.115)
                     Spacer(minLength: 4)
                     if !shownDecks.isEmpty {
                         Text("\(shownDecks.count) 套牌 · " + filterSummary).font(FSFont.ui(11)).foregroundStyle(FS.textDim)
