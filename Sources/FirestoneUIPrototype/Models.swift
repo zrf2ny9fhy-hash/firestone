@@ -101,7 +101,7 @@ enum AppSection: String, CaseIterable, Identifiable {
         case .tavernBrawl:
             [PageTab(id: "meta", title: "Meta")]
         case .replays:
-            [PageTab(id: "list", title: "Replays"), PageTab(id: "match-details", title: "Match details")]
+            [PageTab(id: "list", title: "Replays")]
         case .achievements:
             [PageTab(id: "categories", title: "Categories"), PageTab(id: "list", title: "Achievements")]
         case .collection:

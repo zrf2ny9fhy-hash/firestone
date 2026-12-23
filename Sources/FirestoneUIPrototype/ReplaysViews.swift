@@ -6,6 +6,13 @@ struct ReplaysListView: View {
     @EnvironmentObject private var store: PrototypeStore
 
     var body: some View {
+        Group {
+            if backend.showingDetail { ReplayMatchDetailsView() }
+            else { listBody }
+        }
+    }
+
+    private var listBody: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 FSFilterMenu(selection: $backend.gameMode, options: backend.gameModeOptions, width: 170)
@@ -73,7 +80,6 @@ struct ReplaysListView: View {
 
     private func watch(_ record: ReplayRecord) {
         backend.watch(record)
-        if let detail = store.tabs.first(where: { $0.id == "match-details" }) { store.selectTab(detail) }
     }
 
     private func searchField(_ placeholder: String, text: Binding<String>, width: CGFloat) -> some View {
@@ -245,8 +251,7 @@ struct ReplayMatchDetailsView: View {
     }
 
     private func backToList() {
-        if let list = store.tabs.first(where: { $0.id == "list" }) { store.selectTab(list) }
-        else { store.back() }
+        backend.showingDetail = false
     }
 }
 

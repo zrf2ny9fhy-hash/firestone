@@ -571,3 +571,7 @@
 - ArenaHighWinsBackend(fixtures:false) 从 ArenaStore.book.runs 取 wins>=11，按 created 降序；dateGroup = 当前首行日期；订阅 $book。
 - selectedDraftRun 暴露真 DraftRun；View groupedDeck 用 selectedDraftRun.cards + refLib 解析 name/cost；draftPicksPanel 用 DraftRun.picks offered/selected 构造 realPickRows；artID=group.id。
 - self-test high-win 改 fixtures:true 保留原 mock 断言。
+
+## v0.7.95 — 删 replays 的 Match details tab
+- Models replay tabs: 只剩 [Replays]；ShellView replays 只 route list。
+- ReplaysBackend showingDetail; watch(record) 设 true → ReplaysListView body 内切 ReplayMatchDetailsView；backToList 设 false。删 watch 里的 tab 切换。

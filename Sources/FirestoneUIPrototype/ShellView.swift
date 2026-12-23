@@ -103,8 +103,6 @@ struct ShellView: View {
             ArenaHighWinsView()
         } else if store.section == .replays && store.activeTabID == "list" {
             ReplaysListView()
-        } else if store.section == .replays && store.activeTabID == "match-details" {
-            ReplayMatchDetailsView()
         } else if store.section == .achievements && store.activeTabID == "categories" {
             AchievementsCategoriesView()
         } else if store.section == .achievements && store.activeTabID == "list" {

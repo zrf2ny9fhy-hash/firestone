@@ -37,6 +37,7 @@ final class ReplaysBackend: ObservableObject {
     @Published var opponentQuery = ""
     @Published var useClassIcons = true
     @Published var selectedReplayID = "r1"
+    @Published var showingDetail = false
     @Published var isLoading = false
 
     let regionOptions = ["All regions", "Local"]
@@ -71,7 +72,7 @@ final class ReplaysBackend: ObservableObject {
         records.first { $0.id == selectedReplayID } ?? records.first ?? ReplayRecord.empty
     }
 
-    func watch(_ record: ReplayRecord) { selectedReplayID = record.id }
+    func watch(_ record: ReplayRecord) { selectedReplayID = record.id; showingDetail = true }
 
     func loadIfNeeded() async {
         guard !isLoading else { return }
