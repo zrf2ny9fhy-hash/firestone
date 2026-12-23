@@ -412,3 +412,7 @@
 
 ## v0.7.54 — 详情底框 margin 10pt
 - y clamp: min(max(y0, visible.minY+10), max(visible.minY+10, visible.maxY−height−10))；碰底框时候详情的底边在边框上方 10pt。
+
+## v0.7.55 — 撤 NSPanel，详情只收在 app 窗口内
+- 外框 = app 窗口外框。BGMinionDetailPanel.show 调用移除 → 回到 SwiftUI overlay。
+- GeometryReader 读 row midY；用 NSApp window frame 转 SwiftUI global top/bottom，clamp center 在 [top+148+10, bottom−148−10]，bottom 边距框10pt；默认仍行中心。

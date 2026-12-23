@@ -485,9 +485,16 @@ struct BGCardCatalogView: View {
       .overlay(alignment: .trailing) {
         GeometryReader { geo in
           if isActive, m.tier > 0 {
-            Color.clear
-              .onAppear { BGMinionDetailPanel.shared.show(card: m, midY: geo.frame(in: .global).midY) }
-              .onDisappear { BGMinionDetailPanel.shared.hide() }
+            let midY = geo.frame(in: .global).midY
+            let screenH = (NSScreen.main ?? NSScreen.screens[0]).frame.maxY
+            let win = NSApp.windows.first(where: { $0.title == "Firestone" })
+            let topY = screenH - (win?.frame.maxY ?? screenH)
+            let bottomY = screenH - (win?.frame.minY ?? 0)
+            let half: CGFloat = 148
+            let center = min(max(midY, topY + half + 10), max(topY + half + 10, bottomY - half - 10))
+            let shift = center - midY
+            BGMinionDetailPair(card: m).padding(.trailing, 380).offset(y: shift).allowsHitTesting(false)
+              .frame(width: geo.size.width, height: geo.size.height, alignment: .trailing)
           }
         }
       }
