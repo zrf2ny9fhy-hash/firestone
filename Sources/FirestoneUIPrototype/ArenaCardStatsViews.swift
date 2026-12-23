@@ -233,9 +233,9 @@ struct ArenaCardStatsView: View {
     private func legendPackageRow(id: String, card: RefCard?, key: String) -> some View {
         let active = legendActiveKey == key
         let oc = legends.officialCards[id]
-        let cname = card?.name ?? oc?.name ?? id
-        let ccost = card?.cost ?? oc?.cost ?? 0
-        let crarity = card?.rarity ?? oc?.rarity
+        let cname = oc?.name ?? card?.name ?? id
+        let ccost = oc?.cost ?? card?.cost ?? 0
+        let crarity = oc?.rarity ?? card?.rarity
         return ZStack(alignment: .leading) {
             DeckbuilderTileBanner(cardID: id)
                 .frame(maxWidth: .infinity).frame(height: 26).clipped()

@@ -96,10 +96,7 @@ final class ArenaLegendariesBackend: ObservableObject {
             dataPoints = resp.dataPoints
             legendaryCount = bs.count
             lastUpdate = resp.lastUpdateDate ?? ""
-            let missing = Set(rows.flatMap { r in [String(r.id.split(separator: "|").first ?? "")] + r.packageCardIds }).filter { byID[$0] == nil && !$0.isEmpty }
-            if !missing.isEmpty, officialCards.isEmpty {
-                await loadOfficialCards()
-            }
+            if officialCards.isEmpty { await loadOfficialCards() }
             if !officialCards.isEmpty {
                 rows = rows.map { r in
                     let cid = String(r.id.split(separator: "|").first ?? "")

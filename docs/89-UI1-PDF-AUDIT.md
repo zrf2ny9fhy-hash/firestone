@@ -545,3 +545,7 @@
 ## v0.7.88 — 缺名 package 用官方 zhCN HearthstoneJSON 兜底
 - ArenaLegendariesBackend officialCards: [id: ArenaOfficialCard] (id,name,cost,rarity,type)；load 时若有 id 不在 refLib 则 fetch api.hearthstonejson.com/v1/latest/zhCN/cards.collectible.json 一次。
 - 缺名 legendary row 的 name/cost/type 用 official 重算；legendPackageRow cname/ccost/crarity = library ?? official ?? fallback。
+
+## v0.7.89 — zhCN 官方数据优先
+- 不再只在 missing 时拉：ArenaLegendariesBackend 每次加载 buckets 后都会 loadOfficialCards()（zhCN HearthstoneJSON）。
+- row name/cost/type 以 official 覆盖 refLib；legendPackageRow cname/ccost/crarity = official ?? library ?? fallback。
