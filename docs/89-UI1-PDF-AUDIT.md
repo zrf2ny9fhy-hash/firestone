@@ -388,3 +388,6 @@
 ## v0.7.47 — 详情恢复顶部 clamp + 左移一张卡
 - 0.7.45 去掉 GeometryReader shift 后顶部又裁切 → 恢复 shift=max(0,80-(midY-168))。
 - trailing 240→496（左移 256=一张卡宽）。
+
+## v0.7.48 — 详情 trailing 496→340 刚好贴文本右
+- 计算：text column end≈605 design；detail width 524 → trailing 340 ⇒ left 604（不遮文字，紧贴）。保留顶部 clamp shift。
