@@ -274,3 +274,7 @@
 ## v0.7.20 — 酒馆战棋各 tab 筛选条按 ui3 重排
 - your-stats: 英雄·饰品 / Battlegrounds / 补丁; heroes: mode / patch / tribes / ranks; comps: patch / ranks / time; cards: patch / cardType(Minions·Spells·Timewarped cards) / tribes / cardTier(1-7) / turns(All turns+1-10) / ranks; rating: mode / patch / Show each match; leaderboard: mode / Europe·Americas·Asia-Pacific; perfect-games: heroes/tribes/cards/comps.
 - 新 state: cardType, cardTier, turns, showEachMatch, heroesFilter, cardsFilter, compsFilter；search placeholder 按 tab：Search hero... / Search card... / Search player...。
+
+## v0.7.21 — 卡牌页表格 ui3 化
+- BGTable cards：表头只 Card + Impact(120 右对齐)；tier 标题 "Tier N"→"Tavern Tier N"；行 BGRoundArt 40 + 卡名 + "N games" 小字 + 右侧 Impact；移除 cards 的 Games/Avg.Placement 列（仍用于其它 tab）。
+- 新增 BGTable.comma 千分位。

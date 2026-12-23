@@ -49,16 +49,22 @@ struct BGTable: View {
       return (a.average ?? 999, a.id) < (b.average ?? 999, b.id)
     }
   }
+  static func comma(_ n: Int) -> String {
+    let f = NumberFormatter(); f.numberStyle = .decimal; return f.string(from: NSNumber(value: n)) ?? String(n)
+  }
   var body: some View {
     let list = rows
     VStack {
       HStack {
         Text(leaders ? "Player" : cards ? "Card" : category).frame(
           maxWidth: .infinity, alignment: .leading)
-        if !leaders { Text("Games").frame(width: 95) }
-        Text(leaders ? "Rating" : quests ? "Avg. Turns to Complete" : "Avg. Placement").frame(
-          width: 210)
-        if cards { Text("Impact").frame(width: 120) }
+        if cards {
+          Text("Impact").frame(width: 120, alignment: .trailing)
+        } else {
+          if !leaders { Text("Games").frame(width: 95) }
+          Text(leaders ? "Rating" : quests ? "Avg. Turns to Complete" : "Avg. Placement").frame(
+            width: 210)
+        }
       }.padding(12)
       FSPageScroll {
         LazyVStack(alignment: .leading, spacing: 2) {
@@ -68,25 +74,36 @@ struct BGTable: View {
           }
           ForEach(Array(list.enumerated()), id: \.element.id) { i, item in
             if let tier = item.tier, i == 0 || list[i - 1].tier != tier {
-              Text(tier).font(FSFont.ui(18)).foregroundStyle(FS.accent).padding(.vertical, 8)
+              Text(cards ? tier.replacingOccurrences(of: "Tier ", with: "Tavern Tier ") : tier)
+                .font(FSFont.ui(18)).foregroundStyle(FS.accent).padding(.vertical, 8)
             }
-            HStack {
-              if leaders {
-                Text("#\(i+1)").frame(width: 45)
-              } else {
+            if cards {
+              HStack(spacing: 8) {
                 BGRoundArt(size: 40) { CardArtView(cardID: item.id, height: 40) }
-              }
-              Text(item.name ?? item.id).foregroundStyle(FS.accent).frame(
-                maxWidth: .infinity, alignment: .leading)
-              if !leaders { Text(item.games.map(String.init) ?? "–").frame(width: 95) }
-              Text(leaders ? item.rating.map(String.init) ?? "–" : bgNum(item.average)).frame(
-                width: 210)
-              if cards {
+                VStack(alignment: .leading, spacing: 2) {
+                  Text(item.name ?? item.id).foregroundStyle(FS.accent)
+                  Text("\(Self.comma(item.games ?? 0)) games").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
+                }
+                Spacer(minLength: 0)
                 Text(bgNum(item.impact)).foregroundStyle((item.impact ?? 0) < 0 ? FS.loss : FS.win)
-                  .frame(width: 120)
-              }
-            }.padding(.horizontal, 12).frame(height: 49).background(
-              Color.white.opacity(i % 2 == 0 ? 0.06 : 0.02))
+                  .frame(width: 120, alignment: .trailing)
+              }.padding(.horizontal, 12).frame(height: 52).background(
+                Color.white.opacity(i % 2 == 0 ? 0.06 : 0.02))
+            } else {
+              HStack {
+                if leaders {
+                  Text("#\(i+1)").frame(width: 45)
+                } else {
+                  BGRoundArt(size: 40) { CardArtView(cardID: item.id, height: 40) }
+                }
+                Text(item.name ?? item.id).foregroundStyle(FS.accent).frame(
+                  maxWidth: .infinity, alignment: .leading)
+                if !leaders { Text(item.games.map(String.init) ?? "–").frame(width: 95) }
+                Text(leaders ? item.rating.map(String.init) ?? "–" : bgNum(item.average)).frame(
+                  width: 210)
+              }.padding(.horizontal, 12).frame(height: 49).background(
+                Color.white.opacity(i % 2 == 0 ? 0.06 : 0.02))
+            }
           }
         }
       }
