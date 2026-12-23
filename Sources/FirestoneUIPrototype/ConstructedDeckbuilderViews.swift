@@ -84,19 +84,19 @@ struct ConstructedDeckbuilderView: View {
                     .font(FSFont.ui(18, weight: .medium)).foregroundStyle(FS.accent)
             }.padding(.top, 8)
             Spacer(minLength: 0)
-            HStack(spacing: 150) {
-                modeChoice(title: "标准模式", icon: "Mode_Standard_Scarab", value: "Standard")
-                modeChoice(title: "狂野模式", icon: "Mode_Wild", value: "Wild")
-            }.frame(maxWidth: .infinity)
+            HStack(spacing: 0) {
+                modeChoice(title: "标准模式", icon: "Mode_Standard_Scarab", value: "Standard").frame(maxWidth: .infinity)
+                modeChoice(title: "狂野模式", icon: "Mode_Wild", value: "Wild").frame(maxWidth: .infinity)
+            }.padding(.horizontal, 80).frame(maxWidth: .infinity)
             Spacer(minLength: 0)
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func modeChoice(title: String, icon: String, value: String) -> some View {
         Button { chosenMode = value; step = 1 } label: {
-            VStack(spacing: 22) {
+            VStack(spacing: 26) {
                 if let im = modeIcon(icon) {
-                    Image(nsImage: im).resizable().interpolation(.high).scaledToFit().frame(width: 210, height: 210)
+                    Image(nsImage: im).resizable().interpolation(.high).scaledToFit().frame(width: 230, height: 230)
                 } else {
                     Image(systemName: "shield.fill").font(.system(size: 120)).foregroundStyle(FS.accent)
                 }

@@ -445,3 +445,6 @@
 
 ## v0.7.62 — 标准/狂野模式图标换官方彩色徽章
 - HearthSim 的 Mode_Wild/Gryphon 是黑色剪影 → 换 wiki.gg：Standard = Year_of_the_Scarab.png (596×664 gold scarab badge), Wild = Wild_icon_large.png (311×378 stone infinity badge)。代码 Standard 改引 Mode_Standard_Scarab。
+
+## v0.7.63 — 模式选择布局美化
+- 两个 modeChoice 改 HStack(spacing:0) 各 .frame(maxWidth:.infinity)（padding.horizontal80）→ 中心约 25%/75% 与原版一致；icon 210→230，VStack spacing 22→26。
