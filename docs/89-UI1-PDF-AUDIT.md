@@ -496,3 +496,6 @@
 - 左圆形 BGRoundArt(74) + 蓝费用圆章；卡名金色 + 中文类型（随从/法术/武器/地标）+ class crest；
 - 「包含」3 条用 FirestoneDeckCardRow(compactArena, height26) 做费用+卡名+横条卡图；
 - 底部 4 指标改中文「出现次数 / 选取率 / 6+胜选取率 / 平均胜场（x.xx/12）」，百分比用 ArenaMetricColor.rate 高低绿红。
+
+## v0.7.76 — Legendaries 包含行卡图 full-bleed（超出内边框）
+- comes with 行不用 FirestoneDeckCardRow（hover 边框/裁切线）；改 legendPackageRow: DeckbuilderTileBanner(maxWidth) + 暗渐变 + 费用章 + 名；VStack padding.horizontal -14 使卡图铺到卡片边框，外层 clipShape(rounded4) 裁圆角；去掉最上边那条线。

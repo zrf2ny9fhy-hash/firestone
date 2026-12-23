@@ -173,12 +173,11 @@ struct ArenaCardStatsView: View {
             }
             Rectangle().fill(FS.line.opacity(0.6)).frame(height: 1)
             Text("包含").font(FSFont.ui(11, weight: .medium)).foregroundStyle(FS.textDim)
-            ForEach(Array(row.packageCardIds.enumerated()), id: \.offset) { _, id in
-                let c = byID[id]
-                FirestoneDeckCardRow(artID: id, cost: c?.cost ?? 0, name: c?.name ?? id, count: 1,
-                    isLegendary: c?.rarity?.lowercased() == "legendary", rarity: c?.rarity,
-                    height: 26, compactArena: true)
-            }
+            VStack(spacing: 2) {
+                ForEach(Array(row.packageCardIds.enumerated()), id: \.offset) { _, id in
+                    legendPackageRow(id: id, card: byID[id])
+                }
+            }.padding(.horizontal, -14)
             HStack(spacing: 0) {
                 legendMetric("出现次数", row.offered.formatted(), nil)
                 legendMetric("选取率", String(format: "%.1f%%", row.pickRate), ArenaMetricColor.rate(row.pickRate))
@@ -188,7 +187,24 @@ struct ArenaCardStatsView: View {
         }
         .padding(14)
         .background(FS.surface.opacity(0.30), in: RoundedRectangle(cornerRadius: 4))
+        .clipShape(RoundedRectangle(cornerRadius: 4))
         .overlay(RoundedRectangle(cornerRadius: 4).stroke(FS.line.opacity(0.4), lineWidth: 1))
+    }
+
+    private func legendPackageRow(id: String, card: RefCard?) -> some View {
+        ZStack(alignment: .leading) {
+            DeckbuilderTileBanner(cardID: id)
+                .frame(maxWidth: .infinity).frame(height: 26).clipped()
+            LinearGradient(colors: [Color.black.opacity(0.65), Color.black.opacity(0.15)], startPoint: .leading, endPoint: .trailing)
+            HStack(spacing: 6) {
+                Text("\(card?.cost ?? 0)").font(FSFont.ui(12, weight: .bold)).monospacedDigit().foregroundStyle(FS.background)
+                    .frame(width: 24, height: 24).background(FS.accent, in: RoundedRectangle(cornerRadius: 2))
+                Text(card?.name ?? id).font(FSFont.ui(12)).foregroundStyle(FS.textBright).lineLimit(1)
+                    .shadow(color: .black.opacity(0.85), radius: 0.4)
+            }.padding(.leading, 4)
+        }
+        .frame(height: 26)
+        .clipShape(RoundedRectangle(cornerRadius: 2))
     }
 
     private func legendMetric(_ title: String, _ value: String, _ color: Color?) -> some View {
