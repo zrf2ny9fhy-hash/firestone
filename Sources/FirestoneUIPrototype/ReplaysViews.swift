@@ -65,10 +65,15 @@ struct ReplaysListView: View {
 
     @ViewBuilder private func rankBadge(_ record: ReplayRecord) -> some View {
         if record.gameMode == "Arena" {
-            ZStack {
-                Image(systemName: "rosette").font(.system(size: 31)).foregroundStyle(Color(hex: 0xf0b93a))
-                Text("\(record.arenaWins ?? 0)").font(FSFont.ui(11, weight: .bold)).monospacedDigit().foregroundStyle(FS.background)
-            }
+            AsyncImage(url: URL(string: "https://static.zerotoheroes.com/hearthstone/asset/firestone/images/deck/ranks/arena/arena\(record.arenaWins ?? 0)wins.png")) { phase in
+                if let image = phase.image { image.resizable().scaledToFit() }
+                else {
+                    ZStack {
+                        Image(systemName: "rosette").font(.system(size: 31)).foregroundStyle(Color(hex: 0xf0b93a))
+                        Text("\(record.arenaWins ?? 0)").font(FSFont.ui(11, weight: .bold)).monospacedDigit().foregroundStyle(FS.background)
+                    }
+                }
+            }.frame(width: 28, height: 28)
         } else {
             VStack(spacing: 0) {
                 HStack(spacing: 1) {

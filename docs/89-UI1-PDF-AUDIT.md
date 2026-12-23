@@ -598,3 +598,7 @@
 ## v0.8.1 — 段位徽章放大 +底部段位数字；BG 分数盾形底
 - rankBadge medal 36×26→46×34，overlay bottom Text(rankLevel(rankName)) 13pt white shadow。
 - BG rating: shield.fill 32 + 12pt white number。
+
+## v0.8.2 — ArenaDraft overlay 克苏恩圆图撑满 + Replay 竞技场胜场官方徽章
+- ArenaDraftViews.history first card: CardArtView.clipShape(Circle()) → BGRoundArt(size:19){CardArtView}。
+- Replays rankBadge Arena: AsyncImage zerotoheroes deck/ranks/arena/arena{w}wins.png (0-12)，fallback rosette。

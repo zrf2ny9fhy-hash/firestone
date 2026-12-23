@@ -234,7 +234,7 @@ struct ArenaRecap:View {
             }.frame(width:30)
             portrait(run)
             if let first = run.first {
-                CardArtView(cardID:first,height:19).frame(width:19,height:19).clipShape(Circle()).help(catalog[first]?.name ?? first)
+                BGRoundArt(size: 19) { CardArtView(cardID: first, height: 19) }.help(catalog[first]?.name ?? first)
             } else { Text("–").frame(width:19) }
             Text("☆ " + (run.score.map { String(format:"%.1f",$0) } ?? "–")).foregroundStyle(arenaGold).frame(width:46)
         }.frame(height:26)
