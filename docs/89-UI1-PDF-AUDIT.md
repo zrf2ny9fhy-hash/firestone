@@ -239,3 +239,8 @@
 ## v0.7.11 — 账户页图标改成 Firestone logo
 - Models AppSection.iconAsset: .login → "firestone_logo_no_text"（左栏 Account 图标变成火焰 logo，不再 person.crop.circle.fill；symbol .login 仍存在但 iconAsset 优先）。
 - LoginAccountView 顶部 flame.fill symbol → FSIcon(name:"firestone_logo_no_text", size:46)。
+
+## v0.7.13 — ui3 酒馆战棋：8 个中文 tab（第一步）
+- Models.battlegrounds tabs：旧13英文 → ui3 8 中文：你的统计概况 / 英雄 / 流派 / 卡牌 / 等级 / 精彩对局 / 排行榜 / 模拟器。
+- 新增 meta-comps 流派初版 BGWorkspace.compositions（Powered by Experts/Slyders 两卡；Composition/Rating/Difficulty/Core cards/Add-ons；external.comps 数据）。
+- your-stats 文案 Highest Rating / Placement / Net Rating。docs/92 交互审查已写成。

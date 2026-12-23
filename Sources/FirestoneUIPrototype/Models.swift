@@ -90,13 +90,10 @@ enum AppSection: String, CaseIterable, Identifiable {
              PageTab(id: "stats", title: "统计数据"), PageTab(id: "ranking", title: "天梯排名"),
              PageTab(id: "deckbuilder", title: "构筑套牌")]
         case .battlegrounds:
-            [PageTab(id: "personal-heroes", title: "Heroes"), PageTab(id:"bg-live",title:"Live stats"), PageTab(id: "hero-library", title: "Hero Library"),
-             PageTab(id: "your-stats", title: "Your stats"),
-             PageTab(id: "meta-quests", title: "Quests"), PageTab(id: "meta-trinkets", title: "Trinkets"),
-             PageTab(id: "meta-cards", title: "Cards"), PageTab(id: "minion-library", title: "Minions"),
-             PageTab(id: "personal-rating", title: "Rating"), PageTab(id: "records-broken", title: "Records Broken"),
-             PageTab(id: "perfect-games", title: "Perfect Games"), PageTab(id: "leaderboard", title: "Leaderboards"),
-             PageTab(id: "simulator", title: "Simulator")]
+            [PageTab(id: "your-stats", title: "你的统计概况"), PageTab(id: "personal-heroes", title: "英雄"),
+             PageTab(id: "meta-comps", title: "流派"), PageTab(id: "meta-cards", title: "卡牌"),
+             PageTab(id: "personal-rating", title: "等级"), PageTab(id: "perfect-games", title: "精彩对局"),
+             PageTab(id: "leaderboard", title: "排行榜"), PageTab(id: "simulator", title: "模拟器")]
         case .arena:
             [PageTab(id: "arena-runs", title: "My Runs"), PageTab(id: "arena-stats", title: "My Stats"),
              PageTab(id: "class-tier-list", title: "Class Tier List"), PageTab(id: "card-stats", title: "Card Stats"),

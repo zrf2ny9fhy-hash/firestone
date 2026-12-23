@@ -48,6 +48,8 @@ struct BGWorkspace: View {
         heroes
       } else if tab == "perfect-games" || tab == "records-broken" {
         matches
+      } else if tab == "meta-comps" {
+        compositions
       } else {
         statistics
       }
@@ -194,7 +196,7 @@ struct BGWorkspace: View {
     return VStack(spacing: 6) {
       if personal {
         HStack {
-          stat("Highest MMR", games.compactMap(\.after).max().map(String.init) ?? "–")
+          stat("Highest Rating", games.compactMap(\.after).max().map(String.init) ?? "–")
           stat("Matches", String(games.count))
           stat("Time played", "\(seconds/3600)h \(seconds/60%60)m")
           BGDistribution(
@@ -205,10 +207,10 @@ struct BGWorkspace: View {
       }
       HStack {
         Text("Hero").frame(width: 226, alignment: .leading)
-        Text("Avg. Placement").frame(width: 115)
+        Text("Placement").frame(width: 115)
         if personal {
           Text("Games played").frame(width: 100)
-          Text("Net MMR").frame(width: 88)
+          Text("Net Rating").frame(width: 88)
         }
         Text("Placement Distribution").frame(maxWidth: .infinity)
         if !personal { Text("Best tribes").frame(width: 150) }
@@ -358,6 +360,42 @@ struct BGWorkspace: View {
       }
     }
   }
+  var compositions: some View {
+    let list=(store.external.comps ?? []).filter { query.isEmpty || ($0.name ?? $0.id).localizedCaseInsensitiveContains(query) }
+    return VStack(spacing: 8) {
+      HStack(spacing: 20) {
+        VStack(alignment: .leading, spacing: 4) {
+          Text("Powered by Experts").font(FSFont.ui(20, weight: .medium)).foregroundStyle(FS.accent)
+          Text("Comps and tips are crafted by top Battlegrounds players.").foregroundStyle(FS.textDim)
+        }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(Color.white.opacity(0.05)).overlay(Rectangle().stroke(FS.line, lineWidth: 1))
+        VStack(alignment: .leading, spacing: 4) {
+          Text("Slyders").font(FSFont.ui(20, weight: .medium)).foregroundStyle(FS.accent)
+          Text("Multiple leaderboard #1").foregroundStyle(FS.textDim)
+        }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(Color.white.opacity(0.05)).overlay(Rectangle().stroke(FS.line, lineWidth: 1))
+      }
+      HStack {
+        Text("Composition").frame(maxWidth: .infinity, alignment: .leading)
+        Text("Rating").frame(width: 70); Text("Difficulty").frame(width: 90)
+        Text("Core cards").frame(width: 260); Text("Add-ons").frame(maxWidth: .infinity, alignment: .leading)
+      }.padding(.horizontal, 12).padding(.vertical, 8)
+      FSPageScroll {
+        LazyVStack(alignment: .leading, spacing: 4) {
+          if list.isEmpty { Text("No composition data · Import a Battlegrounds JSON file").foregroundStyle(FS.textDim).padding(20) }
+          ForEach(list) { item in
+            HStack(spacing: 10) {
+              Text(item.name ?? item.id).font(FSFont.ui(15, weight: .medium)).foregroundStyle(FS.accent).frame(maxWidth: .infinity, alignment: .leading)
+              Text((item.tier ?? "-")).frame(width: 70)
+              Text(item.strategy ?? itemsRow(item)).frame(width: 90)
+              Text((item.cards ?? []).prefix(5).joined(separator: ", ")).font(FSFont.ui(11)).foregroundStyle(FS.textDim).frame(width: 260, alignment: .leading)
+              Text("Add-ons").foregroundStyle(FS.textDim).frame(maxWidth: .infinity, alignment: .leading)
+            }.padding(.horizontal, 12).padding(.vertical, 8).background(Color.white.opacity(0.04))
+          }
+        }
+      }
+    }
+  }
+  func itemsRow(_ s: BGImport.Stat) -> String { s.achievements?.first ?? "-" }
+
   var statistics: some View {
     BGTable(
       tab: tab, category: section, query: query, sort: sort, games: games,
