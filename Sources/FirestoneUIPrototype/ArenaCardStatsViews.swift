@@ -155,7 +155,7 @@ struct ArenaCardStatsView: View {
                             legendCard(row, byID: byID)
                                 .zIndex({ let cid = row.id.components(separatedBy: "|").first ?? row.id; return (legendActiveKey == cid || legendActiveKey?.hasPrefix(row.id + "#") == true) ? 10 : 0 }())
                         }
-                    }.padding(.bottom, 20)
+                    }.padding(.horizontal, 24).padding(.bottom, 20)
                 }
             }
         }

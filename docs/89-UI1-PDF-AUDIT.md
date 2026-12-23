@@ -529,3 +529,7 @@
 
 ## v0.7.84 — 详情顶层盖字 + 256 宽
 - detail overlay 从 legendariesView 移到 ArenaCardStatsView root（filter zIndex100 之上）；512→256 宽，x = anchor.maxX +12+128，y clamp 在 root 内。
+
+## v0.7.85 — 最左列 hover 越框（ScrollView clip buffer）
+- 原因：最左列卡片左缘正好是 FSPageScroll clip 边界，1.08 放大/-4 offset 被 ScrollView 裁掉。
+- LazyVGrid 加 .padding(.horizontal, 24) → 边界留 24pt，hover 缩放可以越出 card border。
