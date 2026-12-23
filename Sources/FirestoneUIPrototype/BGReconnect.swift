@@ -99,7 +99,8 @@ final class BGReconnect: ObservableObject {
     guard !busy else { return }
     guard retryAfter <= Date() else { feedback("请等待连接稳定"); return }
     failedGame = nil
-    guard let current = BGStore.shared.live, Self.eligible(current,gameID:gameID) else {
+    guard let current = BGStore.shared.live ?? LiveOverlay.shared.state.battleground,
+          Self.eligible(current,gameID:gameID) else {
       feedback("未确认战棋对局"); return
     }
     guard current.segmentID != blockedSegment else { feedback("等待新的对局快照"); return }
@@ -118,7 +119,7 @@ final class BGReconnect: ObservableObject {
     let id = frame.game.id
     guard snapshot.scene == "GAMEPLAY", LiveOverlay.shared.enabled, BGStore.shared.overlays,
       UserDefaults.standard.object(forKey:"bgReconnect") as? Bool != false,
-      let raw = snapshot.battleground,raw.segmentID == frame.segmentID,
+      let raw = snapshot.battleground, !raw.segmentID.isEmpty,
       raw.game.id == id || raw.game.resumes(frame.game),
       Self.eligible(raw,gameID:raw.game.id),
       let app = NSWorkspace.shared.frontmostApplication, !app.isTerminated, app.processIdentifier == pid,
@@ -193,6 +194,8 @@ final class BGReconnect: ObservableObject {
         let signedIn = restarted || (login.ready ?? true)
         if gate.advance(confirmed:connected && signedIn, elapsed:elapsed) {
           blockedSegment = nil
+          failedGame = nil
+          retryAfter = Date()
           label = "单击重新连接"
           busy = false
           return

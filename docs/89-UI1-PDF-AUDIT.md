@@ -681,3 +681,7 @@
 ## v0.9.13 — 帮助选择的数据：BG 卡牌平均排名 + Arena 选牌率/影响
 - BGStatsFeed.fetch Firestone 源追加 card-stats endpoint；averagePlacement → Stat.average；averagePlacementOther − averagePlacement → Stat.impact；BGCardCatalogView 行显示「平均排名 X.XX」。
 - ArenaCardStatsBackend.loadFirestoneStatsIfNeeded: /api/arena/stats/draft/{mode}/{time}/{context}.gz.json?v=6；pickRate=picked/offered, pickRate6Plus=statsByWins[6 or 3], pickDelta=high−rate。再拉 /cards/... 填 drawnWR/deckWR/mulliganWR/keptPct/totalGames。Stats subtab task 调用。
+
+## v0.9.14 — 同局第二次拔线重连修复
+- click: current = BGStore.live ?? LiveOverlay.state.battleground；disconnect 验证去掉 raw.segmentID == frame.segmentID 严格相等。
+- success 分支彻底 reset：blockedSegment=nil, failedGame=nil, retryAfter=Date()。
