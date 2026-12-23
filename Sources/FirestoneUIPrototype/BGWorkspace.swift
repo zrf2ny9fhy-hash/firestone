@@ -165,6 +165,7 @@ struct BGWorkspace: View {
     var tribes: [BGTribeImpact]
     var change: Int?
     var tier: String
+    var pickRate: Double? = nil
   }
   private var rows: [Row] {
     let personal = tab == "your-stats"
@@ -191,7 +192,8 @@ struct BGWorkspace: View {
       return Row(
         id: id, name: name, games: ext?.games ?? places.count, avg: avg,
         values: ext?.distribution ?? counts,
-        tribes: tribes, change: deltas.isEmpty ? nil : deltas.reduce(0, +), tier: tier)
+        tribes: tribes, change: deltas.isEmpty ? nil : deltas.reduce(0, +), tier: tier,
+        pickRate: ext?.pickRate)
     }.sorted { a, b in
       if personal && a.games != b.games { return a.games > b.games }
       return (a.avg ?? 99, a.name) < (b.avg ?? 99, b.name)
@@ -267,12 +269,17 @@ struct BGWorkspace: View {
       HStack {
         Text("Hero").frame(width: 226, alignment: .leading)
         Text("Placement").frame(width: 115)
+        if !personal { Text("Pick rate").frame(width: 74) }
         if personal {
           Text("Games played").frame(width: 100)
           Text("Net Rating").frame(width: 88)
         }
         Text("Placement Distribution").frame(maxWidth: .infinity)
-        if !personal { Text("Best tribes").frame(width: 150) }
+        if !personal {
+          Text("Strongest when in Lobby").frame(width: 150)
+          Text("Net Rating").frame(width: 80)
+          Text("Games played").frame(width: 80)
+        }
       }.padding(10)
       FSPageScroll {
         LazyVStack(spacing: 2) {
@@ -297,6 +304,9 @@ struct BGWorkspace: View {
                   }
                 }.frame(width: 226, alignment: .leading)
                 Text(bgNum(row.avg)).frame(width: 115)
+                if !personal {
+                  Text(row.pickRate.map { String(format: "%.1f%%", $0) } ?? "–").frame(width: 74)
+                }
                 if personal {
                   Text(String(row.games)).frame(width: 100)
                   Text(bgDelta(row.change)).foregroundStyle(
@@ -312,6 +322,8 @@ struct BGWorkspace: View {
                         impact: stat.impactAveragePosition)
                     }
                   }.frame(width: 150)
+                  Text(bgDelta(row.change)).frame(width: 80)
+                  Text(String(row.games)).frame(width: 80)
                 }
               }.padding(.horizontal, 10).frame(height: personal ? 58 : 53)
                 .background {

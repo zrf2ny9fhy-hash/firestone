@@ -263,3 +263,7 @@
 - 根因：yourStats 的 VStack 被父容器垂直居中 → 底部加 Spacer 顶对齐（frame topLeading 保留）。
 - 统计卡改宽度 150 + 边框，三张 + 第4张半透明占位（原版有）；padding top6。
 - your-stats 去掉 All time 和 Search 输入（ui3 只有 英雄/酒馆战棋/补丁 三个筛选）。
+
+## v0.7.18 — 英雄页列名/列补齐（P5）
+- Row 增加 pickRate（external.pickRate）；表头在 Placement 后加 Pick rate(74)。
+- 非 personal 列尾补 Net Rating(80)/Games played(80)；Best tribes → Strongest when in Lobby(150)。
