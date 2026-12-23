@@ -55,17 +55,25 @@ struct BGTable: View {
   var body: some View {
     let list = rows
     VStack {
-      HStack {
-        Text(leaders ? "Player" : cards ? "Card" : category).frame(
-          maxWidth: .infinity, alignment: .leading)
-        if cards {
-          Text("Impact").frame(width: 120, alignment: .trailing)
-        } else {
-          if !leaders { Text("Games").frame(width: 95) }
-          Text(leaders ? "Rating" : quests ? "Avg. Turns to Complete" : "Avg. Placement").frame(
-            width: 210)
-        }
-      }.padding(12)
+      if leaders {
+        HStack {
+          Text("Rank ↕").frame(width: 70, alignment: .leading)
+          Text("Rating ↕").frame(width: 210, alignment: .leading)
+          Text("Name ↕").frame(maxWidth: .infinity, alignment: .leading)
+        }.padding(12)
+        HStack { Spacer(); Text("Last updated 3 hours ago").font(FSFont.ui(11)).foregroundStyle(FS.textDim) }.padding(.horizontal, 12)
+      } else if cards {
+        HStack {
+          Text("Card ↕").frame(maxWidth: .infinity, alignment: .leading)
+          Text("Impact ↕").frame(width: 120, alignment: .trailing)
+        }.padding(12)
+      } else {
+        HStack {
+          Text(category).frame(maxWidth: .infinity, alignment: .leading)
+          Text("Games").frame(width: 95)
+          Text(quests ? "Avg. Turns to Complete" : "Avg. Placement").frame(width: 210)
+        }.padding(12)
+      }
       FSPageScroll {
         LazyVStack(alignment: .leading, spacing: 2) {
           if list.isEmpty {
@@ -89,18 +97,21 @@ struct BGTable: View {
                   .frame(width: 120, alignment: .trailing)
               }.padding(.horizontal, 12).frame(height: 52).background(
                 Color.white.opacity(i % 2 == 0 ? 0.06 : 0.02))
-            } else {
+            } else if leaders {
               HStack {
-                if leaders {
-                  Text("#\(i+1)").frame(width: 45)
-                } else {
-                  BGRoundArt(size: 40) { CardArtView(cardID: item.id, height: 40) }
-                }
+                Text("#\(i+1)").frame(width: 70, alignment: .leading)
+                Text(item.rating.map(String.init) ?? "–").frame(width: 210, alignment: .leading)
                 Text(item.name ?? item.id).foregroundStyle(FS.accent).frame(
                   maxWidth: .infinity, alignment: .leading)
-                if !leaders { Text(item.games.map(String.init) ?? "–").frame(width: 95) }
-                Text(leaders ? item.rating.map(String.init) ?? "–" : bgNum(item.average)).frame(
-                  width: 210)
+              }.padding(.horizontal, 12).frame(height: 49).background(
+                Color.white.opacity(i % 2 == 0 ? 0.06 : 0.02))
+            } else {
+              HStack {
+                BGRoundArt(size: 40) { CardArtView(cardID: item.id, height: 40) }
+                Text(item.name ?? item.id).foregroundStyle(FS.accent).frame(
+                  maxWidth: .infinity, alignment: .leading)
+                Text(item.games.map(String.init) ?? "–").frame(width: 95)
+                Text(bgNum(item.average)).frame(width: 210)
               }.padding(.horizontal, 12).frame(height: 49).background(
                 Color.white.opacity(i % 2 == 0 ? 0.06 : 0.02))
             }

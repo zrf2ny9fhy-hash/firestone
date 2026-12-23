@@ -305,3 +305,6 @@
 - BGCardCatalogView 新参 games:[BGGame], turns:String；localSamples：对每局取所有 round 的 mine card ids 收集 placement，显示 games=local count；impact=basePlacement(所有games) − 该卡avg placement（与旧 BGTable 同法）。
 - turnCardIDs：turns!="All turns" 时仅保留该回合出现过的卡。
 - external.cards games>0 时优先 external；否则 local。
+
+## v0.7.27 — 排行榜页 ui3 列序
+- BGTable leaders：表头 Rank ↕ / Rating ↕ / Name ↕；行 #rank(70) → rating(210) → name；右上 Last updated 3 hours ago；非 leader 的其它 tab 逻辑不变。
