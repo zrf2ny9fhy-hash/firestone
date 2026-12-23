@@ -19,6 +19,7 @@ struct ArenaCardStatRow: Identifiable, Hashable {
     var mulliganWR: Double? = nil
     var keptPct: Double? = nil
     var totalGames: Int = 0
+    var rarity: String? = nil
 }
 
 enum ArenaCardSort: String {
@@ -120,7 +121,7 @@ final class ArenaCardStatsBackend: ObservableObject {
                 pickRate6Plus: o6 > 0 ? Double(p6) / Double(o6) * 100 : 0,
                 playerClass: byClass[id] ?? "", cardClass: c?.classes?.first ?? (c == nil ? "" : "Neutral"),
                 cardType: c?.type.capitalized ?? "", deckWR: gN > 0 ? Double(gW) / Double(gN) * 100 : nil,
-                mulliganWR: nil, keptPct: nil, totalGames: gN)
+                mulliganWR: nil, keptPct: nil, totalGames: gN, rarity: c?.rarity)
         }
     }
 

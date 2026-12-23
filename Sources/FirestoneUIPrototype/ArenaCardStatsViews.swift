@@ -71,11 +71,10 @@ struct ArenaCardStatsView: View {
 
                 ForEach(backend.filteredRows) { row in
                     HStack(spacing: 0) {
-                        HStack(spacing: 8) {
-                            Text("\(row.cost)").font(FSFont.ui(13, weight: .bold)).monospacedDigit().foregroundStyle(FS.background)
-                                .frame(width: 24, height: 24).background(FS.accent, in: RoundedRectangle(cornerRadius: 2))
-                            Text(row.name).font(FSFont.ui(14, weight: .medium)).foregroundStyle(FS.accent).lineLimit(1).minimumScaleFactor(0.72)
-                        }.frame(width: 300, alignment: .leading)
+                        FirestoneDeckCardRow(artID: row.id, cost: row.cost, name: row.name, count: 1,
+                            isLegendary: row.rarity?.lowercased() == "legendary", rarity: row.rarity,
+                            height: 30, compactArena: true)
+                            .frame(width: 300, alignment: .leading)
                         pctCell(row.deckWR, 80)
                         pctCell(row.totalDrawn > 0 ? row.drawnWR : nil, 80)
                         pctCell(row.pickRate6Plus, 110)

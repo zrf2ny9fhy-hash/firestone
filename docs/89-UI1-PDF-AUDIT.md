@@ -480,3 +480,6 @@
 - ReferenceCardLibraryView cardTile → HearthstoneCardRender(256x) 官方 zhCN 完整卡面；cardDetail 同样 512x 330 宽；去掉自绘渐变卡面。
 - Models Arena tabs 最终改为 5：My Runs/My Stats/Class Tier List/Cards(card-stats)/High-win runs（0.7.65 替换因文本不匹配未生效，此次修复）；Card Library tab 移除。
 - ArenaRuns/Stats/TierList/CardStats useClassIcons 默认 true → 每职业显示 ClassCrestStore 对应徽章。
+
+## v0.7.72 — Arena Cards Stats 行加卡图（记牌器 FirestoneDeckCardRow）
+- row 加 rarity；Name 列改用 FirestoneDeckCardRow(artID: id, cost, name, count:1, isLegendary, rarity, height:30, compactArena:true) → 费用+卡名+DeckbuilderTileBanner 卡图缩略背景（与记牌器一致）。
