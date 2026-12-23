@@ -549,3 +549,7 @@
 ## v0.7.89 — zhCN 官方数据优先
 - 不再只在 missing 时拉：ArenaLegendariesBackend 每次加载 buckets 后都会 loadOfficialCards()（zhCN HearthstoneJSON）。
 - row name/cost/type 以 official 覆盖 refLib；legendPackageRow cname/ccost/crarity = official ?? library ?? fallback。
+
+## v0.7.90 — Match stats 改为 1-3 图样式，删 XP Graph
+- Models profile tabs 只留 Match stats；ProfileView else 改 EmptyView（XP Graph tab 删除）。
+- MatchStatsView HStack 过滤 Duels 模式卡 → 3 张（Ranked/Arena/Battlegrounds），frame(maxWidth:660) 居中。

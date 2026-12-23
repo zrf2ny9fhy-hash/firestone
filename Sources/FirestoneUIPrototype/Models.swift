@@ -108,7 +108,7 @@ enum AppSection: String, CaseIterable, Identifiable {
             [PageTab(id: "cards", title: "Cards"), PageTab(id: "card-backs", title: "Card Backs"),
              PageTab(id: "portraits", title: "Portraits"), PageTab(id: "coins", title: "Coins"), PageTab(id: "packs", title: "Packs")]
         case .profile:
-            [PageTab(id: "match-stats", title: "Match stats"), PageTab(id: "xp-graph", title: "XP Graph")]
+            [PageTab(id: "match-stats", title: "Match stats")]
         case .communities:
             [PageTab(id: "my-communities", title: "My communities"), PageTab(id: "manage", title: "Manage")]
         case .streams:

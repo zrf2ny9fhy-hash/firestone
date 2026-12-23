@@ -306,7 +306,7 @@ private struct ProfileView: View {
         if tabID == "match-stats" {
             MatchStatsView()
         } else {
-            XPGraphMockView()
+            EmptyView()
         }
     }
 }
@@ -361,7 +361,7 @@ private struct MatchStatsView: View {
             FSPageScroll {
                 VStack(alignment: .leading, spacing: 20) {
                     HStack(spacing: 13) {
-                        ForEach(profile.modes) { mode in
+                        ForEach(profile.modes.filter { $0.id != .duels }) { mode in
                             Button {
                                 profile.selectMode(mode.id)
                                 sortColumn = nil
@@ -375,7 +375,7 @@ private struct MatchStatsView: View {
                                          selected: profile.selectedMode == mode.id)
                             }.buttonStyle(.plain)
                         }
-                    }
+                    }.frame(maxWidth: 660).frame(maxWidth: .infinity, alignment: .center)
 
                     VStack(spacing: 5) {
                         tableHeader
