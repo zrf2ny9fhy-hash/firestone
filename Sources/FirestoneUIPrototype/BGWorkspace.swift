@@ -8,7 +8,7 @@ struct BGWorkspace: View {
   @EnvironmentObject var lib: ReferenceLibraryBackend
   @State private var mode = "Battlegrounds"
   @State private var statsKind = "英雄"
-  @State private var patch = "Patch 37.2.2"
+  @State private var patch = "当前卡池"
   @State private var ranks = "All ranks"
   @State private var cardType = "Minions"
   @State private var cardTier = "Tavern Tier 1"
@@ -32,15 +32,23 @@ struct BGWorkspace: View {
   @State private var showImport = false
   @State private var replay: BGGame?
   @State private var trueRank = false
+  private var minimumRating:Int {
+    guard let suffix = ranks.split(separator:"(").last else { return 0 }
+    return Int(suffix.prefix(while: { $0.isNumber })) ?? 0
+  }
+  private var includeMeta:Bool {
+    time == "All time" && mode == "Battlegrounds" && minimumRating == 0
+  }
   private var games: [BGGame] {
     let days =
-      time == "Past 7 days" ? 7 : time == "Past 30 days" ? 30 : time == "Past 90 days" ? 90 : 0
+      time == "Past 3 days" ? 3 : time == "Past 7 days" ? 7 : time == "Past 30 days" ? 30 : time == "Past 90 days" ? 90 : 0
     let start =
       days > 0
       ? Date().addingTimeInterval(-86400 * Double(days))
       : (time == "This season" ? store.external.seasonStart ?? .distantPast : .distantPast)
     return store.complete.filter {
       $0.duos == (mode == "Battlegrounds Duos") && $0.start >= start
+        && (minimumRating == 0 || ($0.ratingBefore ?? -1) >= minimumRating)
         && (region == "All regions" || $0.region == region)
         && (tab == "personal-heroes" ? (heroTribes.isEmpty || $0.tribes.contains(where: { heroTribes.contains($0) })) : (tribe == "All tribes" || $0.tribes.contains(tribe)))
     }
@@ -104,35 +112,39 @@ struct BGWorkspace: View {
         if tab == "your-stats" {
           FSFilterMenu(selection: $statsKind, options: ["英雄", "饰品"], width: 120)
           FSFilterMenu(selection: $mode, options: ["Battlegrounds", "Battlegrounds Duos"], width: 178)
-          FSFilterMenu(selection: $patch, options: ["Patch 37.2.2", "Patch 37.2.0", "Patch 37.0.0"], width: 140)
+          FSFilterMenu(selection: $time, options: ["All time","Past 30 days","Past 7 days","Past 3 days"], width: 128)
         } else if tab == "personal-heroes" {
           FSFilterMenu(selection: $mode, options: ["Battlegrounds", "Battlegrounds Duos"], width: 178)
-          FSFilterMenu(selection: $patch, options: ["Patch 37.2.2", "Patch 37.2.0", "Patch 37.0.0"], width: 140)
+          FSFilterMenu(selection: $time, options: ["All time","Past 30 days","Past 7 days","Past 3 days"], width: 128)
           MetaMultiFilterMenu(selection: $heroTribes, options: cardTribeOptions, width: 120, menuWidth: 210, emptyLabel: "All tribes")
-          FSFilterMenu(selection: $ranks, options: ["All ranks", "Top 500 (5700+)", "Top 2500 (6700+)", "Top 10% (7800+)"], width: 150)
+          FSFilterMenu(selection: $ranks, options: ["All ranks", "MMR (5700+)", "MMR (6700+)", "MMR (7800+)"], width: 150)
         } else if tab == "meta-comps" {
-          FSFilterMenu(selection: $patch, options: ["Patch 37.2.2", "Patch 37.2.0", "Patch 37.0.0"], width: 140)
-          FSFilterMenu(selection: $ranks, options: ["All ranks", "Top 500 (5700+)", "Top 2500 (6700+)", "Top 10% (7800+)"], width: 150)
-          FSFilterMenu(selection: $time, options: ["All time", "Past 30 days", "Past 7 days", "Past 3 days"], width: 126)
+          TextField("Search composition...",text:$query).textFieldStyle(.plain).padding(6)
+            .frame(width:210).background(Color.white.opacity(0.06)).border(FS.lineStrong)
         } else if tab == "meta-cards" {
-          FSFilterMenu(selection: $patch, options: ["全部版本", "Patch 37.2.2", "Past 30 days", "Past 7 days", "Past 3 days", "This season"], width: 140)
+          FSFilterMenu(selection: $patch, options: ["当前卡池","全部版本"], width: 140)
           FSFilterMenu(selection: $cardType, options: ["Minions", "Spells", "Timewarped cards"], width: 170)
-          MetaMultiFilterMenu(selection: $cardTribes, options: cardTribeOptions, width: 120, menuWidth: 210, emptyLabel: "All tribes")
+          if cardType != "Spells" { MetaMultiFilterMenu(selection: $cardTribes, options: cardTribeOptions, width: 120, menuWidth: 210, emptyLabel: "All tribes") }
           MetaMultiFilterMenu(selection: Binding(get: { Set(cardTiers.map(String.init)) }, set: { cardTiers = Set($0.compactMap(Int.init)) }), options: cardTierOptions, width: 140, menuWidth: 160, emptyLabel: "All tiers")
           FSFilterMenu(selection: $turns, options: ["All turns"] + (1...10).map { "Turn \($0)" }, width: 115)
-          FSFilterMenu(selection: $ranks, options: ["All ranks", "Top 50% (5700+)", "Top 25% (6700+)", "Top 10% (7800+)"], width: 150)
+          FSFilterMenu(selection: $ranks, options: ["All ranks", "MMR (5700+)", "MMR (6700+)", "MMR (7800+)"], width: 150)
         } else if tab == "personal-rating" {
           FSFilterMenu(selection: $mode, options: ["Battlegrounds", "Battlegrounds Duos"], width: 178)
-          FSFilterMenu(selection: $patch, options: ["Patch 37.2.2", "Patch 37.2.0", "Patch 37.0.0"], width: 140)
+          FSFilterMenu(selection: $time, options: ["All time","Past 30 days","Past 7 days","Past 3 days"], width: 128)
           FSFilterMenu(selection: $showEachMatch, options: ["Show each match", "Group per day"], width: 160)
         } else if tab == "leaderboard" {
           FSFilterMenu(selection: $mode, options: ["Battlegrounds", "Battlegrounds Duos"], width: 178)
-          FSFilterMenu(selection: $region, options: ["Europe", "Americas", "Asia-Pacific"], width: 130)
+          let regions = Set((store.external.leaderboard ?? []).compactMap(\.region))
+          if !regions.isEmpty {
+            FSFilterMenu(selection:$region,options:["All regions"]+regions.sorted(),width:130)
+          }
         } else if tab == "perfect-games" {
-          FSFilterMenu(selection: $heroesFilter, options: ["All heroes"] + (store.external.heroes ?? []).compactMap(\.name).sorted(), width: 130)
+          FSFilterMenu(selection: $heroesFilter, options: ["All heroes"] + Set(store.complete.filter(\.perfect).map { lib.bgName($0.hero) }).sorted(), width: 130)
           FSFilterMenu(selection: $tribe, options: ["All tribes"] + BGStore.tribes, width: 120)
-          FSFilterMenu(selection: $cardsFilter, options: ["All cards"] + (store.external.cards ?? []).compactMap(\.name).prefix(40).map { $0 }, width: 130)
-          FSFilterMenu(selection: $compsFilter, options: ["All comps"] + (store.external.comps ?? []).map { $0.name ?? $0.id }, width: 130)
+          FSFilterMenu(selection: $cardsFilter, options: ["All cards"] + Set(store.complete.filter(\.perfect).flatMap { $0.cardsSeen().map(lib.bgName) }).sorted(), width: 130)
+          if let comps = store.external.comps, !comps.isEmpty {
+            FSFilterMenu(selection:$compsFilter, options:["All comps"] + comps.map { $0.name ?? $0.id }, width:130)
+          }
         } else if tab == "meta-quests" {
           FSFilterMenu(selection: $section, options: ["Quests", "Rewards"], width: 105)
         }
@@ -164,40 +176,68 @@ struct BGWorkspace: View {
     }.buttonStyle(.plain)
   }
   var rating: some View {
-    let points = games.reversed().compactMap { $0.ratingAfter.map(Double.init) }
-    let recent = games.first
-    return HStack(alignment: .top, spacing: 14) {
-      VStack(alignment: .leading, spacing: 4) {
-        Text("Rating / Matches").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
-        BGSeries(values: points, label: "").frame(maxWidth: .infinity, maxHeight: .infinity)
+    let rated = games.filter { $0.ratingAfter != nil }
+    let daily = Dictionary(grouping:rated) { Calendar.current.startOfDay(for:$0.start) }
+    let source = showEachMatch == "Group per day" ? daily.keys.sorted().compactMap { daily[$0]?.first } : Array(rated.reversed())
+    let points = source.compactMap { $0.ratingAfter.map(Double.init) }
+    let rows = games
+    let duo = mode == "Battlegrounds Duos"
+    let latest = store.complete.first { $0.duos == duo }?.ratingAfter
+    let usesLive = store.live.map { $0.game.duos == duo } ?? (!duo && store.lobbyRating != nil)
+    let score = usesLive ? store.currentRating : latest
+    return VStack(alignment:.leading,spacing:10) {
+      HStack(spacing:12) {
+        Text("当前积分").foregroundStyle(FS.text)
+        Text(score.map(String.init) ?? "–").font(FSFont.ui(20,weight:.bold)).foregroundStyle(FS.accent)
+        Text(usesLive || latest == nil ? store.ratingStatus : "最近结算").foregroundStyle(FS.textDim)
+        Spacer()
+        Button("补录战绩") { showSettings = true }
       }
-      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-      VStack(alignment: .leading, spacing: 6) {
-        Text("Last \(games.isEmpty ? 0 : 1) replays").font(FSFont.ui(13)).foregroundStyle(FS.textBright)
-        if let g = recent {
-          HStack(spacing: 8) {
-            Text(g.after.map(String.init) ?? g.before.map(String.init) ?? "–")
-              .font(FSFont.ui(12, weight: .semibold)).monospacedDigit()
-              .padding(.horizontal, 5).padding(.vertical, 4)
-              .background(Color(hex: 0xc0689e))
-            BGPortrait(hero: g.hero, width: 30)
-            Text(String(g.rounds.count)).font(FSFont.ui(12))
-            Button("Watch") { replay = g }.buttonStyle(.plain).font(FSFont.ui(12))
-              .padding(.horizontal, 6).padding(.vertical, 3).overlay(Rectangle().stroke(FS.line, lineWidth: 1))
-            Button("Copy link") {
-              NSPasteboard.general.clearContents()
-              NSPasteboard.general.setString("firestone://bg/\(g.id)", forType: .string)
-            }.buttonStyle(.plain).font(FSFont.ui(12))
+      if points.isEmpty { Text("等待识别战棋大厅分数或补录历史分数").foregroundStyle(FS.textDim) }
+      else {
+        let low = max(0,(points.min() ?? 0)-20)
+        let high = (points.max() ?? 0)+20
+        Chart {
+          ForEach(Array(points.indices),id:\.self) { i in
+            LineMark(x:.value("场次",i+1),y:.value("积分",points[i]))
+              .symbol(.circle).symbolSize(CGFloat(20)).foregroundStyle(FS.accent)
           }
-        } else {
-          Text("No replays").font(FSFont.ui(12)).foregroundStyle(FS.textDim)
         }
-        Spacer(minLength: 0)
+        .chartYScale(domain:low...high).chartXScale(domain:0.8...(Double(points.count)+0.2))
+        .chartYAxis { AxisMarks(position:.leading) }
+        .chartXAxis { AxisMarks(values:.automatic(desiredCount:min(points.count,10))) }
+        .padding(14).frame(minHeight:90,maxHeight:180).background(FS.surface.opacity(0.4))
       }
-      .padding(10).frame(width: 300, alignment: .topLeading)
-      .background(FS.surface.opacity(0.35))
-      .overlay(Rectangle().stroke(FS.line.opacity(0.6), lineWidth: 1))
-    }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+      HStack(spacing:10) {
+        Text("对局时间").frame(width:122,alignment:.leading)
+        Text("英雄").frame(maxWidth:.infinity,alignment:.leading)
+        ForEach(["排名","赛前","加减分","赛后"],id:\.self) { Text($0).frame(width:56) }
+        Color.clear.frame(width:100,height:1)
+      }.foregroundStyle(FS.textDim).padding(.horizontal,10)
+      ScrollView {
+        LazyVStack(spacing:3) {
+          ForEach(rows) { g in
+            HStack(spacing:10) {
+              Text(g.start.formatted(date:.numeric,time:.shortened)).frame(width:122,alignment:.leading)
+              BGPortrait(hero:g.hero,width:26)
+              Text(lib.bgName(g.hero)).lineLimit(1).frame(maxWidth:.infinity,alignment:.leading)
+              Text(g.placement.map { "#\($0)" } ?? "–").frame(width:56)
+              Text(g.ratingBefore.map(String.init) ?? "–").frame(width:56)
+              Text(bgDelta(g.change)).foregroundStyle((g.change ?? 0) > 0 ? FS.win : ((g.change ?? 0) < 0 ? FS.loss : FS.textDim)).frame(width:56)
+              Text(g.ratingAfter.map(String.init) ?? "–").foregroundStyle(FS.accent).frame(width:56)
+              HStack(spacing:10) {
+                Button("回放") { replay = g }
+                Button("复制链接") {
+                  NSPasteboard.general.clearContents()
+                  NSPasteboard.general.setString("firestone://bg/\(g.id)",forType:.string)
+                }
+              }.frame(width:100).buttonStyle(.plain).foregroundStyle(FS.accent)
+            }.padding(.horizontal,10).frame(height:40).background(FS.surface.opacity(0.55))
+          }
+          if rows.isEmpty { Text("暂无符合条件的对局").foregroundStyle(FS.textDim) }
+        }
+      }.frame(minHeight:100)
+    }.font(FSFont.ui(12)).monospacedDigit().foregroundStyle(FS.textBright)
   }
   func stat(_ title: String, _ value: String, _ color: Color = FS.accent) -> some View {
     VStack(alignment: .leading, spacing: 4) {
@@ -221,12 +261,13 @@ struct BGWorkspace: View {
     let personal = tab == "your-stats"
     let grouped = Dictionary(grouping: games, by: { $0.hero })
     let imported =
-      personal || time != "All time" || mode == "Battlegrounds Duos" ? [] : store.external.heroes ?? []
+      personal || !includeMeta ? [] : store.external.heroes ?? []
+    let scale = BGHeroScale(imported)
     let ids = Set(grouped.keys).union(imported.map(\.id)).union(
-      personal ? [] : lib.heroes.map(\.id))
+      personal || !includeMeta ? [] : lib.heroes.map(\.id))
     return ids.compactMap { id -> Row? in
       let ext = imported.first { $0.id == id }
-      let name = ext?.name ?? lib.bgName(id)
+      let name = lib.bgName(id) == id ? ext?.name ?? id : lib.bgName(id)
       let samples = grouped[id] ?? []
       let places = samples.compactMap(\.placement)
       let counts = (1...8).map { v in
@@ -238,7 +279,8 @@ struct BGWorkspace: View {
       if tribe != "All tribes" && !tribes.contains(where: { $0.tribe == tribe }) && samples.isEmpty {
         return nil
       }
-      let tier = ext?.tier ?? (avg == nil ? "Unranked" : "Local")
+      if !heroTribes.isEmpty && samples.isEmpty && heroTribes.isDisjoint(with:tribes.map(\.tribe)) { return nil }
+      let tier = ext == nil ? (avg == nil ? "Unranked" : "Local") : scale.grade(ext)
       return Row(
         id: id, name: name, games: ext?.games ?? places.count, avg: avg,
         values: ext?.distribution ?? counts,
@@ -249,20 +291,35 @@ struct BGWorkspace: View {
       return (a.avg ?? 99, a.name) < (b.avg ?? 99, b.name)
     }
   }
+  private var trinketRows:[Row] {
+    var history = [String:[BGGame]]()
+    for game in games {
+      for id in Set(game.rounds.flatMap { $0.friendlyEffects?.trinkets.map(\.card) ?? [] }) {
+        history[id,default:[]].append(game)
+      }
+    }
+    return history.map { id,list in
+      let places = list.compactMap(\.placement)
+      let values = (1...8).map { p in 100.0 * Double(places.filter { $0 == p }.count) / Double(list.count) }
+      let deltas = list.compactMap(\.change)
+      return Row(id:id,name:lib.bgName(id),games:list.count,avg:bgAvg(places),values:values,
+                 tribes:[],change:deltas.isEmpty ? nil : deltas.reduce(0,+),tier:"")
+    }.sorted { $0.games > $1.games }
+  }
   var yourStats: some View {
     let seconds = games.reduce(0) { $0 + $1.duration }
     let best = games.compactMap(\.after).max().map(String.init) ?? "–"
-    let data = statsKind == "英雄" ? rows : []
+    let data = statsKind == "英雄" ? rows : trinketRows
     return VStack(spacing: 10) {
       HStack(spacing: 8) {
         stat("Highest Rating", best).frame(width: 150).overlay(Rectangle().stroke(FS.accent.opacity(0.35), lineWidth: 1))
         stat("Matches", String(games.count)).frame(width: 150).overlay(Rectangle().stroke(FS.accent.opacity(0.35), lineWidth: 1))
         stat("Time played", "\(seconds/3600)h \(seconds/60%60)m").frame(width: 150).overlay(Rectangle().stroke(FS.accent.opacity(0.35), lineWidth: 1))
-        Rectangle().fill(Color.white.opacity(0.04)).frame(width: 150, height: 63).overlay(Rectangle().stroke(FS.accent.opacity(0.18), lineWidth: 1))
+        stat("Net Rating", bgDelta(games.contains { $0.change != nil } ? games.compactMap(\.change).reduce(0,+) : nil)).frame(width:150)
         Spacer(minLength: 0)
       }.padding(.top, 6)
       HStack {
-        Text("Hero").frame(width: 226, alignment: .leading)
+        Text(statsKind == "英雄" ? "Hero" : "饰品").frame(width: 226, alignment: .leading)
         Text("Placement").frame(width: 115, alignment: .leading)
         Text("Games played").frame(width: 100, alignment: .leading)
         Text("Net Rating").frame(width: 88, alignment: .leading)
@@ -273,7 +330,7 @@ struct BGWorkspace: View {
         VStack(spacing: 10) {
           Image(systemName: "shield.lefthalf.filled").font(.system(size: 74)).foregroundStyle(FS.accent.opacity(0.8))
           Text("暂无记录").font(FSFont.ui(16, weight: .medium)).foregroundStyle(FS.accent)
-          Text("当前筛选条件下没有数据。如果你试图获取饰品数据，请进入“设置-通用-数据”删除缓存以刷新数据。")
+          Text(statsKind == "英雄" ? "暂无符合条件的已结算对局。" : "本机战斗记录中暂无饰品。")
             .font(FSFont.ui(12)).foregroundStyle(FS.textDim).multilineTextAlignment(.center).frame(maxWidth: 500)
         }.frame(maxWidth: .infinity)
         Spacer(minLength: 0)
@@ -283,7 +340,8 @@ struct BGWorkspace: View {
             ForEach(data) { row in
               HStack {
                 HStack(spacing: 8) {
-                  BGPortrait(hero: row.id, width: 34, hp: lib.heroes.first { $0.id == row.id }?.health ?? 0)
+                  if statsKind == "英雄" { BGPortrait(hero:row.id,width:34) }
+                  else { BGPoolArt(id:row.id,url:BGTavernCard.imageURL(lib.bgOfficial[row.id]?.art),width:42,height:34) }
                   Text(row.name).font(FSFont.ui(15, weight: .medium)).foregroundStyle(FS.accent)
                 }.frame(width: 226, alignment: .leading)
                 Text(bgNum(row.avg)).frame(width: 115, alignment: .leading)
@@ -345,6 +403,9 @@ struct BGWorkspace: View {
             } label: {
               HStack {
                 HStack {
+                  if trueRank, let rank = allRows.firstIndex(where: { $0.id == row.id }), row.avg != nil {
+                    Text("#\(rank+1)").foregroundStyle(FS.accent).monospacedDigit()
+                  }
                   BGPortrait(
                     hero: row.id, width: personal ? 34 : 42,
                     hp: lib.heroes.first { $0.id == row.id }?.health ?? 0)
@@ -446,7 +507,12 @@ struct BGWorkspace: View {
     }
   }
   var perfectGames: some View {
-    let list = games.filter(\.perfect)
+    let core = store.external.comps?.first { ($0.name ?? $0.id) == compsFilter }?.cards ?? []
+    let list = games.filter { g in
+      g.perfect && (heroesFilter == "All heroes" || lib.bgName(g.hero) == heroesFilter)
+        && (cardsFilter == "All cards" || g.cardsSeen().contains { lib.bgName($0) == cardsFilter })
+        && (compsFilter == "All comps" || (!core.isEmpty && Set(core).isSubset(of:g.last.map(\.card))))
+    }
     let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "MMM d, yyyy"
     let groups = Dictionary(grouping: list, by: { f.string(from: $0.start) })
       .sorted { ($0.value.first?.start ?? .distantPast) > ($1.value.first?.start ?? .distantPast) }
@@ -514,12 +580,12 @@ struct BGWorkspace: View {
     return VStack(spacing: 8) {
       HStack(spacing: 20) {
         VStack(alignment: .leading, spacing: 4) {
-          Text("Powered by Experts").font(FSFont.ui(20, weight: .medium)).foregroundStyle(FS.accent)
-          Text("Comps and tips are crafted by top Battlegrounds players.").foregroundStyle(FS.textDim)
+          Text("战棋流派").font(FSFont.ui(20, weight: .medium)).foregroundStyle(FS.accent)
+          Text("与对局浮窗 Comps 共用导入的流派与核心卡。").foregroundStyle(FS.textDim)
         }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(Color.white.opacity(0.05)).overlay(Rectangle().stroke(FS.line, lineWidth: 1))
         VStack(alignment: .leading, spacing: 4) {
-          Text("Slyders").font(FSFont.ui(20, weight: .medium)).foregroundStyle(FS.accent)
-          Text("Multiple leaderboard #1").foregroundStyle(FS.textDim)
+          Text("最近阵容").font(FSFont.ui(20, weight: .medium)).foregroundStyle(FS.accent)
+          Text("本机已结算 " + String(games.count) + " 局").foregroundStyle(FS.textDim)
         }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(Color.white.opacity(0.05)).overlay(Rectangle().stroke(FS.line, lineWidth: 1))
       }
       HStack {
@@ -529,13 +595,28 @@ struct BGWorkspace: View {
       }.padding(.horizontal, 12).padding(.vertical, 8)
       FSPageScroll {
         LazyVStack(alignment: .leading, spacing: 4) {
-          if list.isEmpty { Text("No composition data · Import a Battlegrounds JSON file").foregroundStyle(FS.textDim).padding(20) }
+          if list.isEmpty && !query.isEmpty { Text("无匹配流派").foregroundStyle(FS.textDim).padding(20) }
+          if query.isEmpty {
+            ForEach(games.prefix(6)) { g in
+              Button { replay = g } label: {
+                HStack(spacing:10) {
+                  BGPortrait(hero:g.hero,width:32)
+                  Text(lib.bgName(g.hero)).frame(width:125,alignment:.leading)
+                  Text(g.placementLabel)
+                  BGLineup(units:g.last,size:34)
+                  Spacer()
+                  Text(bgDelta(g.change)+" Rating")
+                  Text("Watch ›").foregroundStyle(FS.accent)
+                }.padding(8).background(FS.surface.opacity(0.6))
+              }.buttonStyle(.plain)
+            }
+          }
           ForEach(list) { item in
             HStack(spacing: 10) {
               Text(item.name ?? item.id).font(FSFont.ui(15, weight: .medium)).foregroundStyle(FS.accent).frame(maxWidth: .infinity, alignment: .leading)
               Text((item.tier ?? "-")).frame(width: 70)
               Text(item.strategy ?? itemsRow(item)).frame(width: 90)
-              Text((item.cards ?? []).prefix(5).joined(separator: ", ")).font(FSFont.ui(11)).foregroundStyle(FS.textDim).frame(width: 260, alignment: .leading)
+              Text((item.cards ?? []).prefix(5).map(lib.bgName).joined(separator: ", ")).font(FSFont.ui(11)).foregroundStyle(FS.textDim).frame(width: 260, alignment: .leading)
               Text("Add-ons").foregroundStyle(FS.textDim).frame(maxWidth: .infinity, alignment: .leading)
             }.padding(.horizontal, 12).padding(.vertical, 8).background(Color.white.opacity(0.04))
           }
@@ -547,11 +628,14 @@ struct BGWorkspace: View {
 
   @ViewBuilder var statistics: some View {
     if tab == "meta-cards" {
-      BGCardCatalogView(query: query, tribes: cardTribes, tiers: cardTiers, patch: patch, external: store.external, games: games, turns: turns)
+      BGCardCatalogView(query:query, tribes:cardType == "Spells" ? [] : cardTribes,
+        tiers:cardTiers, patch:patch, cardType:cardType, duos:mode == "Battlegrounds Duos",
+        external:includeMeta && turns == "All turns" ? store.external : BGImport(),games:games,turns:turns)
     } else {
       BGTable(
         tab: tab, category: section, query: query, sort: sort, games: games,
-        external: time == "All time" && mode == "Battlegrounds" ? store.external : BGImport())
+        external: tab == "leaderboard" || includeMeta ? store.external : BGImport(),
+        region:region,duos:mode == "Battlegrounds Duos")
     }
   }
 }

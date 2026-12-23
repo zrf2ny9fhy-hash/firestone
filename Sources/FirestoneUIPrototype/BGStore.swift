@@ -138,6 +138,9 @@ struct BGImport: Codable {
     var pickRate: Double?
     var totalOffered: Int?
     var totalPicked: Int?
+    var region: String?
+    var duos: Bool?
+    var rank: Int?
   }
   var heroes: [Stat]?, cards: [Stat]?, quests: [Stat]?, rewards: [Stat]?, comps: [Stat]?,
     leaderboard: [Stat]?
@@ -153,43 +156,71 @@ struct BGImport: Codable {
   @Published private(set) var external = BGImport()
   @Published private(set) var odds = BGForecast()
   @Published private(set) var lobbyRating: Int?
+  @Published private(set) var ratingStatus = "等待大厅分数"
   private var sampledAt = Date.distantPast
   private var pendingSettlement: String?
   private var lastScene = ""
   private var lobbyEntered = Date.distantPast
+  var currentRating: Int? {
+    if let g = live?.game { return g.ratingAfter ?? g.ratingBefore }
+    return lobbyRating ?? complete.first?.ratingAfter
+  }
+  func ratingUnavailable(_ message:String) {
+    if message != ratingStatus { ratingStatus = message }
+  }
 
   func lobbyScore(_ value:Int, now:Date = Date()) {
     guard lastScene == "BACON", (0...30000).contains(value) else { return }
     if value != lobbyRating { lobbyRating = value }
+    ratingUnavailable("大厅已识别")
     sampledAt = now
     guard let id = pendingSettlement, var game = games.first(where:{ $0.id == id && $0.ended }),
-          now.timeIntervalSince(lobbyEntered) >= 2,
+          game.after == nil, games.first?.id == id,
+          now.timeIntervalSince(lobbyEntered) >= 0.65,
           (-5...900).contains(now.timeIntervalSince(game.start.addingTimeInterval(Double(game.duration)))) else { return }
     if let before = game.before {
       guard abs(value-before) <= 600 else { return }
-      if value == before && now.timeIntervalSince(lobbyEntered) < 8 { return }
+      if value == before && now.timeIntervalSince(lobbyEntered) < 6 { return }
       if let delta = game.resultDelta, value != before+delta { return }
     }
-    if game.after == nil {
-      game.after = value
-      if game.before == nil,let delta = game.resultDelta, value-delta >= 0 { game.before = value-delta }
-      record(game)
+    game.after = value
+    if game.before == nil,let delta = game.resultDelta,(0...30000).contains(value-delta) {
+      game.before = value-delta
     }
+    record(game)
     pendingSettlement = nil
   }
 
   func settle(_ sample:BGRatingReading,gameID:String) {
-    guard var game = live?.game, game.id == gameID, game.ended else { return }
+    guard var game = games.first(where:{ $0.id == gameID && $0.ended }),
+          gameID == live?.game.id || (lastScene == "BACON" && pendingSettlement == gameID) else { return }
     if game.placement == nil, let p = sample.place,(1...8).contains(p) { game.placement = p }
-    if let delta = sample.delta, abs(delta) <= 600, game.after == nil {
+    if game.before == nil, let after = game.after, sample.score == after, let change = sample.delta,
+       (-600...600).contains(change), (0...30000).contains(after-change) {
+      game.before = after-change
+      game.resultDelta = change
+    } else if game.after == nil, let delta = sample.delta, (-600...600).contains(delta) {
       if let before = game.before {
-        if before+delta >= 0, sample.score == nil || sample.score == before || sample.score == before+delta {
+        if (0...30000).contains(before+delta), sample.score == nil || sample.score == before || sample.score == before+delta {
           game.resultDelta = delta
           game.after = before+delta
         }
-      } else { game.resultDelta = delta }
+      } else {
+        game.resultDelta = delta
+        if let score = sample.score, score >= 0, (0...30000).contains(score-delta) {
+          game.before = score-delta
+          game.after = score
+        }
+      }
+    } else if game.after == nil, game.before == nil, let score = sample.score, (0...30000).contains(score) {
+      game.after = score
+      if let change = game.resultDelta, (0...30000).contains(score-change) { game.before = score-change }
+    } else if game.after == nil, let score = sample.score, let before = game.before,
+              score != before, abs(score-before) <= 600 {
+      game.after = score
     }
     record(game)
+    if game.after != nil { ratingUnavailable("结算已识别") }
   }
   @Published var problem: String?
   @Published var focusGame: String?
@@ -226,6 +257,10 @@ struct BGImport: Codable {
       games = try db?.read() ?? []
       let merged = Set(games.flatMap { g in (g.segments ?? []).filter { $0 != g.id } })
       games.removeAll { merged.contains($0.id) }
+      if let recent = games.first, recent.ended, recent.after == nil,
+         (0...900).contains(Date().timeIntervalSince(recent.start)-Double(recent.duration)) {
+        pendingSettlement = recent.id
+      }
       let file = root.appendingPathComponent("battlegrounds.json")
       if FileManager.default.fileExists(atPath: file.path) { try load(file, copy: false) }
     } catch { problem = error.localizedDescription }
@@ -317,12 +352,17 @@ struct BGImport: Codable {
       lobbyRating = nil
       sampledAt = .distantPast
       lobbyEntered = now
+      ratingUnavailable("正在识别大厅分数")
+    }
+    if !["BACON","GAMEPLAY","GAMEPLAY_LOADING","LOADING"].contains(snapshot.scene) {
+      lobbyRating = nil
+      sampledAt = .distantPast
     }
     lastScene = snapshot.scene
     for g in snapshot.bgCompleted {
       let game = merge(g)
       record(game)
-      pendingSettlement = game.id
+      if game.after == nil { pendingSettlement = game.id }
     }
     guard var frame = snapshot.battleground, snapshot.scene == "GAMEPLAY" else {
       if live != nil {
@@ -336,11 +376,24 @@ struct BGImport: Codable {
     frame.game = merge(frame.game)
     if frame.game.ended { pendingSettlement = frame.game.id }
     else {
+      if let pending = pendingSettlement, let score = lobbyRating, let prior = games.first,
+         prior.id == pending, prior.duos == frame.game.duos, sampledAt >= lobbyEntered,
+         prior.before == score, prior.resultDelta == nil, frame.game.start > sampledAt {
+        var closed = prior
+        closed.after = score
+        record(closed)
+      }
       pendingSettlement = nil
       if frame.game.before == nil, let rating = lobbyRating,
          (-2...600).contains(frame.game.start.timeIntervalSince(sampledAt)),
          now.timeIntervalSince(frame.game.start) < 120 {
         frame.game.before = rating
+      }
+      if frame.game.before == nil, let prior = games.first(where: { $0.id != frame.game.id }),
+         prior.ended, prior.duos == frame.game.duos, let score = prior.ratingAfter,
+         prior.id.split(separator:"-").first == frame.game.id.split(separator:"-").first,
+         (0...600).contains(frame.game.start.timeIntervalSince(prior.start)-Double(prior.duration)) {
+        frame.game.before = score
       }
     }
     frame.turn = max(frame.turn,frame.game.lastTurn ?? 0)

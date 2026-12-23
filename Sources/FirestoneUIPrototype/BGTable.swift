@@ -5,6 +5,8 @@ struct BGTable: View {
   let tab: String, category: String, query: String, sort: String
   let games: [BGGame]
   let external: BGImport
+  let region: String
+  let duos: Bool
   @EnvironmentObject var lib: ReferenceLibraryBackend
   private var cards: Bool { tab == "meta-cards" }
   private var leaders: Bool { tab == "leaderboard" }
@@ -14,6 +16,12 @@ struct BGTable: View {
       leaders
       ? external.leaderboard ?? []
       : cards ? external.cards ?? [] : quests ? external.quests ?? [] : external.rewards ?? []
+    if leaders {
+      result = result.filter { entry in
+        (entry.duos ?? false) == duos && (region == "All regions" || entry.region == region)
+      }.sorted { ($0.rating ?? -1) > ($1.rating ?? -1) }
+      for i in result.indices where result[i].rank == nil { result[i].rank = i+1 }
+    }
     if !leaders && result.isEmpty {
       var samples = [String: [Int]]()
       for g in games {
@@ -58,11 +66,11 @@ struct BGTable: View {
     VStack {
       if leaders {
         HStack {
-          Text("Rank ↕").frame(width: 70, alignment: .leading)
-          Text("Rating ↕").frame(width: 210, alignment: .leading)
-          Text("Name ↕").frame(maxWidth: .infinity, alignment: .leading)
+          Text("Rank").frame(width: 70, alignment: .leading)
+          Text("Rating").frame(width: 210, alignment: .leading)
+          Text("Name").frame(maxWidth: .infinity, alignment: .leading)
         }.padding(12)
-        HStack { Spacer(); Text("Last updated 3 hours ago").font(FSFont.ui(11)).foregroundStyle(FS.textDim) }.padding(.horizontal, 12)
+        HStack { Spacer(); Text("导入记录 " + String(list.count)).font(FSFont.ui(11)).foregroundStyle(FS.textDim) }.padding(.horizontal, 12)
       } else if cards {
         HStack {
           Text("Card ↕").frame(maxWidth: .infinity, alignment: .leading)
@@ -100,7 +108,7 @@ struct BGTable: View {
                 Color.white.opacity(i % 2 == 0 ? 0.06 : 0.02))
             } else if leaders {
               HStack {
-                Text("#\(i+1)").frame(width: 70, alignment: .leading)
+                Text("#\(item.rank ?? i+1)").frame(width: 70, alignment: .leading)
                 Text(item.rating.map(String.init) ?? "–").frame(width: 210, alignment: .leading)
                 Text(item.name ?? item.id).foregroundStyle(FS.accent).frame(
                   maxWidth: .infinity, alignment: .leading)
@@ -178,33 +186,33 @@ struct BGMinionCircle: View {
 
 struct BGMinionDetailPair: View {
   let card: RefMinion
-  @State private var normal: NSImage?
-  @State private var golden: NSImage?
-  struct Lite: Decodable { let image: String?; let imageGold: String?; let cardType: String? }
-  struct Resp: Decodable { let data: [Lite] }
+  var official: BGTavernCard? = nil
   var body: some View {
-    Group {
-      if let normal, let golden {
-        HStack(alignment: .top, spacing: 4) {
-          Image(nsImage: normal).resizable().interpolation(.high).scaledToFit().frame(width: 220, height: 288)
-            .shadow(color: .black.opacity(0.62), radius: 6, x: 0, y: 2)
-          Image(nsImage: golden).resizable().interpolation(.high).scaledToFit().frame(width: 220, height: 288)
-            .shadow(color: .black.opacity(0.62), radius: 6, x: 0, y: 2)
-        }.padding(4).fixedSize()
-      } else {
-        ProgressView().controlSize(.large).frame(width: 452, height: 288)
-      }
-    }.task(id: card.name) {
-      normal = nil
-      golden = nil
-      var c = URLComponents(string: "https://hsbg.cards/api/v1/cards")!
-      c.queryItems = [URLQueryItem(name: "q", value: card.name), URLQueryItem(name: "locale", value: "zh-cn")]
-      guard let url = c.url, let (d, _) = try? await URLSession.shared.data(from: url),
-            let r = try? JSONDecoder().decode(Resp.self, from: d),
-            let hit = r.data.first(where: { ($0.cardType ?? "minion") == "minion" }) else { return }
-      if let path = hit.image, let u = URL(string: "https://hsbg.cards" + path), let (dd, _) = try? await URLSession.shared.data(from: u) { normal = NSImage(data: dd) }
-      if let path = hit.imageGold, let u = URL(string: "https://hsbg.cards" + path), let (dd, _) = try? await URLSession.shared.data(from: u) { golden = NSImage(data: dd) }
-    }
+    let entry = official ?? BGTavernCard.bundled[card.id]
+    HStack(spacing: 4) {
+      if let url = BGTavernCard.imageURL(entry?.normal) {
+        face(url, golden:false)
+      } else { fallback }
+      if let url = BGTavernCard.imageURL(entry?.gold) { face(url, golden:true) }
+    }.frame(width:452,height:296)
+  }
+  private func face(_ url: URL, golden: Bool) -> some View {
+    AsyncImage(url:url) { phase in
+      if let image = phase.image {
+        image.resizable().interpolation(.high).scaledToFit()
+      } else if golden {
+        if phase.error == nil { ProgressView() }
+      } else { fallback }
+    }.frame(width:220,height:288).shadow(color:.black.opacity(0.6),radius:5)
+  }
+  private var fallback: some View {
+    VStack(spacing:10) {
+      BGPoolArt(id:card.id,url:BGTavernCard.imageURL(official?.art),width:186,height:82)
+      Text(card.name).font(FSFont.ui(16,weight:.semibold)).foregroundStyle(FS.accent)
+      Text(refPlainText(card.text)).font(FSFont.ui(12)).foregroundStyle(FS.textBright)
+        .multilineTextAlignment(.center)
+      Text("酒馆 " + String(card.tier) + " 星").foregroundStyle(FS.textDim)
+    }.padding(10).frame(width:220).background(FS.surfaceRaised,in:RoundedRectangle(cornerRadius:10))
   }
 }
 
@@ -247,6 +255,7 @@ struct BGSettings: View {
   @State private var region = "Unknown"
   @State private var tribes = Set<String>()
   @State private var place = 0
+  @ObservedObject private var heroSettings = SettingsCenterBackend.shared
   @AppStorage("bgReconnect") var reconnect = true
   @AppStorage("bgShowRecap") var recap = true
   @AppStorage("bgShowPool") var pool = true
@@ -263,6 +272,11 @@ struct BGSettings: View {
         Toggle("Minions & Comps", isOn: $pool)
         Toggle("Combat odds", isOn: $odds)
         Button("还原全部浮窗位置") { OverlayPosition.shared.resetAll() }.help("按住 ⌥ 拖动各浮窗，⌥ 双击还原单个浮窗")
+      }
+      HStack {
+        Toggle("英雄推荐", isOn: heroSettings.heroBinding("bgsShowHeroSelectionTiers"))
+        Toggle("本机战绩徽章", isOn: heroSettings.heroBinding("bgsShowHeroSelectionAchievements"))
+        Toggle("自动展开详情", isOn: heroSettings.heroBinding("bgHeroSelectWindow"))
       }
       HStack {
         Toggle("左上角单击重新连接", isOn: $reconnect)
@@ -318,6 +332,7 @@ struct BGSettings: View {
         Button("Close") { dismiss() }
         Button("Save") {
           guard var g = store.games.first(where: { $0.id == game }) else { return }
+          if g.before != Int(before) || g.after != Int(after) { g.resultDelta = nil }
           g.before = Int(before)
           g.after = Int(after)
           g.region = region == "Unknown" ? nil : region
@@ -330,12 +345,12 @@ struct BGSettings: View {
           store.record(g)
           dismiss()
         }.disabled(
-          game.isEmpty || (!before.isEmpty && Int(before) == nil)
-            || (!after.isEmpty && Int(after) == nil)
+          game.isEmpty || (!before.isEmpty && !(0...30000).contains(Int(before) ?? -1))
+            || (!after.isEmpty && !(0...30000).contains(Int(after) ?? -1))
             || game == store.live?.game.id && store.live?.game.ended == false)
       }
     }.padding(24).frame(width: 620).background(FS.background).onAppear {
-      game = store.games.first?.id ?? ""
+      game = store.complete.first?.id ?? ""
     }
   }
 }
@@ -348,6 +363,8 @@ struct BGCardCatalogView: View {
   let tribes: Set<String>
   let tiers: Set<Int>
   let patch: String
+  let cardType: String
+  let duos: Bool
   let external: BGImport
   let games: [BGGame]
   let turns: String
@@ -367,35 +384,27 @@ struct BGCardCatalogView: View {
     guard let first = m.races?.first else { return "No tribe" }
     return BGStore.tribe(first)
   }
+  private var turn: Int? { Int(turns.replacingOccurrences(of:"Turn ",with:"")) }
   private var localSamples: [String: [Int]] {
     var out = [String: [Int]]()
-    for g in games {
-      for id in Set(g.rounds.flatMap { $0.mine.map(\.card) }) {
-        out[id, default: []].append(g.placement ?? 8)
-      }
+    for game in games {
+      guard let place = game.placement else { continue }
+      for id in game.cardsSeen(turn:turn) { out[id,default:[]].append(place) }
     }
     return out
   }
-  private var turnCardIDs: Set<String>? {
-    guard turns != "All turns", let n = Int(turns.replacingOccurrences(of: "Turn ", with: "")) else { return nil }
-    return Set(games.flatMap { g in g.rounds.filter { $0.id == n }.flatMap { $0.mine.map(\.card) } })
-  }
-  private var minions: [RefMinion] {
-    let candidates = lib.minions.filter { m in
-      if m.id.hasSuffix("_G") { return false }
-      if patch == "Patch 37.2.2" && !m.isBaconPool { return false }
-      if !tiers.isEmpty && !tiers.contains(m.tier) { return false }
-      if !tribes.isEmpty && !tribes.contains(Self.raceSetLabel(m)) { return false }
-      if !query.isEmpty && !m.name.localizedCaseInsensitiveContains(query) { return false }
-      if let ids = turnCardIDs, !ids.contains(m.id) { return false }
-      return true
+  private func catalog(_ samples:[String:[Int]]) -> [RefMinion] {
+    lib.bgCatalog(type:cardType,all:patch == "全部版本",duos:duos).filter { card in
+      let races = Set((card.races ?? []).map(BGStore.tribe))
+      return (tiers.isEmpty || tiers.contains(card.tier))
+        && (tribes.isEmpty || !tribes.isDisjoint(with:races))
+        && (query.isEmpty || card.name.localizedCaseInsensitiveContains(query))
+        && (turn == nil || samples[card.id] != nil)
     }
-    var seen = Set<String>()
-    return candidates.filter { seen.insert($0.name).inserted }.sorted { ($0.tier, $0.name) < ($1.tier, $1.name) }
   }
 
   var body: some View {
-    let statsByID = Dictionary(uniqueKeysWithValues: (external.cards ?? []).map { ($0.id, $0) })
+    let statsByID = Dictionary((external.cards ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a,_ in a })
     let baseAvg = bgAvg(games.compactMap(\.placement))
     let localSamples = self.localSamples
     let impactSort: (RefMinion) -> Double = { m in
@@ -404,7 +413,7 @@ struct BGCardCatalogView: View {
       if games.count > s.count { return (baseAvg ?? 0) - (bgAvg(s) ?? 0) }
       return -9999
     }
-    let list = minions.sorted { a, b in
+    let list = catalog(localSamples).sorted { a, b in
       if sortColumn == "Tavern" {
         if a.tier != b.tier { return sortAscending ? a.tier < b.tier : a.tier > b.tier }
         return a.name < b.name
@@ -418,9 +427,9 @@ struct BGCardCatalogView: View {
     }
     VStack(spacing: 0) {
       HStack {
-        Text("How does this work?").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
+        Text("影响 = 总体平均名次 − 使用该牌时的平均名次").help("优先显示导入的影响值。缺少可比较样本时显示短横线。").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
         Spacer()
-        Text("Last updated 2 hours ago · Total games 886,707").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
+        Text("卡牌 " + String(list.count) + " · 本机对局 " + String(games.count)).font(FSFont.ui(11)).foregroundStyle(FS.textDim)
       }.padding(.bottom, 8).background(FS.background).zIndex(20)
       ZStack {
         HStack {
@@ -462,14 +471,18 @@ struct BGCardCatalogView: View {
       .onPreferenceChange(BGScrollFrameKey.self) { scrollFrame = $0 }
     }
     .coordinateSpace(name: "cardRoot")
+    .onChange(of:list.map(\.id)) { ids in
+      if let p = pinnedMini, !ids.contains(p.id) { pinnedMini = nil }
+      if let h = hoveredMini, !ids.contains(h.id) { hoveredMini = nil }
+    }
     .overlay(alignment: .topLeading) {
       if let active = pinnedMini ?? hoveredMini {
         GeometryReader { g in
           let half: CGFloat = 148
           let cy = min(max(detailMidY, half + 10), max(half + 10, g.size.height - half - 10))
-          BGMinionDetailPair(card: active)
+          BGMinionDetailPair(card: active, official:lib.bgOfficial[active.id])
             .frame(width: 452, height: 296)
-            .position(x: g.size.width - 380 - 226, y: cy)
+            .position(x: max(226,g.size.width - 606), y: cy)
         }.allowsHitTesting(false)
       }
     }
@@ -485,7 +498,8 @@ struct BGCardCatalogView: View {
     let isActive = (pinnedMini ?? hoveredMini)?.id == m.id
     HStack(spacing: 5) {
       BGTierShield(tier: m.tier).frame(width: 70, alignment: .leading)
-      BGMinionCircle(cardID: m.id, size: 40)
+      BGPoolArt(id:m.id,url:BGTavernCard.imageURL(lib.bgOfficial[m.id]?.art),width:88,height:40)
+        .clipShape(RoundedRectangle(cornerRadius:4))
       VStack(alignment: .leading, spacing: 2) {
         Text(m.name).foregroundStyle(FS.accent)
         Text("\(BGTable.comma(shownGames)) games").font(FSFont.ui(11)).foregroundStyle(FS.textDim)

@@ -41,6 +41,7 @@ enum BGRecovery {
       for part in related where keys.contains(part.id) {
         output.before = output.before ?? part.before
         output.after = output.after ?? part.after
+        output.resultDelta = output.resultDelta ?? part.resultDelta
         output.reconnectRound = max(output.reconnectRound ?? 0,part.reconnectRound ?? 0)
         if output.tribes.isEmpty { output.tribes = part.tribes }
         for r in part.rounds {

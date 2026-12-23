@@ -91,7 +91,7 @@ struct BGAPMView: View {
     defer {
       for (id, p) in windows where !visible.contains(id) && p.isVisible { p.orderOut(nil) }
     }
-    guard let rect, store.overlays else { ratingScanner.reset(); return }
+    guard let rect else { ratingScanner.reset(); return }
     if reconnectPending && store.live == nil, let panel = windows[3] {
       // Keep the pending/failure message visible during a scene change.
       // It cannot trigger a second disconnect outside a live game.
@@ -109,12 +109,14 @@ struct BGAPMView: View {
     func enabled(_ key: String) -> Bool { prefs.object(forKey: key) as? Bool ?? true }
     let stage = frame.map { $0.game.ended ? "result" : ($0.turn == 0 ? "pick" : "play") } ?? "lobby"
     ratingScanner.update(stage:stage,gameID:frame?.game.id,title:title,area:rect,store:store)
+    guard store.overlays else { return }
+    let heroSettings = SettingsCenterBackend.shared
     if last != (frame?.game.id ?? "") || currentStage != stage {
       last = frame?.game.id ?? ""
       currentStage = stage
       closed = false
       resultClosed = false
-      heroVisible = stage == "pick" && enabled("bgHeroSelectWindow")
+      heroVisible = stage == "pick" && heroSettings.heroBinding("bgHeroSelectWindow").wrappedValue
       previousHover = nil
       curveActive = false
     }
@@ -276,6 +278,29 @@ struct BGAPMView: View {
             }
           }.foregroundStyle(BGInk.light).background(BGInk.base.opacity(0.86)))
       }
+    }
+    if stage == "pick", !game.offers.isEmpty, !heroVisible {
+      let tiers = heroSettings.heroBinding("bgsShowHeroSelectionTiers").wrappedValue
+      let medals = heroSettings.heroBinding("bgsShowHeroSelectionAchievements").wrappedValue
+      if tiers || medals {
+        let stats = game.duos ? [] : store.external.heroes ?? []
+        let scale = BGHeroScale(stats)
+        let history = store.complete.filter { $0.duos == game.duos }
+        for (slot,id) in game.offers.prefix(4).enumerated() {
+          let value = BGHeroRecommendation.resolve(id:id,stat:stats.first { $0.id == id },
+            scale:scale,history:history,tribes:game.tribes)
+          let r = BGOfferLayout.frame(in:area,slot:slot,count:min(4,game.offers.count),
+                                      percent:heroSettings.heroScale)
+          show(60+slot,"pick.offer.\(slot)",r,true,
+               BGHeroRecommendationView(value:value,duo:game.duos,showStats:tiers,showMedals:medals).hudWidth(168))
+        }
+      }
+      show(65,"pick.details",box(0.006,0.054,max(92,105*scale),max(23,24*scale)),locked,
+           Button { [weak self] in self?.heroVisible = true } label: {
+             Text("英雄详情  ⌥ B").font(FSFont.ui(11,weight:.semibold))
+               .foregroundStyle(BGInk.gold).frame(maxWidth:.infinity,maxHeight:.infinity)
+               .background(BGInk.base.opacity(0.94)).contentShape(Rectangle())
+           }.buttonStyle(.plain))
     }
     if heroVisible && !game.offers.isEmpty {
       let width = min(w * 0.708, h * 1.35)

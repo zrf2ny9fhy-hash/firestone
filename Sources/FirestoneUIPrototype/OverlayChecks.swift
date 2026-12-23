@@ -118,8 +118,18 @@ enum OverlayChecks {
     event("GameEntity EntityID=1")
     event("Player EntityID=2")
     event("tag=PLAYER_ID value=2")
+    for i in [2,1] {
+      event("FULL_ENTITY - Creating ID=\(100+i) CardID=Hero\(i)")
+      event("tag=ZONE_POSITION value=\(i)")
+      event("tag=CARDTYPE value=HERO")
+      event("tag=ZONE value=HAND")
+      event("tag=CONTROLLER value=2")
+    }
     power.consume(
       "D 10:02:03.0000000 GameState.DebugPrintGame() - GameType=GT_BATTLEGROUNDS", session: dir)
+    precondition(power.frame?.game.offers == ["Hero1","Hero2"])
+    event("CHANGE_ENTITY - Updating Entity=101 CardID=NewHero")
+    precondition(power.frame?.game.offers == ["NewHero","Hero2"])
     event("TAG_CHANGE Entity=GameEntity tag=TURN value=4")
     event("TAG_CHANGE Entity=GameEntity tag=BACON_IN_COMBAT_PHASE value=1")
     event("TAG_CHANGE Entity=GameEntity tag=BACON_IN_COMBAT_PHASE value=1", playback: true)
@@ -152,6 +162,24 @@ enum OverlayChecks {
     frame.turn = 3
     precondition(BGReconnect.resumed(frame,id:key,segment:original,round:2))
     print("PASS hero selection, combat, recruit, segment confirmation and non-BG guards")
+    var gate = BGReturnGate(baseline:3)
+    var login = BGLoginState()
+    login.consume("Beginning processing login challenges")
+    precondition(login.ready == false)
+    gate.connections = 2
+    for tick in 0..<8 { precondition(!gate.advance(confirmed:login.ready == true, elapsed:Double(31+tick))) }
+    login.consume("We are now logged in, stopping processing challenges")
+    precondition(login.ready == true)
+    for _ in 0..<8 { precondition(!gate.advance(confirmed:true,elapsed:14)) }
+    gate.connections = 1
+    precondition(!gate.advance(confirmed:true,elapsed:30))
+    gate.connections = 2
+    for _ in 0..<5 { precondition(!gate.advance(confirmed:true,elapsed:31)) }
+    precondition(gate.advance(confirmed:true,elapsed:34))
+    login.consume("GLOBAL_ERROR_NETWORK_LOGIN_FAILURE")
+    precondition(login.failed && login.ready == false)
+    print("PASS delayed login, failure, cooldown and interrupted connection recovery")
+    try loopback()
     try loopback()
     var a = BGUnit(id: 11, card: "BG36_098", attack: 8, health: 8)
     a.enchantments = [BGEffect(id: 303, card: "BG31_816e", values: [1: 2])]
@@ -168,6 +196,19 @@ enum OverlayChecks {
     let powers = hero["heroPowers"] as! [[String: Any]]
     precondition(
       effects.first?["tagScriptDataNum1"] as? Int == 2 && powers.first?["used"] as? Bool == true)
+    let mixed = BGOddsView(odds:BGForecast(wins:40,losses:50,ties:10,kills:8,deaths:15))
+    precondition(mixed.enemyLethal == "8.0%" && mixed.ownLethal == "15.0%")
+    let safe = BGOddsView(odds:BGForecast(wins:1))
+    precondition(safe.enemyLethal == "0.0%" && safe.ownLethal == "–")
+    let players = [BGPlayer(id:1,hero:"",health:1,rank:1,tier:1),BGPlayer(id:2,hero:"",health:1,rank:2,tier:1)]
+    let duel = BGRound(id:1,rival:2,mine:[a],theirs:[],players:players,cap:1)
+    let won = BGForecast.run(duel,me:1,trials:8)
+    var reversed = duel
+    reversed.mine = []
+    reversed.theirs = [a]
+    let lost = BGForecast.run(reversed,me:1,trials:8)
+    precondition(won.kills == 8 && won.deaths == 0 && lost.kills == 0 && lost.deaths == 8)
+    print("PASS lethal direction, damage threshold, denominator, zero and unavailable")
     let odds = await BGEngine.shared.run(r, me: 1, trials: 75_000)
     precondition(odds.count > 0 && odds.count <= 49_999)
     print("PASS effects, powers and simulation cap:", odds.engine, odds.count)

@@ -17,22 +17,19 @@ struct BGHeroSelectionWindow: View {
   @State private var settings = false
   @State private var zoom = false
   private var stats: [BGImport.Stat] {
-    (store.external.heroes ?? []).filter { row in
+    (game.duos ? [] : store.external.heroes ?? []).filter { row in
       if ratingOnly, let score = game.before, let rating = row.rating, abs(score-rating) > 1000 { return false }
       if tribesOnly, !game.tribes.isEmpty, let names = row.tribes, !names.isEmpty,
          Set(names).isDisjoint(with:game.tribes) { return false }
       return true
     }
   }
-  private func grade(_ row: BGImport.Stat?) -> String {
-    if let tier = row?.tier { return tier }
-    guard let avg = row?.average else { return "–" }
-    switch avg { case ..<4: return "A"; case ..<4.07: return "B"; case ..<4.3: return "C"; case ..<4.6: return "D"; default: return "E" }
-  }
+  private var scale: BGHeroScale { BGHeroScale(game.duos ? [] : store.external.heroes ?? []) }
+  private func grade(_ row: BGImport.Stat?) -> String { scale.grade(row) }
   private func stat(_ id: String) -> BGImport.Stat? { stats.first { $0.id == id } }
   private var totalGames: Int { stats.reduce(0) { $0 + ($1.games ?? 0) } }
   private func localPlaces(_ id: String) -> [Int] {
-    store.complete.filter { $0.hero == id }.compactMap(\.placement)
+    store.complete.filter { $0.hero == id && $0.duos == game.duos }.compactMap(\.placement)
   }
   private func distribution(_ id: String) -> [Double] {
     if let d = stat(id)?.distribution, d.count == 8 { return d }
@@ -73,7 +70,7 @@ struct BGHeroSelectionWindow: View {
           Toggle("Tribes filter",isOn:$tribesOnly).toggleStyle(.switch).controlSize(.small)
             .disabled(game.tribes.isEmpty)
           Text("Heroes tier list (\(totalGames) matches)  ⓘ").frame(width:336,alignment:.leading)
-            .help("优先使用导入评级。缺失时按平均名次分组，A <4，B <4.07，C <4.3，D <4.6，其余为 E。")
+            .help("优先使用导入评级，缺失时按全部英雄的平均名次和标准差计算 S 至 E。无可比数据时显示短横线。")
         }
       }.padding(.horizontal,10).frame(height:32)
       if page == "Hero selection" {
@@ -126,19 +123,16 @@ struct BGHeroSelectionWindow: View {
     let avg = s?.average ?? bgAvg(places)
     let dist = distribution(id)
     let peak = max(dist.max() ?? 1, 1)
-    let pick = s?.pickRate
+    let pick = BGHeroRecommendation.resolve(id:id,stat:s,scale:scale,
+      history:store.complete.filter { $0.duos == game.duos },tribes:game.tribes).pick
     let strategy = strategyStore.tips[id] ?? refPlainText(s?.strategy)
-    let badges = s?.achievements ?? []
     return VStack(spacing:6) {
       Text(lib.bgName(id)).font(FSFont.ui(12,weight:.semibold)).foregroundStyle(BGInk.gold)
         .lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth:.infinity)
         .overlay(alignment:.leading) { Text(grade(s)).frame(width:19,height:19).overlay(Circle().stroke(BGInk.light)) }
       BGPortrait(hero:id,width:101,hp:lib.heroes.first { $0.id == id }?.health ?? 30)
-      HStack(spacing:9) {
-        ForEach(0..<3,id:\.self) { i in
-          Image(systemName:"seal.fill").foregroundStyle(BGInk.gold).opacity(i < badges.count ? 1 : 0.3)
-            .help(i < badges.count ? badges[i] : "–")
-        }
+      if SettingsCenterBackend.shared.heroBinding("bgsShowHeroSelectionAchievements").wrappedValue {
+        BGHeroMedals(places:places,duo:game.duos)
       }
       Text("Finishes").foregroundStyle(BGInk.gold)
       rule
@@ -196,10 +190,11 @@ struct BGHeroSelectionWindow: View {
 
   private var tierList: some View {
     let list = stats.sorted { ($0.average ?? 99) < ($1.average ?? 99) }
-    let grouped = Dictionary(grouping:list) { grade($0) }
+    let grading = scale
+    let grouped = Dictionary(grouping:list) { grading.grade($0) }
     return VStack {
       if list.isEmpty { Text("No hero statistics") }
-      ForEach(grouped.keys.sorted(),id:\.self) { key in
+      ForEach(grouped.keys.sorted { ($0 == "S" ? "" : $0) < ($1 == "S" ? "" : $1) },id:\.self) { key in
         HStack(alignment:.top) {
           Text(key).font(FSFont.ui(18)).frame(width:26).padding(.top,14)
           LazyVGrid(columns:Array(repeating:GridItem(.fixed(58)),count:4),spacing:7) {

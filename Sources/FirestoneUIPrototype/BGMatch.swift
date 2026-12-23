@@ -103,6 +103,12 @@ struct BGGame: Codable, Equatable, Identifiable {
   var manualPlace: Bool?
   var resultDelta: Int?
   var lastTurn: Int?
+  var spellsByTurn: [Int:[String]]?
+  func cardsSeen(turn: Int? = nil) -> Set<String> {
+    let minions = rounds.filter { turn == nil || $0.id == turn }.flatMap { $0.mine.map(\.card) }
+    let spells = (spellsByTurn ?? [:]).filter { turn == nil || $0.key == turn }.flatMap(\.value)
+    return Set(minions + spells)
+  }
   var ratingBefore: Int? { before ?? after.flatMap { value in resultDelta.map { value - $0 } } }
   var ratingAfter: Int? { after ?? before.flatMap { value in resultDelta.map { value + $0 } } }
   var placementLabel: String {
@@ -130,11 +136,15 @@ struct BGGame: Codable, Equatable, Identifiable {
     if tribes.isEmpty { tribes = old.tribes }
     before = old.before ?? current.before
     after = current.after ?? old.after
+    resultDelta = current.resultDelta ?? old.resultDelta
     region = old.region ?? current.region
     reconnectRound = old.reconnectRound ?? current.reconnectRound
     quest = quest ?? old.quest
     reward = reward ?? old.reward
     questTurn = questTurn ?? old.questTurn
+    if let prior = old.spellsByTurn {
+      spellsByTurn = prior.merging(spellsByTurn ?? [:]) { Array(Set($0 + $1)).sorted() }
+    }
     let ids = Set(rounds.map(\.id))
     rounds = (old.rounds.filter { !ids.contains($0.id) } + rounds).sorted { $0.id < $1.id }
     lastTurn = max(old.lastTurn ?? 0,current.lastTurn ?? 0,rounds.last?.id ?? 0)

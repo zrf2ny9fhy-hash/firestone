@@ -55,6 +55,21 @@ enum BGCheck {
     precondition(legacy.count == 1 && legacy[0].improvement == 0)
     print("Tribe badges OK")
     try checkRating(root:root.appendingPathComponent("rating"))
+    try checkSettlement(root:root.appendingPathComponent("settlement"))
+    let cards = BGTavernCard.bundled
+    precondition(cards["BG21_HERO_020"]?.name == "厨师曲奇")
+    precondition(cards.compactMap { $1.spell($0) }.count >= 80)
+    let stats = [BGImport.Stat(id:"a",average:3.2,totalOffered:4,totalPicked:1),BGImport.Stat(id:"b",average:4.7)]
+    let rec = BGHeroRecommendation.resolve(id:"a",stat:stats.first,scale:BGHeroScale(stats),history:[],tribes:[])
+    precondition(rec.grade == "B" && rec.pick == 25 && rec.imported)
+    let area = CGRect(x:0,y:0,width:1512,height:864)
+    for count in [2,4] {
+      let slots = (0..<count).map { BGOfferLayout.frame(in:area,slot:$0,count:count,percent:150) }
+      precondition(slots.allSatisfy { area.contains($0) })
+      precondition(abs(slots.first!.midX+slots.last!.midX-area.width)<0.01)
+      precondition(!slots[0].intersects(slots[1]))
+    }
+    print("PASS zhCN spells, hero scale, 2/4 offers at 150%")
     if paths.contains("--check-recovery") {
       let recovered = BGRecovery.recover(BGStore.shared.games,root:URL(fileURLWithPath:"/Applications/Hearthstone/Logs"))
       for game in recovered {
@@ -130,6 +145,40 @@ enum BGCheck {
         )
       }
     }
+  }
+
+  @MainActor static func checkSettlement(root:URL) throws {
+    typealias Word = BGRatingVision.Word
+    let result = BGRatingVision.parse([Word(text:"第二名！",x:0,y:0.46,h:0.06),
+      Word(text:"等级",x:0,y:0.59,h:0.03), Word(text:"2345+12③",x:0.05,y:0.68,h:0.06)],result:true)
+    precondition(result == BGRatingReading(score:2345,delta:123,place:2))
+    let loss = BGRatingVision.parse([Word(text:"第七名",x:0,y:0.45,h:0.05),
+      Word(text:"等级积分 2,508（−49）",x:0,y:0.52,h:0.04)],result:true)
+    precondition(loss == BGRatingReading(score:2508,delta:-49,place:7))
+    let lobby = BGRatingVision.parse([Word(text:"等级",x:0.45,y:0.17,h:0.03),
+      Word(text:"2,345",x:0.45,y:0.219,h:0.032),Word(text:"17",x:0.52,y:0.59,h:0.03)],result:false)
+    precondition(lobby == BGRatingReading(score:2345))
+    let now = Date().addingTimeInterval(-4)
+    let book = BGStore(root:root)
+    var g = BGGame(id:"a",start:now,mode:"GT_BATTLEGROUNDS",me:2,hero:"A")
+    g.ended = true
+    book.update(LiveSnapshot(scene:"GAMEPLAY",battleground:BGFrame(game:g)))
+    book.settle(result!,gameID:g.id)
+    book.settle(result!,gameID:g.id)
+    let saved = BGStore(root:root).complete.first
+    precondition(saved?.before == 2222 && saved?.after == 2345 && saved?.change == 123 && saved?.placement == 2)
+    g.id = "b"
+    g.start = now.addingTimeInterval(1)
+    g.placement = 3
+    g.before = 2345
+    book.record(g)
+    let restarted = BGStore(root:root)
+    restarted.update(LiveSnapshot(scene:"BACON"))
+    restarted.lobbyScore(2345,now:now.addingTimeInterval(6))
+    precondition(restarted.complete.first?.change == nil)
+    restarted.lobbyScore(2345,now:now.addingTimeInterval(14))
+    precondition(BGStore(root:root).complete.first?.change == 0)
+    print("PASS Chinese placement, signed MMR, zero, restart and duplicate settlement")
   }
 
   @MainActor static func checkRating(root:URL) throws {

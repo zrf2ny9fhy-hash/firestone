@@ -21,6 +21,7 @@ struct RefLibrary: Codable {
     let trinkets: [RefTrinket]
     let minions: [RefMinion]
     var tavernSpells: [TavernSpell]? = nil
+    var bgOfficial: [String:BGTavernCard]? = nil
 }
 struct RefCard: Codable, Identifiable, Hashable {
     let id: String
@@ -102,6 +103,30 @@ func refClassLabel(_ raw: String) -> String {
 @MainActor
 final class ReferenceLibraryBackend: ObservableObject {
     @Published var data: RefLibrary? = nil
+    private(set) var bgOfficial = BGTavernCard.bundled
+    private(set) var bgNames = [String:String]()
+    private(set) var bgSpells = [TavernSpell]()
+
+    private func install(_ library: RefLibrary) {
+        let fresh = library.bgOfficial ?? [:]
+        bgOfficial = BGTavernCard.bundled.merging(fresh) { _, new in new }
+        var index = [String:String]()
+        for c in library.heroes { index[c.id] = c.name }
+        for c in library.minions { index[c.id] = c.name }
+        for c in library.trinkets { index[c.id] = c.name }
+        let updated = library.tavernSpells ?? []
+        let base = updated.isEmpty ? bgOfficial.compactMap { $1.spell($0) } : updated
+        bgSpells = base.map { spell in
+            var value = bgOfficial[spell.id]?.spell(spell.id) ?? spell
+            if value.name == spell.name && value.text == nil { value.text = spell.text }
+            index[spell.id] = value.name
+            return value
+        }.sorted { ($0.tier,$0.id) < ($1.tier,$1.id) }
+        bgNames = index
+        var resolved = library
+        resolved.tavernSpells = bgSpells
+        data = resolved
+    }
     @Published var supplementCards: [RefCard] = []
     private var supplementByName: [String: RefCard] = [:]
     @Published var isLoading = false
@@ -156,7 +181,7 @@ final class ReferenceLibraryBackend: ObservableObject {
             errorMessage = "Could not decode reference library: \(lastError?.localizedDescription ?? "not found")"
             return
         }
-        data = decoded
+        install(decoded)
         dataGeneration += 1
         // Current live meta snapshots contain cards newer than the bundled reference-data;
         // load them from raw cards_enUS only for name lookup (never alters `cards` counts).
@@ -172,7 +197,7 @@ final class ReferenceLibraryBackend: ObservableObject {
 
     /// Used by ReferenceLibraryAutoUpdater after rebuilding from the latest remote data.
     func applyUpdatedLibrary(_ library: RefLibrary) {
-        data = library
+        install(library)
         dataGeneration += 1
         isLoaded = true
         errorMessage = nil

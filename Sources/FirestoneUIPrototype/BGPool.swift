@@ -6,29 +6,6 @@ struct TavernSpell: Identifiable, Codable {
   var tier: Int
   var cost: Int
   var text: String?
-
-  static let installed: [Self] = {
-    struct Raw: Decodable {
-      var id: String
-      var name: String?
-      var type: String?
-      var techLevel: Int?
-      var isBaconPool: Bool?
-      var mechanics: [String]?
-      var cost: Int?
-      var text: String?
-    }
-    let file = ReferenceLibraryCache.directoryURL.appendingPathComponent("bg-engine/cards.json")
-    guard let data = try? Data(contentsOf: file, options: .mappedIfSafe),
-      let cards = try? JSONDecoder().decode([Raw].self, from: data)
-    else { return [] }
-    return cards.compactMap {
-      guard $0.type == "Battleground_spell", $0.isBaconPool == true, let tier = $0.techLevel,
-        !($0.mechanics ?? []).contains("BACON_TIMEWARPED"), let name = $0.name
-      else { return nil }
-      return Self(id: $0.id, name: name, tier: tier, cost: $0.cost ?? 0, text: $0.text)
-    }
-  }()
 }
 
 struct BGPool: View {
@@ -38,20 +15,19 @@ struct BGPool: View {
   @State private var tribe = ""
   @State private var mode = 0
   @State private var expanded = ""
-  @State private var fallback = [TavernSpell]()
   var turn: Int
   var races: [String]
   var currentTier: Int
   private var tier: Int { selectedTier ?? max(1, currentTier) }
   private var spells: [TavernSpell] {
-    (lib.data?.tavernSpells ?? fallback).filter { $0.tier == tier && tribe.isEmpty }.sorted {
+    lib.bgSpells.filter { $0.tier == tier && tribe.isEmpty && lib.bgAllowed($0.id, duos:store.live?.game.duos ?? false) }.sorted {
       $0.name < $1.name
     }
   }
   private var pool: [RefMinion] {
     lib.minions.filter { m in
       let names = (m.races ?? []).map(BGStore.tribe)
-      return m.isBaconPool && !(m.mechanics ?? []).contains("BACON_TIMEWARPED") && m.tier == tier
+      return m.isBaconPool && lib.bgAllowed(m.id,duos:store.live?.game.duos ?? false) && !(m.mechanics ?? []).contains("BACON_TIMEWARPED") && m.tier == tier
         && (tribe.isEmpty || names.contains(tribe))
         && (races.isEmpty || names.isEmpty || names.contains("All")
           || !Set(names).isDisjoint(with: races))
@@ -105,7 +81,7 @@ struct BGPool: View {
                 let list = grouped[name] ?? []
                 section(name, list.map(\.id))
                 ForEach(list.sorted { $0.name < $1.name }) { item in
-                  row(item.id, item.name, item.mechanics ?? [], nil, item.text)
+                  row(item.id, lib.bgName(item.id), item.mechanics ?? [], nil, lib.bgText(item.id,fallback:item.text))
                 }
               }
               if mode == 0 && !spells.isEmpty {
@@ -117,11 +93,6 @@ struct BGPool: View {
         }.background(Color(hex: 0x1B0112).opacity(0.94))
       }
     }.font(FSFont.ui(10)).foregroundStyle(Color(hex: 0xFFE2CD)).buttonStyle(.plain)
-      .task {
-        if lib.data?.tavernSpells == nil {
-          fallback = await Task.detached(priority: .utility) { TavernSpell.installed }.value
-        }
-      }
   }
   private var filters: some View {
     VStack(spacing: 6) {
@@ -187,7 +158,7 @@ struct BGPool: View {
         Text(name).lineLimit(1).minimumScaleFactor(0.8)
         Spacer(minLength: 1)
         if store.pinned.contains(id) { Image(systemName: "pin.fill").foregroundStyle(BGInk.gold) }
-        CardArtView(cardID: id, height: 17).frame(width: 48, height: 17).clipped()
+        BGPoolArt(id:id, url:BGTavernCard.imageURL(lib.bgOfficial[id]?.art))
           .overlay(alignment: .bottomTrailing) {
             HStack(spacing: 1) {
               ForEach(Array(tags.prefix(3)), id: \.self) { tag in
@@ -196,7 +167,7 @@ struct BGPool: View {
               }
             }
           }
-      }.padding(.horizontal, 6).frame(height: 19).contentShape(Rectangle())
+      }.padding(.leading, 6).frame(height: 19).contentShape(Rectangle())
     }.font(FSFont.ui(9)).help(refPlainText(text) + "\n" + tags.joined(separator: " · "))
   }
   @ViewBuilder private var comps: some View {

@@ -171,8 +171,27 @@ struct SettingsItemDef: Codable, Identifiable {
   }
   func resetAll() { bools = [:]; numbers = [:]; choices = [:]; save() }
 
+  func heroBinding(_ id:String) -> Binding<Bool> {
+    let key = id == "bgsShowHeroSelectionScreen" ? "bgHeroSelectWindow" : id
+    let fallback = key == "bgsShowHeroSelectionTiers" || key == "bgsShowHeroSelectionAchievements"
+    return Binding(get: { [self] in
+      bools[key] ?? (key == "bgHeroSelectWindow" ? bools["bgsShowHeroSelectionScreen"] : nil) ?? fallback
+    }, set: { [self] value in
+      bools[key] = value
+      if key == "bgHeroSelectWindow" {
+        bools["bgsShowHeroSelectionScreen"] = value
+        UserDefaults.standard.set(value,forKey:key)
+      }
+      save()
+    })
+  }
+  var heroScale: Double { numbers["bgsHeroSelectionOverlayScale"] ?? 100 }
+
   func boolBinding(_ item: SettingsItemDef) -> Binding<Bool> {
-    Binding(get: { [self] in bools[item.id] ?? item.defaultBool ?? false },
+    if ["bgHeroSelectWindow","bgsShowHeroSelectionScreen","bgsShowHeroSelectionTiers","bgsShowHeroSelectionAchievements"].contains(item.id) {
+      return heroBinding(item.id)
+    }
+    return Binding(get: { [self] in bools[item.id] ?? item.defaultBool ?? false },
             set: { [self] v in
               bools[item.id] = v; save()
               if let key = Self.mirrors[item.id] {
@@ -183,7 +202,7 @@ struct SettingsItemDef: Codable, Identifiable {
             })
   }
   func numberBinding(_ item: SettingsItemDef) -> Binding<Double> {
-    Binding(get: { [self] in numbers[item.id] ?? item.defaultNumber ?? 0 },
+    Binding(get: { [self] in item.id == "bgsHeroSelectionOverlayScale" ? heroScale : (numbers[item.id] ?? item.defaultNumber ?? 0) },
             set: { [self] v in numbers[item.id] = v; save() })
   }
   func choiceBinding(_ item: SettingsItemDef) -> Binding<String> {

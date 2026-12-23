@@ -13,12 +13,6 @@ func bgRate(_ places: [Int], _ top: Int) -> String {
   places.isEmpty
     ? "–" : bgNum(Double(places.filter { $0 <= top }.count) * 100 / Double(places.count), 1) + "%"
 }
-extension ReferenceLibraryBackend {
-  func bgName(_ id: String) -> String {
-    heroes.first { $0.id == id }?.name ?? minions.first { $0.id == id }?.name
-      ?? (id.isEmpty ? "–" : id)
-  }
-}
 struct BGPortrait: View {
   let hero: String
   var width: CGFloat = 42
@@ -131,31 +125,29 @@ struct BGSeries: View {
 struct BGOddsView: View {
   var odds: BGForecast
   var body: some View {
-    HStack(spacing: 10) {
+    HStack(spacing: 5) {
       value("Win", odds.percent(odds.wins), TrackerColors.win)
       value("Tie", odds.percent(odds.ties), FS.textBright)
       value("Loss", odds.percent(odds.losses), TrackerColors.loss)
       Divider()
-      VStack(alignment: .leading, spacing: 2) {
-        HStack(spacing: 10) {
-          Text("⚔ " + range(odds.dealt, odds.dealtMin, odds.dealtMax, odds.wins))
-            .foregroundStyle(FS.win)
-          Text("☠ " + lethal(odds.kills, odds.count, odds.wins)).foregroundStyle(FS.win)
-        }
-        HStack(spacing: 10) {
-          Text("⚔ " + range(odds.taken, odds.takenMin, odds.takenMax, odds.losses))
-            .foregroundStyle(FS.loss)
-          Text("☠ " + lethal(odds.deaths, odds.count, odds.losses)).foregroundStyle(FS.loss)
-        }
-      }
       if odds.count > 0 {
         VStack(spacing:2) {
           Text(odds.engine.hasPrefix("Firestone") ? "模拟" : "基础估算").foregroundStyle(BGInk.light)
           Text(String(odds.count)).foregroundStyle(BGInk.gold)
-        }.font(FSFont.ui(8)).frame(width:30)
+        }.font(FSFont.ui(8)).frame(width:33)
       }
+      VStack(alignment:.leading,spacing:2) {
+        Text("⚔ " + range(odds.dealt, odds.dealtMin, odds.dealtMax, odds.wins)).foregroundStyle(FS.win)
+        Text("⚔ " + range(odds.taken, odds.takenMin, odds.takenMax, odds.losses)).foregroundStyle(FS.loss)
+      }.frame(maxWidth:.infinity,alignment:.center)
+      VStack(alignment:.leading,spacing:2) {
+        Text("☠ " + enemyLethal).foregroundStyle(FS.win)
+          .accessibilityLabel("对手死亡概率 " + enemyLethal)
+        Text("☠ " + ownLethal).foregroundStyle(FS.loss)
+          .accessibilityLabel("自己死亡概率 " + ownLethal)
+      }.frame(width:51,alignment:.leading)
     }.font(FSFont.ui(10, weight: .medium)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.72).help(
-      odds.engine + " · " + String(odds.count) + " 次有效推演 · 仅含已知效果，隐藏信息与双打队友可能不完整"
+      "☠ 上排为对手死亡概率，下排为自己死亡概率。" + odds.engine + " · " + String(odds.count) + " 次有效推演 · 仅含已知效果，隐藏信息与双打队友可能不完整"
     ).padding(.horizontal,9).frame(width:312,height:44)
       .background(BGInk.glass.opacity(0.93)).overlay(alignment:.bottom) { Rectangle().fill(BGInk.gold.opacity(0.5)).frame(height:1) }
   }
@@ -169,7 +161,9 @@ struct BGOddsView: View {
     guard count > 0, hi > 0, lo != Int.max else { return "–" }
     return String(format: "%.1f (%d-%d)", Double(total) / Double(count), lo, hi)
   }
-  func lethal(_ n: Int, _ count: Int, _ outcomes:Int) -> String {
+  var enemyLethal: String { lethal(odds.kills, odds.count, odds.wins) }
+  var ownLethal: String { lethal(odds.deaths, odds.count, odds.losses) }
+  private func lethal(_ n: Int, _ count: Int, _ outcomes:Int) -> String {
     count > 0 && outcomes > 0 ? String(format: "%.1f%%", 100 * Double(n) / Double(count)) : "–"
   }
 }
@@ -197,9 +191,11 @@ struct BGRecap: View {
       HStack(spacing:5) {
         Text("\(games.count) games")
         Spacer()
-        if let rating = store.live?.game.ratingAfter ?? store.live?.game.ratingBefore ?? store.lobbyRating ?? games.first?.ratingAfter {
+        if let rating = store.currentRating {
           Image(systemName:"crown.fill").foregroundStyle(BGInk.muted)
-          Text(String(rating)).bold().foregroundStyle(.white)
+          Text(String(rating)).bold().foregroundStyle(.white).help(store.ratingStatus)
+        } else {
+          Text("积分 –").foregroundStyle(BGInk.gold).help(store.ratingStatus)
         }
         if !deltas.isEmpty {
           Text(bgDelta(deltas.reduce(0,+))).foregroundStyle(deltas.reduce(0,+) >= 0 ? TrackerColors.win : TrackerColors.loss)

@@ -199,6 +199,7 @@ struct BGPower {
         self.started = old.start
       }
       data.game.lastTurn = data.turn
+      if data.turn == 0 { collectOffers() }
       preceding = nil
       for (id,e) in objects.sorted(by:{ $0.key < $1.key }) where e.kind == "HERO" &&
            e.seat > 0 && e.seat != dummy && e["BACON_COMBAT_PHASE_HERO"] == 0 &&
@@ -230,7 +231,11 @@ struct BGPower {
     if s.hasPrefix("BLOCK_START") {
       if s.contains("BlockType=ATTACK") { capture() }
       if s.contains("BlockType=PLAY"),let source = Int(field(" id=")) ?? Int(field("Entity=")),
-         let e = objects[source],e.owner == data.game.me,e.kind == "BATTLEGROUND_SPELL" { ownCasts.insert(source) }
+         let e = objects[source],e.owner == data.game.me,e.kind == "BATTLEGROUND_SPELL",
+         ownCasts.insert(source).inserted, !e.card.isEmpty, data.turn > 0 {
+        if data.game.spellsByTurn == nil { data.game.spellsByTurn = [:] }
+        data.game.spellsByTurn?[data.turn,default:[]].append(e.card)
+      }
       blockDepth += 1
       focus = 0
       return
@@ -259,7 +264,10 @@ struct BGPower {
       focus = id
       let card = field("CardID=")
       if s.hasPrefix("FULL_ENTITY") { objects[id] = BGObject() }
-      if !card.isEmpty { objects[id, default: BGObject()].card = card }
+      if !card.isEmpty {
+        objects[id, default: BGObject()].card = card
+        if active, data.turn == 0, objects[id]?.kind == "HERO" { collectOffers() }
+      }
       return
     }
     let initial = s.hasPrefix("tag=")
@@ -350,19 +358,8 @@ struct BGPower {
       if heroes[obj.seat] == nil || !data.combat { heroes[obj.seat] = id }
       if obj.seat == data.game.me { data.game.hero = obj.base }
     }
-    if data.turn == 0 && obj.kind == "HERO" && obj.owner == data.game.me && obj.zone == "HAND"
-      && tag == "ZONE_POSITION" && (1...8).contains(n)
-    {
-      let hand = objects.values.filter {
-        $0.owner == data.game.me && $0.kind == "HERO" && $0.zone == "HAND"
-          && $0["ZONE_POSITION"] > 0
-      }.sorted { $0["ZONE_POSITION"] < $1["ZONE_POSITION"] }
-      if hand.count >= data.game.offers.count
-        && Set(hand.map { $0["ZONE_POSITION"] }).count == hand.count
-      {
-        data.game.offers = hand.map { $0.base }
-      }
-    }
+    if data.turn == 0 && obj.kind == "HERO" && obj.owner == data.game.me &&
+       ["ZONE_POSITION","CARDTYPE","ZONE","CONTROLLER"].contains(tag) { collectOffers() }
     let mine =
       id == playerID
       || (obj.kind == "HERO" && obj.seat == data.game.me && obj.owner == data.game.me)
@@ -401,6 +398,17 @@ struct BGPower {
       if conceding { finish(line) }
     }
   }
+  private mutating func collectOffers() {
+    guard data.game.me > 0 else { return }
+    let hand = objects.values.filter {
+      $0.owner == data.game.me && $0.kind == "HERO" && $0.zone == "HAND"
+        && (1...4).contains($0["ZONE_POSITION"]) && !$0.card.isEmpty
+    }.sorted { $0["ZONE_POSITION"] < $1["ZONE_POSITION"] }
+    guard !hand.isEmpty, hand.count >= data.game.offers.count,
+          hand.enumerated().allSatisfy({ $0.offset+1 == $0.element["ZONE_POSITION"] }) else { return }
+    data.game.offers = hand.map(\.base)
+  }
+
   private func bgLineDate(_ line: String) -> Date {
     var m = LiveMatch()
     m.sessionDate = started
