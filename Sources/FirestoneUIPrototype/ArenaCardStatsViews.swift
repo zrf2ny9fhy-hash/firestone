@@ -237,7 +237,8 @@ struct ArenaCardStatsView: View {
         .clipShape(RoundedRectangle(cornerRadius: 2))
         .overlay(RoundedRectangle(cornerRadius: 2).stroke(active ? Color.white.opacity(0.8) : Color.clear, lineWidth: 1))
         .shadow(color: active ? Color.white.opacity(0.35) : .clear, radius: active ? 5 : 0)
-        .scaleEffect(active ? 1.05 : 1)
+        .scaleEffect(active ? 1.08 : 1)
+        .offset(x: active ? -4 : 0)
         .zIndex(active ? 2 : 0)
         .contentShape(Rectangle())
         .overlay(alignment: .leading) { legendDetailInline(active: active, id: id) }

@@ -523,3 +523,6 @@
 ## v0.7.82 — Legendaries 512 详情改顶层 overlay（PreferenceKey anchor）
 - 局部 overlay 的 GeometryReader 可能被压/裁导致详情小；active 行现在用 LegendDetailAnchorKey 记 global frame，legendariesView 顶层 overlay 用 512 HearthstoneCardRender，按 anchor.maxX+12、anchor.midY 定位。
 - legendDetailAnchor state + onPreferenceChange；局部 legendDetailInline 只发 preference。
+
+## v0.7.83 — 最左一栏 hover 行再突出
+- legendPackageRow active: scaleEffect 1.05→1.08 + offset(x:-4)；zIndex/边框 behind 保留。
