@@ -123,15 +123,33 @@ struct BGTable: View {
 }
 
 
-/// Purple shield mark shown in the Tavern column; number = Tavern Tier 1…7.
+/// Official Hearthstone Battlegrounds Tavern Tier 1–7 badge (purple shield + gold stars) from
+/// the battlegrounds-card-renderer assets: assets/images/battlegrounds/tavern-tiers/N.png.
+enum BGTierArtStore {
+  static let images: [Int: NSImage] = {
+    var d = [Int: NSImage]()
+    for i in 1...7 {
+      for root in FSResources.roots {
+        let url = root.appendingPathComponent("TavernTiers/\(i).png")
+        if let img = NSImage(contentsOf: url) { d[i] = img; break }
+      }
+    }
+    return d
+  }()
+}
+
 struct BGTierShield: View {
   let tier: Int
   var body: some View {
-    ZStack {
-      Image(systemName: "shield.fill").font(.system(size: 29, weight: .semibold))
-        .foregroundStyle(Color(hex: 0x9c2b86))
-      Text("\(tier)").font(.system(size: 13, weight: .bold)).foregroundStyle(Color(hex: 0xf6c94a))
-    }.frame(width: 34, height: 38)
+    if let image = BGTierArtStore.images[tier] {
+      Image(nsImage: image).resizable().interpolation(.high).scaledToFit().frame(width: 34, height: 38)
+    } else {
+      ZStack {
+        Image(systemName: "shield.fill").font(.system(size: 29, weight: .semibold))
+          .foregroundStyle(Color(hex: 0x9c2b86))
+        Text("\(tier)").font(.system(size: 13, weight: .bold)).foregroundStyle(Color(hex: 0xf6c94a))
+      }.frame(width: 34, height: 38)
+    }
   }
 }
 

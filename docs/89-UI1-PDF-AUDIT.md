@@ -320,3 +320,7 @@
 ## v0.7.30 — 卡牌行按图：紫盾 tier 徽章 + 单圆图（去金色）
 - 去掉 v0.7.28 的 ★×tier 文本和双圆（普通+_G 金）。新增 BGTierShield（purple shield.fill + 金色 tier 数字 1-7）在 Tavern 列；行只留一个 BGRoundArt 普通卡图。
 - _G 依旧过滤 + unique by name 去重。
+
+## v0.7.31 — 用官方酒馆战棋 1–7 星徽章资源
+- 来源 npm `battlegrounds-card-renderer@1.3.1` → `assets/images/battlegrounds/tavern-tiers/{1..7}.png`（紫盾+金星，129×134）；下载到 Resources/TavernTiers/。
+- BGTierArtStore 加载 FSResources.root/TavernTiers/N.png；BGTierShield 改为原版 PNG 34×38，无图 fallback SF shield。
