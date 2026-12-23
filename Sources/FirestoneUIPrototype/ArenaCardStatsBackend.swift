@@ -45,7 +45,7 @@ final class ArenaCardStatsBackend: ObservableObject {
     let arenaOptions = ["All Arena", "Underground Arena", "Arena", "Arena Legacy"]
     let patchOptions = ["All time", "Patch 37.2.2", "Current season", "Past 7 days", "Past 3 days"]
     let classOptions = ["All classes", "Death Knight", "Demon Hunter", "Druid", "Hunter", "Mage", "Paladin", "Priest", "Rogue", "Shaman", "Warlock", "Warrior"]
-    let cardClassOptions = ["All card classes", "Death Knight", "Demon Hunter", "Druid", "Hunter", "Mage", "Paladin", "Priest", "Rogue", "Shaman", "Warlock", "Warrior", "Neutral"]
+    let cardClassOptions = ["All card classes", "Only neutral", "Exclude neutral"]
     let cardTypeOptions = ["All card types", "Minion", "Spell", "Weapon"]
 
     private var cardsByID: [String: RefCard] = [:]
@@ -129,7 +129,7 @@ final class ArenaCardStatsBackend: ObservableObject {
         let filtered = rows.filter { row in
             (needle.isEmpty || row.name.localizedCaseInsensitiveContains(needle) || row.id.localizedCaseInsensitiveContains(needle))
                 && (classFilter == "All classes" || row.playerClass == classFilter)
-                && (cardClassFilter == "All card classes" || row.cardClass == cardClassFilter)
+                && (cardClassFilter == "All card classes" || (cardClassFilter == "Only neutral" ? row.cardClass == "Neutral" : row.cardClass != "Neutral"))
                 && (cardTypeFilter == "All card types" || row.cardType.lowercased() == cardTypeFilter.lowercased())
         }
         return filtered.sorted { a, b in

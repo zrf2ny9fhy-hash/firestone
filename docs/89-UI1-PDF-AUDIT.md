@@ -472,3 +472,6 @@
 - ArenaCardStatsBackend 去 Mock 默认：ArenaStore.book picked/offered/games/draws 真算；deckWR/drawnWR/pickRate6/pickRate/Total games/Total offered；Mulligan WR/Kept% 留 nil → –；attachCards 填 name/cost/cardClass/cardType；totalGames/totalCardsDrafted。
 - ArenaCardStatsView：筛选 arena/patch/class/card class/card type + Advanced stats + Use class icons + Search; subtab Stats/Assemble/Discover/Legendaries（非 Stats 空占位）；9 列排序表头；Last updated just now 真 counts。
 - self-test arenaCards 改 fixtures:true。
+
+## v0.7.70 — ui4 第8页 card class 菜单修正
+- cardClassOptions: ["All card classes","Only neutral","Exclude neutral"]（之前误用职业列表）；filter 按 Only neutral=>Neutral / Exclude neutral=>非 Neutral。
