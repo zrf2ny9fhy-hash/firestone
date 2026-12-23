@@ -107,7 +107,9 @@ struct BGAPMView: View {
     let frame = scene == "BACON" ? nil : store.live
     let prefs = UserDefaults.standard
     func enabled(_ key: String) -> Bool { prefs.object(forKey: key) as? Bool ?? true }
-    let stage = frame.map { $0.game.ended ? "result" : ($0.turn == 0 ? "pick" : "play") } ?? "lobby"
+    let stage = frame.map { $0.game.ended
+      ? ($0.game.conceded == true && $0.game.placement == nil ? "lobby" : "result")
+      : ($0.turn == 0 ? "pick" : "play") } ?? "lobby"
     ratingScanner.update(stage:stage,gameID:frame?.game.id,title:title,area:rect,store:store)
     guard store.overlays else { return }
     let heroSettings = SettingsCenterBackend.shared

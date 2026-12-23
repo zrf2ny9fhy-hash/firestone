@@ -241,7 +241,9 @@ struct BGImport: Codable {
   }
 
   func lobbyScore(_ value:Int, now:Date = Date()) {
-    guard lastScene == "BACON", (0...30000).contains(value) else { return }
+    // After a concession the client can show the lobby rating while LoadingScreen
+    // still reports GAMEPLAY. pendingSettlement proves we are waiting for that score.
+    guard (lastScene == "BACON" || pendingSettlement != nil), (0...30000).contains(value) else { return }
     if value != lobbyRating { lobbyRating = value }
     ratingUnavailable("大厅已识别")
     sampledAt = now

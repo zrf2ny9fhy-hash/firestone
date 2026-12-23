@@ -669,3 +669,7 @@
 ## v0.9.10 — Firestone 公开大数据：构筑 Meta 自动刷新 + Mulligan 留牌统计
 - ConstructedMetaBackend: refreshFromFirestone() 拉 standard/wild legend last-patch overview-from-hourly.gz.json → group archetypeId/top20 → MetaDeckSnapshot（core/added/removed/Cards + dust + winrate），写 constructed_meta_cache.json，6h stale 自动刷新，source firestone-live。
 - 新 FirestoneMulliganBackend: 拉 constructed/stats/archetypes/{format}/legend/last-patch/mulligan-{class}.gz.json；按 deck.cards 重叠 coreCards 选 archetype；keepRate=keptInMulligan/drawnBeforeMulligan*100; impact=(inHandAfterMulliganThenWin/inHandAfterMulligan−winrate)*100；OpeningGuide 默认 scope 时优先 Firestone rates，表头显示 Firestone N 场、来源标注。
+
+## v0.9.11 — 投降后大厅积分结算修复
+- BGWindows stage: ended & conceded & placement==nil → "lobby" (原 result，投降无结算画面 OCR 读错数据)。
+- BGStore.lobbyScore guard: 允许 pendingSettlement != nil 时在 lastScene GAMEPLAY 也接受大厅分数（投降后 LoadingScreen 可能仍 GAMEPLAY）。
