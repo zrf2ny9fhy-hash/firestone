@@ -211,3 +211,4 @@
 
 ## v0.7.3 — 右上 toolbar 略缩小并更右上
 - toolbar overlay：scaleEffect(0.9, anchor:.topTrailing)；padding trailing 24→12；top 2→0 并 offset(y:-38) 贴顶（只留一点缝）。
+- v0.7.3 实测 offset -38 裁顶（AX Share top30.6 < window top33）→ v0.7.4 改 offset -27，顶边留 ~10pt，不裁切。

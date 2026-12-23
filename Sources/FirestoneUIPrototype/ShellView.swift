@@ -315,7 +315,7 @@ private struct TopTabs: View {
             .padding(.top, 0)
             .padding(.trailing, 12)
             .scaleEffect(0.9, anchor: .topTrailing)
-            .offset(y: -38)
+            .offset(y: -27)
         }
     }
 }
