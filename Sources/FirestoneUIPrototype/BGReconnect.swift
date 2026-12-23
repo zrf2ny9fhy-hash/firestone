@@ -156,7 +156,9 @@ final class BGReconnect: ObservableObject {
         if BGStore.shared.live?.game.ended == true || scene == "BACON" {
           feedback("对局已结束"); return
         }
-        let prompt = !restarted && tick >= 8 && tick % 8 == 0 && !connected
+        // Logs may claim GAMEPLAY (scene=GAMEPLAY) while the client is still stuck
+        // on its reconnect dialog, so OCR prompt detection must run even when connected.
+        let prompt = !restarted && tick >= 8 && tick % 8 == 0
           ? await Self.restartPromptVisible() : false
         if !restarted && (activeApp.isTerminated || login.failed || scene == "FATAL_ERROR" || scene == "LOGIN" || prompt) {
           restarted = true
@@ -219,7 +221,8 @@ final class BGReconnect: ObservableObject {
       try? VNImageRequestHandler(cgImage: cg, options: [:]).perform([request])
       let text = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
       let lower = text.lowercased()
-      return text.contains("重新启动") || text.contains("重新連線") || lower.contains("restart")
+      return text.contains("重新启动") || text.contains("重新連線") || text.contains("正在重新连接")
+        || text.contains("退出游戏") || lower.contains("restart") || lower.contains("reconnecting")
     }.value
   }
 

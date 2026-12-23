@@ -673,3 +673,7 @@
 ## v0.9.11 — 投降后大厅积分结算修复
 - BGWindows stage: ended & conceded & placement==nil → "lobby" (原 result，投降无结算画面 OCR 读错数据)。
 - BGStore.lobbyScore guard: 允许 pendingSettlement != nil 时在 lastScene GAMEPLAY 也接受大厅分数（投降后 LoadingScreen 可能仍 GAMEPLAY）。
+
+## v0.9.12 — 拔线后「正在重新连接」卡住自动重启
+- BGReconnect: prompt OCR 不再要求 !connected（日志 scene=GAMEPLAY 但客户端仍卡 reconnect dialog）。
+- restartPromptVisible 加 正在重新连接 / 退出游戏 / reconnecting 关键词 → 走 Return + terminate + relaunch。
