@@ -481,8 +481,12 @@ struct BGCardCatalogView: View {
         if pinnedMini?.id == m.id { pinnedMini = nil; hoveredMini = nil } else { pinnedMini = m }
       }
       .overlay(alignment: .trailing) {
-        if isActive, m.tier > 0 {
-          BGMinionDetailPair(card: m).padding(.trailing, 240).allowsHitTesting(false)
+        GeometryReader { geo in
+          if isActive, m.tier > 0 {
+            let midY = geo.frame(in: .global).midY
+            let shift = max(0, 80 - (midY - 168))
+            BGMinionDetailPair(card: m).padding(.trailing, 496).offset(y: shift).allowsHitTesting(false)
+          }
         }
       }
   }

@@ -384,3 +384,7 @@
 
 ## v0.7.46 — tribe 下拉图标用 BGRoundArt 放大裁剪撑满圆
 - BGTribeIcons 256×256 四角纯白 → Image scaledToFill+Circle 仍白边；改用 BGRoundArt(size:iconSize){Image.scaledToFill}（scale1.3 + mask 0.88）填满圆。
+
+## v0.7.47 — 详情恢复顶部 clamp + 左移一张卡
+- 0.7.45 去掉 GeometryReader shift 后顶部又裁切 → 恢复 shift=max(0,80-(midY-168))。
+- trailing 240→496（左移 256=一张卡宽）。
