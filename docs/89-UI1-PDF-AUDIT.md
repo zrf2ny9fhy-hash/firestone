@@ -283,3 +283,7 @@
 - 新增 MetaCardCircle (MetaArtStores.swift): BGRoundArt(size:32){CardArtView(...)} + Circle().stroke(metaRarityRingColor(rarity),1) → 满铺圆形；不改变外框几何。
 - rarity 色：Common→白、Rare→蓝、Free→绿、Epic→紫、Legendary→黄。
 - ConstructedMetaViews.metaRow 和 ResidualViews archetype 聚合行两处 `CardArtView.clipShape(Circle).stroke(FS.win...)` → MetaCardCircle；rarity 取 refLib.card(named:card.name)?.rarity。
+
+## v0.7.23 — 等级 Rating 页 ui3
+- BGWorkspace.rating: HStack 左 Rating / Matches 小标 + BGSeries 面积图；右 300 宽 Last N replays 面板：评分粉标、BGPortrait、回合数、Watch（打开 replay sheet）/ Copy link（写剪贴板 firestone://bg/<id>）。
+- v0.7.20 已有 mode/patch/Show each match 三筛选。

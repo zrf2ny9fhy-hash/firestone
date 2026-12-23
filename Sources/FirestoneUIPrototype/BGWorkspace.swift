@@ -154,7 +154,39 @@ struct BGWorkspace: View {
   }
   var rating: some View {
     let points = games.reversed().compactMap { $0.after.map(Double.init) }
-    return BGSeries(values: points, label: "Rating · " + mode).frame(maxHeight: .infinity)
+    let recent = games.first
+    return HStack(alignment: .top, spacing: 14) {
+      VStack(alignment: .leading, spacing: 4) {
+        Text("Rating / Matches").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
+        BGSeries(values: points, label: "").frame(maxWidth: .infinity, maxHeight: .infinity)
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+      VStack(alignment: .leading, spacing: 6) {
+        Text("Last \(games.isEmpty ? 0 : 1) replays").font(FSFont.ui(13)).foregroundStyle(FS.textBright)
+        if let g = recent {
+          HStack(spacing: 8) {
+            Text(g.after.map(String.init) ?? g.before.map(String.init) ?? "–")
+              .font(FSFont.ui(12, weight: .semibold)).monospacedDigit()
+              .padding(.horizontal, 5).padding(.vertical, 4)
+              .background(Color(hex: 0xc0689e))
+            BGPortrait(hero: g.hero, width: 30)
+            Text(String(g.rounds.count)).font(FSFont.ui(12))
+            Button("Watch") { replay = g }.buttonStyle(.plain).font(FSFont.ui(12))
+              .padding(.horizontal, 6).padding(.vertical, 3).overlay(Rectangle().stroke(FS.line, lineWidth: 1))
+            Button("Copy link") {
+              NSPasteboard.general.clearContents()
+              NSPasteboard.general.setString("firestone://bg/\(g.id)", forType: .string)
+            }.buttonStyle(.plain).font(FSFont.ui(12))
+          }
+        } else {
+          Text("No replays").font(FSFont.ui(12)).foregroundStyle(FS.textDim)
+        }
+        Spacer(minLength: 0)
+      }
+      .padding(10).frame(width: 300, alignment: .topLeading)
+      .background(FS.surface.opacity(0.35))
+      .overlay(Rectangle().stroke(FS.line.opacity(0.6), lineWidth: 1))
+    }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
   }
   func stat(_ title: String, _ value: String, _ color: Color = FS.accent) -> some View {
     VStack(alignment: .leading, spacing: 4) {
