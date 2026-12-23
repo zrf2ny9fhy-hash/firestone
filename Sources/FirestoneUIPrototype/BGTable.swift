@@ -173,7 +173,6 @@ struct BGMinionDetailPair: View {
   let card: RefMinion
   @State private var normal: NSImage?
   @State private var golden: NSImage?
-  @State private var tried = false
   struct Lite: Decodable { let image: String?; let imageGold: String?; let cardType: String? }
   struct Resp: Decodable { let data: [Lite] }
   var body: some View {
@@ -189,8 +188,8 @@ struct BGMinionDetailPair: View {
         ProgressView().controlSize(.large).frame(width: 452, height: 288)
       }
     }.task(id: card.name) {
-      if tried { return }
-      tried = true
+      normal = nil
+      golden = nil
       var c = URLComponents(string: "https://hsbg.cards/api/v1/cards")!
       c.queryItems = [URLQueryItem(name: "q", value: card.name), URLQueryItem(name: "locale", value: "zh-cn")]
       guard let url = c.url, let (d, _) = try? await URLSession.shared.data(from: url),

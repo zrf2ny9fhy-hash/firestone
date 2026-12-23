@@ -432,3 +432,7 @@
 
 ## v0.7.59 — 我的套牌 所有分段 / 所有回放 下拉文字显示全
 - 两处 FSFilterMenu width u*0.087 → u*0.115（侧栏 450 后 u 变小导致 所... 截断），其余 filter 宽度不变。
+
+## v0.7.60 — 修顶层详情永远 loading
+- 0.7.58 顶层 overlay 复用同一 BGMinionDetailPair；@State tried=true 早退导致换卡不再请求 → 永久 spinner。
+- 删 tried；task(id:card.name) 开头 normal=nil;golden=nil，再请求。
