@@ -499,3 +499,6 @@
 
 ## v0.7.76 — Legendaries 包含行卡图 full-bleed（超出内边框）
 - comes with 行不用 FirestoneDeckCardRow（hover 边框/裁切线）；改 legendPackageRow: DeckbuilderTileBanner(maxWidth) + 暗渐变 + 费用章 + 名；VStack padding.horizontal -14 使卡图铺到卡片边框，外层 clipShape(rounded4) 裁圆角；去掉最上边那条线。
+
+## v0.7.77 — Legendaries 部分头像空白修复
+- 传说圆图由 AsyncImage(CardArtView) 改 ArenaLegendaryCircle：共享 ConstructedCardArtCache.load（inflight 去重 + cache）→ 加载；失败 fallback 官方 art.hearthstonejson.com/v1/256x/{id}.webp。

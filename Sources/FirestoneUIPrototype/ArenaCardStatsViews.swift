@@ -155,7 +155,7 @@ struct ArenaCardStatsView: View {
         return VStack(alignment: .leading, spacing: 7) {
             HStack(alignment: .center, spacing: 12) {
                 ZStack(alignment: .topLeading) {
-                    BGRoundArt(size: 74) { CardArtView(cardID: cardID, height: 74) }
+                    BGRoundArt(size: 74) { ArenaLegendaryCircle(cardID: cardID, size: 74) }
                         .overlay(Circle().stroke(FS.accent.opacity(0.85), lineWidth: 1.5))
                     Text("\(row.cost)").font(FSFont.ui(15, weight: .bold)).monospacedDigit().foregroundStyle(.white)
                         .frame(width: 26, height: 26)
@@ -212,5 +212,30 @@ struct ArenaCardStatsView: View {
             Text(title).font(FSFont.ui(10)).foregroundStyle(FS.textDim)
             Text(value).font(FSFont.ui(12, weight: .semibold)).monospacedDigit().foregroundStyle(color ?? FS.textBright)
         }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+
+private struct ArenaLegendaryCircle: View {
+    let cardID: String
+    let size: CGFloat
+    @State private var image: NSImage?
+
+    var body: some View {
+        ZStack {
+            if let image {
+                Image(nsImage: image).resizable().interpolation(.high).scaledToFill()
+            } else {
+                ProgressView().controlSize(.small)
+            }
+        }
+        .frame(width: size, height: size)
+        .task(id: cardID) {
+            if let hit = await ConstructedCardArtCache.shared.load(cardID) { image = hit; return }
+            if let url = URL(string: "https://art.hearthstonejson.com/v1/256x/\(cardID).webp"),
+               let (d, resp) = try? await URLSession.shared.data(from: url),
+               let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+               let im = NSImage(data: d) { image = im }
+        }
     }
 }
