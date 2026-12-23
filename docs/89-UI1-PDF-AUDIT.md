@@ -457,3 +457,8 @@
 - DraftRun.patch:String? 接口；DraftBook.start 新建本地 run 写 patch "Patch 37.2.2"。
 - ArenaRunsBackend: arenaType("Underground Arena" default; All Arena/Underground Arena/Arena/Arena Legacy), patchFilter(All time/Patch 37.2.2/Current season/Past 7 days/Past 3 days), useClassIcons；RunRow mode/patch/season。
 - ArenaRunsView：筛选行 arena/patch/class + Use class icons toggle；空态 key 图标+Nothing here yet+Start playing Arena…；右侧 Stats overview（有数据才显示真实 runs/winrate，无数据留空）；Start local season 放侧栏底部。
+
+## v0.7.67 — ui4 第3页 Arena My Stats（真数据）
+- ArenaStatsBackend 去 Mock 默认：从 ArenaStore.book 的 runs/games 计算 11 职业行（runs/winsPerRun/gamesPlayed/winrate），无数据 0 行；winrateFirst/coin/time 无数据接口保留显示 –；leaderboardAverage nil → –。
+- ArenaStatsView：arena/patch 筛选 + Use class icons + 右侧 Show as %；6 张统计卡（Leaderboard avg/Gold/Dust/Pack/Ticket/Match time）；表头 8 列同 ui4；去掉 Total 行；启用 useClassIcons 行用 ClassCrestStore。
+- self-test mock 断言改 ArenaStatsBackend(fixtures:true)。

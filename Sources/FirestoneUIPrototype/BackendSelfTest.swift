@@ -158,7 +158,7 @@ enum BackendSelfTest {
         arena.toggleExpanded("a01")
         if !arena.expandedIDs.contains("a01") { failures.append("arena expand toggle failed") }
 
-        let arenaStats = ArenaStatsBackend()
+        let arenaStats = ArenaStatsBackend(fixtures: true)
         if arenaStats.rows.count != 11 { failures.append("expected 11 arena class stat rows") }
         if arenaStats.total.gamesPlayed != 2819 { failures.append("arena stats total games changed") }
         arenaStats.sortBy(.winrate)

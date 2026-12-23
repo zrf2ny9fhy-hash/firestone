@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import Combine
 
 struct ArenaClassStats: Identifiable, Hashable {
     let id: String
@@ -17,9 +18,10 @@ struct ArenaClassStats: Identifiable, Hashable {
         return String(format: "%d hours %02d min", h, m)
     }
     var winsPerRunLabel: String { String(format: "%.2f", winsPerRun) }
-    var winrateLabel: String { String(format: "%.2f%%", winrate) }
-    var firstLabel: String { String(format: "%.2f%%", winrateFirst) }
-    var coinLabel: String { String(format: "%.2f%%", winrateCoin) }
+    var winrateLabel: String { gamesPlayed > 0 ? String(format: "%.2f%%", winrate) : "–" }
+    var firstLabel: String { winrateFirst > 0 ? String(format: "%.2f%%", winrateFirst) : "–" }
+    var coinLabel: String { winrateCoin > 0 ? String(format: "%.2f%%", winrateCoin) : "–" }
+    var timeText: String { timePlayedMinutes > 0 ? timeLabel : "–" }
 }
 
 enum ArenaStatsSort: String {
@@ -28,16 +30,64 @@ enum ArenaStatsSort: String {
 
 @MainActor
 final class ArenaStatsBackend: ObservableObject {
-    @Published var timeFilter = "All time"
+    @Published var arenaType = "Underground Arena"
+    @Published var patchFilter = "Patch 37.2.2"
+    @Published var useClassIcons = false
     @Published var showAsPercent = false
     @Published var sort: ArenaStatsSort = .heroClass
     @Published var sortAscending = true
     @Published var isLoading = false
 
-    let timeOptions = ["All time", "Past 30 days", "This season", "Past 7 days"]
-    let leaderboardAverage = 6.924
-    let rows: [ArenaClassStats] = MockArenaStatsData.rows
-    let total: ArenaClassStats = MockArenaStatsData.total
+    @Published private(set) var rows: [ArenaClassStats] = []
+    @Published private(set) var total = ArenaClassStats(id: "total", heroClass: "Total", runs: 0, winsPerRun: 0, gamesPlayed: 0, winrate: 0, winrateFirst: 0, winrateCoin: 0, timePlayedMinutes: 0)
+    var leaderboardAverage: Double? = nil
+
+    let arenaOptions = ["All Arena", "Underground Arena", "Arena", "Arena Legacy"]
+    let patchOptions = ["All time", "Patch 37.2.2", "Current season", "Past 7 days", "Past 3 days"]
+    let classOrder = ["Death Knight","Demon Hunter","Druid","Hunter","Mage","Paladin","Priest","Rogue","Shaman","Warlock","Warrior"]
+    private var subscription: AnyCancellable?
+
+    init(fixtures: Bool = false) {
+        if fixtures {
+            rows = MockArenaStatsData.rows; total = MockArenaStatsData.total; leaderboardAverage = 6.924
+            return
+        }
+        rebuild()
+        subscription = ArenaStore.shared.$book.sink { [weak self] _ in self?.rebuild() }
+    }
+
+    func rebuild() {
+        let book = ArenaStore.shared.book
+        let now = Date()
+        let iso = ISO8601DateFormatter()
+        let chosen = book.runs.filter { r in
+            let modeOK = arenaType == "All Arena" || (arenaType == "Underground Arena" ? r.mode == "Underground" : r.mode == arenaType)
+            let age = Int(now.timeIntervalSince(r.created) / 86400)
+            let patchOK: Bool
+            if patchFilter == "All time" { patchOK = true }
+            else if patchFilter == "Current season" { patchOK = !book.season.isEmpty && r.season == book.season }
+            else if patchFilter == "Past 7 days" { patchOK = age <= 7 }
+            else if patchFilter == "Past 3 days" { patchOK = age <= 3 }
+            else { patchOK = r.patch == patchFilter }
+            return modeOK && patchOK
+        }
+        _ = iso
+        rows = classOrder.map { c in
+            let rs = chosen.filter { $0.heroClass == c }
+            let games = rs.flatMap { $0.games }.filter { $0.won != nil }
+            let wins = games.filter { $0.won == true }.count
+            let n = games.count
+            return ArenaClassStats(id: c, heroClass: c, runs: rs.count,
+                winsPerRun: rs.isEmpty ? 0 : Double(wins) / Double(rs.count), gamesPlayed: n,
+                winrate: n > 0 ? Double(wins) / Double(n) * 100 : 0, winrateFirst: 0, winrateCoin: 0, timePlayedMinutes: 0)
+        }
+        let chosenGames = chosen.flatMap { $0.games }.filter { $0.won != nil }
+        let wins = chosenGames.filter { $0.won == true }.count
+        total = ArenaClassStats(id: "total", heroClass: "Total", runs: chosen.count,
+            winsPerRun: chosen.isEmpty ? 0 : Double(wins) / Double(chosen.count), gamesPlayed: chosenGames.count,
+            winrate: chosenGames.isEmpty ? 0 : Double(wins) / Double(chosenGames.count) * 100,
+            winrateFirst: 0, winrateCoin: 0, timePlayedMinutes: 0)
+    }
 
     var sortedRows: [ArenaClassStats] {
         rows.sorted { a, b in
