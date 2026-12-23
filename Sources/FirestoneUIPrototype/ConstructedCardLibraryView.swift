@@ -67,7 +67,6 @@ struct ConstructedCardLibraryView: View {
     @State private var query = ""
     @State private var sortField = "使用次数"
     @State private var sortAscending = false
-    @State private var selectedCard: RefCard?
     @State private var hoveredCard: RefCard?
     @State private var pinnedCard: RefCard?
     @State private var discoverRowRects: [String: CGRect] = [:]
@@ -109,11 +108,6 @@ struct ConstructedCardLibraryView: View {
         }
         .padding(.horizontal, 24).padding(.top, 2)
         .task { if CommandLine.arguments.contains("--card-discover") { subTab = "发现" }; await refLib.loadIfNeeded(); usage.loadIfNeeded() }
-        .sheet(item: $selectedCard) { card in
-            ConstructedCardDetail(card: card)
-                .environmentObject(usage)
-                .frame(minWidth: 420, minHeight: 360)
-        }
     }
 
     private var subTabs: some View {
@@ -143,7 +137,7 @@ struct ConstructedCardLibraryView: View {
         FSPageScroll {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 5), spacing: 10) {
                 ForEach(assembleCards) { card in
-                    Button { selectedCard = card } label: { assembleCard(card) }.buttonStyle(.plain)
+                    assembleCard(card)
                 }
             }
             if assembleCards.isEmpty { Text("暂无拼装卡牌").foregroundStyle(FS.textDim).padding(.top, 40) }

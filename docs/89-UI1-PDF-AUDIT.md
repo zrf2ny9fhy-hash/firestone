@@ -185,3 +185,7 @@
 ## v0.6.7 — toolbar 移到客户端右上贴顶
 - TopTabs 的 Alt+C/share/bug/gear/?/Discord/globe HStack 从 tabs 同行移出，改挂 TopTabs 的 `.overlay(alignment: .topTrailing)`，+padding top 2 / trailing 24 → 窗口右上贴顶（在 tabs 行上方），tabs 不变。
 - 截图确认 /tmp/firestone-topright.png。
+
+## v0.6.8 — 拼装不需要卡牌详情
+- 拼装网格里点击卡牌不再打开 ConstructedCardDetail sheet：ForEach 直接 assembleCard(card)（去掉 Button），删除 `@State selectedCard` 与 `.sheet(item:)`。
+- 发现页的 hover/pinned `TrackerCardDetailOverlay` 详情保持不变。
