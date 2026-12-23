@@ -486,3 +486,8 @@
 
 ## v0.7.73 — Arena run first-card 圆图撑满
 - ArenaRunsViews 展开 run: first card 的 CardArtView 28×28 clipShape(Circle) → BGRoundArt(size:28){CardArtView}（1.3 zoom + 0.88 mask）去掉竖图两侧白边。
+
+## v0.7.74 — ui4 第10页 Arena Cards → Legendaries（传说团队）
+- 新 ArenaLegendariesBackend：拉 static.zerotoheroes.com/api/arena/stats/legendary-buckets/{arena-underground|arena}/{last-patch|past-7|past-3|current-season|past-20}.gz.json?v=1；按 playerClass ALL / class 过滤。
+- rows: legendaryCardId 中文名/cost/type + packageCardIds (COMES WITH 3 张) + offered/picked/offeredHighWins/pickedHighWins/totalWinsWhenPicked → Pick rate/PR6+/Avg wins。
+- ArenaCardStatsView 的 Legendaries 子页：3 列 legend card、Hide low data、Sort(Offered/Pick rate/Average wins)、legendary picks · legendaries 信息行；数据异步加载。

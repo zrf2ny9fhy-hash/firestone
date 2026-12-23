@@ -4,6 +4,9 @@ struct ArenaCardStatsView: View {
     @EnvironmentObject private var backend: ArenaCardStatsBackend
     @EnvironmentObject private var library: ReferenceLibraryBackend
     @State private var subtab = "Stats"
+    @StateObject private var legends = ArenaLegendariesBackend()
+    @State private var hideLowData = false
+    @State private var legendSort = "Offered"
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -43,6 +46,7 @@ struct ArenaCardStatsView: View {
 
             if backend.isLoading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
             else if subtab == "Stats" { cardTable }
+            else if subtab == "Legendaries" { legendariesView }
             else { Text("Nothing here yet").font(FSFont.ui(14)).foregroundStyle(FS.textDim).frame(maxWidth: .infinity, maxHeight: .infinity) }
         }
         .padding(.horizontal, 24).padding(.top, 2)
@@ -50,6 +54,10 @@ struct ArenaCardStatsView: View {
             await library.loadIfNeeded()
             backend.attachCards(library.cards)
             await backend.loadIfNeeded()
+        }
+        .task(id: "\(subtab)|\(backend.arenaType)|\(backend.patchFilter)|\(backend.classFilter)") {
+            guard subtab == "Legendaries" else { return }
+            await legends.load(cards: library.cards, arenaType: backend.arenaType, patch: backend.patchFilter, classFilter: backend.classFilter)
         }
     }
 
@@ -101,5 +109,73 @@ struct ArenaCardStatsView: View {
     private func sortHeader(_ title: String, _ column: ArenaCardSort, _ width: CGFloat, _ alignment: Alignment) -> some View {
         FSSortHeader(title: title, ascending: backend.sort == column ? backend.sortAscending : false, fontSize: 12) { backend.sortBy(column) }
             .frame(width: width, alignment: alignment)
+    }
+
+    private var legendariesView: some View {
+        let byID = Dictionary(uniqueKeysWithValues: library.cards.map { ($0.id, $0) })
+        let shown = legends.rows.filter { !hideLowData || $0.offered >= 1000 }.sorted { a, b in
+            switch legendSort {
+            case "Pick rate": return a.pickRate > b.pickRate
+            case "Average wins": return a.avgWins > b.avgWins
+            default: return a.offered > b.offered
+            }
+        }
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                Toggle("Hide low data", isOn: $hideLowData).toggleStyle(.switch).controlSize(.mini).font(FSFont.ui(12)).foregroundStyle(FS.text)
+                Spacer()
+                Text("Sort:").font(FSFont.ui(12)).foregroundStyle(FS.textDim)
+                FSFilterMenu(selection: $legendSort, options: ["Offered", "Pick rate", "Average wins"], width: 130)
+                Spacer()
+                Text("\(legends.dataPoints.formatted()) legendary picks · \(legends.legendaryCount.formatted()) legendaries")
+                    .font(FSFont.ui(12)).foregroundStyle(Color(hex: 0xce73b4))
+            }
+            if legends.isLoading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
+            else if legends.rows.isEmpty { Text(legends.error ?? "Nothing here yet").foregroundStyle(FS.textDim).frame(maxWidth: .infinity, maxHeight: .infinity) }
+            else {
+                FSPageScroll {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 12) {
+                        ForEach(shown) { row in legendCard(row, byID: byID) }
+                    }.padding(.bottom, 20)
+                }
+            }
+        }
+    }
+
+    private func legendCard(_ row: ArenaLegendaryRow, byID: [String: RefCard]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .top, spacing: 8) {
+                Text("\(row.cost)").font(FSFont.ui(15, weight: .bold)).monospacedDigit().foregroundStyle(FS.background)
+                    .frame(width: 28, height: 28).background(FS.accent, in: RoundedRectangle(cornerRadius: 3))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(row.name).font(FSFont.ui(15, weight: .semibold)).foregroundStyle(FS.accent).lineLimit(1)
+                    Text(row.cardType).font(FSFont.ui(11)).foregroundStyle(FS.textDim)
+                }
+            }
+            Text("COMES WITH").font(FSFont.ui(10, weight: .semibold)).foregroundStyle(FS.textDim).padding(.top, 4)
+            ForEach(Array(row.packageCardIds.enumerated()), id: \.offset) { _, id in
+                HStack(spacing: 6) {
+                    Text("\(byID[id]?.cost ?? 0)").font(FSFont.ui(11, weight: .bold)).foregroundStyle(FS.background)
+                        .frame(width: 18, height: 18).background(FS.accent, in: RoundedRectangle(cornerRadius: 2))
+                    Text(byID[id]?.name ?? id).font(FSFont.ui(12)).foregroundStyle(FS.textBright).lineLimit(1)
+                }
+            }
+            HStack(spacing: 0) {
+                legendMetric("Offered", row.offered.formatted())
+                legendMetric("Pick rate", String(format: "%.1f%%", row.pickRate))
+                legendMetric("PR 6+", String(format: "%.1f%%", row.pickRate6))
+                legendMetric("Avg wins", String(format: "%.2f", row.avgWins))
+            }.padding(.top, 4)
+        }
+        .padding(12)
+        .background(FS.surface.opacity(0.30), in: RoundedRectangle(cornerRadius: 4))
+        .overlay(RoundedRectangle(cornerRadius: 4).stroke(FS.line.opacity(0.4), lineWidth: 1))
+    }
+
+    private func legendMetric(_ title: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(FSFont.ui(10)).foregroundStyle(FS.textDim)
+            Text(value).font(FSFont.ui(12, weight: .semibold)).monospacedDigit().foregroundStyle(FS.textBright)
+        }.frame(maxWidth: .infinity, alignment: .leading)
     }
 }
