@@ -18,6 +18,7 @@ struct BGWorkspace: View {
   @State private var cardsFilter = "All cards"
   @State private var compsFilter = "All comps"
   @State private var cardTribes = Set<String>()
+  @State private var heroTribes = Set<String>()
   @State private var cardTiers = Set<Int>()
   @State private var time = "All time"
   @State private var region = "All regions"
@@ -41,7 +42,7 @@ struct BGWorkspace: View {
     return store.complete.filter {
       $0.duos == (mode == "Battlegrounds Duos") && $0.start >= start
         && (region == "All regions" || $0.region == region)
-        && (tribe == "All tribes" || $0.tribes.contains(tribe))
+        && (tab == "personal-heroes" ? (heroTribes.isEmpty || $0.tribes.contains(where: { heroTribes.contains($0) })) : (tribe == "All tribes" || $0.tribes.contains(tribe)))
     }
   }
   var body: some View {
@@ -107,7 +108,7 @@ struct BGWorkspace: View {
         } else if tab == "personal-heroes" {
           FSFilterMenu(selection: $mode, options: ["Battlegrounds", "Battlegrounds Duos"], width: 178)
           FSFilterMenu(selection: $patch, options: ["Patch 37.2.2", "Patch 37.2.0", "Patch 37.0.0"], width: 140)
-          FSFilterMenu(selection: $tribe, options: ["All tribes"] + BGStore.tribes, width: 120)
+          MetaMultiFilterMenu(selection: $heroTribes, options: cardTribeOptions, width: 120, menuWidth: 220, emptyLabel: "All tribes", iconSize: 40)
           FSFilterMenu(selection: $ranks, options: ["All ranks", "Top 500 (5700+)", "Top 2500 (6700+)", "Top 10% (7800+)"], width: 150)
         } else if tab == "meta-comps" {
           FSFilterMenu(selection: $patch, options: ["Patch 37.2.2", "Patch 37.2.0", "Patch 37.0.0"], width: 140)

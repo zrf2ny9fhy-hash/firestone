@@ -369,3 +369,8 @@
 ## v0.7.42 — tribes 下拉种族图标放大 24→40
 - MetaMultiFilterMenu 新增 iconSize=24 (default), rowHeight=max(31,iconSize+8)；auto menuHeight=options.count*rowHeight+44（去 400 cap）。
 - cardTribes 调用 iconSize:40, menuWidth 210→220 → 行高48，菜单 11×48+44=572；仅 tribes，其它菜单不变。
+
+## v0.7.43 — 英雄页 All tribes 同款多选 + 详情半大/不裁顶
+- BGWorkspace @State heroTribes:Set<String>；games 的 tribe 过滤：personal-heroes 时用 heroTribes（any）而不是 tribe 单值。
+- 英雄页 tribe 控件 FSFilterMenu → MetaMultiFilterMenu(selection:$heroTribes, options:cardTribeOptions, menuWidth:220, iconSize:40)（前图后文字/checkbox/清除应用）。
+- BGMinionDetailPair 官方图 512×672 → 256×336（半大），Progress 516×336；row overlay 用 GeometryReader global midY，shift=max(0,80-(midY-168)) 顶部 clamp 不裁顶。
