@@ -61,7 +61,7 @@ struct ConstructedMetaDecksView: View {
                     menu($backend.format, options: backend.formatOptions, width: 196)
                     menu($backend.patch, options: backend.patchOptions, width: 170)
                     menu($backend.rank, options: backend.rankOptions, width: 150)
-                    MetaMultiFilterMenu(selection: $backend.heroClasses, options: heroClassFilterOptions, width: 180, menuWidth: 260, emptyLabel: "所有职业")
+                    MetaMultiFilterMenu(selection: $backend.heroClasses, options: heroClassFilterOptions, width: 180, menuWidth: 180, emptyLabel: "所有职业")
                     MetaMultiFilterMenu(selection: $backend.archetypes, options: archetypeFilterOptions, width: 170, menuWidth: 360, emptyLabel: "所有类型")
                     menu($backend.minGames, options: backend.minGamesOptions, width: 150)
                 }.zIndex(3)

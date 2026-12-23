@@ -201,3 +201,6 @@
 - ConstructedMetaBackend 新增 `heroClasses: Set<String>`, `archetypes: Set<String>`（空=所有），filteredRows 用 set 过滤，保留旧 heroClass/archetype 单值兼容 self-test。
 - ConstructedMetaViews: 用 MetaMultiFilterMenu 替换 所有职业/所有类型 两个 FSFilterMenu；职业 options 按截图中式顺序（圣骑士/德鲁伊/恶魔猎手/战士/术士/死亡骑士/法师/潜行者/牧师/猎人/萨满祭司），archetype icon 用 row.heroClass 的 ClassCrestStore；menu 400 高；共用 FSFilterMenuCoordinator 互斥。
 - 打开时 draft=selection，清除清 draft，应用提交并关闭。
+
+## v0.7.1 — 所有职业菜单宽度与上框对齐
+- 像素测量：菜单与上框左缘都 x=109（已对齐）；差的是宽度 260 vs 180。改 heroClass MetaMultiFilterMenu menuWidth=180（=width），右缘也齐。
