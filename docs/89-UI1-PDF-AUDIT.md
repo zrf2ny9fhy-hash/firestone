@@ -253,3 +253,8 @@
 ## v0.7.15 — 英雄头像与边框精确贴合（mask 来自 frame 透明洞）
 - 新增 Resources/BGHeroPortraits/_hero_mask.png（Pillow flood-fill `_hero_frame.png` 的 alpha 透明洞 + 1px 膨胀，98×111）。
 - BGHeroArtStore.heroMask；BGHeroPortraitView 的 Image 由近似 BGHeroArchShape 裁剪改为 `.mask(heroMask)`，边框 _hero_frame.png 仍 overlay → 像素级贴合，不漏出头像。
+
+## v0.7.16 — your-stats 顶对齐 + 英雄/流派/卡牌/对局 ranks 筛选
+- yourStats 外层加 frame(maxWidth/maxHeight:.infinity, alignment:.topLeading)（修切换 tab 后大块顶部空白）。
+- 新 @State ranks → All ranks / Top 500 (5700+) / Top 2500 (6700+) / Top 10% (7800+)，在 personal-heroes / meta-comps / meta-cards / perfect-games 显示。
+- 英雄页隐藏 time 下拉；搜索占位 Search hero...（ui3 P5）。

@@ -9,6 +9,7 @@ struct BGWorkspace: View {
   @State private var mode = "Battlegrounds"
   @State private var statsKind = "英雄"
   @State private var patch = "补丁 37.2.2"
+  @State private var ranks = "All ranks"
   @State private var time = "All time"
   @State private var region = "All regions"
   @State private var tribe = "All tribes"
@@ -103,13 +104,16 @@ struct BGWorkspace: View {
         }
         FSFilterMenu(selection: $mode, options: ["Battlegrounds", "Battlegrounds Duos"], width: 178)
         FSFilterMenu(selection: $patch, options: ["补丁 37.2.2", "补丁 37.2.0", "补丁 37.0.0"], width: 140)
+        if ["personal-heroes", "meta-comps", "meta-cards", "perfect-games"].contains(tab) {
+          FSFilterMenu(selection: $ranks, options: ["All ranks", "Top 500 (5700+)", "Top 2500 (6700+)", "Top 10% (7800+)"], width: 150)
+        }
         if ["personal-heroes", "meta-cards", "perfect-games"].contains(tab) {
           FSFilterMenu(selection: $tribe, options: ["All tribes"] + BGStore.tribes, width: 112)
         }
-        FSFilterMenu(
+        if tab != "personal-heroes" { FSFilterMenu(
           selection: $time,
           options: ["All time", "Past 7 days", "Past 30 days", "Past 90 days"]
-            + (store.external.seasonStart == nil ? [] : ["This season"]), width: 126)
+            + (store.external.seasonStart == nil ? [] : ["This season"]), width: 126) }
         if tab == "meta-cards" {
           FSFilterMenu(
             selection: $sort, options: ["Impact", "Games", "Avg. placement"], width: 116)
@@ -126,7 +130,7 @@ struct BGWorkspace: View {
       if ["meta-cards", "meta-quests", "personal-heroes", "your-stats", "leaderboard"].contains(tab)
         && selected.isEmpty
       {
-        TextField("Search…", text: $query).textFieldStyle(.plain).padding(6).frame(maxWidth: 146)
+        TextField(tab == "personal-heroes" ? "Search hero..." : "Search…", text: $query).textFieldStyle(.plain).padding(6).frame(maxWidth: 146)
           .background(Color.white.opacity(0.06)).border(FS.lineStrong)
       }
       Button {
@@ -238,7 +242,7 @@ struct BGWorkspace: View {
           }
         }
       }
-    }
+    }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
   }
   var heroes: some View {
     let personal = tab == "your-stats"
