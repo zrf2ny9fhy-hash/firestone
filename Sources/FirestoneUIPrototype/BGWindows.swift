@@ -128,7 +128,7 @@ struct BGAPMView: View {
             self?.closed = true
             self?.windows[1]?.orderOut(nil)
           }
-        ).environmentObject(library).hudWidth(162))
+        ).environmentObject(library).hudWidth(162), move: true)
     }
     guard let frame else { return }
     let game = frame.game

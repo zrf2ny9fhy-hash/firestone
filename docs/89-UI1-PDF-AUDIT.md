@@ -630,3 +630,6 @@
 ## v0.8.9 — 全量 zhCN 卡名统一覆盖客户端卡行
 - FirestoneDeckCardRow displayName = OfficialCardCatalog.shared.name(artID) ?? name → 一处覆盖所有客户端/记牌卡行。
 - ArenaLegendaries loadOfficialCards 改用 OfficialCardCatalog.shared.byID（全量 tokens）；ArenaCardStatsViews cname official 优先。
+
+## v0.9.0 — BG 开局页 Session Recap overlay 可移动
+- BGWindows.show recap 调用补 move: true（对应 OverlayPanel freeMove）；其余 overlay 原本已有（pool/APM）。
