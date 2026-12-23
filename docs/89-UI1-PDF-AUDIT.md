@@ -462,3 +462,8 @@
 - ArenaStatsBackend 去 Mock 默认：从 ArenaStore.book 的 runs/games 计算 11 职业行（runs/winsPerRun/gamesPlayed/winrate），无数据 0 行；winrateFirst/coin/time 无数据接口保留显示 –；leaderboardAverage nil → –。
 - ArenaStatsView：arena/patch 筛选 + Use class icons + 右侧 Show as %；6 张统计卡（Leaderboard avg/Gold/Dust/Pack/Ticket/Match time）；表头 8 列同 ui4；去掉 Total 行；启用 useClassIcons 行用 ClassCrestStore。
 - self-test mock 断言改 ArenaStatsBackend(fixtures:true)。
+
+## v0.7.68 — ui4 第4页 Arena Class Tier List
+- ArenaTierListBackend 去 Mock 默认：从 ArenaStore.book 真 runs/games 算 winrate/games，按 winrate 排名分 Tier A/B/C，winsProfile = run.wins 0..12 分布；How to play 接口 howToPlay:String? 留空。
+- UI 筛选 arena/patch/useClassIcons；Last updated just now · Total games 真值；列 Name/Winrate/Wins profile/How to play；profile bar normalize。
+- self-test tier 改 fixtures:true。

@@ -166,7 +166,7 @@ enum BackendSelfTest {
         arenaStats.sortBy(.heroClass)
         if arenaStats.sortedRows.first?.heroClass != "Death Knight" { failures.append("arena class sort first should be Death Knight") }
 
-        let arenaTier = ArenaTierListBackend()
+        let arenaTier = ArenaTierListBackend(fixtures: true)
         if arenaTier.rows.count != 11 { failures.append("expected 11 arena tier rows") }
         if arenaTier.tiers.count != 3 { failures.append("expected 3 arena tiers") }
         if arenaTier.tiers.first?.name != "Tier A" { failures.append("arena tier A missing") }

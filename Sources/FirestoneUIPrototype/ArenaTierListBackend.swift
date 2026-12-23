@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import Combine
 
 struct ArenaTierClassRow: Identifiable, Hashable {
     let id: String
@@ -8,18 +9,64 @@ struct ArenaTierClassRow: Identifiable, Hashable {
     let games: Int
     let tier: String
     let winsProfile: [Double]
+    var howToPlay: String? = nil
 
-    var winrateLabel: String { String(format: "%.1f%%", winrate) }
+    var winrateLabel: String { games > 0 ? String(format: "%.1f%%", winrate) : "–" }
 }
 
 @MainActor
 final class ArenaTierListBackend: ObservableObject {
-    @Published var timeFilter = "Past 3 days"
+    @Published var arenaType = "Underground Arena"
+    @Published var patchFilter = "Patch 37.2.2"
+    @Published var useClassIcons = false
     @Published var isLoading = false
+    @Published private(set) var rows: [ArenaTierClassRow] = []
+    @Published private(set) var totalGames = 0
 
-    let timeOptions = ["Past 3 days", "Past 7 days", "Past 30 days", "All time"]
-    let totalGames = "553,255"
-    let rows: [ArenaTierClassRow] = MockArenaTierData.rows
+    let arenaOptions = ["All Arena", "Underground Arena", "Arena", "Arena Legacy"]
+    let patchOptions = ["All time", "Patch 37.2.2", "Current season", "Past 7 days", "Past 3 days"]
+    let classOrder = ["Death Knight","Demon Hunter","Druid","Hunter","Mage","Paladin","Priest","Rogue","Shaman","Warlock","Warrior"]
+    private var subscription: AnyCancellable?
+
+    init(fixtures: Bool = false) {
+        if fixtures { rows = MockArenaTierData.rows; totalGames = 553255; return }
+        rebuild()
+        subscription = ArenaStore.shared.$book.sink { [weak self] _ in self?.rebuild() }
+    }
+
+    func rebuild() {
+        let book = ArenaStore.shared.book
+        let now = Date()
+        let chosen = book.runs.filter { r in
+            let modeOK = arenaType == "All Arena" || (arenaType == "Underground Arena" ? r.mode == "Underground" : r.mode == arenaType)
+            let age = Int(now.timeIntervalSince(r.created) / 86400)
+            let patchOK: Bool
+            if patchFilter == "All time" { patchOK = true }
+            else if patchFilter == "Current season" { patchOK = !book.season.isEmpty && r.season == book.season }
+            else if patchFilter == "Past 7 days" { patchOK = age <= 7 }
+            else if patchFilter == "Past 3 days" { patchOK = age <= 3 }
+            else { patchOK = r.patch == patchFilter }
+            return modeOK && patchOK
+        }
+        totalGames = chosen.reduce(0) { $0 + $1.games.filter { $0.won != nil }.count }
+        var base: [ArenaTierClassRow] = classOrder.map { c in
+            let rs = chosen.filter { $0.heroClass == c }
+            let gs = rs.flatMap { $0.games }.filter { $0.won != nil }
+            let wins = gs.filter { $0.won == true }.count
+            var profile = [Double](repeating: 0, count: 13)
+            for r in rs where r.wins >= 0 && r.wins <= 12 { profile[r.wins] += 1 }
+            return ArenaTierClassRow(id: c, heroClass: c, winrate: gs.isEmpty ? 0 : Double(wins) / Double(gs.count) * 100,
+                                     games: gs.count, tier: "Tier C", winsProfile: profile)
+        }
+        let order = base.enumerated().sorted { ($0.element.winrate, $0.element.heroClass) > ($1.element.winrate, $1.element.heroClass) }
+        var map = [String: String]()
+        for (i, item) in order.enumerated() {
+            let t: String = i < max(1, base.count / 4) ? "Tier A" : (i < max(1, base.count / 2) ? "Tier B" : "Tier C")
+            map[item.element.heroClass] = t
+        }
+        for i in base.indices { base[i] = ArenaTierClassRow(id: base[i].id, heroClass: base[i].heroClass, winrate: base[i].winrate, games: base[i].games, tier: map[base[i].heroClass] ?? "Tier C", winsProfile: base[i].winsProfile) }
+        rows = base.sorted { $0.winrate > $1.winrate }
+    }
 
     var tiers: [(name: String, rows: [ArenaTierClassRow])] {
         ["Tier A", "Tier B", "Tier C"].compactMap { tier in
@@ -37,9 +84,7 @@ final class ArenaTierListBackend: ObservableObject {
 }
 
 enum MockArenaTierData {
-    private static func profile(scale: Double) -> [Double] {
-        [2, 3, 3, 4, 5, 5, 6, 7, 8, 9, 10, 11, 12].map { Double($0) * scale }
-    }
+    private static func profile(scale: Double) -> [Double] { [2, 3, 3, 4, 5, 5, 6, 7, 8, 9, 10, 11, 12].map { Double($0) * scale } }
     static let rows: [ArenaTierClassRow] = [
         .init(id: "t1", heroClass: "Warlock", winrate: 59.1, games: 70546, tier: "Tier A", winsProfile: profile(scale: 1.30)),
         .init(id: "t2", heroClass: "Rogue", winrate: 57.8, games: 133489, tier: "Tier A", winsProfile: profile(scale: 1.22)),
