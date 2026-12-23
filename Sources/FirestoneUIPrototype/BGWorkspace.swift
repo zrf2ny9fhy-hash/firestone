@@ -108,7 +108,7 @@ struct BGWorkspace: View {
         } else if tab == "personal-heroes" {
           FSFilterMenu(selection: $mode, options: ["Battlegrounds", "Battlegrounds Duos"], width: 178)
           FSFilterMenu(selection: $patch, options: ["Patch 37.2.2", "Patch 37.2.0", "Patch 37.0.0"], width: 140)
-          MetaMultiFilterMenu(selection: $heroTribes, options: cardTribeOptions, width: 120, menuWidth: 220, emptyLabel: "All tribes", iconSize: 40)
+          MetaMultiFilterMenu(selection: $heroTribes, options: cardTribeOptions, width: 120, menuWidth: 210, emptyLabel: "All tribes")
           FSFilterMenu(selection: $ranks, options: ["All ranks", "Top 500 (5700+)", "Top 2500 (6700+)", "Top 10% (7800+)"], width: 150)
         } else if tab == "meta-comps" {
           FSFilterMenu(selection: $patch, options: ["Patch 37.2.2", "Patch 37.2.0", "Patch 37.0.0"], width: 140)
@@ -117,7 +117,7 @@ struct BGWorkspace: View {
         } else if tab == "meta-cards" {
           FSFilterMenu(selection: $patch, options: ["全部版本", "Patch 37.2.2", "Past 30 days", "Past 7 days", "Past 3 days", "This season"], width: 140)
           FSFilterMenu(selection: $cardType, options: ["Minions", "Spells", "Timewarped cards"], width: 170)
-          MetaMultiFilterMenu(selection: $cardTribes, options: cardTribeOptions, width: 120, menuWidth: 220, emptyLabel: "All tribes", iconSize: 40)
+          MetaMultiFilterMenu(selection: $cardTribes, options: cardTribeOptions, width: 120, menuWidth: 210, emptyLabel: "All tribes")
           MetaMultiFilterMenu(selection: Binding(get: { Set(cardTiers.map(String.init)) }, set: { cardTiers = Set($0.compactMap(Int.init)) }), options: cardTierOptions, width: 140, menuWidth: 160, emptyLabel: "All tiers")
           FSFilterMenu(selection: $turns, options: ["All turns"] + (1...10).map { "Turn \($0)" }, width: 115)
           FSFilterMenu(selection: $ranks, options: ["All ranks", "Top 50% (5700+)", "Top 25% (6700+)", "Top 10% (7800+)"], width: 150)

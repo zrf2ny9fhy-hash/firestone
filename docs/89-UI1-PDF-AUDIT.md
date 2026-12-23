@@ -374,3 +374,6 @@
 - BGWorkspace @State heroTribes:Set<String>；games 的 tribe 过滤：personal-heroes 时用 heroTribes（any）而不是 tribe 单值。
 - 英雄页 tribe 控件 FSFilterMenu → MetaMultiFilterMenu(selection:$heroTribes, options:cardTribeOptions, menuWidth:220, iconSize:40)（前图后文字/checkbox/清除应用）。
 - BGMinionDetailPair 官方图 512×672 → 256×336（半大），Progress 516×336；row overlay 用 GeometryReader global midY，shift=max(0,80-(midY-168)) 顶部 clamp 不裁顶。
+
+## v0.7.44 — tribes 图标回退原版 24pt
+- 0.7.42 的 iconSize:40/menuWidth220 过大 → card & hero 两处都回 default 24pt/row31/menu 11*31+44=385，menuWidth 210。
