@@ -159,8 +159,7 @@ struct ConstructedMetaDecksView: View {
                 ForEach(Array(row.detail.coreCards.prefix(10))) { card in
                     let artID = refLib.card(named: card.name)?.id
                         ?? (card.id.contains("-") ? String(card.id[card.id.index(after: card.id.firstIndex(of: "-")!)...]) : card.id)
-                    CardArtView(cardID: artID, height: 32).frame(width: 32, height: 32)
-                        .clipShape(Circle()).overlay(Circle().stroke(FS.win.opacity(0.8), lineWidth: 1))
+                    MetaCardCircle(artID: artID, rarity: refLib.card(named: card.name)?.rarity, size: 32)
                 }
             }.frame(width: 380, alignment: .leading)
         }

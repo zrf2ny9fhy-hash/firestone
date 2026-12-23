@@ -278,3 +278,8 @@
 ## v0.7.21 — 卡牌页表格 ui3 化
 - BGTable cards：表头只 Card + Impact(120 右对齐)；tier 标题 "Tier N"→"Tavern Tier N"；行 BGRoundArt 40 + 卡名 + "N games" 小字 + 右侧 Impact；移除 cards 的 Games/Avg.Placement 列（仍用于其它 tab）。
 - 新增 BGTable.comma 千分位。
+
+## v0.7.22 — 环境套牌/环境套牌类型 卡牌圆片改 BGRoundArt + 稀有度色环
+- 新增 MetaCardCircle (MetaArtStores.swift): BGRoundArt(size:32){CardArtView(...)} + Circle().stroke(metaRarityRingColor(rarity),1) → 满铺圆形；不改变外框几何。
+- rarity 色：Common→白、Rare→蓝、Free→绿、Epic→紫、Legendary→黄。
+- ConstructedMetaViews.metaRow 和 ResidualViews archetype 聚合行两处 `CardArtView.clipShape(Circle).stroke(FS.win...)` → MetaCardCircle；rarity 取 refLib.card(named:card.name)?.rarity。

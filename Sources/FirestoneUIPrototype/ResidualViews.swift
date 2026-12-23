@@ -99,8 +99,7 @@ struct ConstructedMetaArchetypesLockedView: View {
                             Text("\(a.games)").font(FSFont.ui(14)).monospacedDigit().foregroundStyle(FS.text).frame(width: 110, alignment: .trailing)
                             HStack(spacing: -8) {
                                 ForEach(Array(a.cards.prefix(10))) { card in
-                                    CardArtView(cardID: artID(card), height: 32).frame(width: 32, height: 32)
-                                        .clipShape(Circle()).overlay(Circle().stroke(FS.win.opacity(0.8), lineWidth: 1))
+                                    MetaCardCircle(artID: artID(card), rarity: refLib.card(named: card.name)?.rarity, size: 32)
                                 }
                             }.frame(width: 380, alignment: .leading)
                         }.padding(.horizontal, 16).frame(height: 78)

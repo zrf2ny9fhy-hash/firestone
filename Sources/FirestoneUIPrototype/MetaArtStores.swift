@@ -70,6 +70,29 @@ struct CardArtView: View {
     }
 }
 
+
+func metaRarityRingColor(_ rarity: String?) -> Color {
+    switch (rarity ?? "").lowercased() {
+    case "legendary": return Color(hex: 0xf4c23f)
+    case "epic": return Color(hex: 0xa56bdb)
+    case "rare": return Color(hex: 0x4a96e8)
+    case "free": return Color(hex: 0x55c979)
+    default: return Color.white
+    }
+}
+
+/// Meta deck-facing little card circle: the same BGRoundArt mask as Battlegrounds,
+/// with the outer ring tinted by card rarity.
+struct MetaCardCircle: View {
+    let artID: String?
+    let rarity: String?
+    var size: CGFloat = 32
+    var body: some View {
+        BGRoundArt(size: size) { CardArtView(cardID: artID ?? "", height: size) }
+            .overlay(Circle().stroke(metaRarityRingColor(rarity), lineWidth: 1))
+    }
+}
+
 struct MetaCardDetailSheet: View {
     let card: RefCard
     @Environment(\.dismiss) private var dismiss
