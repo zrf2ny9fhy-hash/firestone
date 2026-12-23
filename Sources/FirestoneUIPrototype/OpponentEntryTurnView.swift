@@ -40,11 +40,13 @@ struct OpponentHandBadges: View {
             let diameter = min(23,max(10,geo.size.height * 0.0265),geo.size.height * 0.31 / CGFloat(max(1,hand.count)))
             ForEach(Array(hand.enumerated()),id:\.element.entityID) { i,entry in
                 let center = OpponentHandLayout.corner(index:i,count:hand.count,size:geo.size)
-                let marker = Text(entry.fromMulligan == true ? "M" : "\(entry.round)").font(FSFont.ui(diameter*0.52,weight:.semibold))
-                    .monospacedDigit().lineLimit(1).minimumScaleFactor(0.65)
-                    .foregroundStyle(TrackerColors.blue)
-                    .frame(width:diameter,height:diameter).background(TrackerColors.panel,in:Circle())
-                    .overlay(Circle().stroke(TrackerColors.blue,lineWidth:1.5))
+                let marker: AnyView = entry.isCoin == true
+                    ? AnyView(ClassicCoinView(size: diameter))
+                    : AnyView(Text(entry.fromMulligan == true ? "M" : "\(entry.round)").font(FSFont.ui(diameter*0.52,weight:.semibold))
+                        .monospacedDigit().lineLimit(1).minimumScaleFactor(0.65)
+                        .foregroundStyle(TrackerColors.blue)
+                        .frame(width:diameter,height:diameter).background(TrackerColors.panel,in:Circle())
+                        .overlay(Circle().stroke(TrackerColors.blue,lineWidth:1.5)))
                 if movable { marker.hudMarker("opponent.hand.\(i)",x:center.x,y:center.y,in:geo.size) }
                 else { marker.position(center) }
             }

@@ -423,7 +423,8 @@ struct LocalReplayView:View {
     }
 }
 
-private struct ClassicCoinView: View {
+struct ClassicCoinView: View {
+    var size: CGFloat = 22
     @State private var image: NSImage?
     var body: some View {
         Group {
@@ -431,7 +432,7 @@ private struct ClassicCoinView: View {
                 Image(nsImage: image).resizable().interpolation(.high).scaledToFill()
             } else { Color.clear }
         }
-        .frame(width: 22, height: 22)
+        .frame(width: size, height: size)
         .clipShape(Circle())
         .task { image = await ConstructedCardArtCache.shared.load("GAME_005") }
     }

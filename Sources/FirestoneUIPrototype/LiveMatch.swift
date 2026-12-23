@@ -92,6 +92,7 @@ struct OpponentHandEntry: Codable, Equatable {
     /// True when this card was in hand at the end of the mulligan (Firestone shows "M",
     /// not a turn number, for the starting hand). Optional keeps old LocalGame JSON decodable.
     var fromMulligan: Bool? = nil
+    var isCoin: Bool? = nil
     var round: Int { max(1,(turn+1)/2) }
 }
 
@@ -165,7 +166,8 @@ struct LiveMatch {
         return entities.filter { $0.value.owner == 3-me && $0.value.zone == "HAND" }
             .sorted { ($0.value.position,$0.key) < ($1.value.position,$1.key) }
             .map { OpponentHandEntry(entityID:$0.key, turn:$0.value.entered,
-                                    fromMulligan: $0.value.enteredDuringMulligan ? true : nil) }
+                                    fromMulligan: $0.value.enteredDuringMulligan ? true : nil,
+                                    isCoin: $0.value.card == "GAME_005" ? true : nil) }
     }
 
     func attack(_ player:Int) -> Int {
@@ -449,7 +451,7 @@ struct LiveMatch {
         if e.zone == "HAND", oldZone != "HAND" || e.owner != oldOwner {
             if oldOwner != 0 && e.owner != oldOwner { e.entered = max(1,turn) }
             if phase == .battle, let me, e.owner == 3-me {
-                opponentHandEntries.append(.init(entityID:id, turn:e.entered))
+                opponentHandEntries.append(.init(entityID:id, turn:e.entered, isCoin: e.card == "GAME_005" ? true : nil))
             }
         }
         if e.type == "HERO" && e.zone == "PLAY" && !e.heroClass.isEmpty && e.owner > 0 {

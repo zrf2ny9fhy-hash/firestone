@@ -608,3 +608,8 @@
 
 ## v0.8.4 — 圆形 counter card art 改 BGRoundArt 撑满
 - TrackerKnownCounterWidget counter.cardID: CardArtView 58 clipCircle → BGRoundArt(size:58){CardArtView}（1/0 圆形 overlay 计数）。
+
+## v0.8.5 — 对手手牌 overlay 幸运币
+- OpponentHandEntry.isCoin:+ at opponentHand map & append (entity.card == GAME_005)。
+- OpponentHandBadges: isCoin == true → ClassicCoinView(size: diameter) 代替 M 圆；else 原 M/round 标。
+- ClassicCoinView size 参数化 (default22)。
