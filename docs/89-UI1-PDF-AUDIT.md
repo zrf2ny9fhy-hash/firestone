@@ -218,3 +218,8 @@
 
 ## v0.7.6 — 修正方向：回放栏 300→450（向左移 150 = 原宽度1/2）
 - v0.7.5 误解成减半 150；用户澄清“向左移动，即宽度改为450”。sidebar width + trailing padding 都改 450，左侧竖线/无回放文字左移 150。
+
+## v0.7.7 — 删除「对决模式」入口与详情页
+- Models.swift: 移除 `AppSection.duels` case、rail 中的 `.duels`、title "Duels"、preferredTab "duels"、整套 duels PageTabs。
+- ShellView: 删除 8 个 `store.section == .duels` 详情路由（DuelsLeaderboard/Heroes/Runs/Decks/Treasures/HighWins/Buckets/Deckbuilder）；rail 分隔线 index [5,8,10,11]→[4,7,9,10]；`--section duels` 不再能选中（allCases 无 case）。
+- 保留 ProfileMode.duels 统计与 Premium 的 Duels Premium tab（不属于左栏对决模式入口）。

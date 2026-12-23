@@ -117,22 +117,6 @@ struct ShellView: View {
             MercenariesProgressionView()
         } else if store.section == .mercenaries && store.activeTabID == "my-teams" {
             MercenariesTeamsView()
-        } else if store.section == .duels && store.activeTabID == "leaderboard" {
-            DuelsLeaderboardView()
-        } else if store.section == .duels && store.activeTabID == "heroes" {
-            DuelsHeroesView()
-        } else if store.section == .duels && store.activeTabID == "runs" {
-            DuelsRunsView()
-        } else if store.section == .duels && store.activeTabID == "decks" {
-            DuelsDecksView()
-        } else if store.section == .duels && store.activeTabID == "treasures" {
-            DuelsTreasuresView()
-        } else if store.section == .duels && store.activeTabID == "high-wins" {
-            DuelsHighWinsView()
-        } else if store.section == .duels && store.activeTabID == "buckets" {
-            DuelsBucketsView()
-        } else if store.section == .duels && store.activeTabID == "deckbuilder" {
-            DuelsDeckbuilderView()
         } else if store.section == .collection && store.activeTabID == "cards" {
             CollectionCardsView()
         } else if store.section == .collection && store.activeTabID == "card-backs" {
@@ -186,7 +170,7 @@ private struct NavigationRail: View {
 
             ForEach(Array(AppSection.rail.enumerated()), id: \.element.id) { index, section in
                 railButton(section)
-                if [5, 8, 10, 11].contains(index) {
+                if [4, 7, 9, 10].contains(index) {
                     Rectangle().fill(FS.line).frame(width: 46, height: 1).padding(.vertical, 5)
                 }
             }

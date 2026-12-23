@@ -16,7 +16,6 @@ enum AppSection: String, CaseIterable, Identifiable {
     case constructed
     case battlegrounds
     case arena
-    case duels
     case tavernBrawl = "tavern-brawl"
     case mercenaries
     case replays
@@ -33,7 +32,7 @@ enum AppSection: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 
     static let rail: [AppSection] = [
-        .constructed, .battlegrounds, .duels, .arena, .tavernBrawl, .mercenaries,
+        .constructed, .battlegrounds, .arena, .tavernBrawl, .mercenaries,
         .replays, .achievements, .collection, .profile, .streams,
         .premium, .login
     ]
@@ -43,7 +42,6 @@ enum AppSection: String, CaseIterable, Identifiable {
         case .constructed: "Constructed"
         case .battlegrounds: "Battlegrounds"
         case .arena: "Arena"
-        case .duels: "Duels"
         case .tavernBrawl: "Tavern Brawl"
         case .mercenaries: "Mercenaries"
         case .replays: "Replays"
@@ -64,7 +62,6 @@ enum AppSection: String, CaseIterable, Identifiable {
         case .constructed: "decktracker"
         case .battlegrounds: "battlegrounds"
         case .arena: "arena"
-        case .duels: "duels"
         case .tavernBrawl: "tavern_brawl"
         case .mercenaries: "mercenaries"
         case .replays: "replays"
@@ -106,11 +103,6 @@ enum AppSection: String, CaseIterable, Identifiable {
             [PageTab(id: "arena-runs", title: "My Runs"), PageTab(id: "arena-stats", title: "My Stats"),
              PageTab(id: "class-tier-list", title: "Class Tier List"), PageTab(id: "card-stats", title: "Card Stats"),
              PageTab(id: "card-library", title: "Card Library"), PageTab(id: "arena-high-wins-runs", title: "High-win runs")]
-        case .duels:
-            [PageTab(id: "runs", title: "My runs"), PageTab(id: "decks", title: "My decks"),
-             PageTab(id: "heroes", title: "Heroes"), PageTab(id: "treasures", title: "Treasures"),
-             PageTab(id: "high-wins", title: "High-wins decks"), PageTab(id: "leaderboard", title: "Leaderboard"),
-             PageTab(id: "deckbuilder", title: "Deck builder"), PageTab(id: "buckets", title: "Buckets")]
         case .tavernBrawl:
             [PageTab(id: "meta", title: "Meta")]
         case .mercenaries:
