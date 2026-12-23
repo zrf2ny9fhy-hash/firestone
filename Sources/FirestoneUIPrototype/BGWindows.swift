@@ -44,7 +44,7 @@ struct BGAPMView: View {
   private var visible = Set<Int>()
   private var last = "", closed = false, resultClosed = false
   private var area = CGRect.zero
-  private var heroVisible = false
+  private var heroPanel = BGHeroPanelState()
   private var currentStage = ""
   private var ocr: Task<Void, Never>?
   private var lastOCR = Date.distantPast
@@ -116,7 +116,8 @@ struct BGAPMView: View {
       currentStage = stage
       closed = false
       resultClosed = false
-      heroVisible = stage == "pick" && heroSettings.heroBinding("bgHeroSelectWindow").wrappedValue
+      heroPanel.enter(gameID:last, picking:stage == "pick",
+                      autoOpen:heroSettings.heroBinding("bgHeroSelectWindow").wrappedValue)
       previousHover = nil
       curveActive = false
     }
@@ -168,7 +169,7 @@ struct BGAPMView: View {
           guard let self, LiveOverlay.gameRect() != nil, self.store.live?.game.ended == false else {
             return
           }
-          self.heroVisible.toggle()
+          self.heroPanel.toggle()
         }
       }
     }
@@ -279,10 +280,9 @@ struct BGAPMView: View {
           }.foregroundStyle(BGInk.light).background(BGInk.base.opacity(0.86)))
       }
     }
-    if stage == "pick", !game.offers.isEmpty, !heroVisible {
+    if stage == "pick", !game.offers.isEmpty, heroPanel.mode != .expanded {
       let tiers = heroSettings.heroBinding("bgsShowHeroSelectionTiers").wrappedValue
-      let medals = heroSettings.heroBinding("bgsShowHeroSelectionAchievements").wrappedValue
-      if tiers || medals {
+      if tiers && heroPanel.mode == .minimized {
         let stats = game.duos ? [] : store.external.heroes ?? []
         let scale = BGHeroScale(stats)
         let history = store.complete.filter { $0.duos == game.duos }
@@ -292,17 +292,17 @@ struct BGAPMView: View {
           let r = BGOfferLayout.frame(in:area,slot:slot,count:min(4,game.offers.count),
                                       percent:heroSettings.heroScale)
           show(60+slot,"pick.offer.\(slot)",r,true,
-               BGHeroRecommendationView(value:value,duo:game.duos,showStats:tiers,showMedals:medals).hudWidth(168))
+               BGHeroRecommendationView(value:value).hudWidth(168))
         }
       }
       show(65,"pick.details",box(0.006,0.054,max(92,105*scale),max(23,24*scale)),locked,
-           Button { [weak self] in self?.heroVisible = true } label: {
+           Button { [weak self] in self?.heroPanel.mode = .expanded } label: {
              Text("英雄详情  ⌥ B").font(FSFont.ui(11,weight:.semibold))
                .foregroundStyle(BGInk.gold).frame(maxWidth:.infinity,maxHeight:.infinity)
                .background(BGInk.base.opacity(0.94)).contentShape(Rectangle())
            }.buttonStyle(.plain))
     }
-    if heroVisible && !game.offers.isEmpty {
+    if heroPanel.mode == .expanded && !game.offers.isEmpty {
       let width = min(w * 0.708, h * 1.35)
       let r = CGRect(
         x: area.midX - width / 2, y: area.maxY - 0.083 * h - width * 0.583, width: width,
@@ -311,8 +311,12 @@ struct BGAPMView: View {
         11, "heroes", r, locked,
         BGHeroSelectionWindow(
           store: store, game: game,
+          minimize: { [weak self] in
+            self?.heroPanel.mode = .minimized
+            self?.windows[11]?.orderOut(nil)
+          },
           close: { [weak self] in
-            self?.heroVisible = false
+            self?.heroPanel.mode = .dismissed
             self?.windows[11]?.orderOut(nil)
           }
         ).environmentObject(library).id(game.id).hudWidth(1180))

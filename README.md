@@ -1,5 +1,7 @@
 # Firestone for macOS
 
+v0.9.7 restores the [expanded Battlegrounds hero selection panel](docs/97-BG-HERO-OVERLAY.md). Minimize it to see three recommendations under each hero. The panel and desktop client share local game history, cached Firestone statistics and configurable aggregate feeds.
+
 v0.9.6 fixes [missing Battlegrounds concessions, delayed placements and recovery after restarting the game](docs/96-BG-CONCESSIONS.md).
 
 v0.9.5 adds [Battlegrounds hero recommendations, zhCN card data, rating history, lethal odds and reconnect checks](docs/95-BG-RATING-0.9.5.md).

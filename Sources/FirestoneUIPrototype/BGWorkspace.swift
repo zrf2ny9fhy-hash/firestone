@@ -250,7 +250,7 @@ struct BGWorkspace: View {
   }
   struct Row: Identifiable {
     let id: String, name: String
-    var games: Int
+    var games: Int?
     var avg: Double?
     var values: [Double]
     var tribes: [BGTribeImpact]
@@ -275,7 +275,7 @@ struct BGWorkspace: View {
         Double(places.filter { $0 == v }.count) * 100 / Double(max(places.count, 1))
       }
       let deltas = samples.compactMap(\.change)
-      let avg = ext?.average ?? bgAvg(places)
+      let avg = ext == nil ? bgAvg(places) : ext?.average
       let tribes = BGTribeImpact.best(imported: ext, samples: samples)
       if tribe != "All tribes" && !tribes.contains(where: { $0.tribe == tribe }) && samples.isEmpty {
         return nil
@@ -283,12 +283,12 @@ struct BGWorkspace: View {
       if !heroTribes.isEmpty && samples.isEmpty && heroTribes.isDisjoint(with:tribes.map(\.tribe)) { return nil }
       let tier = ext == nil ? (avg == nil ? "Unranked" : "Local") : scale.grade(ext)
       return Row(
-        id: id, name: name, games: ext?.games ?? places.count, avg: avg,
-        values: ext?.distribution ?? counts,
+        id: id, name: name, games: ext == nil ? places.count : ext?.games, avg: avg,
+        values: ext == nil ? counts : (ext?.distribution ?? []),
         tribes: tribes, change: deltas.isEmpty ? nil : deltas.reduce(0, +), tier: tier,
         pickRate: ext?.pickRate)
     }.sorted { a, b in
-      if personal && a.games != b.games { return a.games > b.games }
+      if personal && a.games != b.games { return (a.games ?? 0) > (b.games ?? 0) }
       return (a.avg ?? 99, a.name) < (b.avg ?? 99, b.name)
     }
   }
@@ -305,7 +305,7 @@ struct BGWorkspace: View {
       let deltas = list.compactMap(\.change)
       return Row(id:id,name:lib.bgName(id),games:list.count,avg:bgAvg(places),values:values,
                  tribes:[],change:deltas.isEmpty ? nil : deltas.reduce(0,+),tier:"")
-    }.sorted { $0.games > $1.games }
+    }.sorted { ($0.games ?? 0) > ($1.games ?? 0) }
   }
   var yourStats: some View {
     let seconds = games.reduce(0) { $0 + $1.duration }
@@ -346,7 +346,7 @@ struct BGWorkspace: View {
                   Text(row.name).font(FSFont.ui(15, weight: .medium)).foregroundStyle(FS.accent)
                 }.frame(width: 226, alignment: .leading)
                 Text(bgNum(row.avg)).frame(width: 115, alignment: .leading)
-                Text(String(row.games)).frame(width: 100, alignment: .leading)
+                Text(row.games.map(String.init) ?? "–").frame(width: 100, alignment: .leading)
                 Text(bgDelta(row.change)).foregroundStyle((row.change ?? 0) < 0 ? FS.loss : FS.win).frame(width: 88, alignment: .leading)
                 BGDistribution(values: row.values).frame(maxWidth: .infinity)
               }.padding(.horizontal, 10).frame(height: 56).background(Color.white.opacity(0.06))
@@ -364,6 +364,10 @@ struct BGWorkspace: View {
     let data = allRows.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
     let seconds = games.reduce(0) { $0 + $1.duration }
     return VStack(spacing: 6) {
+      if !personal {
+        Text((includeMeta && store.external.heroes != nil ? store.statsLabel : "本机战绩") + "    ·    Net Rating 仅统计本机已知分差")
+          .font(.caption).foregroundStyle(FS.textDim).frame(maxWidth:.infinity,alignment:.leading)
+      }
       if personal {
         HStack {
           stat("Highest Rating", games.compactMap(\.after).max().map(String.init) ?? "–")
@@ -412,7 +416,7 @@ struct BGWorkspace: View {
                     hp: lib.heroes.first { $0.id == row.id }?.health ?? 0)
                   VStack(alignment: .leading) {
                     Text(row.name).font(FSFont.ui(15, weight: .medium)).foregroundStyle(FS.accent)
-                    if !personal { Text(row.games == 1 ? "1 game" : "\(row.games) games").font(FSFont.ui(11)) }
+                    if !personal { Text(row.games == 1 ? "1 game" : (row.games.map(BGTable.comma) ?? "–") + " games").font(FSFont.ui(11)) }
                   }
                 }.frame(width: 226, alignment: .leading)
                 Text(bgNum(row.avg)).frame(width: 115)
@@ -420,7 +424,7 @@ struct BGWorkspace: View {
                   Text(row.pickRate.map { String(format: "%.1f%%", $0) } ?? "–").frame(width: 74)
                 }
                 if personal {
-                  Text(String(row.games)).frame(width: 100)
+                  Text(row.games.map(String.init) ?? "–").frame(width: 100)
                   Text(bgDelta(row.change)).foregroundStyle(
                     (row.change ?? 0) < 0 ? FS.loss : FS.win
                   ).frame(width: 88)
@@ -435,7 +439,7 @@ struct BGWorkspace: View {
                     }
                   }.frame(width: 150)
                   Text(bgDelta(row.change)).frame(width: 80)
-                  Text(String(row.games)).frame(width: 80)
+                  Text(row.games.map(String.init) ?? "–").frame(width: 80)
                 }
               }.padding(.horizontal, 10).frame(height: personal ? 58 : 53)
                 .background {

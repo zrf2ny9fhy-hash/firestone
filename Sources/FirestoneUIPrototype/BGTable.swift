@@ -20,14 +20,14 @@ struct BGTable: View {
       result = result.filter { entry in
         (entry.duos ?? false) == duos && (region == "All regions" || entry.region == region)
       }.sorted { ($0.rating ?? -1) > ($1.rating ?? -1) }
-      for i in result.indices where result[i].rank == nil { result[i].rank = i+1 }
     }
     if !leaders && result.isEmpty {
       var samples = [String: [Int]]()
       for g in games {
         if cards {
+          guard let place = g.placement else { continue }
           for id in Set(g.rounds.flatMap { $0.mine.map(\.card) }) {
-            samples[id, default: []].append(g.placement ?? 8)
+            samples[id, default: []].append(place)
           }
         } else if let key = quests ? g.quest : g.reward,
           let metric = quests ? g.questTurn : g.placement
@@ -99,7 +99,7 @@ struct BGTable: View {
                 BGRoundArt(size: 40) { CardArtView(cardID: item.id, height: 40) }
                 VStack(alignment: .leading, spacing: 2) {
                   Text(item.name ?? item.id).foregroundStyle(FS.accent)
-                  Text("\(Self.comma(item.games ?? 0)) games").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
+                  Text((item.games.map(Self.comma) ?? "–") + " games").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
                 }
                 Spacer(minLength: 0)
                 Text(bgNum(item.impact)).foregroundStyle((item.impact ?? 0) < 0 ? FS.loss : FS.win)
@@ -108,7 +108,7 @@ struct BGTable: View {
                 Color.white.opacity(i % 2 == 0 ? 0.06 : 0.02))
             } else if leaders {
               HStack {
-                Text("#\(item.rank ?? i+1)").frame(width: 70, alignment: .leading)
+                Text(item.rank.map { "#\($0)" } ?? "–").frame(width: 70, alignment: .leading)
                 Text(item.rating.map(String.init) ?? "–").frame(width: 210, alignment: .leading)
                 Text(item.name ?? item.id).foregroundStyle(FS.accent).frame(
                   maxWidth: .infinity, alignment: .leading)
@@ -249,6 +249,7 @@ struct BGMinionCardFace: View {
 struct BGSettings: View {
   @ObservedObject var store: BGStore
   @Environment(\.dismiss) var dismiss
+  @State private var sources = false
   @State private var game = ""
   @State private var before = ""
   @State private var after = ""
@@ -266,7 +267,11 @@ struct BGSettings: View {
   @ObservedObject private var curveStore = BGHeroCurveStore.shared
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
-      Toggle("Battlegrounds overlays", isOn: $store.overlays).font(.headline)
+      HStack {
+        Toggle("Battlegrounds overlays", isOn: $store.overlays).font(.headline)
+        Spacer()
+        Button("数据来源…") { sources = true }.popover(isPresented:$sources) { BGStatsSettings(store:store) }
+      }
       HStack {
         Toggle("Session Recap", isOn: $recap)
         Toggle("Minions & Comps", isOn: $pool)
@@ -274,9 +279,9 @@ struct BGSettings: View {
         Button("还原全部浮窗位置") { OverlayPosition.shared.resetAll() }.help("按住 ⌥ 拖动各浮窗，⌥ 双击还原单个浮窗")
       }
       HStack {
-        Toggle("英雄推荐", isOn: heroSettings.heroBinding("bgsShowHeroSelectionTiers"))
+        Toggle("最小化后显示推荐", isOn: heroSettings.heroBinding("bgsShowHeroSelectionTiers"))
         Toggle("本机战绩徽章", isOn: heroSettings.heroBinding("bgsShowHeroSelectionAchievements"))
-        Toggle("自动展开详情", isOn: heroSettings.heroBinding("bgHeroSelectWindow"))
+        Toggle("选将时自动展开", isOn: heroSettings.heroBinding("bgHeroSelectWindow"))
       }
       HStack {
         Toggle("左上角单击重新连接", isOn: $reconnect)
@@ -492,9 +497,9 @@ struct BGCardCatalogView: View {
   @ViewBuilder private func cardRow(_ m: RefMinion, statsByID: [String: BGImport.Stat], localSamples: [String: [Int]]) -> some View {
     let local = localSamples[m.id] ?? []
     let localAvg = bgAvg(local)
-    let localImpact = games.count > local.count ? (bgAvg(games.compactMap(\.placement)) ?? 0) - (localAvg ?? 0) : nil
-    let shownGames = (statsByID[m.id]?.games ?? 0) > 0 ? (statsByID[m.id]?.games ?? 0) : local.count
-    let shownImpact = statsByID[m.id]?.impact ?? localImpact
+    let localImpact = !local.isEmpty && games.count > local.count ? (bgAvg(games.compactMap(\.placement)) ?? 0) - (localAvg ?? 0) : nil
+    let shownGames = statsByID[m.id] == nil ? local.count : statsByID[m.id]?.games
+    let shownImpact = statsByID[m.id] == nil ? localImpact : statsByID[m.id]?.impact
     let isActive = (pinnedMini ?? hoveredMini)?.id == m.id
     HStack(spacing: 5) {
       BGTierShield(tier: m.tier).frame(width: 70, alignment: .leading)
@@ -502,7 +507,7 @@ struct BGCardCatalogView: View {
         .clipShape(RoundedRectangle(cornerRadius:4))
       VStack(alignment: .leading, spacing: 2) {
         Text(m.name).foregroundStyle(FS.accent)
-        Text("\(BGTable.comma(shownGames)) games").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
+        Text((shownGames.map(BGTable.comma) ?? "–") + " games").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
       }.padding(.leading, 6).frame(width: 375, alignment: .leading)
       Spacer(minLength: 0)
       if let impact = shownImpact {

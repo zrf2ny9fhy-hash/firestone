@@ -6,6 +6,7 @@ enum BGCheck {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
     let store = BGStore(root: root)
+    try await checkStats(root:root.appendingPathComponent("stats"),online:paths.contains("--check-stats-api"))
     let a = BGUnit(id: 1, card: "BG28_590", attack: 12, health: 12)
     let b = BGUnit(id: 2, card: "BG36_098", attack: 1, health: 1)
     let round = BGRound(id: 1, rival: 2, mine: [a], theirs: [b], players: [], cap: 1)
@@ -70,7 +71,33 @@ enum BGCheck {
       precondition(abs(slots.first!.midX+slots.last!.midX-area.width)<0.01)
       precondition(!slots[0].intersects(slots[1]))
     }
-    print("PASS zhCN spells, hero scale, 2/4 offers at 150%")
+    var panel = BGHeroPanelState()
+    panel.enter(gameID:"first",picking:true,autoOpen:true)
+    precondition(panel.mode == .expanded)
+    panel.toggle()
+    panel.enter(gameID:"first",picking:true,autoOpen:true)
+    precondition(panel.mode == .minimized)
+    panel.toggle()
+    precondition(panel.mode == .expanded)
+    panel.mode = .dismissed
+    panel.enter(gameID:"first",picking:true,autoOpen:true)
+    precondition(panel.mode == .dismissed)
+    panel.enter(gameID:"next",picking:true,autoOpen:true)
+    precondition(panel.mode == .expanded)
+    panel.enter(gameID:"next",picking:false,autoOpen:true)
+    precondition(panel.mode == .dismissed)
+    panel.enter(gameID:"compact",picking:true,autoOpen:false)
+    precondition(panel.mode == .minimized)
+    for count in [2,4] {
+      for slot in 0..<count {
+        let center = area.midX + (CGFloat(slot)-CGFloat(count-1)/2)*area.height*0.315
+        for scale in [50.0,100,150] {
+          let r = BGOfferLayout.frame(in:area,slot:slot,count:count,percent:scale)
+          precondition(abs(r.midX-center)<0.01 && r.maxY < area.maxY-area.height*0.72)
+        }
+      }
+    }
+    print("PASS zhCN spells, hero scale, pick/minimize/restore/close, 2/4 offer alignment and reset")
     if paths.contains("--check-recovery") {
       let recovered = BGRecovery.recover(BGStore.shared.games,root:URL(fileURLWithPath:"/Applications/Hearthstone/Logs"))
       for game in recovered {
@@ -304,5 +331,42 @@ enum BGCheck {
       precondition((frame.game.segments?.count ?? 1) == [1,2,1][i])
     }
     print("PASS snapshot before mode, same seed and independent new game")
+  }
+
+  @MainActor private static func checkStats(root:URL, online:Bool) async throws {
+    let store = BGStore(root:root)
+    var game = BGGame(id:"sample",start:Date(),mode:"GT_BATTLEGROUNDS",offers:["a","b"])
+    game.hero = "a"
+    game.placement = 2
+    game.ended = true
+    store.record(game)
+    let rec = BGHeroRecommendation.resolve(id:"a",stat:nil,scale:BGHeroScale([]),history:store.complete,tribes:[])
+    precondition(rec.pick == 100 && rec.average == 2 && rec.grade == "–")
+    let config = BGStatsFeed.Config(source:.custom,address:"https://example.org/stats")
+    precondition(BGStatsFeed.Config(source:.custom,address:"http://example.org/").url == nil)
+    let bytes = Data(#"{"heroes":[{"id":"a","average":3.4,"totalOffered":10,"totalPicked":4}],"cards":[{"id":"c","games":1}]}"#.utf8)
+    await store.refreshStats(config) { try BGStatsFeed.decode(bytes,config:$0) }
+    precondition(store.external.heroes?.first?.pickRate == 40 && store.external.cards?.count == 1)
+    for bad in [#"{"games":[],"heroes":[{"id":"a","average":2}]}"#, #"{"heroes":[{"id":"a","average":0}]}"#,
+                #"{"heroes":[{"id":"a","pickRate":123}]}"#, #"{"heroes":[]}"#, "invalid"] {
+      await store.refreshStats(config) { try BGStatsFeed.decode(Data(bad.utf8),config:$0) }
+      precondition(!store.statsError.isEmpty && store.external.heroes?.first?.average == 3.4)
+    }
+    await store.refreshStats(.init()) { _ in throw URLError(.notConnectedToInternet) }
+    let resumed = BGStore(root:root)
+    precondition(resumed.statsConfig == config && resumed.external.heroes?.first?.average == 3.4)
+    precondition(resumed.complete.count == 1 && resumed.complete.first?.hero == "a")
+    await resumed.refreshStats(.init(source:.local))
+    precondition(resumed.external.heroes == nil && resumed.complete.first?.placement == 2)
+    print("PASS local results, custom stats, cache restart, invalid and offline responses")
+    if online {
+      let live = try await BGStatsFeed.fetch(.init())
+      await resumed.refreshStats(.init()) { _ in live }
+      let reopened = BGStore(root:root)
+      let rows = reopened.external.heroes ?? []
+      precondition(!rows.isEmpty && rows.allSatisfy { $0.distribution?.count == 8 })
+      precondition(reopened.complete.count == 1 && reopened.complete.first?.placement == 2)
+      print("PASS live stats",reopened.statsLabel,rows.count,"heroes",rows.reduce(0) { $0 + ($1.games ?? 0) },"samples")
+    }
   }
 }

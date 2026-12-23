@@ -76,8 +76,10 @@ struct BGDistribution: View {
   var values: [Double]
   var body: some View {
     HStack(alignment: .bottom, spacing: 3) {
-      ForEach(0..<8, id: \.self) { i in
-        let v = values.indices.contains(i) ? values[i] : 0
+      let hasData = values.count == 8 && values.contains { $0 > 0 }
+      if !hasData { Text("–").frame(height:52).help("暂无名次样本") }
+      ForEach(0..<(hasData ? 8 : 0), id: \.self) { i in
+        let v = values[i]
         VStack(spacing: 1) {
           Rectangle().fill(Color(hex: 0xc79bce)).frame(maxWidth: 26).frame(
             height: 36 * CGFloat(v / max(1, values.max() ?? 1)))

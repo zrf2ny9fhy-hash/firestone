@@ -173,7 +173,7 @@ struct SettingsItemDef: Codable, Identifiable {
 
   func heroBinding(_ id:String) -> Binding<Bool> {
     let key = id == "bgsShowHeroSelectionScreen" ? "bgHeroSelectWindow" : id
-    let fallback = key == "bgsShowHeroSelectionTiers" || key == "bgsShowHeroSelectionAchievements"
+    let fallback = ["bgHeroSelectWindow","bgsShowHeroSelectionTiers","bgsShowHeroSelectionAchievements"].contains(key)
     return Binding(get: { [self] in
       bools[key] ?? (key == "bgHeroSelectWindow" ? bools["bgsShowHeroSelectionScreen"] : nil) ?? fallback
     }, set: { [self] value in

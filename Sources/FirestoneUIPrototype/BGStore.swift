@@ -154,6 +154,77 @@ struct BGImport: Codable {
   @Published private(set) var games = [BGGame]()
   @Published private(set) var live: BGFrame?
   @Published private(set) var external = BGImport()
+  @Published private(set) var statsConfig = BGStatsFeed.Config()
+  @Published private(set) var statsLabel = "本机战绩"
+  @Published private(set) var statsError = ""
+  @Published private(set) var fetchingStats = false
+  private var imported = BGImport()
+  private var snapshot: BGStatsFeed.Snapshot?
+  private var scheduler: Task<Void,Never>?
+  private var configFile: URL { root.appendingPathComponent("bg-stats-source.json") }
+  private var cacheFile: URL { root.appendingPathComponent("bg-stats-cache.json") }
+
+  private func useStats() {
+    switch statsConfig.source {
+    case .file: external = imported; statsLabel = "手动导入 · battlegrounds.json"
+    case .local: external = BGImport(); statsLabel = "本机战绩"
+    case .firestone, .custom:
+      if let value = snapshot, value.config == statsConfig {
+        external = value.stats
+        // Firestone only supplies hero aggregates. Retain other manually imported categories.
+        if statsConfig.source == .firestone {
+          var base = imported
+          base.heroes = value.stats.heroes
+          external = base
+        }
+        statsLabel = value.label
+      } else {
+        external = imported
+        statsLabel = imported.heroes == nil ? "本机战绩" : "手动导入 · battlegrounds.json"
+      }
+    }
+  }
+
+  func startStats() {
+    guard scheduler == nil else { return }
+    scheduler = Task { [weak self] in
+      while !Task.isCancelled {
+        if let self, self.statsConfig.url != nil,
+           self.snapshot?.config != self.statsConfig || Date().timeIntervalSince(self.snapshot?.fetched ?? .distantPast) >= 21600 {
+          await self.refreshStats(self.statsConfig)
+        }
+        do { try await Task.sleep(for:.seconds(1800)) } catch { return }
+      }
+    }
+  }
+
+  func refreshStats(_ config: BGStatsFeed.Config,
+                    fetch:(BGStatsFeed.Config) async throws -> BGStatsFeed.Snapshot = BGStatsFeed.fetch) async {
+    guard !fetchingStats else { return }
+    fetchingStats = true
+    defer { fetchingStats = false }
+    let prior = statsConfig
+    do {
+      var choice = config
+      if choice.source != .custom { choice.address = "" }
+      if choice.source == .firestone || choice.source == .custom {
+        let value = try await fetch(choice)
+        guard prior == statsConfig, value.config == choice else { return }
+        if snapshot?.config == choice, let last = snapshot?.updated, let next = value.updated, next < last {
+          throw BGStatsFeed.Failure.older
+        }
+        try JSONEncoder().encode(value).write(to:cacheFile,options:.atomic)
+        snapshot = value
+      }
+      try JSONEncoder().encode(choice).write(to:configFile,options:.atomic)
+      statsConfig = choice
+      statsError = ""
+      useStats()
+    } catch {
+      statsError = "更新失败，继续使用上方数据。请检查网络、接口地址及格式。"
+    }
+  }
+
   @Published private(set) var odds = BGForecast()
   @Published private(set) var lobbyRating: Int?
   @Published private(set) var ratingStatus = "等待大厅分数"
@@ -265,6 +336,12 @@ struct BGImport: Codable {
       let file = root.appendingPathComponent("battlegrounds.json")
       if FileManager.default.fileExists(atPath: file.path) { try load(file, copy: false) }
     } catch { problem = error.localizedDescription }
+    let decoder = JSONDecoder()
+    if let config = try? decoder.decode(BGStatsFeed.Config.self,from:Data(contentsOf:configFile)) {
+      statsConfig = config
+    }
+    snapshot = try? decoder.decode(BGStatsFeed.Snapshot.self,from:Data(contentsOf:cacheFile))
+    useStats()
   }
   func load(_ url: URL, copy: Bool = true) throws {
     let bytes = try Data(contentsOf: url)
@@ -279,7 +356,14 @@ struct BGImport: Codable {
     if copy {
       try bytes.write(to: root.appendingPathComponent("battlegrounds.json"), options: .atomic)
     }
-    external = value
+    imported = value
+    if copy {
+      let manual = BGStatsFeed.Config(source:.file)
+      try JSONEncoder().encode(manual).write(to:configFile,options:.atomic)
+      statsConfig = manual
+      statsError = ""
+    }
+    useStats()
     for game in value.games ?? [] where !games.contains(where: { $0.id == game.id }) {
       record(game)
     }

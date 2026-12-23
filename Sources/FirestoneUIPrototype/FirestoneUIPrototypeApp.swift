@@ -288,6 +288,7 @@ struct FirestoneUIPrototypeApp: App {
                 .task {
                     await referenceLibrary.loadIfNeeded()
                     live.start(referenceLibrary)
+                    BGStore.shared.startStats()
                     await ReferenceLibraryAutoUpdater.shared.start(library: referenceLibrary)
                 }
         }

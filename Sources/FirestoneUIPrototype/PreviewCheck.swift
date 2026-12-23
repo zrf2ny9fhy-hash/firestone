@@ -36,7 +36,7 @@
       let offers = Array((store.external.heroes ?? []).prefix(4).map(\.id))
       var g = BGGame(id: "preview", start: Date(), mode: "GT_BATTLEGROUNDS", offers: offers)
       g.tribes = ["Mechs", "Elementals", "Murlocs", "Undead", "Quilboar"]
-      try await save(BGHeroSelectionWindow(store: store, game: g, close: {}), "heroes", 1180, 688)
+      try await save(BGHeroSelectionWindow(store: store, game: g, minimize: {}, close: {}), "heroes", 1180, 688)
       try await save(
         BGPool(store: store, turn: 4, races: g.tribes, currentTier: 3), "pool", 214, 680)
       try await save(BGRecap(store: store, close: {}), "recap", 162, 350)
