@@ -195,3 +195,9 @@
 - ConstructedDeckbuilderBackend.configure 删掉 initialNames 预填 13 张 → 默认 selected = []; 首次打开 Ongoing (0/30)、左侧无卡牌、Runes —、Wild DK pool 1882（原 1781）/Standard 396（原 350）。
 - BackendSelfTest 同步更新 6 条断言（initial total 0、1882、396、返回 DK 空、runes 空、displayRunes 3 空）；SELF TEST PASS。
 - 截图 /tmp/firestone-deckbuilder-empty.png。
+
+## v0.7.0 — 环境套牌「所有职业 / 所有类型」多选下拉（按截图）
+- 新 ConstructedMetaMultiFilter.swift: MetaMultiFilterMenu（checkbox 复选方框 + 22px 职业徽章 + 中文职业名；可滚动；底部 清除/应用 粉色按钮 82×24；应用才提交 selection）。
+- ConstructedMetaBackend 新增 `heroClasses: Set<String>`, `archetypes: Set<String>`（空=所有），filteredRows 用 set 过滤，保留旧 heroClass/archetype 单值兼容 self-test。
+- ConstructedMetaViews: 用 MetaMultiFilterMenu 替换 所有职业/所有类型 两个 FSFilterMenu；职业 options 按截图中式顺序（圣骑士/德鲁伊/恶魔猎手/战士/术士/死亡骑士/法师/潜行者/牧师/猎人/萨满祭司），archetype icon 用 row.heroClass 的 ClassCrestStore；menu 400 高；共用 FSFilterMenuCoordinator 互斥。
+- 打开时 draft=selection，清除清 draft，应用提交并关闭。

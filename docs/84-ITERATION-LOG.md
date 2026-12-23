@@ -1,13 +1,13 @@
 # Firestone v0.3.x 迭代记录
 
 > 整理日期：2026-12-21（Asia/Hong_Kong）
-> 范围：v0.3.0 → v0.6.9（重点是本轮对话驱动的 v0.3.24 → v0.4.1；竞技场 0.3.41 → 0.4.1）
+> 范围：v0.3.0 → v0.7.0（重点是本轮对话驱动的 v0.3.24 → v0.4.1；竞技场 0.3.41 → 0.4.1）
 > 仓库：<https://github.com/zrf2ny9fhy-hash/firestone>
 
 这份文档把本轮“发现问题 → 定位根因 → 修改 → 验证 → 发布”的聊天记录整理成可追溯的迭代记录。
 版本号、commit 和发布时间均来自 git tag；实机验证来自窗口几何、截图、`--live-check` 和 `--hand-audit`。
 
-## 0. 一句话结论（v0.6.9 时点）
+## 0. 一句话结论（v0.7.0 时点）
 
 - 启动记牌器客户端默认进入 **Constructed → My Decks**
 - 结算时保留套牌概览（套牌名/段位/胜率/W-L/完整牌表），并把列位置恢复为选牌阶段的位置
@@ -20,7 +20,7 @@
 - Replays 缺名的英雄技能/英雄牌有离线中文 fallback；对手牌库里的已知牌（莱恩国王）会显示
 - v0.3.41–v0.3.46 新增 **竞技场（Arena Live）**：选牌/英雄浮窗识别、本地轮次历史、套牌评分、英雄与卡牌统计/梯度、season recap；选完30张的「做好准备」界面继续显示带☆评分牌表；规格见 docs/85-ARENA-LIVE.md
 
-## 1. 全量版本总览（v0.3.0 → v0.6.9）
+## 1. 全量版本总览（v0.3.0 → v0.7.0）
 
 | 版本 | commit | 主题 |
 |---|---|---|
@@ -75,6 +75,7 @@
 | v0.3.48 | 01b7d4f | NSEvent monitor拖拽生效；顶部职业头像+中文职业名；修 NSHostingView 尺寸回弹（默认左移生效）；未变不重绘防 hover 闪 |
 | v0.3.49 | 8331bbf | Secret helper 悬停行高亮可超出边框（scrollClipDisabled + 包边留白） |
 | v0.3.50 | e62feb3 | 战斗左右 liveColumn：ScrollView scrollClipDisabled → 悬停高亮可越出边框 |
+| v0.7.0 | pending | 环境套牌 所有职业/所有类型 多选下拉：checkbox+icon+清除/应用；backend sets |
 | v0.6.9 | pending | 构筑套牌：FSFilterMenu iconProvider 职业徽章进框；首次打开空卡组（去 initialNames）self-test 更新 |
 | v0.6.8 | pending | 拼装网格点击详情移除（无 selectedCard/.sheet）；发现页详情不变 |
 | v0.6.7 | pending | toolbar 移到客户端右上贴顶 overlay（tabs 行上方） |
@@ -863,7 +864,11 @@ dist/Firestone.app/Contents/MacOS/Firestone --backend-self-test
 - 职业徽章进分类框；首次空卡组。
 ---
 
-*本文件由 v0.6.9 的竞技场迭代后整理并提交到 GitHub。*
+### v0.7.0 · 多选过滤
+- MetaMultiFilterMenu + heroClasses/archetypes sets。
+---
+
+*本文件由 v0.7.0 的竞技场迭代后整理并提交到 GitHub。*
 
 
 ## v0.3.66

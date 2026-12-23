@@ -46,6 +46,8 @@ final class ConstructedMetaBackend: ObservableObject {
     @Published var rank = "传说前2000"
     @Published var heroClass = "所有职业"
     @Published var archetype = "所有类型"
+    @Published var heroClasses: Set<String> = []     // multi-select (empty = all)
+    @Published var archetypes: Set<String> = []      // multi-select (empty = all)
     @Published var minGames = "200 场对局"
     @Published var dust = "不限奥术之尘"
     @Published var conservativeWinrate = false
@@ -63,8 +65,8 @@ final class ConstructedMetaBackend: ObservableObject {
         let fmt = format == "标准模式" ? "Standard" : (format == "狂野模式" ? "Wild" : format)
         return rows.filter { row in
             (row.detail.format == fmt)
-                && (heroClass == "所有职业" || row.heroClass == heroClass)
-                && (archetype == "所有类型" || row.archetype == archetype)
+                && (heroClasses.isEmpty ? (heroClass == "所有职业" || row.heroClass == heroClass) : heroClasses.contains(row.heroClass))
+                && (archetypes.isEmpty ? (archetype == "所有类型" || row.archetype == archetype) : archetypes.contains(row.archetype))
                 && row.games >= Self.minimumGames(for: minGames)
                 && dustMatches(row.cost)
         }

@@ -61,8 +61,8 @@ struct ConstructedMetaDecksView: View {
                     menu($backend.format, options: backend.formatOptions, width: 196)
                     menu($backend.patch, options: backend.patchOptions, width: 170)
                     menu($backend.rank, options: backend.rankOptions, width: 150)
-                    menu($backend.heroClass, options: backend.heroClassOptions, width: 180)
-                    menu($backend.archetype, options: backend.archetypeOptions, width: 170)
+                    MetaMultiFilterMenu(selection: $backend.heroClasses, options: heroClassFilterOptions, width: 180, menuWidth: 260, emptyLabel: "所有职业")
+                    MetaMultiFilterMenu(selection: $backend.archetypes, options: archetypeFilterOptions, width: 170, menuWidth: 360, emptyLabel: "所有类型")
                     menu($backend.minGames, options: backend.minGamesOptions, width: 150)
                 }.zIndex(3)
                 HStack(spacing: 10) {
@@ -119,6 +119,21 @@ struct ConstructedMetaDecksView: View {
 
     private func menu(_ selection: Binding<String>, options: [String], width: CGFloat) -> some View {
         FSFilterMenu(selection: selection, options: options, width: width)
+    }
+
+    private static let heroClassPairs: [(String, String)] = [
+        ("Paladin", "圣骑士"), ("Druid", "德鲁伊"), ("Demon Hunter", "恶魔猎手"), ("Warrior", "战士"),
+        ("Warlock", "术士"), ("Death Knight", "死亡骑士"), ("Mage", "法师"), ("Rogue", "潜行者"),
+        ("Priest", "牧师"), ("Hunter", "猎人"), ("Shaman", "萨满祭司")
+    ]
+    private var heroClassFilterOptions: [MetaMultiFilterOption] {
+        Self.heroClassPairs.map { en, zh in MetaMultiFilterOption(id: en, label: zh, icon: ClassCrestStore.image(en)) }
+    }
+    private var archetypeFilterOptions: [MetaMultiFilterOption] {
+        backend.archetypeOptions.filter { $0 != "所有类型" }.map { a in
+            let cls = backend.rows.first(where: { $0.archetype == a })?.heroClass ?? ""
+            return MetaMultiFilterOption(id: a, label: a, icon: ClassCrestStore.image(cls))
+        }
     }
 
     private func classView(_ heroClass: String, size: CGFloat) -> some View {
