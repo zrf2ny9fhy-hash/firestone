@@ -486,6 +486,7 @@ struct BGCardCatalogView: View {
             let midY = geo.frame(in: .global).midY
             let shift = max(0, 80 - (midY - 168))
             BGMinionDetailPair(card: m).padding(.trailing, 340).offset(y: shift).allowsHitTesting(false)
+              .frame(width: geo.size.width, height: geo.size.height, alignment: .trailing)
           }
         }
       }

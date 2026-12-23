@@ -391,3 +391,7 @@
 
 ## v0.7.48 — 详情 trailing 496→340 刚好贴文本右
 - 计算：text column end≈605 design；detail width 524 → trailing 340 ⇒ left 604（不遮文字，紧贴）。保留顶部 clamp shift。
+
+## v0.7.49 — 修 GeometryReader 对齐：详情回红框（右对齐）
+- 0.7.47 加 GeometryReader 后 overlay alignment .trailing 失效，内容 left 对齐 → 挡住左侧。
+- 在 GeometryReader 内加 .frame(width:geo.size.width,height:geo.size.height,alignment:.trailing)（垂直仍 center），trailing 340 生效、回红框。
