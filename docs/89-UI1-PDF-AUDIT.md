@@ -533,3 +533,6 @@
 ## v0.7.85 — 最左列 hover 越框（ScrollView clip buffer）
 - 原因：最左列卡片左缘正好是 FSPageScroll clip 边界，1.08 放大/-4 offset 被 ScrollView 裁掉。
 - LazyVGrid 加 .padding(.horizontal, 24) → 边界留 24pt，hover 缩放可以越出 card border。
+
+## v0.7.86 — Arena Cards subtab 删 Assemble
+- ArenaCardStatsView subTabs: ["Stats","Assemble","Discover","Legendaries"] → ["Stats","Discover","Legendaries"]；Discover/Legendaries 左移到 Stats 后。

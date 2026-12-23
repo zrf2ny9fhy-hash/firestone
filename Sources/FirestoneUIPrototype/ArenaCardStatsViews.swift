@@ -32,7 +32,7 @@ struct ArenaCardStatsView: View {
             }.zIndex(100)
 
             HStack(spacing: 22) {
-                ForEach(["Stats", "Assemble", "Discover", "Legendaries"], id: \.self) { t in
+                ForEach(["Stats", "Discover", "Legendaries"], id: \.self) { t in
                     Button { subtab = t } label: {
                         Text(t).font(FSFont.ui(14, weight: subtab == t ? .semibold : .regular))
                             .foregroundStyle(subtab == t ? FS.accent : FS.textDim)
