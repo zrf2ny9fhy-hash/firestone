@@ -622,3 +622,7 @@
 - Resources/OfficialCardsZhCN.json (8342 官方 collectible zhCN) 随包；OfficialCardCatalog.init 同步读取→byID，后台 latest 更新。
 - LiveOverlay: DeckCard(2处), globalName, TrackerCardSeed(zone/e.card) 优先 official.name；OpeningGuide official。
 - ArenaDraftViews (sort/firestone row/help/first), ArenaHighWinsViews (deck/pick), ArenaRunsViews, ArenaCardStatsBackend, ReplaysViews 名字 official 优先。
+
+## v0.8.8 — Official zhCN all-cards tokens（TIME_020t2）
+- 新增 Resources/OfficialAllCardsZhCN.json（36803 条 all cards 精简 id/name/cost/rarity/type）；OfficialCardCatalog 合并 all + collectible 并网络刷新 all/collectible。
+- TIME_020t2 → 第一道阿古斯传送门。
