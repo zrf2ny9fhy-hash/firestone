@@ -507,3 +507,8 @@
 - legendDetailID state; legend 顶级 HStack + 每条 package onHover 进入显示官方 zhCN HearthstoneCardRender(512x, 264w) 右侧 overlay；离开消失；onTapGesture 也可高亮/显示。
 - package 行 hover/active: scale1.05、白边、白 glow、zIndex；动画。
 - 费用章颜色改回 firestoneManaCostBackground/Foreground(card.rarity)（原 firestone 稀有度配色）。
+
+## v0.7.79 — Legendaries 单行高亮/可超框/详情贴右
+- legendActiveKey (row.id#idx) 区分重复 package；只高亮 hover 的这张。legendDetailID 供详情卡 id。
+- 去掉 legendCard 外层 clipShape → hover/shrink 可超框。
+- detail 改 legendDetailInline：在 active 行的 .overlay(alignment:.leading) 用 GeometryReader 定位到 g.size.width+12 (264宽，垂直取 max(mid,132))，贴在原卡右边 12pt；去掉全局 trailing overlay。

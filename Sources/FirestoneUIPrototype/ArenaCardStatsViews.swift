@@ -8,6 +8,7 @@ struct ArenaCardStatsView: View {
     @State private var hideLowData = false
     @State private var legendSort = "Offered"
     @State private var legendDetailID: String? = nil
+    @State private var legendActiveKey: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -139,15 +140,6 @@ struct ArenaCardStatsView: View {
                         ForEach(shown) { row in legendCard(row, byID: byID) }
                     }.padding(.bottom, 20)
                 }
-                .overlay(alignment: .trailing) {
-                    if let id = legendDetailID {
-                        HearthstoneCardRender(cardID: id, size: "512x")
-                            .frame(width: 264)
-                            .shadow(color: .black.opacity(0.62), radius: 6, x: 0, y: 2)
-                            .padding(.trailing, 16)
-                            .allowsHitTesting(false)
-                    }
-                }
             }
         }
     }
@@ -183,15 +175,16 @@ struct ArenaCardStatsView: View {
             }
             .contentShape(Rectangle())
             .onHover { inside in
-                if inside { legendDetailID = cardID }
-                else if legendDetailID == cardID { legendDetailID = nil }
+                if inside { legendActiveKey = cardID; legendDetailID = cardID }
+                else if legendActiveKey == cardID { legendActiveKey = nil; legendDetailID = nil }
             }
-            .onTapGesture { legendDetailID = cardID }
+            .onTapGesture { legendActiveKey = cardID; legendDetailID = cardID }
+            .overlay(alignment: .leading) { legendDetailInline(active: legendActiveKey == cardID, id: cardID) }
             Rectangle().fill(FS.line.opacity(0.6)).frame(height: 1)
             Text("包含").font(FSFont.ui(11, weight: .medium)).foregroundStyle(FS.textDim)
             VStack(spacing: 2) {
-                ForEach(Array(row.packageCardIds.enumerated()), id: \.offset) { _, id in
-                    legendPackageRow(id: id, card: byID[id])
+                ForEach(Array(row.packageCardIds.enumerated()), id: \.offset) { idx, id in
+                    legendPackageRow(id: id, card: byID[id], key: "\(row.id)#\(idx)")
                 }
             }.padding(.horizontal, -14)
             HStack(spacing: 0) {
@@ -203,12 +196,11 @@ struct ArenaCardStatsView: View {
         }
         .padding(14)
         .background(FS.surface.opacity(0.30), in: RoundedRectangle(cornerRadius: 4))
-        .clipShape(RoundedRectangle(cornerRadius: 4))
         .overlay(RoundedRectangle(cornerRadius: 4).stroke(FS.line.opacity(0.4), lineWidth: 1))
     }
 
-    private func legendPackageRow(id: String, card: RefCard?) -> some View {
-        let active = legendDetailID == id
+    private func legendPackageRow(id: String, card: RefCard?, key: String) -> some View {
+        let active = legendActiveKey == key
         return ZStack(alignment: .leading) {
             DeckbuilderTileBanner(cardID: id)
                 .frame(maxWidth: .infinity).frame(height: 26).clipped()
@@ -227,12 +219,24 @@ struct ArenaCardStatsView: View {
         .scaleEffect(active ? 1.05 : 1)
         .zIndex(active ? 2 : 0)
         .contentShape(Rectangle())
+        .overlay(alignment: .leading) { legendDetailInline(active: active, id: id) }
         .onHover { inside in
-            if inside { legendDetailID = id }
-            else if legendDetailID == id { legendDetailID = nil }
+            if inside { legendActiveKey = key; legendDetailID = id }
+            else if legendActiveKey == key { legendActiveKey = nil; legendDetailID = nil }
         }
-        .onTapGesture { legendDetailID = id }
+        .onTapGesture { legendActiveKey = key; legendDetailID = id }
         .animation(.easeOut(duration: 0.1), value: active)
+    }
+
+    @ViewBuilder private func legendDetailInline(active: Bool, id: String) -> some View {
+        if active {
+            GeometryReader { g in
+                HearthstoneCardRender(cardID: id, size: "512x")
+                    .frame(width: 264)
+                    .shadow(color: .black.opacity(0.62), radius: 6, x: 0, y: 2)
+                    .position(x: g.size.width + 12 + 132, y: max(g.size.height / 2, 132))
+            }.allowsHitTesting(false)
+        }
     }
 
     private func legendMetric(_ title: String, _ value: String, _ color: Color?) -> some View {
