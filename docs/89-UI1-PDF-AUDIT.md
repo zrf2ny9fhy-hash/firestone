@@ -581,3 +581,6 @@
 - ReplaysBackend.rebuild: LocalHistory(record) + ArenaStore.book.runs(arena-*) + BGStore.complete(bg-*), 订阅三源。
 - gameModeOptions = All game modes/Standard/Wild/Arena/Battlegrounds/Brawl; LocalGame record gameMode=deck.format (standard/wild), rankName/stars/isFirst 写入。
 - 行: 构造/竞技 : 段位徽章+3星、HeroPortraitStore 双方英雄头像、VS、幸运币(后手)、duration min、Watch/Copy；Arena 用 rosette+win count；BG: bgAfter 分数、BGHeroArtStore 英雄圆图、名次、bgBoard 7 个 BGRoundArt、bgDelta、时长、Watch。
+
+## v0.7.97 — Replays Use class icons 开关
+- constructedReplayRow 的 player/opponent 头像改 replayHeroIcon：backend.useClassIcons==true → ClassCrestStore 职业徽章；false → HeroPortraitStore 英雄皮肤头像。BG 行保持 BGHeroArtStore 英雄头像。

@@ -48,9 +48,9 @@ struct ReplaysListView: View {
         HStack(spacing: 0) {
             Rectangle().fill(record.outcome.color).frame(width: 4)
             rankBadge(record).frame(width: 64)
-            heroPortrait(record.playerClass, size: 30)
+            replayHeroIcon(record.playerClass, size: 30)
             Text("VS").font(FSFont.ui(11)).foregroundStyle(FS.textDim).padding(.horizontal, 9)
-            heroPortrait(record.opponentClass, size: 30)
+            replayHeroIcon(record.opponentClass, size: 30)
             Text(record.opponent).font(FSFont.ui(15, weight: .medium)).foregroundStyle(FS.textBright).padding(.leading, 8).lineLimit(1)
             coinIcon(record.isFirst).padding(.leading, 10)
             Spacer(minLength: 8)
@@ -101,6 +101,16 @@ struct ReplaysListView: View {
         } else if let crest = ClassCrestStore.image(heroClass) {
             Image(nsImage: crest).resizable().interpolation(.high).scaledToFit().frame(width: size, height: size).clipShape(Circle())
         } else { heroIcon(heroClass, size: size) }
+    }
+
+    @ViewBuilder private func replayHeroIcon(_ heroClass: String, size: CGFloat) -> some View {
+        if backend.useClassIcons, let crest = ClassCrestStore.image(heroClass) {
+            Image(nsImage: crest).resizable().interpolation(.high).scaledToFit()
+                .frame(width: size, height: size).clipShape(Circle())
+                .overlay(Circle().stroke(FS.accent.opacity(0.5), lineWidth: 1))
+        } else {
+            heroPortrait(heroClass, size: size)
+        }
     }
 
     @ViewBuilder private func coinIcon(_ isFirst: Bool?) -> some View {
