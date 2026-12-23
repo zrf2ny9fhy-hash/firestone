@@ -56,6 +56,7 @@ enum OpeningLayout {
 // Use fixed design units for the columns so the header and rows stay aligned.
 struct OpeningGuide: View {
   @ObservedObject var model: LiveOverlay
+  @ObservedObject private var official = OfficialCardCatalog.shared
   let lobby: Bool
   private var deck: LiveDeck? { model.selected }
   @State private var sort = 0
@@ -210,13 +211,15 @@ struct OpeningGuide: View {
   private func row(_ id: String) -> some View {
     let rate = model.rates[id]
     let card = model.catalog[id]
+    let cardName = official.name(id) ?? card?.name ?? id
+    let cardCost = card?.cost ?? official.cost(id) ?? 0
     let inHand = !lobby && model.state.match.opening.values.contains(id)
     return HStack(spacing: 0) {
       Text(rate.map { String(format: "%.1f%%", $0.kept) } ?? "–")
         .foregroundStyle(rate.map { mulliganKeptRateColor($0.kept) } ?? TrackerColors.loss).frame(
           width: 59)
       FirestoneDeckCardRow(
-        artID: id, cost: card?.cost ?? 0, name: card?.name ?? id, count: 1,
+        artID: id, cost: cardCost, name: cardName, count: 1,
         isLegendary: card?.rarity?.uppercased() == "LEGENDARY", rarity: card?.rarity, height: 25,
         compactArena: true
       )
@@ -226,7 +229,7 @@ struct OpeningGuide: View {
           width: 59)
     }.font(FSFont.ui(10, weight: .semibold)).monospacedDigit()
       .background(inHand ? TrackerColors.blue.opacity(0.24) : .clear)
-      .help("\(card?.name ?? id) ×\(deck?.cards[id] ?? 1) · \(rate?.games ?? 0) 次起手")
+      .help("\(cardName) ×\(deck?.cards[id] ?? 1) · \(rate?.games ?? 0) 次起手")
   }
   private func totals(_ title: String, games: Int?, rate: String?) -> some View {
     VStack(spacing: 5) {

@@ -613,3 +613,7 @@
 - OpponentHandEntry.isCoin:+ at opponentHand map & append (entity.card == GAME_005)。
 - OpponentHandBadges: isCoin == true → ClassicCoinView(size: diameter) 代替 M 圆；else 原 M/round 标。
 - ClassicCoinView size 参数化 (default22)。
+
+## v0.8.6 — 起手换牌/选套牌阶段卡名优先官方 zhCN 数据库
+- 新增 OfficialCardCatalog.shared：拉 https://api.hearthstonejson.com/v1/latest/zhCN/cards.collectible.json → [id:ArenaOfficialCard] published。
+- OpeningGuide @ObservedObject official；row cardName = official.name(id) ?? catalog?.name ?? id; cost 同 fallback。
