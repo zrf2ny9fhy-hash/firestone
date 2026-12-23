@@ -55,9 +55,14 @@ struct ArenaHighWinsView: View {
             Text(run.scoreLabel).font(FSFont.ui(17, weight: .semibold)).monospacedDigit()
                 .foregroundStyle(run.wins >= 12 ? FS.win : FS.textBright).frame(width: 74, alignment: .leading)
             Rectangle().fill(FS.line).frame(width: 1, height: 24)
-            Circle().fill(LinearGradient(colors: [FS.accent, FS.surfaceRaised], startPoint: .topLeading, endPoint: .bottomTrailing))
-                .frame(width: 34, height: 34)
-                .overlay(Text(String(run.heroClass.prefix(1))).font(FSFont.ui(13, weight: .bold)).foregroundStyle(FS.background))
+            if let crest = ClassCrestStore.image(run.heroClass) {
+                Image(nsImage: crest).resizable().interpolation(.high).scaledToFit()
+                    .frame(width: 34, height: 34).clipShape(Circle())
+            } else {
+                Circle().fill(LinearGradient(colors: [FS.accent, FS.surfaceRaised], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .frame(width: 34, height: 34)
+                    .overlay(Text(String(run.heroClass.prefix(1))).font(FSFont.ui(13, weight: .bold)).foregroundStyle(FS.background))
+            }
             Text(run.heroClass).font(FSFont.ui(14)).foregroundStyle(FS.text)
             Spacer()
             Button("View deck") { backend.open(run) }.buttonStyle(.plain).font(FSFont.ui(15)).foregroundStyle(FS.textBright)

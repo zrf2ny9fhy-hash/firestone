@@ -563,3 +563,6 @@
 - ProfileMatchStatsBackend(fixtures:false 默认) 订阅 LocalHistory.$games / ArenaStore.$book / BGStore.$games 自动 rebuild；模式只将 [ranked, arena, battlegrounds] 供 UI 过滤。以后可替换 provider 为云端。
 - statsRowIcon BG: BGHeroArtStore.heroImage(heroID: row.id) 圆图；row 名 refLib.bgName(row.id)。
 - 自测 ProfileMatchStatsBackend(fixtures:true) 保留旧 mock 断言。
+
+## v0.7.93 — Arena High-win runs 圆形改官方职业徽章
+- runRow 的头像由字母渐变圆 → ClassCrestStore.image(run.heroClass) 34×34 圆图（fallback 保留）。
