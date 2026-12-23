@@ -17,6 +17,8 @@ struct BGWorkspace: View {
   @State private var heroesFilter = "All heroes"
   @State private var cardsFilter = "All cards"
   @State private var compsFilter = "All comps"
+  @State private var cardTribes = Set<String>()
+  @State private var cardTiers = Set<Int>()
   @State private var time = "All time"
   @State private var region = "All regions"
   @State private var tribe = "All tribes"
@@ -77,6 +79,14 @@ struct BGWorkspace: View {
         } catch { store.problem = error.localizedDescription }
       }
   }
+  private var cardTribeOptions: [MetaMultiFilterOption] {
+    ["Aberrations", "Beasts", "Demons", "Dragons", "Elementals", "Mechs", "Murlocs", "Naga", "No tribe", "Pirates", "Quilboar", "Undead"].map { t in
+      MetaMultiFilterOption(id: t, label: t, icon: nil)
+    }
+  }
+  private var cardTierOptions: [MetaMultiFilterOption] {
+    (1...7).map { MetaMultiFilterOption(id: String($0), label: "Tier \($0)", icon: nil) }
+  }
   @ViewBuilder var controls: some View {
     HStack(spacing: 7) {
       if !selected.isEmpty {
@@ -106,10 +116,10 @@ struct BGWorkspace: View {
         } else if tab == "meta-cards" {
           FSFilterMenu(selection: $patch, options: ["全部版本", "补丁 37.2.2", "补丁 37.2.0", "补丁 37.0.0"], width: 140)
           FSFilterMenu(selection: $cardType, options: ["Minions", "Spells", "Timewarped cards"], width: 170)
-          FSFilterMenu(selection: $tribe, options: ["All tribes"] + BGStore.tribes, width: 120)
-          FSFilterMenu(selection: $cardTier, options: ["Tavern Tier 1", "Tavern Tier 2", "Tavern Tier 3", "Tavern Tier 4", "Tavern Tier 5", "Tavern Tier 6", "Tavern Tier 7"], width: 140)
-          FSFilterMenu(selection: $turns, options: ["All turns", "Turn 1", "Turn 2", "Turn 3", "Turn 4", "Turn 5", "Turn 6", "Turn 7", "Turn 8", "Turn 9", "Turn 10"], width: 115)
-          FSFilterMenu(selection: $ranks, options: ["All ranks", "Top 500 (5700+)", "Top 2500 (6700+)", "Top 10% (7800+)"], width: 150)
+          MetaMultiFilterMenu(selection: $cardTribes, options: cardTribeOptions, width: 120, menuWidth: 210, emptyLabel: "All tribes")
+          MetaMultiFilterMenu(selection: Binding(get: { Set(cardTiers.map(String.init)) }, set: { cardTiers = Set($0.compactMap(Int.init)) }), options: cardTierOptions, width: 140, menuWidth: 160, emptyLabel: "All tiers")
+          FSFilterMenu(selection: $turns, options: ["All turns"] + (1...10).map { "Turn \($0)" }, width: 115)
+          FSFilterMenu(selection: $ranks, options: ["All ranks", "Top 50% (5700+)", "Top 25% (6700+)", "Top 10% (7800+)"], width: 150)
         } else if tab == "personal-rating" {
           FSFilterMenu(selection: $mode, options: ["Battlegrounds", "Battlegrounds Duos"], width: 178)
           FSFilterMenu(selection: $patch, options: ["补丁 37.2.2", "补丁 37.2.0", "补丁 37.0.0"], width: 140)
@@ -508,7 +518,7 @@ struct BGWorkspace: View {
 
   @ViewBuilder var statistics: some View {
     if tab == "meta-cards" {
-      BGCardCatalogView(query: query, tribe: tribe, tierFilter: cardTier, patch: patch, external: store.external)
+      BGCardCatalogView(query: query, tribes: cardTribes, tiers: cardTiers, patch: patch, external: store.external)
     } else {
       BGTable(
         tab: tab, category: section, query: query, sort: sort, games: games,

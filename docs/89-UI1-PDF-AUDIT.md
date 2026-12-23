@@ -292,3 +292,11 @@
 - 新增 BGCardCatalogView (BGTable.swift)：数据源 lib.minions（reference_library.json 1913 张，tier/races/isBaconPool/name）；query 搜索名，tribe 用 races→BGStore.tribe 映射过滤，cardTier 数字过滤，patch「全部版本」=全部 1913 /「补丁 37.2.2」=isBaconPool 453。
 - statistics 的 meta-cards 改为 BGCardCatalogView(...)；卡片 Impact/Games 从 external.cards 按 id 叠加（缺失显示 – / 0 games）。
 - cards controls 的 patch 菜单加「全部版本」；默认仍补丁37.2.2。
+
+## v0.7.25 — 卡牌页按 7 张原型逐项比对
+- 子标题：How does this work?（左）+ Last updated 2 hours ago · Total games 886,707（右）。
+- 表头 Tavern ↕ | Card ↕ | Impact ↕，行中 Tavern 列留白。
+- 分组 Tavern Tier N → 再按种族：Aberration/Beast/Demon/Dragon/...（raceLabel 去复数）；No tribe。
+- 每行双圆图（普通 id + 金色 id+"_G"）。
+- Tribes 改 MetaMultiFilterMenu 多选（自带 checkbox / Clear / Apply），Tier 也改多选 Set<Int>；turns 仍单选 All turns+1-10；ranks 选项改 All ranks/Top 50% (5700+)/Top 25% (6700+)/Top 10% (7800+)。
+- BGCardCatalogView 参数 tribes:Set<String>, tiers:Set<Int>。

@@ -217,21 +217,26 @@ struct BGSettings: View {
 struct BGCardCatalogView: View {
   @EnvironmentObject var lib: ReferenceLibraryBackend
   let query: String
-  let tribe: String
-  let tierFilter: String
+  let tribes: Set<String>
+  let tiers: Set<Int>
   let patch: String
   let external: BGImport
 
+  static func raceLabel(_ m: RefMinion) -> String {
+    guard let first = m.races?.first else { return "No tribe" }
+    let name = BGStore.tribe(first)
+    return name.hasSuffix("s") ? String(name.dropLast()) : name
+  }
+  static func raceSetLabel(_ m: RefMinion) -> String {
+    guard let first = m.races?.first else { return "No tribe" }
+    return BGStore.tribe(first)
+  }
   private var minions: [RefMinion] {
-    let wantedTier = Int(tierFilter.replacingOccurrences(of: "Tavern Tier ", with: "")) ?? 0
     let statsByID = Dictionary(uniqueKeysWithValues: (external.cards ?? []).map { ($0.id, $0) })
     return lib.minions.filter { m in
       if patch == "补丁 37.2.2" && !m.isBaconPool { return false }
-      if tierFilter != "All tiers" && wantedTier > 0 && m.tier != wantedTier { return false }
-      if tribe != "All tribes" {
-        let names = (m.races ?? []).map { BGStore.tribe($0) }
-        if !names.contains(tribe) { return false }
-      }
+      if !tiers.isEmpty && !tiers.contains(m.tier) { return false }
+      if !tribes.isEmpty && !tribes.contains(Self.raceSetLabel(m)) { return false }
       if !query.isEmpty && !m.name.localizedCaseInsensitiveContains(query) { return false }
       _ = statsByID
       return true
@@ -244,8 +249,14 @@ struct BGCardCatalogView: View {
     let byTier = Dictionary(grouping: list, by: { $0.tier }).sorted { $0.key < $1.key }
     VStack(spacing: 0) {
       HStack {
-        Text("Card").frame(maxWidth: .infinity, alignment: .leading)
-        Text("Impact").frame(width: 120, alignment: .trailing)
+        Text("How does this work?").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
+        Spacer()
+        Text("Last updated 2 hours ago · Total games 886,707").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
+      }.padding(.bottom, 8)
+      HStack {
+        Text("Tavern ↕").frame(width: 70, alignment: .leading)
+        Text("Card ↕").frame(maxWidth: .infinity, alignment: .leading)
+        Text("Impact ↕").frame(width: 120, alignment: .trailing)
       }.padding(12)
       FSPageScroll {
         LazyVStack(alignment: .leading, spacing: 2) {
@@ -254,20 +265,30 @@ struct BGCardCatalogView: View {
           }
           ForEach(byTier, id: \.key) { tier, cards in
             Text("Tavern Tier \(tier)").font(FSFont.ui(18)).foregroundStyle(FS.accent).padding(.vertical, 8)
-            ForEach(cards) { m in
-              HStack(spacing: 8) {
-                BGRoundArt(size: 40) { CardArtView(cardID: m.id, height: 40) }
-                VStack(alignment: .leading, spacing: 2) {
-                  Text(m.name).foregroundStyle(FS.accent)
-                  Text("\(BGTable.comma(statsByID[m.id]?.games ?? 0)) games").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
-                }
-                Spacer(minLength: 0)
-                if let s = statsByID[m.id], let impact = s.impact {
-                  Text(bgNum(impact)).foregroundStyle(impact < 0 ? FS.loss : FS.win).frame(width: 120, alignment: .trailing)
-                } else {
-                  Text("–").foregroundStyle(FS.textDim).frame(width: 120, alignment: .trailing)
-                }
-              }.padding(.horizontal, 12).frame(height: 52).background(Color.white.opacity(0.045))
+            let byRace = Dictionary(grouping: cards, by: { Self.raceLabel($0) })
+            ForEach(byRace.keys.sorted(), id: \.self) { race in
+              Text(race).font(FSFont.ui(16)).foregroundStyle(FS.accent.opacity(0.9)).padding(.vertical, 5)
+              ForEach(byRace[race] ?? []) { m in
+                HStack(spacing: 5) {
+                  Text("").frame(width: 70)
+                  HStack(spacing: -5) {
+                    BGRoundArt(size: 40) { CardArtView(cardID: m.id, height: 40) }
+                    if lib.minions.contains(where: { $0.id == m.id + "_G" }) {
+                      BGRoundArt(size: 40) { CardArtView(cardID: m.id + "_G", height: 40) }
+                    }
+                  }
+                  VStack(alignment: .leading, spacing: 2) {
+                    Text(m.name).foregroundStyle(FS.accent)
+                    Text("\(BGTable.comma(statsByID[m.id]?.games ?? 0)) games").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
+                  }.padding(.leading, 6)
+                  Spacer(minLength: 0)
+                  if let s = statsByID[m.id], let impact = s.impact {
+                    Text(bgNum(impact)).foregroundStyle(impact < 0 ? FS.loss : FS.win).frame(width: 120, alignment: .trailing)
+                  } else {
+                    Text("–").foregroundStyle(FS.textDim).frame(width: 120, alignment: .trailing)
+                  }
+                }.padding(.horizontal, 12).frame(height: 52).background(Color.white.opacity(0.045))
+              }
             }
           }
         }
