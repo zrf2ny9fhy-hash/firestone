@@ -22,6 +22,7 @@ enum BGHeroArtStore {
     }()
 
     static let heroFrame: NSImage? = frameURL.flatMap { NSImage(contentsOf: $0) }
+    static let heroMask: NSImage? = frameURL.flatMap { NSImage(contentsOf: $0.deletingLastPathComponent().appendingPathComponent("_hero_mask.png")) }
 
     private static func collect(folder: String, ext: String) -> [String: URL] {
         var result: [String: URL] = [:]
@@ -79,7 +80,15 @@ struct BGHeroPortraitView: View {
             if let image {
                 Image(nsImage: image).resizable().interpolation(.high).scaledToFill()
                     .frame(width: width, height: height)
-                    .clipShape(BGHeroArchShape())
+                    .mask(
+                        Group {
+                            if let mask = BGHeroArtStore.heroMask {
+                                Image(nsImage: mask).resizable().interpolation(.high).scaledToFit()
+                            } else {
+                                BGHeroArchShape().fill(Color.white)
+                            }
+                        }.frame(width: width, height: height)
+                    )
                 if let frame = BGHeroArtStore.heroFrame {
                     Image(nsImage: frame).resizable().interpolation(.high).scaledToFit()
                         .frame(width: width, height: height)

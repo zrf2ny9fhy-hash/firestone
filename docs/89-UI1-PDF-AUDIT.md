@@ -249,3 +249,7 @@
 - BGWorkspace.yourStats 独立视图：3 张统计卡（Highest Rating/Matches/Time played）+ Hero/Placement/Games played/Net Rating/Placement Distribution 表 + 盾牌「暂无记录」空态。
 - controls: 你的统计概况 加 英雄·饰品（statsKind）、mode 改 Battlegrounds / Battlegrounds Duos、全局加 补丁 37.2.2 下拉。
 - 数据接 BGStore.complete（本地 sqlite + BGGame）、time/mode 过滤、statsKind 饰品当前展示空态。
+
+## v0.7.15 — 英雄头像与边框精确贴合（mask 来自 frame 透明洞）
+- 新增 Resources/BGHeroPortraits/_hero_mask.png（Pillow flood-fill `_hero_frame.png` 的 alpha 透明洞 + 1px 膨胀，98×111）。
+- BGHeroArtStore.heroMask；BGHeroPortraitView 的 Image 由近似 BGHeroArchShape 裁剪改为 `.mask(heroMask)`，边框 _hero_frame.png 仍 overlay → 像素级贴合，不漏出头像。
