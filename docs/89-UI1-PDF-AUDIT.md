@@ -502,3 +502,8 @@
 
 ## v0.7.77 — Legendaries 部分头像空白修复
 - 传说圆图由 AsyncImage(CardArtView) 改 ArenaLegendaryCircle：共享 ConstructedCardArtCache.load（inflight 去重 + cache）→ 加载；失败 fallback 官方 art.hearthstonejson.com/v1/256x/{id}.webp。
+
+## v0.7.78 — Legendaries hover/点击详情 + 原版高亮 + 费用章 rarity 配色
+- legendDetailID state; legend 顶级 HStack + 每条 package onHover 进入显示官方 zhCN HearthstoneCardRender(512x, 264w) 右侧 overlay；离开消失；onTapGesture 也可高亮/显示。
+- package 行 hover/active: scale1.05、白边、白 glow、zIndex；动画。
+- 费用章颜色改回 firestoneManaCostBackground/Foreground(card.rarity)（原 firestone 稀有度配色）。

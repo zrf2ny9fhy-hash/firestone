@@ -7,6 +7,7 @@ struct ArenaCardStatsView: View {
     @StateObject private var legends = ArenaLegendariesBackend()
     @State private var hideLowData = false
     @State private var legendSort = "Offered"
+    @State private var legendDetailID: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -138,6 +139,15 @@ struct ArenaCardStatsView: View {
                         ForEach(shown) { row in legendCard(row, byID: byID) }
                     }.padding(.bottom, 20)
                 }
+                .overlay(alignment: .trailing) {
+                    if let id = legendDetailID {
+                        HearthstoneCardRender(cardID: id, size: "512x")
+                            .frame(width: 264)
+                            .shadow(color: .black.opacity(0.62), radius: 6, x: 0, y: 2)
+                            .padding(.trailing, 16)
+                            .allowsHitTesting(false)
+                    }
+                }
             }
         }
     }
@@ -171,6 +181,12 @@ struct ArenaCardStatsView: View {
                     }
                 }
             }
+            .contentShape(Rectangle())
+            .onHover { inside in
+                if inside { legendDetailID = cardID }
+                else if legendDetailID == cardID { legendDetailID = nil }
+            }
+            .onTapGesture { legendDetailID = cardID }
             Rectangle().fill(FS.line.opacity(0.6)).frame(height: 1)
             Text("包含").font(FSFont.ui(11, weight: .medium)).foregroundStyle(FS.textDim)
             VStack(spacing: 2) {
@@ -192,19 +208,31 @@ struct ArenaCardStatsView: View {
     }
 
     private func legendPackageRow(id: String, card: RefCard?) -> some View {
-        ZStack(alignment: .leading) {
+        let active = legendDetailID == id
+        return ZStack(alignment: .leading) {
             DeckbuilderTileBanner(cardID: id)
                 .frame(maxWidth: .infinity).frame(height: 26).clipped()
             LinearGradient(colors: [Color.black.opacity(0.65), Color.black.opacity(0.15)], startPoint: .leading, endPoint: .trailing)
             HStack(spacing: 6) {
-                Text("\(card?.cost ?? 0)").font(FSFont.ui(12, weight: .bold)).monospacedDigit().foregroundStyle(FS.background)
-                    .frame(width: 24, height: 24).background(FS.accent, in: RoundedRectangle(cornerRadius: 2))
+                Text("\(card?.cost ?? 0)").font(FSFont.ui(12, weight: .bold)).monospacedDigit().foregroundStyle(firestoneManaCostForeground(card?.rarity))
+                    .frame(width: 24, height: 24).background(firestoneManaCostBackground(card?.rarity), in: RoundedRectangle(cornerRadius: 2))
                 Text(card?.name ?? id).font(FSFont.ui(12)).foregroundStyle(FS.textBright).lineLimit(1)
                     .shadow(color: .black.opacity(0.85), radius: 0.4)
             }.padding(.leading, 4)
         }
         .frame(height: 26)
         .clipShape(RoundedRectangle(cornerRadius: 2))
+        .overlay(RoundedRectangle(cornerRadius: 2).stroke(active ? Color.white.opacity(0.8) : Color.clear, lineWidth: 1))
+        .shadow(color: active ? Color.white.opacity(0.35) : .clear, radius: active ? 5 : 0)
+        .scaleEffect(active ? 1.05 : 1)
+        .zIndex(active ? 2 : 0)
+        .contentShape(Rectangle())
+        .onHover { inside in
+            if inside { legendDetailID = id }
+            else if legendDetailID == id { legendDetailID = nil }
+        }
+        .onTapGesture { legendDetailID = id }
+        .animation(.easeOut(duration: 0.1), value: active)
     }
 
     private func legendMetric(_ title: String, _ value: String, _ color: Color?) -> some View {
