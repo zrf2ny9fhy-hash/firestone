@@ -483,3 +483,6 @@
 
 ## v0.7.72 — Arena Cards Stats 行加卡图（记牌器 FirestoneDeckCardRow）
 - row 加 rarity；Name 列改用 FirestoneDeckCardRow(artID: id, cost, name, count:1, isLegendary, rarity, height:30, compactArena:true) → 费用+卡名+DeckbuilderTileBanner 卡图缩略背景（与记牌器一致）。
+
+## v0.7.73 — Arena run first-card 圆图撑满
+- ArenaRunsViews 展开 run: first card 的 CardArtView 28×28 clipShape(Circle) → BGRoundArt(size:28){CardArtView}（1.3 zoom + 0.88 mask）去掉竖图两侧白边。

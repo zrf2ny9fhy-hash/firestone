@@ -115,7 +115,7 @@ struct ArenaRunsView: View {
             if let r = arena.book.runs.first(where:{$0.id == run.id}) {
                 Text(r.mode).foregroundStyle(FS.textDim)
                 if let id = r.first {
-                    CardArtView(cardID:id,height:28).frame(width:28,height:28).clipShape(Circle())
+                    BGRoundArt(size: 28) { CardArtView(cardID: id, height: 28) }
                     Text(library.data?.cards.first(where:{$0.id == id})?.name ?? id).lineLimit(1)
                 }
                 Text("☆ " + (r.score.map { String(format:"%.1f",$0) } ?? "–")).foregroundStyle(FS.accent)
