@@ -153,6 +153,61 @@ struct BGTierShield: View {
   }
 }
 
+
+struct BGMinionCircle: View {
+  let cardID: String
+  var size: CGFloat = 40
+  @State private var image: NSImage?
+  var body: some View {
+    BGRoundArt(size: size) {
+      if let image { Image(nsImage: image).resizable().interpolation(.high).scaledToFill() }
+      else { Color.clear }
+    }.task(id: cardID) {
+      if image == nil { image = await ConstructedCardArtCache.shared.load(cardID) }
+    }
+  }
+}
+
+struct BGMinionDetailPair: View {
+  let card: RefMinion
+  var body: some View {
+    HStack(spacing: 12) {
+      BGMinionCardFace(card: card, golden: false)
+      BGMinionCardFace(card: card, golden: true)
+    }
+  }
+}
+
+struct BGMinionCardFace: View {
+  let card: RefMinion
+  let golden: Bool
+  @State private var art: NSImage?
+  var body: some View {
+    VStack(spacing: 0) {
+      ZStack(alignment: .topLeading) {
+        if let art { Image(nsImage: art).resizable().interpolation(.high).scaledToFill().frame(width: 220, height: 220).clipped() }
+        else { FS.surface.frame(width: 220, height: 220) }
+        Text(card.name).font(FSFont.ui(17, weight: .bold)).foregroundStyle(FS.textBright)
+          .padding(8).frame(maxWidth: .infinity, alignment: .leading).background(Color.black.opacity(0.55))
+      }.frame(width: 220, height: 220).clipped()
+      Text(refPlainText(card.text)).font(FSFont.ui(11)).foregroundStyle(FS.text)
+        .padding(8).frame(maxWidth: .infinity, minHeight: 60, alignment: .topLeading)
+      HStack {
+        Text("⚔ \(card.attack)").foregroundStyle(FS.win)
+        Spacer()
+        BGTierShield(tier: card.tier).frame(width: 30, height: 34)
+        Spacer()
+        Text("♥ \(card.health)").foregroundStyle(FS.loss)
+      }.padding(.horizontal, 10).padding(.bottom, 8)
+    }
+    .frame(width: 220, height: 344)
+    .background(LinearGradient(colors: golden ? [Color(hex: 0x4a3310), Color(hex: 0x2b1d0b)] : [FS.surfaceRaised, FS.surface], startPoint: .top, endPoint: .bottom))
+    .overlay(RoundedRectangle(cornerRadius: 12).stroke(golden ? Color(hex: 0xf4c23f) : FS.accent.opacity(0.55), lineWidth: golden ? 3 : 1))
+    .clipShape(RoundedRectangle(cornerRadius: 12))
+    .task(id: card.id) { art = await ConstructedCardArtCache.shared.load(card.id) }
+  }
+}
+
 struct BGSettings: View {
   @ObservedObject var store: BGStore
   @Environment(\.dismiss) var dismiss
@@ -267,6 +322,8 @@ struct BGCardCatalogView: View {
   let turns: String
   @State private var sortColumn = "Tavern"
   @State private var sortAscending = true
+  @State private var hoveredMini: RefMinion?
+  @State private var pinnedMini: RefMinion?
 
   static func raceLabel(_ m: RefMinion) -> String {
     guard let first = m.races?.first else { return "No tribe" }
@@ -332,19 +389,21 @@ struct BGCardCatalogView: View {
         Spacer()
         Text("Last updated 2 hours ago · Total games 886,707").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
       }.padding(.bottom, 8)
-      HStack(spacing: 0) {
-        Button {
-          if sortColumn == "Tavern" { sortAscending.toggle() } else { sortColumn = "Tavern"; sortAscending = true }
-        } label: {
-          HStack(spacing: 4) { Text("Tavern"); Image(systemName: "arrow.up.arrow.down").font(.system(size: 10)) }
-        }.buttonStyle(.plain).frame(width: 70, alignment: .leading)
-        Text("Card").frame(width: 450, alignment: .leading)
-        Button {
-          if sortColumn == "Impact" { sortAscending.toggle() } else { sortColumn = "Impact"; sortAscending = false }
-        } label: {
-          HStack(spacing: 4) { Text("Impact"); Image(systemName: "arrow.up.arrow.down").font(.system(size: 10)) }
-        }.buttonStyle(.plain).frame(width: 120, alignment: .leading)
-        Spacer(minLength: 0)
+      ZStack {
+        HStack {
+          Button {
+            if sortColumn == "Tavern" { sortAscending.toggle() } else { sortColumn = "Tavern"; sortAscending = true }
+          } label: {
+            HStack(spacing: 4) { Text("Tavern"); Image(systemName: "arrow.up.arrow.down").font(.system(size: 10)) }
+          }.buttonStyle(.plain)
+          Spacer()
+          Button {
+            if sortColumn == "Impact" { sortAscending.toggle() } else { sortColumn = "Impact"; sortAscending = false }
+          } label: {
+            HStack(spacing: 4) { Text("Impact"); Image(systemName: "arrow.up.arrow.down").font(.system(size: 10)) }
+          }.buttonStyle(.plain)
+        }
+        Text("Card")
       }.padding(12)
       FSPageScroll {
         LazyVStack(alignment: .leading, spacing: 2) {
@@ -357,9 +416,10 @@ struct BGCardCatalogView: View {
             ForEach(byRace.keys.sorted(), id: \.self) { race in
               Text(race).font(FSFont.ui(16)).foregroundStyle(FS.accent.opacity(0.9)).padding(.vertical, 5)
               ForEach(byRace[race] ?? []) { m in
+                let isActive = (pinnedMini ?? hoveredMini)?.id == m.id
                 HStack(spacing: 5) {
                   BGTierShield(tier: m.tier).frame(width: 70, alignment: .leading)
-                  BGRoundArt(size: 40) { CardArtView(cardID: m.id, height: 40) }
+                  BGMinionCircle(cardID: m.id, size: 40)
                   let local = localSamples[m.id] ?? []
                 let localAvg = bgAvg(local)
                 let localImpact = games.count > local.count ? (bgAvg(games.compactMap(\.placement)) ?? 0) - (localAvg ?? 0) : nil
@@ -369,18 +429,32 @@ struct BGCardCatalogView: View {
                     Text(m.name).foregroundStyle(FS.accent)
                     Text("\(BGTable.comma(shownGames)) games").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
                   }.padding(.leading, 6).frame(width: 375, alignment: .leading)
-                  if let impact = shownImpact {
-                    Text(bgNum(impact)).foregroundStyle(impact < 0 ? FS.loss : FS.win).frame(width: 120, alignment: .leading)
-                  } else {
-                    Text("–").foregroundStyle(FS.textDim).frame(width: 120, alignment: .leading)
-                  }
                   Spacer(minLength: 0)
+                  if let impact = shownImpact {
+                    Text(bgNum(impact)).foregroundStyle(impact < 0 ? FS.loss : FS.win).frame(width: 120, alignment: .trailing)
+                  } else {
+                    Text("–").foregroundStyle(FS.textDim).frame(width: 120, alignment: .trailing)
+                  }
                 }.padding(.horizontal, 12).frame(height: 52).background(Color.white.opacity(0.045))
+                  .zIndex(isActive ? 100 : 0)
+                  .onHover { inside in
+                    if inside { hoveredMini = m }
+                    else if hoveredMini?.id == m.id { hoveredMini = nil }
+                  }
+                  .onTapGesture {
+                    if pinnedMini?.id == m.id { pinnedMini = nil; hoveredMini = nil } else { pinnedMini = m }
+                  }
+                  .overlay(alignment: .trailing) {
+                    if isActive, m.tier > 0 {
+                      BGMinionDetailPair(card: m).padding(.trailing, 8).allowsHitTesting(false)
+                    }
+                  }
               }
             }
           }
         }
       }
     }
+    .background(Color.black.opacity(0.0001).contentShape(Rectangle()).onTapGesture { pinnedMini = nil; hoveredMini = nil })
   }
 }

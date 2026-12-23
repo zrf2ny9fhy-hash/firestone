@@ -332,3 +332,9 @@
 ## v0.7.33 — 精彩对局 Perfect Games ui3
 - BGWorkspace.perfectGames：games.filter(\.perfect) 按日期(MMM d, yyyy)倒序分组；行 Perfect! + BGPortrait 28 + 英雄名 + BGLineup(26) + Watch（replay sheet）/ Copy link；空 No perfect games yet。
 - body perfect-games 分支改 perfectGames。
+
+## v0.7.34 — Card 表头居中 + BG 卡图缓存 + hover/点击并排普通/金色卡面
+- 表头 ZStack：Tavern 左(可排序)、Card 全行正中(无箭头)、Impact 右(可排序)；行 Impact 也回右对齐。
+- 新 BGMinionCircle：BGRoundArt + ConstructedCardArtCache 缓存加载，替代 AsyncImage（解决部分占位卡图）。
+- BGCardCatalogView hoveredMini/pinnedMini；行 onHover/onTapGesture，active 行 overlay BGMinionDetailPair（普通+金色 BGMinionCardFace 各 220×344，verticall center on row）；点空白清 pinned/hover。
+- BGMinionCardFace：art 220 + 名称 + refPlainText + ⚔/♥ + tier 星盾；金色用金边+金色渐变。
