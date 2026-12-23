@@ -114,9 +114,7 @@ final class ArenaLegendariesBackend: ObservableObject {
     }
 
     private func loadOfficialCards() async {
-        guard let url = URL(string: "https://api.hearthstonejson.com/v1/latest/zhCN/cards.collectible.json"),
-              let (data, _) = try? await URLSession.shared.data(from: url),
-              let arr = try? JSONDecoder().decode([ArenaOfficialCard].self, from: data) else { return }
-        officialCards = Dictionary(uniqueKeysWithValues: arr.map { ($0.id, $0) })
+        await OfficialCardCatalog.shared.loadIfNeeded()
+        officialCards = OfficialCardCatalog.shared.byID
     }
 }

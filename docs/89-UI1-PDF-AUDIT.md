@@ -626,3 +626,7 @@
 ## v0.8.8 — Official zhCN all-cards tokens（TIME_020t2）
 - 新增 Resources/OfficialAllCardsZhCN.json（36803 条 all cards 精简 id/name/cost/rarity/type）；OfficialCardCatalog 合并 all + collectible 并网络刷新 all/collectible。
 - TIME_020t2 → 第一道阿古斯传送门。
+
+## v0.8.9 — 全量 zhCN 卡名统一覆盖客户端卡行
+- FirestoneDeckCardRow displayName = OfficialCardCatalog.shared.name(artID) ?? name → 一处覆盖所有客户端/记牌卡行。
+- ArenaLegendaries loadOfficialCards 改用 OfficialCardCatalog.shared.byID（全量 tokens）；ArenaCardStatsViews cname official 优先。

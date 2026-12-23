@@ -90,6 +90,11 @@ struct FirestoneDeckCardRow: View {
 
     private var emphasized: Bool { hovering || forceHover }
 
+    private var displayName: String {
+        if let artID, let n = OfficialCardCatalog.shared.name(artID) { return n }
+        return name
+    }
+
     var body: some View {
         ZStack(alignment: .leading) {
             Color(hex: 0x101530)
@@ -114,7 +119,7 @@ struct FirestoneDeckCardRow: View {
             HStack(spacing: 0) {
                 Text(verbatim: "\(cost)").font(FSFont.ui(compactArena ? 12 : 16, weight: .bold)).monospacedDigit().foregroundStyle(firestoneManaCostForeground(rarity))
                     .frame(width: compactArena ? 23 : 30, height: height).background(firestoneManaCostBackground(rarity))
-                Text(name).font(FSFont.ui(compactArena ? 10.5 : 13)).foregroundStyle(Color(hex: 0xFFE3BA)).lineLimit(1)
+                Text(displayName).font(FSFont.ui(compactArena ? 10.5 : 13)).foregroundStyle(Color(hex: 0xFFE3BA)).lineLimit(1)
                     .shadow(color: .black.opacity(0.85), radius: 0.4, x: 0, y: 0)
                     .padding(.leading, compactArena ? 6 : 10)
                 Spacer(minLength: 4)
