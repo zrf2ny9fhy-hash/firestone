@@ -399,7 +399,7 @@ struct LocalReplayView:View {
         return [game.started.formatted(),game.result,"vs "+game.opponent,seat].joined(separator:"   ")
     }
     private func name(_ id:String) -> String {
-        LiveOverlay.shared.catalog[id]?.name ?? ReplayCardNames.fallback[id]
+        OfficialCardCatalog.shared.name(id) ?? LiveOverlay.shared.catalog[id]?.name ?? ReplayCardNames.fallback[id]
             ?? game.deck.cards.first(where:{ $0.id == id })?.name ?? id
     }
     var body:some View {

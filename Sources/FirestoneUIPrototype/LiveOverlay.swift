@@ -64,7 +64,7 @@ final class LiveOverlay: ObservableObject {
             let id = "live-" + deck.code
             let cards: [DeckCard] = deck.cards.map { id, count in
                 let c = catalog[id]
-                return DeckCard(id: id, name: c?.name ?? id, cost: c?.cost ?? 0, count: count,
+                return DeckCard(id: id, name: OfficialCardCatalog.shared.name(id) ?? c?.name ?? id, cost: c?.cost ?? 0, count: count,
                                 rarity: c?.rarity ?? "", isLegendary: c?.rarity?.uppercased() == "LEGENDARY")
             }.sorted { ($0.cost, $0.name) < ($1.cost, $1.name) }
             // Derive the class from the deck's class cards (reference cards carry class arrays).
@@ -343,7 +343,7 @@ final class LiveOverlay: ObservableObject {
         let before = sample?.before(m,session:session)
         let cards = (deck?.cards ?? [:]).map { id,count in
             let c = catalog[id]
-            return DeckCard(id:id,name:c?.name ?? id,cost:c?.cost ?? 0,count:count,rarity:c?.rarity ?? "",isLegendary:c?.rarity?.uppercased() == "LEGENDARY")
+            return DeckCard(id:id,name:OfficialCardCatalog.shared.name(id) ?? c?.name ?? id,cost:c?.cost ?? 0,count:count,rarity:c?.rarity ?? "",isLegendary:c?.rarity?.uppercased() == "LEGENDARY")
         }.sorted { ($0.cost,$0.id) < ($1.cost,$1.id) }
         let hero = refClassLabel(m.classes[m.me ?? 0] ?? "Unknown")
         return DeckSummary(id:"live-"+(deck?.code ?? "unassigned-"+hero),deckName:deck?.name ?? "Unassigned · "+hero,archetype:"",heroClass:hero,
@@ -521,7 +521,7 @@ final class LiveOverlay: ObservableObject {
             "JAIL_430": "初始生命40 · 套牌20+20",
         ]
         let fallbackNames: [String: String] = ["EX1_323": "加拉克苏斯大王"]
-        func globalName(_ id: String) -> String { catalog[id]?.name ?? fallbackNames[id] ?? id }
+        func globalName(_ id: String) -> String { OfficialCardCatalog.shared.name(id) ?? catalog[id]?.name ?? fallbackNames[id] ?? id }
         func globalText(_ c: RefCard?) -> String { refPlainText(c?.text).lowercased() }
         func isGlobalEffect(_ id: String, _ c: RefCard?) -> Bool {
             if id == "BE_013" { return false }  // shown as the circular numeric C'Thun counter instead
@@ -1216,7 +1216,7 @@ struct LiveWidget: View {
     private func zone(_ name:String, _ counts:[String:Int], total:Int, shaded:Bool = false, generated: Set<String> = []) -> TrackerZoneSeed {
         var rows = counts.map { id,n in
             let ref = model.catalog[id]
-            return TrackerCardSeed(name:ref?.name ?? id,cost:ref?.cost ?? 0,count:n,
+            return TrackerCardSeed(name:OfficialCardCatalog.shared.name(id) ?? ref?.name ?? id,cost:ref?.cost ?? 0,count:n,
                                    marker: generated.contains(id) ? "gift" : nil)
         }.sorted(by: trackerCardDisplayOrder)
         let unknown = total-counts.values.reduce(0,+)
@@ -1257,7 +1257,7 @@ struct LiveWidget: View {
                 guard let e = group.first else { return nil }
                 let ref = model.catalog[e.card]
                 let mark = key == "GRAVEYARD" && e.type == "MINION" ? "skull" : e.generated ? "gift" : nil
-                return TrackerCardSeed(name:ref?.name ?? e.card,cost:ref?.cost ?? 0,count:group.count,marker:mark)
+                return TrackerCardSeed(name:OfficialCardCatalog.shared.name(e.card) ?? ref?.name ?? e.card,cost:ref?.cost ?? 0,count:group.count,marker:mark)
             }
             rows.sort(by: trackerCardDisplayOrder)
             if cards.count > visible.count {

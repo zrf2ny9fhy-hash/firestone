@@ -115,7 +115,7 @@ final class ArenaCardStatsBackend: ObservableObject {
             let dN = drawnN[id] ?? 0, dW = drawnW[id] ?? 0
             let off = offered[id] ?? 0, pk = picked[id] ?? 0
             let o6 = offered6[id] ?? 0, p6 = picked6[id] ?? 0
-            return ArenaCardStatRow(id: id, name: c?.name ?? id, cost: c?.cost ?? 0,
+            return ArenaCardStatRow(id: id, name: OfficialCardCatalog.shared.name(id) ?? c?.name ?? id, cost: c?.cost ?? 0,
                 totalDrawn: dN, drawnWR: dN > 0 ? Double(dW) / Double(dN) * 100 : 0, pickDelta: 0,
                 totalOffered: off, pickRate: off > 0 ? Double(pk) / Double(off) * 100 : 0,
                 pickRate6Plus: o6 > 0 ? Double(p6) / Double(o6) * 100 : 0,

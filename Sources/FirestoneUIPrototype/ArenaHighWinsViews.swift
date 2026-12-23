@@ -160,7 +160,7 @@ struct ArenaHighWinsView: View {
         let groups = Dictionary(grouping: cards, by: { $0 })
         return groups.map { id, ids in
             let c = refLib.cards.first { $0.id == id }
-            return ArenaHighWinDeckGroup(id: id, name: c?.name ?? id, cost: c?.cost ?? 0, count: ids.count)
+            return ArenaHighWinDeckGroup(id: id, name: OfficialCardCatalog.shared.name(id) ?? c?.name ?? id, cost: c?.cost ?? 0, count: ids.count)
         }.sorted { $0.cost == $1.cost ? $0.name < $1.name : $0.cost < $1.cost }
     }
 
@@ -169,7 +169,7 @@ struct ArenaHighWinsView: View {
         return picks.enumerated().map { i, p in
             let choices = p.offered.map { id -> ArenaDraftPickChoice in
                 let c = refLib.cards.first { $0.id == id }
-                return ArenaDraftPickChoice(cost: c?.cost ?? 0, name: c?.name ?? id)
+                return ArenaDraftPickChoice(cost: c?.cost ?? 0, name: OfficialCardCatalog.shared.name(id) ?? c?.name ?? id)
             }
             return ArenaDraftPickRow(id: i, picks: choices, chosen: p.offered.firstIndex(of: p.selected) ?? 0)
         }

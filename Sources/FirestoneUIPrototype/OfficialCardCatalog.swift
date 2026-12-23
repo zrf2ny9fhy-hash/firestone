@@ -9,7 +9,14 @@ final class OfficialCardCatalog: ObservableObject {
     @Published private(set) var byID: [String: ArenaOfficialCard] = [:]
     private var started = false
 
-    init() { Task { await loadIfNeeded() } }
+    init() {
+        if let url = FSResources.roots.map({ $0.appendingPathComponent("OfficialCardsZhCN.json") }).first(where: { FileManager.default.fileExists(atPath: $0.path) }),
+           let data = try? Data(contentsOf: url),
+           let arr = try? JSONDecoder().decode([ArenaOfficialCard].self, from: data) {
+            byID = Dictionary(uniqueKeysWithValues: arr.map { ($0.id, $0) })
+        }
+        Task { await loadIfNeeded() }
+    }
 
     func loadIfNeeded() async {
         if started { return }

@@ -131,7 +131,7 @@ struct ArenaDeckPanel:View {
             let x = number(a), y = number(b)
             if let x,let y,x != y { return up ? x < y : x > y }
             if (x == nil) != (y == nil) { return x != nil }
-            return (catalog[a]?.cost ?? 0,catalog[a]?.name ?? a,a) < (catalog[b]?.cost ?? 0,catalog[b]?.name ?? b,b)
+            return (catalog[a]?.cost ?? 0,OfficialCardCatalog.shared.name(a) ?? catalog[a]?.name ?? a,a) < (catalog[b]?.cost ?? 0,OfficialCardCatalog.shared.name(b) ?? catalog[b]?.name ?? b,b)
         }
     }
     var body:some View {
@@ -179,7 +179,7 @@ struct ArenaDeckPanel:View {
                                     Text(m.pickRate.map { String(format:"%.1f%%",$0) } ?? "–").frame(width:66)
                                         .foregroundStyle(ArenaMetricColor.rate(m.pickRate))
                                 }
-                                FirestoneDeckCardRow(artID:id,cost:c?.cost ?? 0,name:c?.name ?? id,count:count[id] ?? 1,
+                                FirestoneDeckCardRow(artID:id,cost:c?.cost ?? 0,name:OfficialCardCatalog.shared.name(id) ?? c?.name ?? id,count:count[id] ?? 1,
                                     isLegendary:c?.rarity?.uppercased() == "LEGENDARY" && count[id] == 1,
                                     rarity:c?.rarity,height:h,compactArena:true)
                                 if discard {
@@ -188,7 +188,7 @@ struct ArenaDeckPanel:View {
                                         .foregroundStyle(ArenaMetricColor.impact(impact))
                                 }
                             }.frame(height:h).background(discard ? Color(hex:0x08081D) : .clear)
-                            .help(c?.name ?? id)
+                            .help(OfficialCardCatalog.shared.name(id) ?? c?.name ?? id)
                         }
                     }.padding(.horizontal,discard ? 0 : 18)
                 }
@@ -234,7 +234,7 @@ struct ArenaRecap:View {
             }.frame(width:30)
             portrait(run)
             if let first = run.first {
-                BGRoundArt(size: 19) { CardArtView(cardID: first, height: 19) }.help(catalog[first]?.name ?? first)
+                BGRoundArt(size: 19) { CardArtView(cardID: first, height: 19) }.help(OfficialCardCatalog.shared.name(first) ?? catalog[first]?.name ?? first)
             } else { Text("–").frame(width:19) }
             Text("☆ " + (run.score.map { String(format:"%.1f",$0) } ?? "–")).foregroundStyle(arenaGold).frame(width:46)
         }.frame(height:26)

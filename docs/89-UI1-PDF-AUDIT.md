@@ -617,3 +617,8 @@
 ## v0.8.6 — 起手换牌/选套牌阶段卡名优先官方 zhCN 数据库
 - 新增 OfficialCardCatalog.shared：拉 https://api.hearthstonejson.com/v1/latest/zhCN/cards.collectible.json → [id:ArenaOfficialCard] published。
 - OpeningGuide @ObservedObject official；row cardName = official.name(id) ?? catalog?.name ?? id; cost 同 fallback。
+
+## v0.8.7 — 所有 overlay/记牌/客户端卡名优先官方 zhCN
+- Resources/OfficialCardsZhCN.json (8342 官方 collectible zhCN) 随包；OfficialCardCatalog.init 同步读取→byID，后台 latest 更新。
+- LiveOverlay: DeckCard(2处), globalName, TrackerCardSeed(zone/e.card) 优先 official.name；OpeningGuide official。
+- ArenaDraftViews (sort/firestone row/help/first), ArenaHighWinsViews (deck/pick), ArenaRunsViews, ArenaCardStatsBackend, ReplaysViews 名字 official 优先。
