@@ -312,3 +312,7 @@
 ## v0.7.28 — 卡牌页去重 + 1–7 星标记
 - minions 过滤 m.id.hasSuffix("_G")（普通/金色都曾单独成行重复）；再按 name 去重；双圆仍用 id + _G 图。
 - 行前 Tavern 列替换为 ★ × tier（1–7）金色标记。
+
+## v0.7.29 — 卡牌页表头排序交互 + Impact 列左移
+- BGCardCatalogView 新 @State sortColumn("Tavern") / sortAscending；点击 Tavern 按钮切换 tier 升降序，点击 Impact 按钮切换 impact 升降序（无 impact 值置底），Card 标题去掉 ↕。
+- 列宽：Tavern 70, Card 450, Impact 120 紧跟（左对齐）+ Spacer；行内 name VStack 375 宽用于对齐 Card，Impact 左对齐。

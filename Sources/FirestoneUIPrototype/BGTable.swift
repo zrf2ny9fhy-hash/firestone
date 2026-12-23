@@ -234,6 +234,8 @@ struct BGCardCatalogView: View {
   let external: BGImport
   let games: [BGGame]
   let turns: String
+  @State private var sortColumn = "Tavern"
+  @State private var sortAscending = true
 
   static func raceLabel(_ m: RefMinion) -> String {
     guard let first = m.races?.first else { return "No tribe" }
@@ -272,19 +274,46 @@ struct BGCardCatalogView: View {
   }
 
   var body: some View {
-    let list = minions
     let statsByID = Dictionary(uniqueKeysWithValues: (external.cards ?? []).map { ($0.id, $0) })
-    let byTier = Dictionary(grouping: list, by: { $0.tier }).sorted { $0.key < $1.key }
+    let baseAvg = bgAvg(games.compactMap(\.placement))
+    let localSamples = self.localSamples
+    let impactSort: (RefMinion) -> Double = { m in
+      if let i = statsByID[m.id]?.impact { return i }
+      let s = localSamples[m.id] ?? []
+      if games.count > s.count { return (baseAvg ?? 0) - (bgAvg(s) ?? 0) }
+      return -9999
+    }
+    let list = minions.sorted { a, b in
+      if sortColumn == "Tavern" {
+        if a.tier != b.tier { return sortAscending ? a.tier < b.tier : a.tier > b.tier }
+        return a.name < b.name
+      }
+      let ia = impactSort(a), ib = impactSort(b)
+      if ia != ib { return sortAscending ? ia < ib : ia > ib }
+      return a.name < b.name
+    }
+    let byTier = Dictionary(grouping: list, by: { $0.tier }).sorted {
+      sortColumn == "Tavern" && !sortAscending ? $0.key > $1.key : $0.key < $1.key
+    }
     VStack(spacing: 0) {
       HStack {
         Text("How does this work?").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
         Spacer()
         Text("Last updated 2 hours ago · Total games 886,707").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
       }.padding(.bottom, 8)
-      HStack {
-        Text("Tavern ↕").frame(width: 70, alignment: .leading)
-        Text("Card ↕").frame(maxWidth: .infinity, alignment: .leading)
-        Text("Impact ↕").frame(width: 120, alignment: .trailing)
+      HStack(spacing: 0) {
+        Button {
+          if sortColumn == "Tavern" { sortAscending.toggle() } else { sortColumn = "Tavern"; sortAscending = true }
+        } label: {
+          HStack(spacing: 4) { Text("Tavern"); Image(systemName: "arrow.up.arrow.down").font(.system(size: 10)) }
+        }.buttonStyle(.plain).frame(width: 70, alignment: .leading)
+        Text("Card").frame(width: 450, alignment: .leading)
+        Button {
+          if sortColumn == "Impact" { sortAscending.toggle() } else { sortColumn = "Impact"; sortAscending = false }
+        } label: {
+          HStack(spacing: 4) { Text("Impact"); Image(systemName: "arrow.up.arrow.down").font(.system(size: 10)) }
+        }.buttonStyle(.plain).frame(width: 120, alignment: .leading)
+        Spacer(minLength: 0)
       }.padding(12)
       FSPageScroll {
         LazyVStack(alignment: .leading, spacing: 2) {
@@ -314,13 +343,13 @@ struct BGCardCatalogView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(m.name).foregroundStyle(FS.accent)
                     Text("\(BGTable.comma(shownGames)) games").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
-                  }.padding(.leading, 6)
-                  Spacer(minLength: 0)
+                  }.padding(.leading, 6).frame(width: 375, alignment: .leading)
                   if let impact = shownImpact {
-                    Text(bgNum(impact)).foregroundStyle(impact < 0 ? FS.loss : FS.win).frame(width: 120, alignment: .trailing)
+                    Text(bgNum(impact)).foregroundStyle(impact < 0 ? FS.loss : FS.win).frame(width: 120, alignment: .leading)
                   } else {
-                    Text("–").foregroundStyle(FS.textDim).frame(width: 120, alignment: .trailing)
+                    Text("–").foregroundStyle(FS.textDim).frame(width: 120, alignment: .leading)
                   }
+                  Spacer(minLength: 0)
                 }.padding(.horizontal, 12).frame(height: 52).background(Color.white.opacity(0.045))
               }
             }
