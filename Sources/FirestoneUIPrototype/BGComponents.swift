@@ -36,16 +36,14 @@ struct BGPiece: View {
   var size: CGFloat = 44
   var replay = false
   var body: some View {
-    // Full-bleed oval art: same zoom-fill approach as BGRoundArt (scale 1.3 + 0.88 mask),
-    // with an Ellipse mask/background so no square matte corners show inside the oval.
-    ZStack {
-      Ellipse().fill(Color(hex: 0x3b092d))
-      CardArtView(cardID: unit.card, height: size * 1.18)
-        .frame(width: size * 1.18, height: size * 1.18)
-        .scaleEffect(1.3)
-        .mask(Ellipse().scaleEffect(0.88))
-    }
+    // Zoom the square before clipping it to the exact bounds of the oval.
+    // An inset square mask leaves gaps above the portrait and protrudes at the sides.
+    let side = size * 1.18 * 1.3
+    CardArtView(cardID: unit.card, height: side)
+      .frame(width: side, height: side)
       .frame(width: size, height: size * 1.18)
+      .background(Color(hex: 0x3b092d))
+      .clipShape(Ellipse())
       .overlay(
         Ellipse().stroke(
           unit.golden ? FS.accent : unit.taunt ? FS.textBright : FS.tabInactive,

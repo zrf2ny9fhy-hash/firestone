@@ -646,5 +646,11 @@
 - 识别战棋评分、单场加减分和名次。回放列表区分构筑段位与战棋赛前分。
 - 战棋对局内各阶段均可手动重连，恢复同局回合与历史。详见[本版说明与限制](93-BG-REPLAYS-0.9.2.md)。
 
-## v0.9.1 — BGPiece 椭圆卡图撑满（延续 BGRoundArt 做法）
+## v0.9.3 — BGPiece 椭圆遮罩调整
 - BGComponents.BGPiece: old artSide size/0.68 + clip Ellipse → ZStack Ellipse 底 + CardArtView(size*1.18) scaleEffect(1.3).mask(Ellipse().scaleEffect(0.88)) → full bleed oval art。
+
+## v0.9.4 — 战棋阵容与详情图裁切
+
+- 在 Last warbands 的名次右侧查看该场最后记录的阵容。按原站位显示最多七个随从，重复卡分别保留，展开可读攻血。
+- v0.9.3 的内缩遮罩会在大图顶端露出底色，左右超出描边。现先放大原画，再沿最终椭圆裁切，攻血和状态边框单独绘制。使用同一阵容对照检查了紧凑行和详情图。
+- 延续 [v0.9.2 的评分、回合恢复、升本及回放功能](93-BG-REPLAYS-0.9.2.md)。
