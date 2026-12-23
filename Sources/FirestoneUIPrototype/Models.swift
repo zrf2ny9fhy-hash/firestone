@@ -17,7 +17,6 @@ enum AppSection: String, CaseIterable, Identifiable {
     case battlegrounds
     case arena
     case tavernBrawl = "tavern-brawl"
-    case mercenaries
     case replays
     case achievements
     case collection
@@ -32,7 +31,7 @@ enum AppSection: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 
     static let rail: [AppSection] = [
-        .constructed, .battlegrounds, .arena, .tavernBrawl, .mercenaries,
+        .constructed, .battlegrounds, .arena, .tavernBrawl,
         .replays, .achievements, .collection, .profile, .streams,
         .premium, .login
     ]
@@ -43,7 +42,6 @@ enum AppSection: String, CaseIterable, Identifiable {
         case .battlegrounds: "Battlegrounds"
         case .arena: "Arena"
         case .tavernBrawl: "Tavern Brawl"
-        case .mercenaries: "Mercenaries"
         case .replays: "Replays"
         case .achievements: "Achievements"
         case .collection: "Collection"
@@ -63,7 +61,6 @@ enum AppSection: String, CaseIterable, Identifiable {
         case .battlegrounds: "battlegrounds"
         case .arena: "arena"
         case .tavernBrawl: "tavern_brawl"
-        case .mercenaries: "mercenaries"
         case .replays: "replays"
         case .achievements: "achievements"
         case .collection: "collection"
@@ -105,8 +102,6 @@ enum AppSection: String, CaseIterable, Identifiable {
              PageTab(id: "card-library", title: "Card Library"), PageTab(id: "arena-high-wins-runs", title: "High-win runs")]
         case .tavernBrawl:
             [PageTab(id: "meta", title: "Meta")]
-        case .mercenaries:
-            [PageTab(id: "personal-hero-stats", title: "Progression"), PageTab(id: "my-teams", title: "My PvP Teams")]
         case .replays:
             [PageTab(id: "list", title: "Replays"), PageTab(id: "match-details", title: "Match details")]
         case .achievements:

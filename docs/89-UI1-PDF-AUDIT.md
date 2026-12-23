@@ -223,3 +223,7 @@
 - Models.swift: 移除 `AppSection.duels` case、rail 中的 `.duels`、title "Duels"、preferredTab "duels"、整套 duels PageTabs。
 - ShellView: 删除 8 个 `store.section == .duels` 详情路由（DuelsLeaderboard/Heroes/Runs/Decks/Treasures/HighWins/Buckets/Deckbuilder）；rail 分隔线 index [5,8,10,11]→[4,7,9,10]；`--section duels` 不再能选中（allCases 无 case）。
 - 保留 ProfileMode.duels 统计与 Premium 的 Duels Premium tab（不属于左栏对决模式入口）。
+
+## v0.7.8 — 删除「佣兵模式」入口与详情页
+- Models.swift: 移除 AppSection.mercenaries case / rail .mercenaries / title "Mercenaries" / preferredTab "mercenaries" / Mercenaries PageTabs。
+- ShellView: 删除 2 个 store.section == .mercenaries 路由（MercenariesProgressionView / MercenariesTeamsView）；rail 分隔 index [4,7,9,10]→[3,6,8,9]。

@@ -113,10 +113,6 @@ struct ShellView: View {
             TavernBrawlMetaView()
         } else if store.section == .streams && store.activeTabID == "live-streams" {
             LiveStreamsView()
-        } else if store.section == .mercenaries && store.activeTabID == "personal-hero-stats" {
-            MercenariesProgressionView()
-        } else if store.section == .mercenaries && store.activeTabID == "my-teams" {
-            MercenariesTeamsView()
         } else if store.section == .collection && store.activeTabID == "cards" {
             CollectionCardsView()
         } else if store.section == .collection && store.activeTabID == "card-backs" {
@@ -170,7 +166,7 @@ private struct NavigationRail: View {
 
             ForEach(Array(AppSection.rail.enumerated()), id: \.element.id) { index, section in
                 railButton(section)
-                if [4, 7, 9, 10].contains(index) {
+                if [3, 6, 8, 9].contains(index) {
                     Rectangle().fill(FS.line).frame(width: 46, height: 1).padding(.vertical, 5)
                 }
             }
