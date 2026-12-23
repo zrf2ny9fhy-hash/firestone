@@ -591,3 +591,6 @@
 
 ## v0.7.99 — Replays all modes 按 playedAt 日期排序
 - ReplayRecord.playedAt: Date；LocalGame.started / Arena run.created / BG g.start；filteredRecords.sort { playedAt > }；dateGroups 由排序后列表生成。
+
+## v0.8.0 — Replays 标准/狂野段位改官方徽章图
+- Resources/RankIcons/{bronze,silver,gold,platinum,diamond,legend}.png（从官方段位截图裁切）；RankMedalStore.image(rankName) 中/英匹配；rankBadge 用 36×26 image + stars 3 星行（record.stars）。Arena 保持 rosette 胜场。

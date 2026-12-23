@@ -78,10 +78,15 @@ struct ReplaysListView: View {
                             .foregroundStyle(i < n ? Color(hex: 0xf0c24a) : FS.textDim)
                     }
                 }
-                ZStack {
-                    Image(systemName: "hexagon.fill").font(.system(size: 30)).foregroundStyle(LinearGradient(colors: [FS.accent, Color(hex: 0x8a4c1c)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                    Text(shortRank(record.rankName)).font(FSFont.ui(8, weight: .bold)).monospacedDigit().foregroundStyle(FS.background).lineLimit(1).minimumScaleFactor(0.6)
-                        .frame(width: 30)
+                if let medal = RankMedalStore.image(record.rankName) {
+                    Image(nsImage: medal).resizable().interpolation(.high).scaledToFit()
+                        .frame(width: 36, height: 26).clipShape(RoundedRectangle(cornerRadius: 2))
+                } else {
+                    ZStack {
+                        Image(systemName: "hexagon.fill").font(.system(size: 30)).foregroundStyle(LinearGradient(colors: [FS.accent, Color(hex: 0x8a4c1c)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                        Text(shortRank(record.rankName)).font(FSFont.ui(8, weight: .bold)).monospacedDigit().foregroundStyle(FS.background).lineLimit(1).minimumScaleFactor(0.6)
+                            .frame(width: 30)
+                    }
                 }
             }
         }
@@ -410,5 +415,32 @@ private struct ClassicCoinView: View {
         .frame(width: 22, height: 22)
         .clipShape(Circle())
         .task { image = await ConstructedCardArtCache.shared.load("GAME_005") }
+    }
+}
+
+enum RankMedalStore {
+    private static let index: [String: URL] = {
+        var r = [String: URL]()
+        for root in FSResources.roots {
+            guard let e = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) else { continue }
+            for case let url as URL in e where url.pathExtension.lowercased() == "png" && url.deletingLastPathComponent().lastPathComponent == "RankIcons" {
+                r[url.deletingPathExtension().lastPathComponent] = url
+            }
+        }
+        return r
+    }()
+    static func image(_ rank: String?) -> NSImage? {
+        guard let rank else { return nil }
+        let l = rank.lowercased()
+        let key: String?
+        if l.contains("legend") || rank.contains("传说") { key = "legend" }
+        else if l.contains("diamond") || rank.contains("钻石") { key = "diamond" }
+        else if l.contains("platinum") || rank.contains("白金") { key = "platinum" }
+        else if l.contains("gold") || rank.contains("黄金") { key = "gold" }
+        else if l.contains("silver") || rank.contains("白银") { key = "silver" }
+        else if l.contains("bronze") || rank.contains("青铜") { key = "bronze" }
+        else { key = nil }
+        guard let key, let url = index[key] else { return nil }
+        return NSImage(contentsOf: url)
     }
 }
