@@ -526,3 +526,6 @@
 
 ## v0.7.83 — 最左一栏 hover 行再突出
 - legendPackageRow active: scaleEffect 1.05→1.08 + offset(x:-4)；zIndex/边框 behind 保留。
+
+## v0.7.84 — 详情顶层盖字 + 256 宽
+- detail overlay 从 legendariesView 移到 ArenaCardStatsView root（filter zIndex100 之上）；512→256 宽，x = anchor.maxX +12+128，y clamp 在 root 内。

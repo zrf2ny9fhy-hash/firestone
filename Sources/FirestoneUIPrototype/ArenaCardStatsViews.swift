@@ -53,6 +53,19 @@ struct ArenaCardStatsView: View {
             else { Text("Nothing here yet").font(FSFont.ui(14)).foregroundStyle(FS.textDim).frame(maxWidth: .infinity, maxHeight: .infinity) }
         }
         .padding(.horizontal, 24).padding(.top, 2)
+        .overlay(alignment: .topLeading) {
+            GeometryReader { root in
+                if subtab == "Legendaries", let id = legendDetailID {
+                    let rootGlobal = root.frame(in: .global)
+                    let h: CGFloat = 388
+                    let y = min(max(legendDetailAnchor.midY - rootGlobal.minY, h / 2 + 2), max(h / 2 + 2, root.size.height - h / 2 - 2))
+                    HearthstoneCardRender(cardID: id, size: "512x")
+                        .frame(width: 256)
+                        .shadow(color: .black.opacity(0.62), radius: 6, x: 0, y: 2)
+                        .position(x: legendDetailAnchor.maxX - rootGlobal.minX + 12 + 128, y: y)
+                }
+            }.allowsHitTesting(false)
+        }
         .task {
             await library.loadIfNeeded()
             backend.attachCards(library.cards)
@@ -147,18 +160,6 @@ struct ArenaCardStatsView: View {
             }
         }
         .onPreferenceChange(LegendDetailAnchorKey.self) { legendDetailAnchor = $0 }
-        .overlay(alignment: .topLeading) {
-            GeometryReader { root in
-                if let id = legendDetailID {
-                    let rootGlobal = root.frame(in: .global)
-                    HearthstoneCardRender(cardID: id, size: "512x")
-                        .frame(width: 512)
-                        .shadow(color: .black.opacity(0.62), radius: 6, x: 0, y: 2)
-                        .position(x: legendDetailAnchor.maxX - rootGlobal.minX + 12 + 256,
-                                  y: legendDetailAnchor.midY - rootGlobal.minY)
-                }
-            }.allowsHitTesting(false)
-        }
     }
 
     private func legendCard(_ row: ArenaLegendaryRow, byID: [String: RefCard]) -> some View {
