@@ -244,3 +244,8 @@
 - Models.battlegrounds tabs：旧13英文 → ui3 8 中文：你的统计概况 / 英雄 / 流派 / 卡牌 / 等级 / 精彩对局 / 排行榜 / 模拟器。
 - 新增 meta-comps 流派初版 BGWorkspace.compositions（Powered by Experts/Slyders 两卡；Composition/Rating/Difficulty/Core cards/Add-ons；external.comps 数据）。
 - your-stats 文案 Highest Rating / Placement / Net Rating。docs/92 交互审查已写成。
+
+## v0.7.14 — ui3 酒馆战棋 你的统计概况
+- BGWorkspace.yourStats 独立视图：3 张统计卡（Highest Rating/Matches/Time played）+ Hero/Placement/Games played/Net Rating/Placement Distribution 表 + 盾牌「暂无记录」空态。
+- controls: 你的统计概况 加 英雄·饰品（statsKind）、mode 改 Battlegrounds / Battlegrounds Duos、全局加 补丁 37.2.2 下拉。
+- 数据接 BGStore.complete（本地 sqlite + BGGame）、time/mode 过滤、statsKind 饰品当前展示空态。

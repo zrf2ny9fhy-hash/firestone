@@ -7,6 +7,8 @@ struct BGWorkspace: View {
   @ObservedObject private var store = BGStore.shared
   @EnvironmentObject var lib: ReferenceLibraryBackend
   @State private var mode = "Battlegrounds"
+  @State private var statsKind = "英雄"
+  @State private var patch = "补丁 37.2.2"
   @State private var time = "All time"
   @State private var region = "All regions"
   @State private var tribe = "All tribes"
@@ -27,7 +29,7 @@ struct BGWorkspace: View {
       ? Date().addingTimeInterval(-86400 * Double(days))
       : (time == "This season" ? store.external.seasonStart ?? .distantPast : .distantPast)
     return store.complete.filter {
-      $0.duos == (mode == "Duos") && $0.start >= start
+      $0.duos == (mode == "Battlegrounds Duos") && $0.start >= start
         && (region == "All regions" || $0.region == region)
         && (tribe == "All tribes" || $0.tribes.contains(tribe))
     }
@@ -44,7 +46,9 @@ struct BGWorkspace: View {
         heroDetail
       } else if tab == "personal-rating" {
         rating
-      } else if tab == "personal-heroes" || tab == "your-stats" {
+      } else if tab == "your-stats" {
+        yourStats
+      } else if tab == "personal-heroes" {
         heroes
       } else if tab == "perfect-games" || tab == "records-broken" {
         matches
@@ -91,12 +95,14 @@ struct BGWorkspace: View {
         FSFilterMenu(selection: $section, options: ["Quests", "Rewards"], width: 105)
       }
       if !["simulator", "bg-live"].contains(tab) {
-        if tab == "your-stats" || tab == "personal-rating" {
+        if tab == "your-stats" { FSFilterMenu(selection: $statsKind, options: ["英雄", "饰品"], width: 120) }
+        if tab == "personal-rating" {
           FSFilterMenu(
             selection: $region, options: ["All regions", "Americas", "Europe", "Asia", "China"],
             width: 120)
         }
-        FSFilterMenu(selection: $mode, options: ["Battlegrounds", "Duos"], width: 145)
+        FSFilterMenu(selection: $mode, options: ["Battlegrounds", "Battlegrounds Duos"], width: 178)
+        FSFilterMenu(selection: $patch, options: ["补丁 37.2.2", "补丁 37.2.0", "补丁 37.0.0"], width: 140)
         if ["personal-heroes", "meta-cards", "perfect-games"].contains(tab) {
           FSFilterMenu(selection: $tribe, options: ["All tribes"] + BGStore.tribes, width: 112)
         }
@@ -160,7 +166,7 @@ struct BGWorkspace: View {
     let personal = tab == "your-stats"
     let grouped = Dictionary(grouping: games, by: { $0.hero })
     let imported =
-      personal || time != "All time" || mode == "Duos" ? [] : store.external.heroes ?? []
+      personal || time != "All time" || mode == "Battlegrounds Duos" ? [] : store.external.heroes ?? []
     let ids = Set(grouped.keys).union(imported.map(\.id)).union(
       personal ? [] : lib.heroes.map(\.id))
     return ids.compactMap { id -> Row? in
@@ -185,6 +191,53 @@ struct BGWorkspace: View {
     }.sorted { a, b in
       if personal && a.games != b.games { return a.games > b.games }
       return (a.avg ?? 99, a.name) < (b.avg ?? 99, b.name)
+    }
+  }
+  var yourStats: some View {
+    let seconds = games.reduce(0) { $0 + $1.duration }
+    let best = games.compactMap(\.after).max().map(String.init) ?? "–"
+    let data = statsKind == "英雄" ? rows : []
+    return VStack(spacing: 10) {
+      HStack(spacing: 10) {
+        stat("Highest Rating", best)
+        stat("Matches", String(games.count))
+        stat("Time played", "\(seconds/3600)h \(seconds/60%60)m")
+        Rectangle().fill(Color.white.opacity(0.035)).frame(maxWidth: .infinity)
+      }
+      HStack {
+        Text("Hero").frame(width: 226, alignment: .leading)
+        Text("Placement").frame(width: 115, alignment: .leading)
+        Text("Games played").frame(width: 100, alignment: .leading)
+        Text("Net Rating").frame(width: 88, alignment: .leading)
+        Text("Placement Distribution").frame(maxWidth: .infinity, alignment: .leading)
+      }.font(FSFont.ui(12)).foregroundStyle(FS.textDim).padding(.horizontal, 10).padding(.top, 8)
+      if data.isEmpty {
+        Spacer(minLength: 0)
+        VStack(spacing: 10) {
+          Image(systemName: "shield.lefthalf.filled").font(.system(size: 74)).foregroundStyle(FS.accent.opacity(0.8))
+          Text("暂无记录").font(FSFont.ui(16, weight: .medium)).foregroundStyle(FS.accent)
+          Text("当前筛选条件下没有数据。如果你试图获取饰品数据，请进入“设置-通用-数据”删除缓存以刷新数据。")
+            .font(FSFont.ui(12)).foregroundStyle(FS.textDim).multilineTextAlignment(.center).frame(maxWidth: 500)
+        }.frame(maxWidth: .infinity)
+        Spacer(minLength: 0)
+      } else {
+        FSPageScroll {
+          LazyVStack(spacing: 2) {
+            ForEach(data) { row in
+              HStack {
+                HStack(spacing: 8) {
+                  BGPortrait(hero: row.id, width: 34, hp: lib.heroes.first { $0.id == row.id }?.health ?? 0)
+                  Text(row.name).font(FSFont.ui(15, weight: .medium)).foregroundStyle(FS.accent)
+                }.frame(width: 226, alignment: .leading)
+                Text(bgNum(row.avg)).frame(width: 115, alignment: .leading)
+                Text(String(row.games)).frame(width: 100, alignment: .leading)
+                Text(bgDelta(row.change)).foregroundStyle((row.change ?? 0) < 0 ? FS.loss : FS.win).frame(width: 88, alignment: .leading)
+                BGDistribution(values: row.values).frame(maxWidth: .infinity)
+              }.padding(.horizontal, 10).frame(height: 56).background(Color.white.opacity(0.06))
+            }
+          }
+        }
+      }
     }
   }
   var heroes: some View {
