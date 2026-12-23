@@ -7,9 +7,14 @@ struct ConstructedDeckbuilderView: View {
     @State private var detailCard: RefCard?
     @State private var leftHoverCard: RefCard?
     @State private var pinnedHoverName: String?
+    @State private var step = 0
+    @State private var chosenMode = "Standard"
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if step == 0 { modeSelection }
+            else if step == 1 { classSelection }
+            else {
             header
             if library.data == nil {
                 ProgressView("Loading all Standard and Wild cards…").frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -40,6 +45,7 @@ struct ConstructedDeckbuilderView: View {
                     }
                 }
             }
+            }
         }
         .padding(.horizontal, 24).padding(.top, 2)
         .task {
@@ -62,12 +68,86 @@ struct ConstructedDeckbuilderView: View {
         .sheet(item: $detailCard) { MetaCardDetailSheet(card: $0) }
     }
 
+    private func modeIcon(_ name: String) -> NSImage? {
+        for root in FSResources.roots {
+            if let im = NSImage(contentsOf: root.appendingPathComponent("ModeIcons/\(name).png")) { return im }
+        }
+        return nil
+    }
+
+    private var modeSelection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                Text("选择模式").font(FSFont.ui(24, weight: .medium)).foregroundStyle(FS.accent)
+                Text("或").font(FSFont.ui(18)).foregroundStyle(FS.textDim)
+                HStack(spacing: 5) { Image(systemName: "square.and.arrow.down"); Text("导入套牌") }
+                    .font(FSFont.ui(18, weight: .medium)).foregroundStyle(FS.accent)
+            }.padding(.top, 8)
+            Spacer(minLength: 0)
+            HStack(spacing: 150) {
+                modeChoice(title: "标准模式", icon: "Mode_Standard_Gryphon", value: "Standard")
+                modeChoice(title: "狂野模式", icon: "Mode_Wild", value: "Wild")
+            }.frame(maxWidth: .infinity)
+            Spacer(minLength: 0)
+        }.frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func modeChoice(title: String, icon: String, value: String) -> some View {
+        Button { chosenMode = value; step = 1 } label: {
+            VStack(spacing: 22) {
+                if let im = modeIcon(icon) {
+                    Image(nsImage: im).resizable().interpolation(.high).scaledToFit().frame(width: 210, height: 210)
+                } else {
+                    Image(systemName: "shield.fill").font(.system(size: 120)).foregroundStyle(FS.accent)
+                }
+                Text(title).font(FSFont.ui(22, weight: .medium)).foregroundStyle(FS.tabInactive)
+            }
+        }.buttonStyle(.plain)
+    }
+
+    private static let classRows: [[(String, String)]] = [
+        [("Death Knight", "死亡骑士"), ("Demon Hunter", "恶魔猎手"), ("Druid", "德鲁伊"), ("Hunter", "猎人")],
+        [("Mage", "法师"), ("Paladin", "圣骑士"), ("Priest", "牧师")],
+        [("Rogue", "潜行者"), ("Shaman", "萨满祭司"), ("Warlock", "术士"), ("Warrior", "战士")]
+    ]
+
+    private var classSelection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                Button { step = 0 } label: { Image(systemName: "chevron.left").font(.system(size: 18, weight: .semibold)).foregroundStyle(FS.textBright) }.buttonStyle(.plain)
+                Text("选择职业").font(FSFont.ui(24, weight: .medium)).foregroundStyle(FS.accent)
+            }.padding(.top, 8)
+            Spacer(minLength: 0)
+            VStack(spacing: 30) {
+                ForEach(0..<Self.classRows.count, id: \.self) { r in
+                    HStack(spacing: 56) {
+                        ForEach(Self.classRows[r], id: \.0) { item in
+                            Button { backend.selectHeroClass(item.0); step = 2 } label: {
+                                VStack(spacing: 12) {
+                                    if let im = ClassCrestStore.image(item.0) {
+                                        Image(nsImage: im).resizable().interpolation(.high).scaledToFit().frame(width: 134, height: 134)
+                                    }
+                                    Text(item.1).font(FSFont.ui(19)).foregroundStyle(FS.tabInactive)
+                                }
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                }
+            }.frame(maxWidth: .infinity)
+            Spacer(minLength: 0)
+        }.frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
     private var header: some View {
         HStack(alignment: .center, spacing: 9) {
-            Text("Build your Deck").font(FSFont.ui(27, weight: .bold)).foregroundStyle(FS.textBright)
-            FSFilterMenu(selection: Binding(get: { backend.heroClass }, set: { backend.selectHeroClass($0) }),
-                         options: backend.heroClassOptions, width: 170,
-                         iconProvider: { ClassCrestStore.image($0) })
+            Button { step = 1 } label: {
+                HStack(spacing: 8) {
+                    Text("构筑套牌").font(FSFont.ui(27, weight: .bold)).foregroundStyle(FS.textBright)
+                    if let crest = ClassCrestStore.image(backend.heroClass) {
+                        Image(nsImage: crest).resizable().interpolation(.high).scaledToFit().frame(width: 34, height: 34)
+                    }
+                }
+            }.buttonStyle(.plain)
             if backend.heroClass == "Death Knight" {
                 Text("DK runes").font(FSFont.ui(15)).foregroundStyle(FS.text)
                 HStack(spacing: 5) {

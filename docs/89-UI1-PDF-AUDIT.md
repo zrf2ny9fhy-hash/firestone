@@ -436,3 +436,9 @@
 ## v0.7.60 — 修顶层详情永远 loading
 - 0.7.58 顶层 overlay 复用同一 BGMinionDetailPair；@State tried=true 早退导致换卡不再请求 → 永久 spinner。
 - 删 tried；task(id:card.name) 开头 normal=nil;golden=nil，再请求。
+
+## v0.7.61 — 构筑套牌三步流：模式→职业→构筑
+- ConstructedDeckbuilderView @State step=0 (模式) →1(职业)→2(构筑)。
+- step0: 选择模式 / 或 导入套牌；Standard/Wild 两个 210 大图标；ModeIcons 新增 Mode_Standard_Gryphon.png + Mode_Wild.png（HearthSim hs-icons 官方）。
+- step1: 选择职业（返回模式）：4/3/4 三行 11 职业 ClassCrestStore 大图；点击 backend.selectHeroClass → step2。
+- step2: 原构建器；标题 Build your Deck → 构筑套牌，class FSFilterMenu 变 class crest 按钮（点击回 step1）。
