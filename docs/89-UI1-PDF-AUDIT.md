@@ -553,3 +553,7 @@
 ## v0.7.90 — Match stats 改为 1-3 图样式，删 XP Graph
 - Models profile tabs 只留 Match stats；ProfileView else 改 EmptyView（XP Graph tab 删除）。
 - MatchStatsView HStack 过滤 Duels 模式卡 → 3 张（Ranked/Arena/Battlegrounds），frame(maxWidth:660) 居中。
+
+## v0.7.91 — Replays 列表图1样式
+- ReplaysBackend: heroQuery/opponentQuery 搜索；gameModeOptions 扩 All game modes/Ranked/Casual/Friendly/Arena/Battlegrounds/Duels。
+- ReplaysListView: gameMode 筛选 + Search hero + Search opponent + Use class icons；官方 ClassCrestStore 职业图标；row 加 Copy link（NSPasteboard firestone://replay/<id>）；dateGroup "Dec 22, 2026" 格式。

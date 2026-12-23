@@ -8,13 +8,13 @@ struct ReplaysListView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                FSFilterMenu(selection: $backend.region, options: backend.regionOptions, width: 155)
                 FSFilterMenu(selection: $backend.gameMode, options: backend.gameModeOptions, width: 170)
+                searchField("Search hero...", text: $backend.heroQuery, width: 190)
+                searchField("Search opponent...", text: $backend.opponentQuery, width: 190)
                 Spacer()
                 Toggle("Use class icons", isOn: $backend.useClassIcons).toggleStyle(.switch).tint(FS.lineStrong).controlSize(.small)
                     .font(FSFont.ui(13)).foregroundStyle(FS.text)
-            }
-.zIndex(100)
+            }.zIndex(100)
             if backend.isLoading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
             else {
                 FSPageScroll {
@@ -55,10 +55,20 @@ struct ReplaysListView: View {
                 .padding(.trailing, 10)
             Image(systemName: "play.fill").font(.system(size: 10)).foregroundStyle(FS.textBright).frame(width: 28, height: 28)
                 .overlay(RoundedRectangle(cornerRadius: 2).stroke(FS.text.opacity(0.65), lineWidth: 1))
+            Button { copyLink(record) } label: {
+                HStack(spacing: 4) { Text("Copy link"); Image(systemName: "doc.on.doc") }
+            }.buttonStyle(.plain).font(FSFont.ui(13)).foregroundStyle(FS.textBright).padding(.leading, 14)
+            Rectangle().fill(FS.line).frame(width: 1, height: 22).padding(.leading, 10)
         }
         .padding(.horizontal, 10).frame(height: 56)
         .background(LinearGradient(colors: [FS.surface.opacity(0.7), record.outcome.color.opacity(0.12)], startPoint: .leading, endPoint: .trailing))
         .overlay(alignment: .bottom) { Rectangle().fill(FS.line.opacity(0.55)).frame(height: 1) }
+    }
+
+    private func copyLink(_ record: ReplayRecord) {
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.setString("firestone://replay/\(record.id)", forType: .string)
     }
 
     private func watch(_ record: ReplayRecord) {
@@ -66,9 +76,20 @@ struct ReplaysListView: View {
         if let detail = store.tabs.first(where: { $0.id == "match-details" }) { store.selectTab(detail) }
     }
 
+    private func searchField(_ placeholder: String, text: Binding<String>, width: CGFloat) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(FS.accent)
+            TextField(placeholder, text: text).textFieldStyle(.plain).font(FSFont.ui(13)).foregroundStyle(FS.textBright)
+        }
+        .padding(.horizontal, 8).frame(width: width, height: 30)
+        .background(Color.white.opacity(0.08)).overlay(Rectangle().stroke(Color(hex: 0x841063), lineWidth: 1))
+    }
+
     private func heroIcon(_ heroClass: String, size: CGFloat) -> some View {
         Group {
-            if backend.useClassIcons {
+            if backend.useClassIcons, let crest = ClassCrestStore.image(heroClass) {
+                Image(nsImage: crest).resizable().interpolation(.high).scaledToFit().frame(width: size, height: size)
+            } else if backend.useClassIcons {
                 Circle().fill(classColor(heroClass)).frame(width: size, height: size)
                     .overlay(Text(String(heroClass.prefix(1))).font(FSFont.ui(size * 0.36, weight: .bold)).foregroundStyle(FS.background))
                     .overlay(Circle().stroke(FS.accent.opacity(0.65), lineWidth: 1))

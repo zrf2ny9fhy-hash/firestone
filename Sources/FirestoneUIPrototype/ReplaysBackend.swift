@@ -33,12 +33,14 @@ struct ReplayRecord: Identifiable, Hashable {
 final class ReplaysBackend: ObservableObject {
     @Published var region = "All regions"
     @Published var gameMode = "All game modes"
+    @Published var heroQuery = ""
+    @Published var opponentQuery = ""
     @Published var useClassIcons = true
     @Published var selectedReplayID = "r1"
     @Published var isLoading = false
 
     let regionOptions = ["All regions", "Local"]
-    let gameModeOptions = ["All game modes", "Ranked", "Casual", "Friendly"]
+    let gameModeOptions = ["All game modes", "Ranked", "Casual", "Friendly", "Arena", "Battlegrounds", "Duels"]
     @Published var records = [ReplayRecord]()
     init() {
         LocalHistory.shared.$games.map { $0.map(\.record) }.assign(to:&$records)
@@ -48,6 +50,8 @@ final class ReplaysBackend: ObservableObject {
         records.filter { record in
             (region == "All regions" || record.region == region)
                 && (gameMode == "All game modes" || record.gameMode == gameMode)
+                && (heroQuery.isEmpty || record.playerClass.localizedCaseInsensitiveContains(heroQuery))
+                && (opponentQuery.isEmpty || record.opponent.localizedCaseInsensitiveContains(opponentQuery) || record.opponentClass.localizedCaseInsensitiveContains(opponentQuery))
         }
     }
 
