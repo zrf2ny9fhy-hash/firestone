@@ -122,6 +122,19 @@ struct BGTable: View {
   }
 }
 
+
+/// Purple shield mark shown in the Tavern column; number = Tavern Tier 1…7.
+struct BGTierShield: View {
+  let tier: Int
+  var body: some View {
+    ZStack {
+      Image(systemName: "shield.fill").font(.system(size: 29, weight: .semibold))
+        .foregroundStyle(Color(hex: 0x9c2b86))
+      Text("\(tier)").font(.system(size: 13, weight: .bold)).foregroundStyle(Color(hex: 0xf6c94a))
+    }.frame(width: 34, height: 38)
+  }
+}
+
 struct BGSettings: View {
   @ObservedObject var store: BGStore
   @Environment(\.dismiss) var dismiss
@@ -327,14 +340,8 @@ struct BGCardCatalogView: View {
               Text(race).font(FSFont.ui(16)).foregroundStyle(FS.accent.opacity(0.9)).padding(.vertical, 5)
               ForEach(byRace[race] ?? []) { m in
                 HStack(spacing: 5) {
-                  Text(String(repeating: "★", count: max(1, min(7, m.tier)))).font(.system(size: 10))
-                    .foregroundStyle(FS.accent.opacity(0.9)).frame(width: 70, alignment: .leading)
-                  HStack(spacing: -5) {
-                    BGRoundArt(size: 40) { CardArtView(cardID: m.id, height: 40) }
-                    if lib.minions.contains(where: { $0.id == m.id + "_G" }) {
-                      BGRoundArt(size: 40) { CardArtView(cardID: m.id + "_G", height: 40) }
-                    }
-                  }
+                  BGTierShield(tier: m.tier).frame(width: 70, alignment: .leading)
+                  BGRoundArt(size: 40) { CardArtView(cardID: m.id, height: 40) }
                   let local = localSamples[m.id] ?? []
                 let localAvg = bgAvg(local)
                 let localImpact = games.count > local.count ? (bgAvg(games.compactMap(\.placement)) ?? 0) - (localAvg ?? 0) : nil

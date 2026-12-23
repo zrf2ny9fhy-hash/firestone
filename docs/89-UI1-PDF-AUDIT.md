@@ -316,3 +316,7 @@
 ## v0.7.29 — 卡牌页表头排序交互 + Impact 列左移
 - BGCardCatalogView 新 @State sortColumn("Tavern") / sortAscending；点击 Tavern 按钮切换 tier 升降序，点击 Impact 按钮切换 impact 升降序（无 impact 值置底），Card 标题去掉 ↕。
 - 列宽：Tavern 70, Card 450, Impact 120 紧跟（左对齐）+ Spacer；行内 name VStack 375 宽用于对齐 Card，Impact 左对齐。
+
+## v0.7.30 — 卡牌行按图：紫盾 tier 徽章 + 单圆图（去金色）
+- 去掉 v0.7.28 的 ★×tier 文本和双圆（普通+_G 金）。新增 BGTierShield（purple shield.fill + 金色 tier 数字 1-7）在 Tavern 列；行只留一个 BGRoundArt 普通卡图。
+- _G 依旧过滤 + unique by name 去重。
