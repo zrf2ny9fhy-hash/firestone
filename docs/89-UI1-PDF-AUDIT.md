@@ -348,3 +348,6 @@
 - BGMinionDetailPair .task: hsbg.cards/api/v1/cards?q=<中文名> → data first minion → image/imageGold → https://hsbg.cards + path 官方完整卡面 webp (220 宽 each)，失败回退 BGMinionCardFace。
 - detail padding(.trailing) 8→360（向左靠近圆形头像）；背景清除色 0.0001→0.001。
 - patch 文案全局改英文 Patch 37.2.2；cards 菜单加 Past 30 days / Past 7 days / Past 3 days / This season（保留 全部版本）。
+
+## v0.7.37 — tribes 下拉去掉 No tribe 空图行
+- cardTribeOptions 只剩 11 项（Aberrations…Undead），与 Resources/BGTribeIcons 的 11 个 jpg 一一对应核对无缺；消除无图空白行。
