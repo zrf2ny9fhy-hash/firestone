@@ -3,6 +3,7 @@ import SwiftUI
 struct ArenaCardStatsView: View {
     @EnvironmentObject private var backend: ArenaCardStatsBackend
     @EnvironmentObject private var library: ReferenceLibraryBackend
+    @EnvironmentObject private var usage: CardUsageBackend
     @State private var subtab = "Stats"
     @StateObject private var legends = ArenaLegendariesBackend()
     @State private var hideLowData = false
@@ -10,6 +11,13 @@ struct ArenaCardStatsView: View {
     @State private var legendDetailID: String? = nil
     @State private var legendActiveKey: String? = nil
     @State private var legendDetailAnchor: CGRect = .zero
+    @State private var discoverQuery = ""
+    @State private var discoverClassFilter = "所有职业"
+    @State private var discoverSortField = "使用次数"
+    @State private var discoverSortAscending = false
+    @State private var discoverHoveredCard: RefCard?
+    @State private var discoverPinnedCard: RefCard?
+    @State private var discoverRowRects: [String: CGRect] = [:]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -50,6 +58,7 @@ struct ArenaCardStatsView: View {
             if backend.isLoading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
             else if subtab == "Stats" { cardTable }
             else if subtab == "Legendaries" { legendariesView }
+            else if subtab == "Discover" { arenaDiscoverList }
             else { Text("Nothing here yet").font(FSFont.ui(14)).foregroundStyle(FS.textDim).frame(maxWidth: .infinity, maxHeight: .infinity) }
         }
         .padding(.horizontal, 24).padding(.top, 2)
@@ -265,6 +274,124 @@ struct ArenaCardStatsView: View {
             Text(value).font(FSFont.ui(12, weight: .semibold)).monospacedDigit().foregroundStyle(color ?? FS.textBright)
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
+    private let arenaDiscoverClassChips = ["所有职业", "Deathknight", "Demonhunter", "Druid", "Hunter", "Mage", "Neutral", "Paladin", "Priest", "Rogue", "Shaman", "Warlock", "Warrior"]
+
+    private var arenaDiscoverCards: [RefCard] {
+        var list = library.cards.filter { $0.isArena }
+        if discoverClassFilter != "所有职业" {
+            let raw = discoverClassFilter == "Deathknight" ? "DEATHKNIGHT" : (discoverClassFilter == "Demonhunter" ? "DEMONHUNTER" : discoverClassFilter.uppercased())
+            list = list.filter { ($0.classes ?? []).contains(raw) }
+        }
+        let q = discoverQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !q.isEmpty { list = list.filter { ($0.name + " " + ($0.nameEN ?? "") + " " + ($0.text ?? "")).localizedCaseInsensitiveContains(q) } }
+        switch discoverSortField {
+        case "卡牌": list.sort { discoverSortAscending ? $0.name < $1.name : $0.name > $1.name }
+        default: list.sort { a, b in
+            let av = usage.usage(for: a.id), bv = usage.usage(for: b.id)
+            if av == bv { return discoverSortAscending ? a.name < b.name : a.name > b.name }
+            return discoverSortAscending ? av < bv : av > bv
+        } }
+        return list
+    }
+
+    private var arenaDiscoverList: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass").font(.system(size: 13)).foregroundStyle(FS.accent)
+                TextField("搜索卡牌", text: $discoverQuery).textFieldStyle(.plain).font(FSFont.ui(14)).foregroundStyle(FS.textBright)
+            }
+            .padding(.horizontal, 10).frame(height: 36)
+            .background(Color.white.opacity(0.05)).overlay(RoundedRectangle(cornerRadius: 3).stroke(FS.line.opacity(0.7), lineWidth: 1))
+
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 132), spacing: 6, alignment: .leading)], alignment: .leading, spacing: 6) {
+                ForEach(arenaDiscoverClassChips, id: \.self) { chip in
+                    Button { discoverClassFilter = chip } label: {
+                        HStack(spacing: 5) {
+                            if let icon = ClassCrestStore.image(chip) {
+                                Image(nsImage: icon).resizable().interpolation(.high).scaledToFit()
+                                    .frame(width: 16, height: 16).clipShape(Circle())
+                            }
+                            Text(chip).font(FSFont.ui(12, weight: discoverClassFilter == chip ? .semibold : .regular))
+                                .foregroundStyle(discoverClassFilter == chip ? FS.textBright : FS.text)
+                        }
+                        .padding(.horizontal, 12).frame(height: 26)
+                        .background(discoverClassFilter == chip ? FS.surfaceRaised : FS.surface.opacity(0.35), in: Capsule())
+                        .overlay(Capsule().stroke(discoverClassFilter == chip ? FS.accent : FS.line.opacity(0.5), lineWidth: 1))
+                    }.buttonStyle(.plain)
+                }
+            }
+
+            ZStack {
+                HStack { Spacer()
+                    Button { if discoverSortField == "卡牌" { discoverSortAscending.toggle() } else { discoverSortField = "卡牌"; discoverSortAscending = true } } label: {
+                        HStack(spacing: 4) { Text("卡牌"); Text(discoverSortField == "卡牌" ? (discoverSortAscending ? "▴" : "▾") : "↕").font(.system(size: 10)) }
+                    }.buttonStyle(.plain)
+                    Spacer()
+                }
+                HStack { Spacer()
+                    Button { if discoverSortField == "使用次数" { discoverSortAscending.toggle() } else { discoverSortField = "使用次数"; discoverSortAscending = false } } label: {
+                        HStack(spacing: 4) { Text("使用次数"); Text(discoverSortField == "使用次数" ? (discoverSortAscending ? "▴" : "▾") : "↕").font(.system(size: 10)) }
+                    }.buttonStyle(.plain)
+                }
+            }.font(FSFont.ui(13, weight: .medium)).foregroundStyle(FS.textDim).padding(.horizontal, 4)
+
+            FSPageScroll {
+                LazyVStack(spacing: 0) {
+                    ForEach(arenaDiscoverCards) { card in
+                        Button { if discoverPinnedCard?.id == card.id { discoverPinnedCard = nil } else { discoverPinnedCard = card } } label: {
+                            arenaDiscoverRow(card)
+                        }.buttonStyle(.plain)
+                        .contextMenu { Button("记录使用一次（+1）") { usage.recordUsage(cardID: card.id) } }
+                        .zIndex((discoverPinnedCard ?? discoverHoveredCard)?.id == card.id ? 100 : 0)
+                    }
+                    if arenaDiscoverCards.isEmpty { Text("没有符合条件的卡牌。").foregroundStyle(FS.textDim).padding(.top, 40) }
+                }
+            }
+            .background(Color.black.opacity(0.0001).contentShape(Rectangle()).onTapGesture { discoverPinnedCard = nil; discoverHoveredCard = nil })
+        }
+        .coordinateSpace(name: "arenaDiscoverRoot")
+        .onPreferenceChange(ArenaDiscoverRowFramesKey.self) { discoverRowRects = $0 }
+        .overlay(alignment: .topLeading) {
+            GeometryReader { geo in
+                if let active = discoverPinnedCard ?? discoverHoveredCard, let rect = discoverRowRects[active.id] {
+                    let detailH: CGFloat = 400
+                    let mid = min(max(rect.midY, detailH / 2 + 2), max(detailH / 2 + 2, geo.size.height - detailH / 2 - 2))
+                    TrackerCardDetailOverlay(name: active.name, cardID: active.id, tokenIDs: [])
+                        .fixedSize()
+                        .position(x: 8 + 210 + 24 + 132, y: mid)
+                        .allowsHitTesting(false)
+                }
+            }.allowsHitTesting(false)
+        }
+    }
+
+    private func arenaDiscoverRow(_ card: RefCard) -> some View {
+        let active = (discoverPinnedCard ?? discoverHoveredCard)?.id == card.id
+        return HStack(spacing: 0) {
+            FirestoneDeckCardRow(artID: card.id, cost: card.cost ?? 0, name: card.name, count: 1,
+                                 isLegendary: (card.rarity ?? "").lowercased() == "legendary",
+                                 rarity: card.rarity, height: 30,
+                                 onHoverChange: { inside in
+                                     if inside { discoverHoveredCard = card }
+                                     else if discoverHoveredCard?.id == card.id { discoverHoveredCard = nil }
+                                 }, forceHover: active)
+                .frame(width: 210)
+            Spacer(minLength: 6)
+            Text(usage.usage(for: card.id).formatted())
+                .font(FSFont.ui(13)).monospacedDigit().foregroundStyle(FS.text)
+                .frame(width: 80, alignment: .trailing).padding(.trailing, 12)
+        }
+        .padding(.leading, 8)
+        .padding(.vertical, 4)
+        .frame(height: 38)
+        .contentShape(Rectangle())
+        .background(GeometryReader { proxy in
+            Color.clear.preference(key: ArenaDiscoverRowFramesKey.self,
+                                   value: [card.id: proxy.frame(in: .named("arenaDiscoverRoot"))])
+        })
+    }
+
+
 }
 
 
@@ -297,5 +424,12 @@ private struct LegendDetailAnchorKey: PreferenceKey {
     static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
         let v = nextValue()
         if v != .zero { value = v }
+    }
+}
+
+private struct ArenaDiscoverRowFramesKey: PreferenceKey {
+    static let defaultValue: [String: CGRect] = [:]
+    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
+        value.merge(nextValue(), uniquingKeysWith: { $1 })
     }
 }

@@ -536,3 +536,8 @@
 
 ## v0.7.86 — Arena Cards subtab 删 Assemble
 - ArenaCardStatsView subTabs: ["Stats","Assemble","Discover","Legendaries"] → ["Stats","Discover","Legendaries"]；Discover/Legendaries 左移到 Stats 后。
+
+## v0.7.87 — Arena Cards → Discover 套用构筑发现页
+- 新增 arenaDiscoverList/Row：同构造卡牌发现页（搜索、职业 chips、卡牌/使用次数排序、FirestoneDeckCardRow、hover/pin TrackerCardDetailOverlay 512）。
+- 卡池 = library.cards.filter(\.isArena) 官方竞技场全部（1181）。
+- @EnvironmentObject usage: CardUsageBackend; ArenaDiscoverRowFramesKey; discover state。
