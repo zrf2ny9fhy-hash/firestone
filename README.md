@@ -1,5 +1,7 @@
 # Firestone for macOS
 
+v0.9.28 keeps the [compact Constructed trackers and final Battlegrounds forecast](docs/119-FINAL-ODDS-AND-TRACKER.md) visible through the appropriate phase transitions.
+
 v0.9.27 fixes [Battlegrounds action counts and APM](docs/118-BG-ACTIONS.md) for tavern upgrades, purchases, sales, refreshes, freezes and repositioning.
 
 v0.9.26 separates [Battlegrounds counters, tribes and the card pool](docs/117-BG-WIDGETS.md) and preloads official zhCN card faces without a temporary preview.

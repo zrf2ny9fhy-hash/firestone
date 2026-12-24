@@ -312,6 +312,28 @@ struct BGImport: Codable {
   private var db: BGDatabase?
   private var simulation: Task<Void, Never>?
   private var recentKey = ""
+  private var settlementVisibleID: String?
+
+  // The server can end a game long before the client finishes combat playback.
+  // Only dismiss the final forecast on the rating screen, never on rank alone.
+  func observeSettlement(gameID:String) {
+    guard let frame = live, frame.game.id == gameID, frame.game.ended else { return }
+    settlementVisibleID = gameID
+  }
+
+  func overlayOdds(for frame:BGFrame, onlyRecruit:Bool, hideRecruit:Bool) -> BGForecast? {
+    let game = frame.game
+    if game.ended {
+      guard game.id != settlementVisibleID, !onlyRecruit,
+            let round = game.rounds.last, round.id == frame.turn else { return nil }
+      if recentKey == game.id + "-" + String(round.id), odds.count > 0 { return odds }
+      if let saved = round.forecast, saved.count > 0 { return saved }
+      return nil
+    }
+    guard !(frame.showingCombat ? onlyRecruit : hideRecruit) else { return nil }
+    return game.rounds.isEmpty ? BGForecast() : odds
+  }
+
   func resetSimulation() {
     simulation?.cancel()
     recentKey = ""
@@ -540,15 +562,17 @@ struct BGImport: Codable {
       frame.counters["TAVERN_CASTS"] = saved.values.reduce(0) { $0+$1.count }
     }
     let g = frame.game
-    if live?.game.id != g.id && !shopHighlights.isEmpty { shopHighlights.removeAll() }
+    let tracking = live?.game.id == g.id
+    if settlementVisibleID != nil && settlementVisibleID != g.id { settlementVisibleID = nil }
+    if !tracking && !shopHighlights.isEmpty { shopHighlights.removeAll() }
     if frame != live { live = frame; record(g) }
-    else if !recentKey.isEmpty || g.ended || g.rounds.isEmpty { return }
+    else if g.rounds.isEmpty || (g.ended && recentKey.isEmpty) { return }
     let settings = SettingsCenterBackend.shared
     guard settings.flag("bgsEnableSimulation") else { return }
-    guard !g.ended, let r = g.rounds.last else {
-      recentKey = ""
-      simulation?.cancel()
-      odds = BGForecast()
+    // Keep the last fight running through WON/LOST and COMPLETE. A short
+    // fight and its result can also arrive together in a single feed poll.
+    guard let r = g.rounds.last, !g.ended || (tracking && r.id == frame.turn) else {
+      resetSimulation()
       return
     }
     let key = g.id + "-" + String(r.id)

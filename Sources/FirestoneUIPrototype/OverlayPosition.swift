@@ -109,7 +109,8 @@ final class OverlayPanel: NSPanel {
       && point.y <= frame.height && point.x >= 0 && point.x < frame.width * (1 - dragTrailingRatio)
   }
   var moving: Bool { start != nil }
-  func place(_ key: String, base: CGRect, in area: CGRect, pass: Bool, freeMove: Bool = false, dragHeaderRatio: CGFloat = 0, dragTrailingRatio: CGFloat = 0) {
+  func place(_ key: String, base: CGRect, in area: CGRect, pass: Bool, freeMove: Bool = false, dragHeaderRatio: CGFloat = 0, dragTrailingRatio: CGFloat = 0,
+             alignTop: Bool = false, avoiding deck: CGRect? = nil) {
     if self.key != key || bounds != area {
       start = nil
       directStart = nil
@@ -121,7 +122,7 @@ final class OverlayPanel: NSPanel {
     self.dragTrailingRatio = dragTrailingRatio
     let prefs = SettingsCenterBackend.shared
     let zoom = key.isEmpty || base.size == area.size || key.hasPrefix("arena.") ? 1 : prefs.factor("globalWidgetScale")
-    var scaled = base.zoomed(zoom, in:area)
+    var scaled = base.zoomed(zoom, in:area, alignTop:alignTop)
     if dragHeaderRatio > 0 { scaled.origin.y = base.maxY - scaled.height }
     let base = scaled
     alphaValue = prefs.factor("globalWidgetOpacity")
@@ -130,8 +131,19 @@ final class OverlayPanel: NSPanel {
     refreshInput()
     guard !moving, directStart == nil else { return }
     let d = OverlayPosition.shared.delta(key, in: area.size)
-    let target =
-      key.isEmpty ? base : OverlayPosition.clamp(base.offsetBy(dx: d.x, dy: d.y), in: moveBounds)
+    var target = key.isEmpty ? base : base.offsetBy(dx:d.x,dy:d.y)
+    if alignTop {
+      // Scrolling takes overflow. A longer list must not push its header up.
+      let height = min(target.height,max(80,target.maxY - bounds.minY))
+      target.origin.y = target.maxY - height
+      target.size.height = height
+    }
+    if !key.isEmpty { target = OverlayPosition.clamp(target, in:moveBounds) }
+    // Keep the timer and attack counts clear of the deck, without rewriting saved offsets.
+    if let deck, target.integral.intersects(deck) {
+      if deck.minX - target.width - 5 >= area.minX { target.origin.x = deck.minX - target.width - 5 }
+      else if deck.maxX + target.width + 5 <= area.maxX { target.origin.x = deck.maxX + 5 }
+    }
     if frame != target.integral { setFrame(target.integral, display: true) }
   }
 
@@ -223,8 +235,13 @@ extension View {
 }
 
 extension CGRect {
-  func zoomed(_ factor:CGFloat, in area:CGRect) -> CGRect {
+  func zoomed(_ factor:CGFloat, in area:CGRect, alignTop:Bool = false) -> CGRect {
     guard factor != 1, width > 0, height > 0 else { return self }
+    if alignTop {
+      let scale = max(0.05,min(factor,area.width/width))
+      let h = min(height*scale,area.height)
+      return CGRect(x:midX-width*scale/2,y:maxY-h,width:width*scale,height:h)
+    }
     let scale = max(0.05,min(factor,area.width/width,area.height/height))
     return insetBy(dx:width*(1-scale)/2, dy:height*(1-scale)/2)
   }

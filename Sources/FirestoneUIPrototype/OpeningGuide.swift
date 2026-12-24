@@ -309,7 +309,7 @@ struct OpeningGuide: View {
       .overlay {
         GeometryReader { geo in
           Color.clear.contentShape(Rectangle()).onHover { inside in
-            model.showDetail(slot:lobby ? 0 : 1,mid:geo.frame(in:.global).midY,ref:inside ? card : nil)
+            model.showDetail(slot:lobby ? 0 : 8,mid:geo.frame(in:.global).midY,ref:inside ? card : nil)
           }
         }
       }

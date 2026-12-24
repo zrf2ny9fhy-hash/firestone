@@ -894,23 +894,23 @@ struct TrackerColumnView: View {
     let onHover: (String, String, Bool) -> Void
     let onTap: (String, String) -> Void
 
-    var opening = false
+    var compact = false
     var body: some View {
         VStack(spacing: 2) {
             let prefs = SettingsCenterBackend.shared
             if prefs.flag("overlayShowControlBar") { TrackerWindowBar() }
             if prefs.flag("overlayShowTitleBar") { trackerIdentityRow }
-            if isPlayer && opening && prefs.flag("overlayShowDeckWinrate") {
+            if isPlayer && compact && prefs.flag("overlayShowDeckWinrate") {
                 TrackerRateRow(label:"Deck winrate",rate:record.flatMap { $0.games > 0 ? $0.winRate : nil },
                                wins:record?.wins,losses:record?.losses)
-            } else if isPlayer && !opening {
+            } else if isPlayer && !compact {
                 playerStatRows
                 if let record { localDatabaseRow(record) }
             }
             if !side.globalEffects.isEmpty {
                 TrackerGlobalEffectsBlock(effects: side.globalEffects)
             }
-            ForEach(opening && !isPlayer ? [] : side.zones) { zone in
+            ForEach(side.zones) { zone in
                 TrackerZoneBlock(zone: zone, highlightedNames: highlightedNames, focusRowKey: focusRowKey, onHover: onHover, onTap: onTap)
             }
         }

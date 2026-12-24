@@ -95,7 +95,19 @@ enum BGRatingVision {
   }
 }
 
+// The number may still be animating. Require two observations of the
+// rating screen, but leave numeric stability checks to the score recorder.
+struct BGSettlementDetector {
+  private var previous = false
+  mutating func observe(_ reading:BGRatingReading?) -> Bool {
+    let visible = reading?.score != nil || reading?.delta != nil
+    defer { previous = visible }
+    return previous && visible
+  }
+}
+
 @MainActor final class BGRatingScanner {
+  private var settlement = BGSettlementDetector()
   private var task: Task<Void,Never>?
   private var last = Date.distantPast
   private var stage = ""
@@ -103,6 +115,7 @@ enum BGRatingVision {
   private var repeats = 0
   func reset() {
     task?.cancel()
+    settlement = BGSettlementDetector()
     task = nil
     candidate = nil
     repeats = 0
@@ -137,7 +150,12 @@ enum BGRatingVision {
       }.value
       guard !Task.isCancelled, let self, self.stage == key else { return }
       self.task = nil
-      guard LiveOverlay.gameRect() == area, let reading else {
+      let current = LiveOverlay.gameRect() == area ? reading : nil
+      // A lobby score also covers a skipped result while the scene lags.
+      if result, let gameID, self.settlement.observe(current) {
+        store.observeSettlement(gameID:gameID)
+      }
+      guard let reading = current else {
         self.candidate = nil; self.repeats = 0
         if !result && store.lobbyRating == nil { store.ratingUnavailable("等待显示战棋大厅积分") }
         return

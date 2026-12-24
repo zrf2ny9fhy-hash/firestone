@@ -1,6 +1,10 @@
 import SwiftUI
 import AppKit
 
+private extension LiveMatch {
+    var compactTrackers: Bool { constructed && (phase == .mulligan || phase == .battle) }
+}
+
 struct LiveSettlement {
     let totals: TrackerStatTotals?
     let rankLabel: String
@@ -462,8 +466,9 @@ final class LiveOverlay: ObservableObject {
         let base = LiveCardPreview.size(related:tokens.count)
         let size = CGSize(width:base.width*zoom,height:base.height*zoom)
         let frame = host.frame
+        let rowY = slot < 2 && state.match.compactTrackers ? mid*frame.width/247 : mid
         let rect = CGRect(x:slot == 0 ? frame.minX-size.width-5 : frame.maxX+5,
-                          y:frame.maxY-mid-size.height/2,width:size.width,height:size.height).integral
+                          y:frame.maxY-rowY-size.height/2,width:size.width,height:size.height).integral
         let window = detail ?? OverlayPanel(contentRect:rect,styleMask:[.nonactivatingPanel,.borderless],backing:.buffered,defer:false)
         if detail == nil {
             window.ignoresMouseEvents = true
@@ -677,6 +682,7 @@ final class LiveOverlay: ObservableObject {
         }
         let opening = state.scene == "GAMEPLAY" && state.match.constructed && state.match.phase == .mulligan
         let playing = state.scene == "GAMEPLAY" && (state.match.constructed || state.match.isArena) && state.match.phase == .battle
+        let compactTrackers = state.scene == "GAMEPLAY" && state.match.compactTrackers
         let expanded = prefs.flag("countersUseExpandedView",false)
         let asGroup = prefs.flag("useGroupedCounters",false) || expanded || overflowCounters
         let extras: Set<Int> = opening ? [8,9,30] : (playing && (widgets.isEmpty || asGroup) ? [30] : [])
@@ -692,7 +698,8 @@ final class LiveOverlay: ObservableObject {
             let mulligan = state.match.phase == .mulligan && state.scene == "GAMEPLAY"
             let hasSecrets = !state.match.secretIDs().isEmpty && (state.match.isArena || ["Wild","Standard"].contains(state.match.format)) && state.match.me.flatMap { state.match.hero(3-$0) }?.isEmpty == false
             let gates = [0:state.scene == "TOURNAMENT" ? "constructedShowOocTracker" : "",
-                         1:battle ? "opponentTracker" : (state.match.isArena ? "arenaShowMulliganDeckOverview" : "decktrackerShowMulliganDeckOverview"),
+                         1:battle || opening ? "opponentTracker" : "arenaShowMulliganDeckOverview",
+                         8:"decktrackerShowMulliganDeckOverview",
                          2:"showTurnTimer",9:"showTurnTimer",4:"opponentAttackCounter",5:"playerAttackCounter",6:"secretsHelper"]
             guard !(state.scene == "GAMEPLAY" && state.match.phase == .ended && prefs.flag("decktrackerCloseOnGameEnd")),
                   allowed, prefs.flag(gates[slot] ?? ""), slot != 7 || !effects.player.isEmpty || !effects.opponent.isEmpty,
@@ -712,17 +719,19 @@ final class LiveOverlay: ObservableObject {
                 rect.origin.y = area.maxY-gameTitleHeight-area.height*(slot == 0 ? 0.04 : 0.067)-h
             }
             if slot == 1 && !battle { rect.size.width = min(330,area.width*0.28) }
-            let guide = (slot == 0 && state.scene == "TOURNAMENT") ||
-                (slot == 1 && mulligan && !state.match.isArena)
+            let guide = (slot == 0 && state.scene == "TOURNAMENT") || (slot == 8 && opening)
+            let compactColumn = compactTrackers && slot < 2
             if guide {
                 let full = NSScreen.screens.contains { area.contains($0.frame.insetBy(dx:1,dy:1)) }
                 rect = OpeningLayout.frame(in:area,lobby:slot == 0,count:selected?.cards.count ?? 0,title:full ? 0 : 28)
-            } else if slot == 0 && mulligan && !state.match.isArena {
+            } else if compactColumn {
                 let title:CGFloat = NSScreen.screens.contains { area.contains($0.frame.insetBy(dx:1,dy:1)) } ? 0 : 28
                 let width = area.width * 0.095
                 let rows = CGFloat((selected?.cards.count ?? 22) + state.match.opening.count)
-                let panelHeight = min((area.height-title)*0.98,(200 + rows*31)*width/247)
-                rect = CGRect(x:area.minX+0.894*area.width,y:area.maxY-title-(area.height-title)*0.01-panelHeight,width:width,height:panelHeight)
+                let height = slot == 0 ? min((area.height-title)*0.98,(200 + rows*31)*width/247)
+                    : (opening ? width*0.27 : h)
+                let top = area.maxY-title-(area.height-title)*(slot == 0 ? 0.01 : 0.053)
+                rect = CGRect(x:area.minX+(slot == 0 ? 0.894*area.width : 0),y:top-height,width:width,height:height)
             }
             if slot == 2 {
                 let width = min(area.width-2*w-24, battle ? 300 : 450)
@@ -770,10 +779,9 @@ final class LiveOverlay: ObservableObject {
                 rect = CGRect(x:area.midX+area.height*0.31,y:area.midY+(slot == 32 ? -1 : 1)*area.height*0.335-height/2,width:width,height:height)
             }
             let window: OverlayPanel
-            if extras.contains(slot) {
+            if extras.contains(slot) && !guide {
                 let title:CGFloat = NSScreen.screens.contains { area.contains($0.frame.insetBy(dx:1,dy:1)) } ? 0 : 28
-                let metrics:(CGFloat,CGFloat,CGFloat,CGFloat) = slot == 8 ? (0,0.053,0.095,0.27)
-                    : slot == 9 ? (0.853,0.51,0.073,0.64) : (0.642,0.10,expanded ? 0.18 : 0.12,playing ? 0.98 : 0.62)
+                let metrics:(CGFloat,CGFloat,CGFloat,CGFloat) = slot == 9 ? (0.853,0.51,0.073,0.64) : (0.642,0.10,expanded ? 0.18 : 0.12,playing ? 0.98 : 0.62)
                 let width = metrics.2 * area.width, height = width * metrics.3
                 rect = CGRect(x:area.minX+metrics.0*area.width,y:area.maxY-title-metrics.1*(area.height-title)-height,width:width,height:height)
             }
@@ -829,11 +837,16 @@ final class LiveOverlay: ObservableObject {
             }
             let mode = state.scene == "TOURNAMENT" ? "select" :
                 (state.match.isArena ? "arena." : "constructed.") + state.match.phase.rawValue
-            let key = slot == 3 ? "" : mode + "." + String(slot)
+            // Retain existing opening offsets. The opponent was formerly slot 8 and
+            // the separate mulligan guide was slot 1. Only the guide leaves on turn 1.
+            let key: String
+            if compactColumn { key = slot == 0 ? "constructed.mulligan.0" : "constructed.mulligan.8" }
+            else if slot == 8 && opening { key = "constructed.mulligan.1" }
+            else { key = slot == 3 ? "" : mode + "." + String(slot) }
             if slot == 3 { window.level = .init(rawValue:NSWindow.Level.floating.rawValue-1) }
             var scale:CGFloat = 1
             var opacity:CGFloat = 1
-            if guide || (slot == 0 && mulligan) {
+            if guide || (slot == 0 && mulligan && state.match.isArena) {
                 scale = prefs.factor(state.scene == "TOURNAMENT" ? "constructedOocTrackerScale" : "decktrackerMulliganScale")
             } else if slot == 0 || slot == 1 {
                 scale = prefs.factor(slot == 0 ? "decktrackerScale" : "opponentOverlayScale")
@@ -850,11 +863,13 @@ final class LiveOverlay: ObservableObject {
             }
             else if slot == 31 || slot == 30 { scale = prefs.factor("groupedCountersScale") }
             else if (10..<30).contains(slot) { scale = prefs.factor("countersWidgetsScale") * prefs.factor(slot < 20 ? "countersScale" : "countersScaleOpponent") }
-            window.place(key,base:rect.zoomed(scale,in:area),in:area,pass:locked || slot == 3)
+            let avoidDeck = compactTrackers && [2,4,5].contains(slot) && panels[0]?.isVisible == true
+            window.place(key,base:rect.zoomed(scale,in:area,alignTop:compactColumn),in:area,pass:locked || slot == 3,
+                         alignTop:compactColumn, avoiding:avoidDeck ? panels[0]?.frame : nil)
             window.alphaValue *= opacity
             if !window.isVisible { window.orderFrontRegardless() }
-            if slot == 1, let box = window.contentView as? TrackerWindowContainer { box.grip?.isHidden = guide }
-            if guide || (mulligan && !state.match.isArena) { continue }
+            if slot == 1, let box = window.contentView as? TrackerWindowContainer { box.grip?.isHidden = opening }
+            if guide || compactColumn { continue }
             // Auto-fit: deck-select tracks content continuously (unless manually dragged);
             // other phases fit once when entering the phase, then keep that length fixed.
             // During the mulligan phase fittingSize is unreliable for both views
@@ -932,12 +947,19 @@ final class LiveOverlay: ObservableObject {
         present(bounds,library:library)
         // The per-card overlay (slot3) replaces the redundant Starting Hand list panel (slot2).
         guard panels.values.filter(\.isVisible).count == 6, panels[3]?.isVisible == true,
-              panels[2]?.isVisible != true else { return false }
+              panels[2]?.isVisible != true, panels[8]?.isVisible == true,
+              let right = panels[0], let left = panels[1] else { return false }
+        let ownFrame = right.frame, opponentFrame = left.frame
         state.match.phase = .battle
         present(bounds,library:library)
         guard panels.values.filter(\.isVisible).count == 7, panels[30]?.isVisible == true, panels[3]?.ignoresMouseEvents == true,
               panels[0]?.ignoresMouseEvents == false else { return false }
-        guard (panels[1]?.contentView as? TrackerWindowContainer)?.grip is TrackerResizeGripView else { return false }
+        guard panels[0] === right, panels[1] === left, panels[8]?.isVisible == false,
+              right.frame == ownFrame, left.frame.width == opponentFrame.width,
+              left.frame.maxY == opponentFrame.maxY, left.frame.minX == opponentFrame.minX,
+              [2,4,5].allSatisfy({ panels[$0]?.frame.intersects(right.frame) == false }),
+              (left.contentView as? TrackerWindowContainer)?.grip?.isHidden == false else { return false }
+        print("PASS compact constructed trackers: stable windows, width and top, unobstructed rows")
         state.match.format = "Standard"
         state.match.entities[26] = LiveEntity(owner:2,zone:"PLAY",type:"HERO",heroClass:"MAGE")
         state.match.entities[27] = LiveEntity(owner:2,zone:"SECRET")
@@ -1092,8 +1114,6 @@ struct LiveWidget: View {
             } else if let item = model.widgets[slot] {
                 TrackerKnownCounterWidget(useWindowDrag:true,counter:item,isPlayer:slot<20).hudWidth(60)
                     .simultaneousGesture(drag)
-            } else if slot == 8, let player {
-                liveColumn(player).hudWidth(247)
             } else if slot == 9 || slot == 30 {
                 OpeningExtras(model:model,timer:slot == 9).hudWidth(slot == 9 ? 190 : prefs.flag("countersUseExpandedView",false) ? 324 : 240).simultaneousGesture(drag)
             } else if slot == 7 {
@@ -1120,12 +1140,12 @@ struct LiveWidget: View {
                     .coordinateSpace(name:"liveSecrets").simultaneousGesture(drag)
                 }
             }
-            else if (slot == 0 && lobby) || (slot == 1 && match.phase == .mulligan && !match.isArena) {
+            else if (slot == 0 && lobby) || (slot == 8 && match.phase == .mulligan && match.constructed) {
                 OpeningGuide(model:model,lobby:lobby).simultaneousGesture(drag)
             }
             else if slot == 2 && match.constructed { center.hudWidth(235) }
-            else if slot == 2 || (slot == 1 && match.phase == .mulligan) { center }
-            else if slot == 0 && match.phase == .mulligan && !match.isArena {
+            else if slot == 2 || (slot == 1 && match.phase == .mulligan && match.isArena) { center }
+            else if slot < 2 && match.compactTrackers {
                 column.hudWidth(247)
             }
             else if slot < 2 { column.padding(.horizontal, 12) }
@@ -1217,12 +1237,12 @@ struct LiveWidget: View {
             matchupLabel: opponent.map(TrackerSideSeed.opponentLabel),
             matchupWinRate: totals.flatMap { $0.games > 0 ? $0.winRate : nil },
             matchupWins: totals?.wins, matchupLosses: totals?.losses,
-            globalEffects: [], zones: zones)
+            globalEffects: [], zones: !own && match.constructed && match.phase == .mulligan ? [] : zones)
         let title: String
         if SettingsCenterBackend.shared.flag("global-streamer::useStreamerMode",false) {
             title = own ? "Player" : "Opponent"
         } else if own {
-            title = match.phase == .mulligan && match.constructed ? model.selected?.name ?? "Player" : match.displayNames[player] ?? "Player"
+            title = match.compactTrackers ? model.selected?.name ?? "Player" : match.displayNames[player] ?? "Player"
         } else {
             // Opponent identity row: show/copy only their Hearthstone ID (BattleTag),
             // never the class prefix (was "Rogue 郭斯宇#5702").
@@ -1244,16 +1264,15 @@ struct LiveWidget: View {
                                   if inside { hovered = key } else if hovered == key { hovered = nil }
                               },
                               onTap: { key, _ in pinned = pinned == key ? nil : key },
-                              opening:match.phase == .mulligan && match.constructed)
+                              compact:match.compactTrackers)
                 .frame(maxWidth: .infinity)
         }
             // Like the old vertical stack (and the deck overview), the ScrollView must
             // not clip: the hovered row scales to 1.10 with a glow and should be allowed
             // to overhang the column border on both the left and right columns.
             .scrollClipDisabledIfAvailable()
-            // The vertical ScrollView is only for top anchoring. The user does not want
-            // the mouse wheel to scroll these battle columns.
-            .scrollDisabled(match.phase != .mulligan)
+            // Long lists scroll without enlarging the compact rows.
+            .scrollDisabled(!match.compactTrackers && match.phase != .mulligan)
             .coordinateSpace(name: "trackerBattle")
             .onPreferenceChange(TrackerActiveRowMidYKey.self) { y in
                 rowMid = y

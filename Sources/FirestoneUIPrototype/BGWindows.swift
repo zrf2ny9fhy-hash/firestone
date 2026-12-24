@@ -192,6 +192,31 @@ struct BGAPMView: View {
     }
     guard let frame else { return }
     let game = frame.game
+    if enabled("bgShowOdds"), settings.flag("bgsEnableSimulation"),
+       let odds = store.overlayOdds(for:frame,
+         onlyRecruit:settings.flag("bgsShowSimResultsOnlyOnRecruit",false),
+         hideRecruit:settings.flag("bgsHideSimResultsOnRecruit",false)) {
+      let width = 312 * scale
+      let r = CGRect(
+        x: area.midX + 0.015 * w - width / 2, y: area.maxY - 0.009 * h - 44 * scale, width: width,
+        height: 44 * scale)
+      show(
+        4, "odds", r, locked, BGOddsView(odds: odds).hudWidth(312),
+        move: true)
+      if !locked, !OverlayPosition.shared.editing, settings.flag("overlayShowTooltipsOnHover"),
+         let anchor = windows[4]?.frame, anchor.contains(NSEvent.mouseLocation) {
+        let summary = BGOddsView(odds:odds)
+        let tip = CGRect(x:anchor.midX-width/2,y:anchor.minY-88*scale,width:width,height:86*scale)
+        show(70,"odds.detail",tip,true,
+          VStack(spacing:4) {
+            Text(odds.count == 0 ? "等待双方阵容" : "\(odds.engine) · \(odds.count) 次有效推演").foregroundStyle(BGInk.gold)
+            Text("对手死亡 " + summary.enemyLethal + "     我方死亡 " + summary.ownLethal)
+            Text("胜 / 平 / 负    \(odds.wins) / \(odds.ties) / \(odds.losses)")
+            Text("伤害为胜负各自的均值和范围，死亡概率按全部推演计算。").font(FSFont.ui(9))
+          }.font(FSFont.ui(11)).foregroundStyle(BGInk.light).frame(width:312,height:86)
+            .background(BGInk.base.opacity(0.96)).hudWidth(312))
+      }
+    }
     if game.ended {
       if stage == "result", game.hasResult, settings.flag("bgsForceShowPostMatchStats2",false), autoShownID != game.id {
         autoShownID = game.id
@@ -244,32 +269,6 @@ struct BGAPMView: View {
           show(71,"reconnect.options",r,false,BGReconnectOptions().hudWidth(173))
           windows[71]?.orderFrontRegardless()
         }
-      }
-    }
-    if enabled("bgShowOdds"), settings.flag("bgsEnableSimulation"),
-       !(frame.showingCombat && settings.flag("bgsShowSimResultsOnlyOnRecruit",false)),
-       !(!frame.showingCombat && settings.flag("bgsHideSimResultsOnRecruit",false)) {
-      let width = 312 * scale
-      let r = CGRect(
-        x: area.midX + 0.015 * w - width / 2, y: area.maxY - 0.009 * h - 44 * scale, width: width,
-        height: 44 * scale)
-      let valid = !game.rounds.isEmpty && !game.ended
-      show(
-        4, "odds", r, locked, BGOddsView(odds: valid ? store.odds : BGForecast()).hudWidth(312),
-        move: true)
-      if !locked, !OverlayPosition.shared.editing, settings.flag("overlayShowTooltipsOnHover"),
-         let anchor = windows[4]?.frame, anchor.contains(NSEvent.mouseLocation) {
-        let odds = valid ? store.odds : BGForecast()
-        let summary = BGOddsView(odds:odds)
-        let tip = CGRect(x:anchor.midX-width/2,y:anchor.minY-88*scale,width:width,height:86*scale)
-        show(70,"odds.detail",tip,true,
-          VStack(spacing:4) {
-            Text(odds.count == 0 ? "等待双方阵容" : "\(odds.engine) · \(odds.count) 次有效推演").foregroundStyle(BGInk.gold)
-            Text("对手死亡 " + summary.enemyLethal + "     我方死亡 " + summary.ownLethal)
-            Text("胜 / 平 / 负    \(odds.wins) / \(odds.ties) / \(odds.losses)")
-            Text("伤害为胜负各自的均值和范围，死亡概率按全部推演计算。").font(FSFont.ui(9))
-          }.font(FSFont.ui(11)).foregroundStyle(BGInk.light).frame(width:312,height:86)
-            .background(BGInk.base.opacity(0.96)).hudWidth(312))
       }
     }
     let tier = game.players.first { $0.id == game.me }?.tier ?? 1

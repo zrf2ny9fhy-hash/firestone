@@ -6,6 +6,7 @@ enum BGCheck {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
     checkTurnActivity()
+    checkFinalOdds(root:root.appendingPathComponent("final-odds"))
     let store = BGStore(root: root)
     try await checkStats(root:root.appendingPathComponent("stats"),online:paths.contains("--check-stats-api"))
     let a = BGUnit(id: 1, card: "BG28_590", attack: 12, health: 12)
@@ -413,6 +414,52 @@ enum BGCheck {
       precondition((frame.game.segments?.count ?? 1) == [1,2,1][i])
     }
     print("PASS snapshot before mode, same seed and independent new game")
+  }
+
+  @MainActor private static func checkFinalOdds(root:URL) {
+    let book = BGStore(root:root)
+    let settings = SettingsCenterBackend.shared
+    let enabled = settings.bools["bgsEnableSimulation"]
+    settings.bools["bgsEnableSimulation"] = true
+    defer { settings.bools["bgsEnableSimulation"] = enabled }
+    for rank in [1,5] {
+      let final = BGForecast(wins:12,losses:8,dealt:104,taken:76,kills:8,deaths:3)
+      var g = BGGame(id:"result-\(rank)",start:Date(),mode:"GT_BATTLEGROUNDS",me:1)
+      g.rounds = [BGRound(id:12,rival:3,mine:[],theirs:[],players:[],cap:0,forecast:final)]
+      func update() {
+        book.update(LiveSnapshot(scene:"GAMEPLAY",battleground:BGFrame(game:g,turn:12,combat:!g.ended)))
+      }
+      func shown() -> BGForecast? {
+        book.overlayOdds(for:book.live!,onlyRecruit:false,hideRecruit:true)
+      }
+      update()
+      precondition(shown() == final)
+      book.observeSettlement(gameID:g.id)
+      g.ended = true
+      g.placement = rank
+      g.finalPlaceConfirmed = true
+      update()
+      precondition(shown() == final && book.odds == final)
+      precondition(book.overlayOdds(for:book.live!,onlyRecruit:true,hideRecruit:false) == nil)
+      var missing = book.live!
+      missing.turn += 1
+      precondition(book.overlayOdds(for:missing,onlyRecruit:false,hideRecruit:false) == nil)
+      var detector = BGSettlementDetector()
+      precondition(!detector.observe(BGRatingReading(place:rank)))
+      precondition(!detector.observe(BGRatingReading(score:2300)))
+      precondition(!detector.observe(nil))
+      book.observeSettlement(gameID:"different")
+      update()
+      precondition(shown() == final)
+      precondition(!detector.observe(BGRatingReading(score:2300,place:rank)))
+      precondition(detector.observe(BGRatingReading(score:2302,delta:rank == 1 ? 80 : -12,place:rank)))
+      book.observeSettlement(gameID:g.id)
+      update()
+      precondition(shown() == nil)
+      book.update(LiveSnapshot(scene:"BACON"))
+      precondition(book.live == nil && book.odds.count == 0)
+    }
+    print("PASS final combat odds through victory, elimination, animated rating and lobby reset")
   }
 
   private static func checkTurnActivity() {
