@@ -350,6 +350,9 @@ struct FirestoneUIPrototypeApp: App {
             CommandGroup(replacing:.appSettings) {
                 Button("设置…") { store.select(section:.general) }.keyboardShortcut(",",modifiers:.command)
             }
+            CommandMenu("直播学习") {
+                Button("打开直播学习中心…") { StreamWindow.shared.show() }
+            }
             CommandMenu("Cloudflare") {
                 Button("云端战绩…") { CloudHistory.shared.show(referenceLibrary) }
             }

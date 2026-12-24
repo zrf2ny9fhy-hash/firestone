@@ -1,0 +1,53 @@
+// 在 WebKit 隔离环境中运行。只读取播放器，不读取登录表单、Cookie 或聊天内容。
+(() => {
+  const allowed = /^(www\.)?(douyu\.com|huya\.com)$/;
+  if (!allowed.test(location.hostname) || location.protocol !== 'https:') return;
+  const mute = event => {
+    if (event.target instanceof HTMLMediaElement && !event.target.muted) event.target.muted = true;
+  };
+  document.addEventListener('play', mute, true);
+  document.addEventListener('volumechange', mute, true);
+
+  // 只在用户主动要求时点击有明确画质文字的菜单项，找不到就留给用户手选。
+  function quality() {
+    const items = Array.from(document.querySelectorAll(
+      '[class*="rate"] li,[class*="quality"] li,[class*="bitrate"] li,[class*="Rate"] li'
+    )).filter(el => el.getClientRects().length && !el.closest('[aria-disabled="true"],[disabled]'));
+    for (const label of ['原画', '蓝光', '超清', '高清']) {
+      const item = items.find(el => el.textContent.trim() === label);
+      if (item) { item.click(); return '已请求' + label + '，请核对实际分辨率'; }
+    }
+    return '请展开播放器画质菜单，手动选择可用的最高画质';
+  }
+
+  let previous, time;
+  globalThis.firestoneProbe = (capture, minimum, select) => {
+    const videos = Array.from(document.querySelectorAll('video'));
+    videos.forEach(v => { if (!v.muted) v.muted = true; });
+    const area = v => v.clientWidth * v.clientHeight;
+    const v = videos.filter(v => area(v) && v.readyState >= 2 && v.videoWidth)
+      .sort((a,b) => area(b) - area(a))[0];
+    if (!v) return {status:'等待直播画面，请检查登录、开播状态和播放按钮'};
+    const w = v.videoWidth, h = v.videoHeight;
+    const moving = previous === v && v.currentTime > time && !v.paused;
+    previous = v;
+    time = v.currentTime;
+    const status = w + '×' + h + ' · ' + (document.hidden ? '后台' : '前台') +
+      ' · ' + (moving ? '播放中' : '等待画面更新') + (h < minimum ? ' · 未达采样画质' : '');
+    if (select) return {status, note:quality()};
+    if (!capture || !moving || h < minimum || !v.muted) return {status};
+    // 只导出视频像素，保留原分辨率。跨域保护生效时停止，不尝试绕过。
+    if (w > 3840 || h > 2160) return {status, error:'画面超过 4K，请降低画质'};
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      canvas.getContext('2d').drawImage(v, 0, 0);
+      const url = canvas.toDataURL('image/jpeg', 0.9);
+      if (!url.startsWith('data:image/jpeg;base64,')) throw new Error();
+      return {status, jpeg:url.split(',')[1]};
+    } catch {
+      return {status, error:'播放器限制取帧或编码失败，已停止采样'};
+    }
+  };
+})();
