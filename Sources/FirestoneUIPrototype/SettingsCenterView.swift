@@ -2,10 +2,10 @@ import SwiftUI
 import AppKit
 
 enum SC {
-  static let bg = Color(hex:0x170F15)
-  static let panel = Color(hex:0x2B2023)
-  static let panel2 = Color(hex:0x3A2D32)
-  static let side = Color(hex:0x120B11)
+  static let bg = Color(hex:0x261711)
+  static let panel = Color(hex:0x37231D)
+  static let panel2 = Color(hex:0x4C3328)
+  static let side = Color(hex:0x1F100E)
   static let gold = Color(hex:0xFBC05C)
   static let text = Color(hex:0xE6DCCE)
   static let dim = Color(hex:0xB7A696)
@@ -79,7 +79,7 @@ struct SettingsCenterView: View {
           }
         }.frame(maxWidth:.infinity,maxHeight:.infinity)
       }
-    }.font(FSFont.ui(13)).buttonStyle(.plain).foregroundStyle(SC.text).background(SC.bg)
+    }.font(FSFont.ui(13)).buttonStyle(.plain).foregroundStyle(SC.text).background(RadialGradient(colors:[SC.panel2,SC.bg],center:.center,startRadius:0,endRadius:530))
       .onChange(of:backend.search) { _ in selectFirst() }
       .onChange(of:backend.onlyNew) { v in if v { selectFirst() } }
       .onChange(of:backend.selectedPage) { _ in backend.notice = "" }
@@ -173,7 +173,21 @@ struct SettingsCenterView: View {
     }
   }
   private func inactive(_ id:String) -> Bool {
-    let requirements = ["sessionWidgetNumberOfMatchesToShow":"sessionWidgetShowMatches","bgsActionCountScale":"bgsActionCountEnabled",
+    if id == "decktracker-your-deck::overlayShowCurrentEffectsUseEnchantmentName" { return !backend.flag("overlayShowCurrentEffects",false) }
+    if id == "decktracker-opponent-deck::overlayShowCurrentEffectsUseEnchantmentName" { return !backend.flag("opponentOverlayShowCurrentEffects",false) }
+    if id == "overlayCardsGoToBottom" { return backend.flag("overlayGroupByZone") }
+    if id == "opponentOverlayCardsGoToBottom" { return backend.flag("opponentOverlayGroupByZone") }
+    if id == "overlayShowGiftedCardsSeparateZone" {
+      return !backend.flag("overlayGroupByZone") && !backend.flag("opponentOverlayGroupByZone")
+    }
+    if id == "arenaShowCurrentSessionWidgetInGame" { return !backend.flag("arenaShowCurrentSessionWidget") }
+    if ["arenaSessionWidgetShowGroupInGame","arenaSessionWidgetShowMatchesInGame"].contains(id) {
+      return !backend.flag("arenaShowCurrentSessionWidget") || !backend.flag("arenaShowCurrentSessionWidgetInGame",false)
+    }
+    let requirements = ["bgsMinionListShowGoldenCard":"bgsEnableMinionListMouseOver",
+      "decktrackerShowWeaponPlayOrderOnBoard":"decktrackerShowMinionPlayOrderOnBoard",
+      "bgsMinionsListCompositionsFadeHigherTierCards":"bgsMinionsListShowCompositions",
+      "sessionWidgetNumberOfMatchesToShow":"sessionWidgetShowMatches","bgsActionCountScale":"bgsActionCountEnabled",
       "bgsOpponentBoardScale":"bgsEnableOpponentBoardMouseOver","bgsSimShowIntermediaryResults":"bgsEnableSimulation",
       "bgsSimulatorNumberOfSims":"bgsEnableSimulation","bgsSimulatorMaxDurationInMillis":"bgsEnableSimulation",
       "turnTimerWidgetScale":"showTurnTimer","turnTimerWidgetWidth":"showTurnTimer","turnTimerWidgetOpacity":"showTurnTimer",

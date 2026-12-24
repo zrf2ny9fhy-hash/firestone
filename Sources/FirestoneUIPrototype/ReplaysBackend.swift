@@ -57,7 +57,9 @@ final class ReplaysBackend: ObservableObject {
     @Published var isLoading = false
 
     let regionOptions = ["All regions", "Local"]
-    let gameModeOptions = ["All game modes", "Standard", "Wild", "Twist", "Casual", "Friendly", "Arena", "Arena Normal", "Arena Underground", "Battlegrounds", "Battlegrounds Solo", "Battlegrounds Duos", "Brawl"]
+    let gameModeOptions = ["All game modes", "Battlegrounds", "Battlegrounds Solo", "Battlegrounds Private",
+        "Battlegrounds Duos", "Ranked", "Standard", "Wild", "Classic", "Twist", "Casual", "Friendly",
+        "Arena", "Arena Normal", "Arena Underground", "Brawl"]
     @Published var records = [ReplayRecord]()
     private var subscriptions = Set<AnyCancellable>()
 
@@ -97,7 +99,7 @@ final class ReplaysBackend: ObservableObject {
                 playerClass: g.hero, opponentClass: "", opponent: "", duration: dur,
                 rankText: before+" → "+after, placement: g.placement.map(String.init) ?? "–", timeline: timeline,
                 bgBefore: g.ratingBefore, bgAfter: g.ratingAfter, bgDelta: g.change, bgPlacement: g.placement,
-                bgGameID: g.id, bgHero: g.hero, variant: g.duos ? "Battlegrounds Duos" : "Battlegrounds Solo",
+                bgGameID: g.id, bgHero: g.hero, variant: g.replayVariant,
                 opponentAliases: g.players.filter { $0.id != g.me }.flatMap { [$0.hero,BGTavernCard.bundled[$0.hero]?.name ?? ""] }, playedAt: g.start)
         }
         records = out
@@ -125,7 +127,8 @@ final class ReplaysBackend: ObservableObject {
         let opponentQuery = self.opponentQuery.trimmingCharacters(in:.whitespacesAndNewlines)
         return visibleRecords { record in
             (region == "All regions" || record.region == region)
-                && (gameMode == "All game modes" || record.gameMode == gameMode || record.variant == gameMode)
+                && (gameMode == "All game modes" || record.gameMode == gameMode || record.variant == gameMode ||
+                    (gameMode == "Ranked" && ["Standard","Wild","Classic","Twist"].contains(record.gameMode)))
                 && (heroQuery.isEmpty || record.playerClass.localizedCaseInsensitiveContains(heroQuery) || arenaClassZh(record.playerClass).localizedCaseInsensitiveContains(heroQuery) || (record.bgHero.flatMap { BGTavernCard.bundled[$0]?.name }?.localizedCaseInsensitiveContains(heroQuery) == true))
                 && (opponentQuery.isEmpty || record.opponent.localizedCaseInsensitiveContains(opponentQuery) || record.opponentClass.localizedCaseInsensitiveContains(opponentQuery)
                     || arenaClassZh(record.opponentClass).localizedCaseInsensitiveContains(opponentQuery)

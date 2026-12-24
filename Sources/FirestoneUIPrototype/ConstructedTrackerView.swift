@@ -554,7 +554,7 @@ extension FS {
 }
 
 extension TrackerCardSeed: Identifiable {
-    var id: String { "\(name)#\(cost)#\(count)#\(marker ?? "")" }
+    var id: String { "\(name)#\(cost)#\(count)#\(marker ?? "")#\(cardID ?? "")#\(spent == true)" }
 }
 
 private struct TrackerGlobalEffectsHeightKey: PreferenceKey {
@@ -1077,7 +1077,7 @@ struct TrackerZoneBlock: View {
                     let isHighlighted = highlightedNames.contains(card.name.lowercased())
                     TrackerCardRowView(card: card, ref: refLib.card(named: card.name), rowKey: rowKey,
                                       highlighted: isHighlighted, focused: focused,
-                                      shaded: zone.shaded, onHover: onHover, onTap: onTap)
+                                      shaded: zone.shaded || card.used == true, onHover: onHover, onTap: onTap)
                         .background {
                             if focused {
                                 GeometryReader { geo in
@@ -1111,7 +1111,7 @@ private struct TrackerCardRowView: View {
             if card.name == "Unknown card" {
                 unknownRow
             } else {
-                FirestoneDeckCardRow(artID: ref?.id, cost: card.cost, name: card.name, count: card.count,
+                FirestoneDeckCardRow(artID: card.cardID ?? ref?.id, cost: card.cost, name: card.name, count: card.count,
                                      isLegendary: isLegendary, rarity: ref?.rarity, height: 26, tintName: SettingsCenterBackend.shared.flag("overlayShowRarityColors",false),
                                      highlighted: highlighted, onHoverChange: { inside in onHover(rowKey, card.name, inside) },
                                      forceHover: focused)

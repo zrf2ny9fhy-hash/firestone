@@ -32,7 +32,7 @@ import UniformTypeIdentifiers
       w.titlebarAppearsTransparent = true
       w.isMovableByWindowBackground = true
       for button in [NSWindow.ButtonType.closeButton,.miniaturizeButton,.zoomButton] { w.standardWindowButton(button)?.isHidden = true }
-      w.contentView = NSHostingView(rootView:SettingsCenterView()
+      w.contentView = NSHostingView(rootView:DesktopZoom { SettingsCenterView() }
         .environmentObject(library).environmentObject(meta).environmentObject(replays)
         .preferredColorScheme(.dark).ignoresSafeArea())
       w.contentMinSize = NSSize(width:740,height:460)

@@ -164,6 +164,22 @@ struct SettingsItemDef: Codable, Identifiable {
       for s in c.pages[p].sections.indices {
         for i in c.pages[p].sections[s].items.indices {
           let id = c.pages[p].sections[s].items[i].id
+          switch id {
+          case "flashWindowOnYourTurn":
+            c.pages[p].sections[s].items[i].label = "回合开始时闪烁提示"
+            c.pages[p].sections[s].items[i].help = "己方回合或战棋招募开始时点亮炉石窗口边框。切到后台时弹跳提示 Firestone 图标。"
+          case "showNotificationOnYourTurn":
+            c.pages[p].sections[s].items[i].label = "显示 macOS 系统通知"
+            c.pages[p].sections[s].items[i].help = "己方回合或战棋招募开始时发送系统通知。"
+          case "globalZoomLevel":
+            c.pages[p].sections[s].items[i].help = "缩放主窗口和设置窗口，可横向和纵向滚动。游戏浮窗保留独立缩放。"
+          case "closeToTray":
+            c.pages[p].sections[s].items[i].label = "关闭主窗口时保留在菜单栏"
+            c.pages[p].sections[s].items[i].help = "使用窗口关闭按钮或 ⌘W 隐藏主窗口。点击菜单栏火焰图标可恢复或退出。"
+          case "overlayGroupByZone", "opponentOverlayGroupByZone", "bgsMinionsListKeepInBounds":
+            c.pages[p].sections[s].items[i].defaultBool = true
+          default: break
+          }
           if let name = counterNames.first(where:{ id.hasSuffix($0.key+"Counter") })?.value {
             c.pages[p].sections[s].items[i].label = name
           }
@@ -350,6 +366,7 @@ struct SettingsItemDef: Codable, Identifiable {
     bools[k] = value
     if k == "bgHeroSelectWindow" { bools["bgsShowHeroSelectionScreen"] = value }
     if let key = Self.mirrors[k] { apply(key,value) }
+    if value && id == "showNotificationOnYourTurn" { TurnAlert.authorize() }
     if id == "aiTranslations" { translate() }
     if id == "bgsEnableSimulation" { BGStore.shared.resetSimulation() }
     if value && id == "bgsHideSimResultsOnRecruit" { bools["bgsShowSimResultsOnlyOnRecruit"] = false }

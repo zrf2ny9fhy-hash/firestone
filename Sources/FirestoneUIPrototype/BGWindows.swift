@@ -42,6 +42,7 @@ struct BGAPMView: View {
 @MainActor final class BGOverlay {
   private var windows = [Int: OverlayPanel]()
   private var visible = Set<Int>()
+  private var poolHover: String?
   private var last = "", closed = false, resultClosed = false
   private var area = CGRect.zero
   private var heroPanel = BGHeroPanelState()
@@ -125,6 +126,7 @@ struct BGAPMView: View {
   func update(_ rect: CGRect?, scene: String, library: ReferenceLibraryBackend, locked: Bool) {
     visible.removeAll()
     defer {
+      if !visible.contains(2) { poolHover = nil }
       if visible.isEmpty || store.live?.game.ended != false { liveKey = nil }
       for (id, p) in windows where !visible.contains(id) && p.isVisible { p.orderOut(nil) }
     }
@@ -275,8 +277,22 @@ struct BGAPMView: View {
       let r = box(px/w, compact ? 0.109 : 0.11, 214 * scale, height)
       show(
         2, stage + ".pool", r, locked,
-        BGPool(store: store, browsing:hovering || windows[2]?.isKeyWindow == true, turn: frame.visibleTurn, races: game.tribes, currentTier: tier)
+        BGPool(store: store, browsing:hovering || windows[2]?.isKeyWindow == true, turn: frame.visibleTurn, races: game.tribes, currentTier: tier,
+               hoverCard:{ [weak self] id, over in
+                 if over { self?.poolHover = id }
+                 else if self?.poolHover == id { self?.poolHover = nil }
+               })
           .environmentObject(library).id(game.id).hudWidth(214))
+      if !hovering { poolHover = nil }
+      if hovering, !locked, !OverlayPosition.shared.editing, let id = poolHover, let anchor = windows[2]?.frame,
+         settings.flag("bgsEnableMinionListMouseOver"), settings.flag("bgsMinionListShowGoldenCard",false),
+         let card = library.minions.first(where:{ $0.id == id }), let entry = library.bgOfficial[id],
+         BGTavernCard.imageURL(entry.gold) != nil {
+        let size = min(1.0,h/600)
+        let x = anchor.minX - area.minX >= 456*size ? anchor.minX-456*size : anchor.maxX+4
+        let tip = CGRect(x:x,y:NSEvent.mouseLocation.y-148*size,width:452*size,height:296*size)
+        show(86,"pool.preview",tip,true,BGMinionDetailPair(card:card,official:entry).id(id).hudWidth(452))
+      }
     }
     if frame.turn == 0 { readTribes(game) }
     if enabled("bgShowTribes") && !game.tribes.isEmpty {
@@ -362,8 +378,14 @@ struct BGAPMView: View {
           }
         }
       }
-      if !frame.showingCombat && settings.flag("bgsEnableMinionAutoHighlight") {
-        for (i, m) in frame.shop.enumerated() where store.pinned.contains(m.card) {
+      if !frame.showingCombat {
+        var filters = settings.flag("bgsShowTribesHighlight",false) ? store.shopHighlights : Set<String>()
+        if settings.flag("bgsEnableTribeAutoHighlight",false), let tribe = BGShopHighlights.autoTribe(game.hero) {
+          filters.insert(tribe)
+        }
+        for (i, m) in frame.shop.enumerated() {
+          let pinned = settings.flag("bgsEnableMinionAutoHighlight") && store.pinned.contains(m.card)
+          guard pinned || (!filters.isEmpty && library.minions.contains { $0.id == m.card && BGShopHighlights.matches($0,filters:filters) }) else { continue }
           let mid = area.midX + (CGFloat(i) - CGFloat(frame.shop.count - 1) / 2) * h * 0.123
           let r = CGRect(x: mid - 12, y: area.maxY - h * 0.30 - 12, width: 24, height: 24)
           show(

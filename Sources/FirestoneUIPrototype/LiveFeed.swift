@@ -6,6 +6,10 @@ struct LiveSnapshot {
     var bgCompleted = [BGGame]()
     var arenaMessages = [ArenaMessage]()
     var arenaCount = 0
+    var isArenaRecapPhase: Bool {
+        scene == "GAMEPLAY" && battleground == nil && match.isArena &&
+            (match.phase == .mulligan || match.phase == .battle)
+    }
     var drafting:Bool { ["DRAFT","ARENA","UNDERGROUND_ARENA"].contains(scene) }
     var decks = LiveDeckLog()
     var match = LiveMatch()

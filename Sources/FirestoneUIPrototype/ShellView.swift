@@ -29,6 +29,11 @@ struct ShellView: View {
             store.openSettings = { SettingsWindow.show(lib,decks,history) }
             SettingsWindow.onLaunch()
         }
+        .onChange(of:prefs.flag("closeToTray",false)) { enabled in
+            if let window = NSApp.windows.first(where:{ $0.title == "Firestone" }) {
+                FirestoneTray.shared.configure(enabled, window:window)
+            }
+        }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for:NSWorkspace.didTerminateApplicationNotification)) { event in
             guard let app = event.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
                   app.bundleIdentifier == "unity.Blizzard Entertainment.Hearthstone",
@@ -90,6 +95,7 @@ struct ShellView: View {
             // SwiftUI seeds minSize from the restored window size (e.g. 980×712) at launch,
             // which prevents shrinking further. Reset both minimums so the scaled layout can
             // be resized down freely (the whole page scales proportionally with width).
+            FirestoneTray.shared.configure(prefs.flag("closeToTray",false), window:w)
             w.minSize = NSSize(width: 480, height: 360)
             w.contentMinSize = NSSize(width: 480, height: 360)
         }

@@ -218,6 +218,7 @@ struct ArenaDeckPanel:View {
 }
 
 struct ArenaRecap:View {
+    var inGame = false
     let book:DraftBook
     let catalog:[String:RefCard]
     let close:()->Void
@@ -274,7 +275,7 @@ struct ArenaRecap:View {
             Button { allTime.toggle() } label: { Text(allTime ? "all time" : "this season").underline() }
                 .buttonStyle(.plain).frame(maxWidth:.infinity,alignment:.leading).padding(.bottom,5)
             let prefs = SettingsCenterBackend.shared
-            if prefs.flag("arenaSessionWidgetShowGroup") {
+            if prefs.flag(inGame ? "arenaSessionWidgetShowGroupInGame" : "arenaSessionWidgetShowGroup",!inGame) {
             ForEach(groups,id:\.lowerBound) { group in
                 let matches = done.filter { group.contains($0.wins) }
                 HStack(spacing:5) {
@@ -286,7 +287,7 @@ struct ArenaRecap:View {
                 }.frame(height:28)
             }
             }
-            if prefs.flag("arenaSessionWidgetShowMatches") {
+            if prefs.flag(inGame ? "arenaSessionWidgetShowMatchesInGame" : "arenaSessionWidgetShowMatches",!inGame) {
             if !all.isEmpty { Rectangle().fill(arenaBlue).frame(height:0.6).padding(.vertical,4) }
             ScrollView(showsIndicators:false) {
                 VStack(spacing:3) { ForEach(all.prefix(max(1,Int(prefs.amount("arenaSessionWidgetNumberOfMatchesToShow",100))))) { run in history(run) } }

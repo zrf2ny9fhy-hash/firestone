@@ -101,7 +101,7 @@ struct LiveEntity: Equatable {
     var zone = "", card = "", type = "", original = ""
     var progress = 0, goal = 0
     var cost: Int?, lastHandCost: Int?, script1: Int?, script2: Int?, stacks: Int?
-    var attached = 0
+    var attached = 0, creator = 0, order = 0
     var pendingSummon = false
     var isGift = false
     var maxHealth:Int?
@@ -223,6 +223,7 @@ struct LiveMatch {
         }
     }
     var entities = [Int:LiveEntity]()
+    private var nextPlayOrder = 0
     private var focus: Int?
     private var localCandidates = Set<Int>()
     private var masked = Set<Int>()
@@ -451,6 +452,10 @@ struct LiveMatch {
         switch tag {
         case "ZONE":
             if value != e.zone {
+                if value == "PLAY" {
+                    nextPlayOrder += 1
+                    e.order = nextPlayOrder
+                }
                 if value == "PLAY" && e.entered == 0 && (e.type == "MINION" || e.type == "LOCATION") {
                     // Summoned directly to the board (e.g. 第三道阿古斯传送门 gives the opponent
                     // 奔逃的愤怒卫士): no HAND visit, so record the turn it was summoned.
@@ -496,7 +501,9 @@ struct LiveMatch {
         case "CARDTYPE":
             e.type = value
             if e.type == "LOCATION", e.zone == "PLAY", e.entered == 0 { e.entered = max(1,turn) }
-        case "CREATOR": e.generated = value != "0"
+        case "CREATOR":
+            e.creator = Int(value) ?? number(String(s[v.upperBound...])," id=") ?? 0
+            e.generated = value != "0"
         case "EXHAUSTED": e.exhausted = value == "1"
         case "FROZEN": e.frozen = value == "1"
         case "CANT_ATTACK": e.cannotAttack = value == "1"
@@ -520,7 +527,7 @@ struct LiveMatch {
         case "TAG_SCRIPT_DATA_NUM_1": e.script1 = Int(value)
         case "TAG_SCRIPT_DATA_NUM_2": e.script2 = Int(value)
         case "SPAWN_TIME_COUNT": e.stacks = Int(value)
-        case "ATTACHED": e.attached = Int(value) ?? 0
+        case "ATTACHED": e.attached = Int(value) ?? number(String(s[v.upperBound...])," id=") ?? 0
         default: return
         }
         if phase == .battle {
@@ -564,6 +571,30 @@ struct LiveMatch {
         guard let me else { return }
         // At the moment me becomes known, cards dealt to me may already be in HAND, not DECK.
         for (id, x) in entities where x.owner == me { entities[id]?.wasMine = true }
+    }
+
+    func activeEffects(_ player:Int, enchantment:Bool) -> [String] {
+        guard phase == .battle else { return [] }
+        return entities.sorted { $0.key < $1.key }.compactMap { _, e in
+            guard e.type == "ENCHANTMENT", e.zone == "PLAY", !e.concealed,
+                  !e.card.isEmpty, e.attached > 0 else { return nil }
+            let target = entities[e.attached]
+            let hero = target?.owner == player && target?.type == "HERO" && target?.zone == "PLAY"
+            guard players[e.attached] == player || hero else { return nil }
+            if !enchantment, let source = entities[e.creator], !source.concealed,
+               !source.card.isEmpty, ["PLAY","GRAVEYARD","REMOVEDFROMGAME"].contains(source.zone) {
+                return source.card
+            }
+            return e.card
+        }
+    }
+
+    func boardOrders(includeWeapon:Bool) -> [Int:Int] {
+        let cards = entities.values.filter {
+            $0.zone == "PLAY" && $0.order > 0 && !$0.concealed &&
+            ($0.type == "MINION" || $0.type == "LOCATION" || (includeWeapon && $0.type == "WEAPON"))
+        }.sorted { $0.order < $1.order }
+        return Dictionary(uniqueKeysWithValues: cards.enumerated().map { ($1.order,$0+1) })
     }
 
     func resourceCaps(_ player:Int,always:Bool) -> (health:Int?,mana:Int?) {

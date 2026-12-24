@@ -27,7 +27,7 @@ struct ReplaysListView: View {
     }
 
     private func modeLabel(_ mode:String) -> String {
-        ["All game modes":"所有模式","Standard":"标准","Wild":"狂野","Twist":"幻变","Casual":"休闲","Friendly":"好友","Arena":"竞技模式（全部）","Arena Normal":"竞技场","Arena Underground":"地下竞技场","Battlegrounds":"酒馆战棋（全部）","Battlegrounds Solo":"单人战棋","Battlegrounds Duos":"双人战棋","Brawl":"乱斗模式"][mode] ?? mode
+        ["All game modes":"所有模式","Ranked":"天梯（所有）","Standard":"标准天梯","Wild":"狂野天梯","Classic":"经典天梯","Twist":"幻变天梯","Battlegrounds Private":"酒馆战棋（私人对局）","Casual":"休闲","Friendly":"好友","Arena":"竞技模式（全部）","Arena Normal":"竞技场","Arena Underground":"地下竞技场","Battlegrounds":"酒馆战棋（全部）","Battlegrounds Solo":"单人战棋","Battlegrounds Duos":"战棋双打","Brawl":"乱斗模式"][mode] ?? mode
     }
 
     private var listBody: some View {
@@ -43,7 +43,9 @@ struct ReplaysListView: View {
                         .contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityIdentifier("replay.mode")
                     .popover(isPresented:$choosingMode,arrowEdge:.bottom) {
-                        VStack(spacing:1) {
+                        ScrollViewReader { reader in
+                          ScrollView {
+                           VStack(spacing:1) {
                             ForEach(backend.gameModeOptions,id:\.self) { mode in
                                 Button {
                                     backend.gameMode = mode
@@ -57,9 +59,12 @@ struct ReplaysListView: View {
                                         .foregroundStyle(backend.gameMode == mode ? FS.accent : tint)
                                         .background(hoveredMode == mode ? tint.opacity(0.15) : Color.clear)
                                         .contentShape(Rectangle())
-                                }.buttonStyle(.plain).accessibilityIdentifier("replay.mode."+mode)
+                                }.buttonStyle(.plain).accessibilityIdentifier("replay.mode."+mode).id(mode)
                                     .onHover { hoveredMode = $0 ? mode : nil }
                             }
+                           }
+                          }.frame(width:201,height:348)
+                            .onAppear { reader.scrollTo(backend.gameMode,anchor:.center) }
                         }.padding(5).background(Color(hex:0x181A2F))
                             .onExitCommand { choosingMode = false }
                             .onDisappear { hoveredMode = nil }

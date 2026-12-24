@@ -35,6 +35,9 @@ struct TrackerCardSeed: Codable, Hashable {
     let cost: Int
     let count: Int
     let marker: String?
+    var spent: Bool? = nil
+    var used: Bool? = nil
+    var cardID: String? = nil
 
     var mark: TrackerMarker? { marker.flatMap(TrackerMarker.init(rawValue:)) }
 }
@@ -362,4 +365,39 @@ final class ConstructedTrackerBackend: ObservableObject {
     func showDeckSelectPreview() { phase = .deckSelect }
     func backToChooseDeck() { phase = .chooseDeck }
     func backToMulligan() { phase = .mulligan }
+}
+
+extension TrackerZoneSeed {
+    static func flatten(_ zones:[Self],combine:Bool,usedLast:Bool) -> [Self] {
+        struct Key:Hashable {
+            var card:String
+            var cost:Int
+            var marker:String?
+            var spent:Bool
+        }
+        var groups = [Key:[(TrackerCardSeed,Bool,Bool)]]()
+        for zone in zones {
+            let spent = zone.id == "Other"
+            for card in zone.cards {
+                let key = Key(card:card.cardID ?? card.name,cost:combine ? 0 : card.cost,
+                              marker:combine ? nil : card.marker,spent:!combine && spent)
+                groups[key,default:[]].append((card,spent,zone.shaded))
+            }
+        }
+        let entries = groups.values.compactMap { group -> (TrackerCardSeed,Bool)? in
+            guard let first = group.first else { return nil }
+            let card = first.0
+            let row = TrackerCardSeed(name:card.name,cost:card.cost,count:group.reduce(0){ $0+$1.0.count },
+                marker:group.allSatisfy { $0.0.marker == card.marker } ? card.marker : nil,
+                spent:group.allSatisfy { $0.1 },used:group.allSatisfy { $0.2 },cardID:card.cardID)
+            return (row,group.allSatisfy { $0.1 })
+        }.sorted { a,b in
+            if usedLast && a.1 != b.1 { return !a.1 }
+            if trackerCardDisplayOrder(a.0,b.0) { return true }
+            if trackerCardDisplayOrder(b.0,a.0) { return false }
+            return a.0.id < b.0.id
+        }
+        return [Self(id:"All",label:"全部卡牌",total:zones.reduce(0) { $0+$1.total },
+                     cards:entries.map(\.0),shaded:false,showTotal:true)]
+    }
 }

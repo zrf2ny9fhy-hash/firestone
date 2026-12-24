@@ -195,6 +195,10 @@ struct BGGame: Codable, Equatable, Identifiable {
   }
   var last: [BGUnit] { rounds.last?.mine ?? [] }
   var duos: Bool { mode.contains("DUO") }
+  var replayVariant: String {
+    if duos { return "Battlegrounds Duos" }
+    return mode.contains("FRIENDLY") || mode.contains("PRIVATE") ? "Battlegrounds Private" : "Battlegrounds Solo"
+  }
 }
 struct BGFrame: Equatable {
   var game: BGGame

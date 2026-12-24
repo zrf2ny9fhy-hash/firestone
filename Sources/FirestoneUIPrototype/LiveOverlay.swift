@@ -238,6 +238,7 @@ final class LiveOverlay: ObservableObject {
             var generation = -1
             let root = URL(fileURLWithPath: "/Applications/Hearthstone/Logs")
             var lastConcessionSession = ""
+            var transitions = TurnTransition()
             let previous = BGStore.shared.games
             Task {
                 let recovered = await Task.detached(priority:.utility) { BGRecovery.recover(previous,root:root) }.value
@@ -279,6 +280,7 @@ final class LiveOverlay: ObservableObject {
                     state = next
                     ArenaStore.shared.consume(next,catalog:catalog)
                     BGStore.shared.update(next)
+                    if let message = transitions.advance(next,bg:BGStore.shared.live) { TurnAlert.show(message) }
                     refreshWidgets()
                     capture(next)
                     // Flush before present so the result overview already has this game's
@@ -295,7 +297,7 @@ final class LiveOverlay: ObservableObject {
                 let area = enabled && (!state.phase.isEmpty || state.drafting) ? Self.gameRect() : nil
                 let isBG = state.scene=="BACON" || (state.scene=="GAMEPLAY" && state.battleground != nil)
                 bgPanels.update(enabled && (isBG || bgPanels.reconnectPending) ? Self.gameRect():nil,scene:state.scene,library:library,locked:locked)
-                arenaPanels.update(area:state.drafting ? area : nil,state:state,catalog:catalog,locked:locked)
+                arenaPanels.update(area:(state.drafting || state.isArenaRecapPhase) ? area : nil,state:state,catalog:catalog,locked:locked)
                 present(area, library: library)
                 // Retry any writes that failed before present.
                 if !pending.isEmpty { flushGames() }
@@ -1368,7 +1370,7 @@ struct LiveWidget: View {
     private var focused: RefCard? {
         guard let key = pinned ?? hovered else { return nil }
         for zone in zones {
-            if let card = zone.cards.first(where:{ zone.id+"|"+$0.id == key }) { return library.card(named:card.name) }
+            if let card = zone.cards.first(where:{ zone.id+"|"+$0.id == key }) { return card.cardID.flatMap { model.catalog[$0] } ?? library.card(named:card.name) }
         }
         return nil
     }
@@ -1383,7 +1385,7 @@ struct LiveWidget: View {
         var rows = counts.map { id,n in
             let ref = model.catalog[id]
             return TrackerCardSeed(name:OfficialCardCatalog.shared.name(id) ?? ref?.name ?? id,cost:ref?.cost ?? 0,count:n,
-                                   marker: generated.contains(id) ? "gift" : nil)
+                                   marker: generated.contains(id) ? "gift" : nil,cardID:id)
         }.sorted(by: trackerCardDisplayOrder)
         if name == "Deck", prefs.flag("overlayShowPlaguesOnTop",false) {
             let names = Set(["TTN_450t","TTN_450t2","TTN_450t3"].map { OfficialCardCatalog.shared.name($0) ?? model.catalog[$0]?.name ?? $0 })
@@ -1410,11 +1412,19 @@ struct LiveWidget: View {
         let opponentKnown = match.knownDeckCounts(player)
         let deckCounts = own ? (remaining ?? [:]) : opponentKnown
         result.append(zone("Deck",deckCounts,total:deckEntities.count, generated: generatedInDeck))
-        for (key,title) in [("HAND","Hand"),("PLAY","Board"),("SECRET","Secrets"),("GRAVEYARD","Other")] {
+        let prefix = own ? "overlay" : "opponentOverlay"
+        let grouped = prefs.flag(prefix+"GroupByZone")
+        let combine = prefs.flag("overlayGroupSameCardsTogether",false)
+        let split = grouped && prefs.flag("overlayShowGiftedCardsSeparateZone",false)
+        var sections = [("HAND","Hand"),("PLAY","Board"),("SECRET","Secrets"),("GRAVEYARD","Other")]
+        if split { sections.append(("GRAVEYARD","其他（衍生）")) }
+        for (key,title) in sections {
             if key == "PLAY" && !prefs.flag("overlayShowBoardCardsSeparateZone") { continue }
-            let prefix = own ? "overlay" : "opponentOverlay"
             var cards = match.cards(player,key).filter { e in
-                if key == "GRAVEYARD" && e.generated && prefs.flag(prefix+"HideGeneratedCardsInOtherZone",false) { return false }
+                if key == "GRAVEYARD" {
+                    if e.generated && prefs.flag(prefix+"HideGeneratedCardsInOtherZone",false) { return false }
+                    if split && e.generated != (title == "其他（衍生）") { return false }
+                }
                 return key != "SECRET" || e.goal == 0
             }
             if key == "PLAY" && prefs.flag("overlayShowHeroPowerInBoardZone",false) {
@@ -1429,14 +1439,14 @@ struct LiveWidget: View {
                 return !e.concealed && (key == "PLAY" || key == "GRAVEYARD")
             }
             let groups = Dictionary(grouping:visible) { e in
-                e.card + "|" + (key == "GRAVEYARD" && e.type == "MINION" ? "skull" : e.generated ? "gift" : "")
+                combine ? e.card : e.card + "|" + (key == "GRAVEYARD" && e.type == "MINION" ? "skull" : e.generated ? "gift" : "")
             }
             var rows: [TrackerCardSeed] = groups.values.compactMap { group in
                 guard let e = group.first else { return nil }
                 let ref = model.catalog[e.card]
-                let mark = key == "GRAVEYARD" && e.type == "MINION" ? "skull" : e.generated ? "gift" : nil
+                let mark = key == "GRAVEYARD" && e.type == "MINION" ? "skull" : group.allSatisfy(\.generated) ? "gift" : nil
                 let cost = own && prefs.flag("overlayShowCostReduction",false) ? (e.cost ?? ref?.cost) : ref?.cost
-                return TrackerCardSeed(name:OfficialCardCatalog.shared.name(e.card) ?? ref?.name ?? e.card,cost:cost ?? 0,count:group.count,marker:mark)
+                return TrackerCardSeed(name:OfficialCardCatalog.shared.name(e.card) ?? ref?.name ?? e.card,cost:cost ?? 0,count:group.count,marker:mark,cardID:e.card)
             }
             if key == "GRAVEYARD" && !prefs.flag(prefix+"SortByManaInOtherZone") {
                 rows.sort { $0.name < $1.name }
@@ -1452,6 +1462,14 @@ struct LiveWidget: View {
                 rows.append(.init(name:"Unknown card",cost:0,count:cards.count-visible.count,marker:nil))
             }
             result.append(.init(id:title,label:title,total:cards.count,cards:rows,shaded:key=="GRAVEYARD" && prefs.flag(prefix+"DarkenUsedCards"),showTotal:true))
+        }
+        if !grouped { result = TrackerZoneSeed.flatten(result,combine:combine,usedLast:prefs.flag(prefix+"CardsGoToBottom",false)) }
+        if prefs.flag(prefix+"ShowCurrentEffects",false) {
+            let nameKey = (own ? "decktracker-your-deck" : "decktracker-opponent-deck") + "::overlayShowCurrentEffectsUseEnchantmentName"
+            let active = match.activeEffects(player,enchantment:prefs.flag(nameKey,false))
+            if !active.isEmpty {
+                result.insert(zone("当前效果",Dictionary(grouping:active,by:{ $0 }).mapValues { $0.count },total:active.count),at:0)
+            }
         }
         return result
     }
@@ -1478,6 +1496,12 @@ struct LiveWidget: View {
         }
     }
     private func clock(_ n:Int) -> String { String(format:"%02d:%02d",n/60,n%60) }
+    private func orderMarker(_ value:Int) -> some View {
+        Text(String(value)).frame(width:23,height:23).background(TrackerColors.panel,in:Circle())
+            .overlay(Circle().stroke(TrackerColors.blue,lineWidth:1.5))
+            .opacity(prefs.factor("decktrackerMinionPlayOrderOpacity"))
+            .scaleEffect(prefs.factor("decktrackerMinionPlayOrderScale"))
+    }
     @ViewBuilder private var markers: some View {
         if let me = match.me {
             GeometryReader { geo in
@@ -1527,18 +1551,26 @@ struct LiveWidget: View {
                 } else {
                     OpponentHandBadges(hand:match.opponentHand, movable:true)
                         .padding(.top,model.gameTitleHeight)
-                    let board = match.cards(3-me,"PLAY").filter { $0.type == "MINION" || $0.type == "LOCATION" }
-                    ForEach(Array(board.enumerated()),id:\.offset) { i,e in
-                        let x = CGFloat(i)-CGFloat(board.count-1)/2
-                        Text("\((e.entered+1)/2)")
-                            .frame(width:23,height:23).background(TrackerColors.panel,in:Circle())
-                            .overlay(Circle().stroke(TrackerColors.blue,lineWidth:1.5))
-                            .opacity(e.entered > 0 && prefs.flag("decktrackerShowMinionPlayOrderOnBoard") ? prefs.factor("decktrackerMinionPlayOrderOpacity") : 0)
-                            .scaleEffect(prefs.factor("decktrackerMinionPlayOrderScale"))
-                            // Board minions: top-center of the card (arrow-indicated), unlike hand cards.
-                            // 0.125 (not 0.13): measured 5-minion row on the screenshot has centres
-                            // ~111pt apart at h=894; with 0.13 the edge badges 1 & 4 sat ~5-10pt outward.
-                            .hudMarker("board.\(i)",x:geo.size.width/2 + x*geo.size.height*0.125,y:geo.size.height*0.325,in:geo.size)
+                    if prefs.flag("decktrackerShowMinionPlayOrderOnBoard") {
+                        let weapon = prefs.flag("decktrackerShowWeaponPlayOrderOnBoard",false)
+                        let orders = match.boardOrders(includeWeapon:weapon)
+                        let h = geo.size.height - model.gameTitleHeight
+                        ForEach([me,3-me],id:\.self) { seat in
+                            let cards = match.cards(seat,"PLAY")
+                            let board = cards.filter { $0.type == "MINION" || $0.type == "LOCATION" }
+                            ForEach(Array(board.enumerated()),id:\.offset) { i,e in
+                                if let n = orders[e.order] {
+                                    let x = CGFloat(i)-CGFloat(board.count-1)/2
+                                    orderMarker(n).hudMarker((seat == me ? "mine.board." : "board.") + String(i),
+                                        x:geo.size.width/2 + x*h*0.125,
+                                        y:model.gameTitleHeight+h*(seat == me ? 0.51 : 0.325),in:geo.size)
+                                }
+                            }
+                            if weapon, let e = cards.first(where: { $0.type == "WEAPON" }),let n = orders[e.order] {
+                                orderMarker(n).hudMarker(seat == me ? "weapon.me" : "weapon.them",
+                                    x:geo.size.width/2-h*0.17,y:model.gameTitleHeight+h*(seat == me ? 0.69 : 0.13),in:geo.size)
+                            }
+                        }
                     }
                 }
             }

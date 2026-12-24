@@ -302,6 +302,7 @@ struct BGImport: Codable {
   }
   @Published var problem: String?
   @Published var focusGame: String?
+  @Published var shopHighlights = Set<String>()
   @Published var pinned = Set<String>() {
     didSet { UserDefaults.standard.set(Array(pinned), forKey: "bgPins") }
   }
@@ -539,6 +540,7 @@ struct BGImport: Codable {
       frame.counters["TAVERN_CASTS"] = saved.values.reduce(0) { $0+$1.count }
     }
     let g = frame.game
+    if live?.game.id != g.id && !shopHighlights.isEmpty { shopHighlights.removeAll() }
     if frame != live { live = frame; record(g) }
     else if !recentKey.isEmpty || g.ended || g.rounds.isEmpty { return }
     let settings = SettingsCenterBackend.shared

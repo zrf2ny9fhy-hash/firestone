@@ -82,11 +82,19 @@ final class ArenaOverlay {
         guard let area else { hide(); return }
         store.reload()
         self.locked = locked
-        let identity = state.session+"|"+(store.current?.id ?? "")
+        let identity = state.session+"|"+(store.current?.id ?? "")+(state.drafting ? "|draft" : state.gameKey)
         if key != identity {
             hide()
             key = identity
             closed = false
+        }
+        if !state.drafting {
+            let prefs = SettingsCenterBackend.shared
+            guard !closed, state.isArenaRecapPhase, prefs.flag("decktrackerShowArena"),
+                  prefs.flag("arenaShowCurrentSessionWidget"), prefs.flag("arenaShowCurrentSessionWidgetInGame",false)
+            else { panels[1]?.orderOut(nil); return }
+            showRecap(area,height:area.height-28,catalog:catalog,inGame:true)
+            return
         }
         display(area,catalog:catalog)
         guard task == nil,Date().timeIntervalSince(last) > 0.75 else { return }
@@ -151,6 +159,21 @@ final class ArenaOverlay {
     private func recapFrame(area:CGRect,w:CGFloat,h:CGFloat) -> CGRect {
         CGRect(x:area.minX+area.width*0.74,y:deckTop(area)-h,width:w,height:h)
     }
+    private func showRecap(_ area:CGRect,height:CGFloat,catalog:[String:RefCard],inGame:Bool) {
+        let prefs = SettingsCenterBackend.shared
+        let book = store.book
+        lastArea = area
+        let scale = max(0.57,min(1.45,min(height/944,area.width*0.089/194))) * prefs.factor("arenaSessionWidgetScale") * prefs.factor("globalWidgetScale")
+        let groups = prefs.flag(inGame ? "arenaSessionWidgetShowGroupInGame" : "arenaSessionWidgetShowGroup",!inGame)
+        let recent = prefs.flag(inGame ? "arenaSessionWidgetShowMatchesInGame" : "arenaSessionWidgetShowMatches",!inGame)
+        let desired: CGFloat = 113 + (groups ? 224 : 0) + (recent && !book.runs.isEmpty ? 123 : 0)
+        let h = min(desired*scale,height-15)
+        let view = ArenaRecap(inGame:inGame,book:book,catalog:catalog,close:{ [weak self] in self?.closed = true; self?.panels[1]?.orderOut(nil) })
+            .frame(width:194,height:h/scale).scaleEffect(scale)
+            .frame(width:194*scale,height:h)
+        show(1,frame:recapFrame(area:area,w:194*scale,h:h),view:view)
+        panels[1]?.alphaValue = prefs.factor("arenaSessionWidgetOpacity") * prefs.factor("globalWidgetOpacity")
+    }
     private func display(_ area:CGRect,catalog:[String:RefCard]) {
         lastArea = area
         var stage = scan.stage
@@ -177,13 +200,7 @@ final class ArenaOverlay {
         // At 2x backing scale the supplied panels are 303px, 311px and 481px wide.
         let scale = min(0.80,max(0.64,height/1082)) * prefs.factor("arenaOocTrackerScale") * prefs.factor("globalWidgetScale")
         if prefs.flag("arenaShowCurrentSessionWidget") && stage != .hero && !closed && !editing && !package && !readyAfterDraft {
-            let scale = max(0.57,min(1.45,min(height/944,area.width*0.089/194))) * prefs.factor("arenaSessionWidgetScale") * prefs.factor("globalWidgetScale")
-            let h = min((book.runs.isEmpty ? 368 : 460)*scale,height-15)
-            let view = ArenaRecap(book:book,catalog:catalog,close:{ [weak self] in self?.closed = true; self?.panels[1]?.orderOut(nil) })
-                .frame(width:194,height:h/scale).scaleEffect(scale)
-                .frame(width:194*scale,height:h)
-            show(1,frame:recapFrame(area:area,w:194*scale,h:h),view:view)
-            panels[1]?.alphaValue = prefs.factor("arenaSessionWidgetOpacity") * prefs.factor("globalWidgetOpacity")
+            showRecap(area,height:height,catalog:catalog,inGame:false)
         } else { panels[1]?.orderOut(nil) }
         let options = prefs.flag("arenaOocTrackerShowCurrentOptions",false) && (stage == .pick || stage == .legendary || stage == .redraft) ? Array(book.choices.prefix(3)) : []
         if prefs.flag("arenaShowOocTracker") && stage != .hero && !package && (editing || (!run.finished && (!run.cards.isEmpty || !options.isEmpty))) {

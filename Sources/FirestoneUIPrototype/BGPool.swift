@@ -27,6 +27,19 @@ struct BGShopPrice: View {
   }
 }
 
+enum BGShopHighlights {
+  static func autoTribe(_ hero:String) -> String? {
+    let tribes = ["TB_BaconShop_HERO_78":"Elementals","TB_BaconShop_HERO_18":"Pirates",
+      "TB_BaconShop_HERO_55":"Murlocs","TB_BaconShop_HERO_17":"Mechs","TB_BaconShop_HERO_37":"Demons"]
+    return tribes[hero.components(separatedBy:"_SKIN").first ?? hero]
+  }
+  static func matches(_ card: RefMinion, filters: Set<String>) -> Bool {
+    let races = (card.races ?? []).map(BGStore.tribe)
+    return !filters.isDisjoint(with:races) || !filters.isDisjoint(with:card.mechanics ?? []) ||
+      (races.contains("All") && !filters.isDisjoint(with:BGStore.tribes))
+  }
+}
+
 struct BGPool: View {
   @ObservedObject var store: BGStore
   @EnvironmentObject var lib: ReferenceLibraryBackend
@@ -42,13 +55,15 @@ struct BGPool: View {
   @State private var tribe = ""
   @ObservedObject private var prefs = SettingsCenterBackend.shared
   @State private var chosen = 0
-  private var modes:[Int] { [0] + (prefs.flag("bgsShowMechanicsTiers") ? [1] : []) + (prefs.flag("bgsMinionsListShowCompositions") ? [2] : []) }
+  private var modes:[Int] { [0] + (prefs.flag("bgsShowMechanicsTiers") ? [1] : []) + (prefs.flag("bgsMinionsListShowCompositions") ? [2] : []) + (showTrinkets ? [3] : []) }
   private var mode:Int { modes.contains(chosen) ? chosen : 0 }
   private var topTier:Int { prefs.flag("bgsShowTierSeven") ? 7 : 6 }
   @State private var expanded = ""
   var turn: Int
   var races: [String]
   var currentTier: Int
+  var hoverCard: (String,Bool) -> Void = { _,_ in }
+  private var showTrinkets: Bool { prefs.flag("bgsShowTrinkets",false) }
   private var tier: Int { min(topTier,selectedTier ?? max(1, currentTier)) }
   private var spells: [TavernSpell] {
     guard price == nil else { return [] }
@@ -75,7 +90,13 @@ struct BGPool: View {
   }
   private var mechanics: [String: [RefMinion]] {
     var grouped = [String: [RefMinion]]()
-    for m in pool { for key in m.mechanics ?? [] where key != "BACON_TIMEWARPED" { grouped[key, default: []].append(m) } }
+    let all = prefs.flag("bgsShowAllMechanics",false)
+    let common:Set<String> = ["TAUNT","BATTLECRY","DEATHRATTLE","REBORN","DIVINE_SHIELD","WINDFURY","VENOMOUS","MAGNETIC","POISONOUS","STEALTH","RALLY","AVENGE"]
+    for m in pool {
+      for key in m.mechanics ?? [] where key != "BACON_TIMEWARPED" && (all || common.contains(key)) {
+        grouped[key,default:[]].append(m)
+      }
+    }
     return grouped
   }
   var body: some View {
@@ -89,14 +110,14 @@ struct BGPool: View {
             Button {
               chosen = i
             } label: {
-              Text(["随从", "分类", "流派"][i]).font(FSFont.ui(10))
+              Text(["随从", "分类", "流派", "饰品"][i]).font(FSFont.ui(10))
                 .frame(maxWidth: .infinity).frame(height: 21)
                 .foregroundStyle(i == mode ? BGInk.light : BGInk.muted)
                 .background(i == mode ? BGInk.plum : Color.clear)
             }
           }
         }
-        if mode != 2 {
+        if mode == 0 || mode == 1 {
           filters
           if prefs.flag("bgsShowSingleTier",false) {
             HStack {
@@ -111,7 +132,9 @@ struct BGPool: View {
       if turn > 0 || browsing {
         ScrollView(showsIndicators: true) {
           LazyVStack(spacing: 0) {
-            if mode == 2 {
+            if mode == 3 {
+              trinkets
+            } else if mode == 2 {
               comps
             } else {
               let grouped = mode == 0 ? groups : mechanics
@@ -134,6 +157,24 @@ struct BGPool: View {
         }.background(Color(hex: 0x1B0112).opacity(0.94))
       }
     }.onChange(of:prefs.flag("bgsShowTribeTiers")) { if !$0 { tribe = "" } }.font(FSFont.ui(10)).foregroundStyle(Color(hex: 0xFFE2CD)).buttonStyle(.plain)
+  }
+  @ViewBuilder private var trinkets:some View {
+    let items = lib.bgOfficial.filter { $0.value.kind == 44 && $0.value.allows(duos:store.live?.game.duos ?? false) }
+      .sorted { ($0.value.name,$0.key) < ($1.value.name,$1.key) }
+    Text("饰品图鉴 · "+String(items.count)).foregroundStyle(BGInk.gold).padding(6)
+    ForEach(items,id:\.key) { item in
+      DisclosureGroup {
+        Text(refPlainText(item.value.text)).fixedSize(horizontal:false,vertical:true)
+          .frame(maxWidth:.infinity,alignment:.leading).padding(5)
+      } label: {
+        HStack(spacing:3) {
+          if let cost = item.value.cost { Text(String(cost)).foregroundStyle(BGInk.gold) }
+          Text(item.value.name).lineLimit(1).minimumScaleFactor(0.8)
+          Spacer(minLength:0)
+          BGPoolArt(id:item.key,url:BGTavernCard.imageURL(item.value.art))
+        }
+      }.font(FSFont.ui(9)).padding(.horizontal,4)
+    }
   }
   @ViewBuilder private var spellRows:some View {
     if !spells.isEmpty {
@@ -199,6 +240,18 @@ struct BGPool: View {
       "Undead":"亡灵","Aberrations":"畸变怪","TAUNT":"嘲讽","BATTLECRY":"战吼","DEATHRATTLE":"亡语",
       "REBORN":"复生","DIVINE_SHIELD":"圣盾","WINDFURY":"风怒","VENOMOUS":"烈毒","MAGNETIC":"磁力"]
     return Text(labels[name] ?? name).foregroundStyle(BGInk.light).frame(maxWidth: .infinity).frame(height: 19)
+      .overlay(alignment:.leading) {
+        if prefs.flag("bgsShowTribesHighlight",false), !ids.isEmpty,
+           BGStore.tribes.contains(name) || (mode == 1 && name == name.uppercased() && name.rangeOfCharacter(from:.uppercaseLetters) != nil) {
+          Button {
+            if !store.shopHighlights.insert(name).inserted { store.shopHighlights.remove(name) }
+          } label: {
+            Image(systemName:store.shopHighlights.contains(name) ? "eye.fill" : "eye")
+              .foregroundStyle(store.shopHighlights.contains(name) ? BGInk.gold : BGInk.light)
+              .frame(width:24,height:18)
+          }.help("高亮酒馆中匹配此分类的随从")
+        }
+      }
       .overlay(alignment: .trailing) {
         Button {
           var pins = store.pinned
@@ -235,14 +288,21 @@ struct BGPool: View {
             }
           }
       }.padding(.leading, 6).frame(height: 19).contentShape(Rectangle())
-    }.font(FSFont.ui(9)).help(prefs.flag("bgsEnableMinionListMouseOver") ? refPlainText(text) + "\n" + tags.joined(separator: " · ") : "")
+    }.font(FSFont.ui(9))
+      .onHover { hoverCard(id,$0) }
+      .onDisappear { hoverCard(id,false) }
+      .help(prefs.flag("bgsEnableMinionListMouseOver") ? refPlainText(text) + "\n" + tags.joined(separator: " · ") : "")
   }
   @ViewBuilder private var comps: some View {
     ForEach(store.external.comps ?? []) { entry in
       Button(entry.name ?? entry.id) { expanded = expanded == entry.id ? "" : entry.id }.padding(6)
       if expanded == entry.id {
         Text(entry.strategy ?? "").padding(4)
-        ForEach(entry.cards ?? [], id: \.self) { row($0, lib.bgName($0), [], nil, nil) }
+        ForEach(Array((entry.cards ?? []).enumerated()),id:\.offset) { _,id in
+          let level = lib.bgOfficial[id]?.tier ?? lib.minions.first { $0.id == id }?.tier ?? 0
+          let fade = prefs.flag("bgsMinionsListCompositionsFadeHigherTierCards",false) && currentTier > 0 && level > currentTier
+          row(id,lib.bgName(id),[],nil,lib.bgText(id,fallback:nil)).opacity(fade ? 0.4 : 1)
+        }
       }
     }
     if !store.complete.isEmpty || store.external.comps?.isEmpty != false {

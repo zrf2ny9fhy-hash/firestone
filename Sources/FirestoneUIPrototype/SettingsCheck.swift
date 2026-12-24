@@ -24,6 +24,73 @@ import SwiftUI
     exit(0)
   }
 
+  private static func desktopAndOverlayChecks(_ verify:(Bool,String)throws->Void) throws {
+    var snapshot = LiveSnapshot(scene:"GAMEPLAY")
+    snapshot.match.type = "GT_ARENA"
+    snapshot.match.phase = .mulligan
+    snapshot.match.me = 1
+    snapshot.match.firstPlayer = 1
+    snapshot.match.startStamp = "10:00"
+    var transitions = TurnTransition()
+    try verify(snapshot.isArenaRecapPhase && transitions.advance(snapshot,bg:nil) == nil,"arena mulligan")
+    snapshot.match.phase = .battle
+    snapshot.match.turn = 1
+    try verify(transitions.advance(snapshot,bg:nil) != nil && transitions.advance(snapshot,bg:nil) == nil,"unique turn")
+    snapshot.match.turn = 2
+    try verify(transitions.advance(snapshot,bg:nil) == nil,"opponent turn")
+    snapshot.match.phase = .ended
+    try verify(!snapshot.isArenaRecapPhase,"arena end")
+    var frame = BGFrame(game:BGGame(id:"bg",start:Date(),mode:"GT_BATTLEGROUNDS"),turn:1)
+    try verify(transitions.advance(snapshot,bg:frame) == nil,"initial recruit")
+    frame.combat = true
+    try verify(transitions.advance(snapshot,bg:frame) == nil,"combat")
+    frame.combat = false
+    frame.turn = 2
+    try verify(transitions.advance(snapshot,bg:frame) != nil,"next recruit")
+    frame.segmentID += "-reconnected"
+    try verify(transitions.advance(snapshot,bg:frame) == nil,"resume alert")
+    let minion = RefMinion(id:"test",name:"elemental",text:nil,tier:1,attack:1,health:1,
+                          races:["ELEMENTAL"],isBaconPool:true,mechanics:["TAUNT"])
+    try verify(BGShopHighlights.matches(minion,filters:["Elementals"]) &&
+               BGShopHighlights.matches(minion,filters:["TAUNT"]) &&
+               !BGShopHighlights.matches(minion,filters:["Mechs"]) &&
+               BGShopHighlights.autoTribe("TB_BaconShop_HERO_78_SKIN_A") == "Elementals","shop highlights")
+    let copy = TrackerCardSeed(name:"a",cost:3,count:1,marker:nil,cardID:"A")
+    let used = TrackerCardSeed(name:"a",cost:1,count:1,marker:"gift",cardID:"A")
+    let second = TrackerCardSeed(name:"a",cost:3,count:1,marker:nil,cardID:"B")
+    let unknown = TrackerCardSeed(name:"?",cost:0,count:2,marker:nil)
+    let zones = [TrackerZoneSeed(id:"Deck",label:"",total:4,cards:[copy,second,unknown],shaded:false,showTotal:nil),
+                 TrackerZoneSeed(id:"Other",label:"",total:1,cards:[used],shaded:true,showTotal:nil)]
+    let flat = TrackerZoneSeed.flatten(zones,combine:false,usedLast:true)[0]
+    try verify(flat.total == 5 && flat.cards.last?.spent == true && Set(flat.cards.map(\.id)).count == 4,"used last")
+    let merged = TrackerZoneSeed.flatten(zones,combine:true,usedLast:true)[0]
+    try verify(merged.cards.count == 3 && merged.cards.first { $0.cardID == "A" }?.count == 2 &&
+               merged.cards.first { $0.cardID == nil }?.name == "?","preserve card identity and unknowns")
+    var m = LiveMatch()
+    func line(_ s:String) { m.consume("D 00:00:00.0000000 GameState.DebugPrintPower() - " + s) }
+    line("CREATE_GAME")
+    line("Player EntityID=2 PlayerID=1 GameAccountId=[hi=0 lo=0]")
+    m.phase = .battle
+    for (i,kind) in ["MINION","WEAPON","LOCATION","ENCHANTMENT"].enumerated() {
+      line("FULL_ENTITY - Creating ID=\(10+i) CardID=C\(i)")
+      line("tag=CONTROLLER value=1")
+      line("tag=CARDTYPE value="+kind)
+      line("tag=ZONE value=PLAY")
+    }
+    line("tag=CREATOR value=10")
+    line("tag=ATTACHED value=2")
+    try verify(m.activeEffects(1,enchantment:false) == ["C0"] && m.activeEffects(1,enchantment:true) == ["C3"] &&
+               m.activeEffects(2,enchantment:false).isEmpty,"effect targets")
+    m.entities[10]?.concealed = true
+    try verify(m.activeEffects(1,enchantment:false) == ["C3"],"hidden source")
+    m.entities[10]?.concealed = false
+    line("tag=ZONE value=GRAVEYARD")
+    try verify(m.activeEffects(1,enchantment:false).isEmpty,"expired effect")
+    let order = m.entities[12]?.order ?? -1
+    try verify(m.boardOrders(includeWeapon:true)[order] == 3 && m.boardOrders(includeWeapon:false)[order] == 2,"weapon order")
+    print("PASS arena phases, turn transitions, highlights, tracker groups, enchantments and board order")
+  }
+
   static func run() async throws {
     let prefs = SettingsCenterBackend.shared
     let items = prefs.pages.flatMap(\.sections).flatMap(\.items)
@@ -65,10 +132,12 @@ import SwiftUI
     var solo = sample(9,"Battlegrounds"), duo = sample(10,"Battlegrounds")
     arenaNormal.variant = "Arena Normal"; underground.variant = "Arena Underground"
     solo.variant = "Battlegrounds Solo"; duo.variant = "Battlegrounds Duos"
-    history.records += [arenaNormal,underground,solo,duo,sample(11,"Twist")]
+    var privateMatch = sample(12,"Battlegrounds")
+    privateMatch.variant = BGGame(id:"private",start:Date(),mode:"GT_BATTLEGROUNDS_FRIENDLY").replayVariant
+    history.records += [arenaNormal,underground,solo,duo,sample(11,"Twist"),privateMatch,sample(13,"Classic")]
     for option in history.gameModeOptions {
       history.gameMode = option
-      let expected = history.records.filter { option == "All game modes" || $0.gameMode == option || $0.variant == option }
+      let expected = history.records.filter { option == "All game modes" || $0.gameMode == option || $0.variant == option || (option == "Ranked" && ["0","3","11","13"].contains($0.id)) }
       try verify(!expected.isEmpty && Set(history.filteredRecords.map(\.id)) == Set(expected.map(\.id)),option)
       history.heroQuery = "mage"
       try verify(history.filteredRecords.count == expected.count,"hero+mode")
@@ -81,13 +150,14 @@ import SwiftUI
       history.heroQuery = ""
     }
     history.gameMode = "All game modes"
-    try verify(history.filteredRecords.count == 12,"reset modes")
+    try verify(history.filteredRecords.count == 14,"reset modes")
     print("PASS replay mode filtering, subtypes and reset",history.gameModeOptions.count)
     try verify(BGBannedTribes.missing(["Demons","Dragons"]).isEmpty,"incomplete tribes")
     try verify(BGBannedTribes.missing(Array(BGStore.tribes.prefix(5))).count == BGStore.tribes.count-5,"banned tribes")
     try verify(SettingsCenterBackend.key("decktracker-overlays::arenaDraftOverlayScale") == SettingsCenterBackend.key("arena-general::arenaDraftOverlayScale"),"arena slider aliases")
+    try desktopAndOverlayChecks(verify)
     try CounterChecks.run()
-    history.records.removeLast(5)
+    history.records.removeLast(7)
     history.opponentQuery = "no matches"
     let recent = history.recentConstructed
     try verify(history.filteredRecords.isEmpty && recent.map(\.id) == ["3","2","1"],"independent recent games")

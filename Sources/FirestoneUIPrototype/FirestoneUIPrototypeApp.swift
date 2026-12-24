@@ -282,7 +282,7 @@ struct FirestoneUIPrototypeApp: App {
 
     var body: some Scene {
         WindowGroup("Firestone") {
-            ShellView()
+            DesktopZoom { ShellView() }
                 .environmentObject(store)
                 .environmentObject(decks)
                 .environmentObject(metaDecks)

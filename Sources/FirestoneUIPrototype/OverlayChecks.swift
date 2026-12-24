@@ -25,26 +25,28 @@ enum OverlayChecks {
         }
       }
     }
-    guard let (client, server) = pair() else { return 2 }
-    var t = timeval(tv_sec: 5, tv_usec: 0)
-    _ = setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &t, socklen_t(MemoryLayout.size(ofValue: t)))
-    FileHandle.standardOutput.write(Data([1]))
-    var value: UInt8 = 0
-    let result = recv(client, &value, 1, 0)
-    let failure = errno
-    guard
-      result == 0
-        || (result == -1 && [EBADF, ECONNRESET, ENOTCONN, ECONNABORTED].contains(failure))
-    else { return 3 }
-    close(client)
-    close(server)
-    guard let (a, b) = pair() else { return 4 }
-    value = 42
-    guard send(a, &value, 1, 0) == 1, recv(b, &value, 1, 0) == 1, value == 42 else { return 5 }
-    FileHandle.standardOutput.write(Data([2]))
-    _ = FileHandle.standardInput.readData(ofLength: 1)
-    close(a)
-    close(b)
+    for _ in 0..<3 {
+      guard let (client, server) = pair() else { return 2 }
+      var t = timeval(tv_sec: 5, tv_usec: 0)
+      _ = setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &t, socklen_t(MemoryLayout.size(ofValue: t)))
+      FileHandle.standardOutput.write(Data([1]))
+      var value: UInt8 = 0
+      let result = recv(client, &value, 1, 0)
+      let failure = errno
+      guard
+        result == 0
+          || (result == -1 && [EBADF, ECONNRESET, ENOTCONN, ECONNABORTED].contains(failure))
+      else { return 3 }
+      close(client)
+      close(server)
+      guard let (a, b) = pair() else { return 4 }
+      value = 42
+      guard send(a, &value, 1, 0) == 1, recv(b, &value, 1, 0) == 1, value == 42 else { return 5 }
+      FileHandle.standardOutput.write(Data([2]))
+      _ = FileHandle.standardInput.readData(ofLength: 1)
+      close(a)
+      close(b)
+    }
     return 0
   }
 
@@ -58,22 +60,24 @@ enum OverlayChecks {
     peer.standardInput = input
     try peer.run()
     defer { try? input.fileHandleForWriting.close() }
-    guard output.fileHandleForReading.readData(ofLength: 1) == Data([1]) else {
-      throw CocoaError(.fileReadUnknown)
+    for _ in 0..<3 {
+      guard output.fileHandleForReading.readData(ofLength: 1) == Data([1]) else {
+        throw CocoaError(.fileReadUnknown)
+      }
+      let pid = peer.processIdentifier
+      guard peer.isRunning, BGSocketReset.connected(pid) else { throw CocoaError(.fileReadUnknown) }
+      try BGSocketReset.disconnect(pid)
+      guard output.fileHandleForReading.readData(ofLength: 1) == Data([2]),
+        BGSocketReset.connected(pid)
+      else {
+        throw CocoaError(.fileReadCorruptFile)
+      }
+      input.fileHandleForWriting.write(Data([1]))
     }
-    let pid = peer.processIdentifier
-    guard peer.isRunning, BGSocketReset.connected(pid) else { throw CocoaError(.fileReadUnknown) }
-    try BGSocketReset.disconnect(pid)
-    guard output.fileHandleForReading.readData(ofLength: 1) == Data([2]),
-      BGSocketReset.connected(pid)
-    else {
-      throw CocoaError(.fileReadCorruptFile)
-    }
-    input.fileHandleForWriting.write(Data([1]))
     peer.waitUntilExit()
     precondition(peer.terminationStatus == 0)
     print(
-      "PASS isolated loopback: old connection closed, same process connected again and transferred data"
+      "PASS isolated loopback: three disconnects and data transfers in the same process"
     )
   }
 

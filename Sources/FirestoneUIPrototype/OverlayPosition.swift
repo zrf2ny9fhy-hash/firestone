@@ -69,6 +69,14 @@ final class OverlayPanel: NSPanel {
   private var key = ""
   private var pass = false
   private var directStart: (mouse: CGPoint, frame: CGRect)?
+  private var moveBounds:CGRect {
+    guard key.hasPrefix("bg."), key.hasSuffix(".pool"),
+          !SettingsCenterBackend.shared.flag("bgsMinionsListKeepInBounds") else { return bounds }
+    return NSScreen.screens.max(by: { a,b in
+      let x = a.frame.intersection(bounds), y = b.frame.intersection(bounds)
+      return x.width*x.height < y.width*y.height
+    })?.visibleFrame ?? bounds
+  }
   func dragDirectly(end: Bool) {
     guard !SettingsCenterBackend.shared.flag("lockWidgetPositions",false), !key.isEmpty, !moving else { return }
     let mouse = NSEvent.mouseLocation
@@ -79,7 +87,7 @@ final class OverlayPanel: NSPanel {
     guard let initial = directStart else { return }
     let f = OverlayPosition.clamp(
       initial.frame.offsetBy(dx: mouse.x - initial.mouse.x, dy: mouse.y - initial.mouse.y),
-      in: bounds)
+      in: moveBounds)
     setFrameOrigin(f.origin)
     if end {
       directStart = nil
@@ -109,7 +117,7 @@ final class OverlayPanel: NSPanel {
     guard !moving, directStart == nil else { return }
     let d = OverlayPosition.shared.delta(key, in: area.size)
     let target =
-      key.isEmpty ? base : OverlayPosition.clamp(base.offsetBy(dx: d.x, dy: d.y), in: area)
+      key.isEmpty ? base : OverlayPosition.clamp(base.offsetBy(dx: d.x, dy: d.y), in: moveBounds)
     if frame != target.integral { setFrame(target.integral, display: true) }
   }
 
@@ -131,7 +139,7 @@ final class OverlayPanel: NSPanel {
         || (freeMove && !pass):
         if event.clickCount == 2 {
           OverlayPosition.shared.reset(key)
-          setFrame(OverlayPosition.clamp(origin, in: bounds), display: true)
+          setFrame(OverlayPosition.clamp(origin, in: moveBounds), display: true)
         } else {
           start = (NSEvent.mouseLocation, frame)
         }
@@ -141,7 +149,7 @@ final class OverlayPanel: NSPanel {
           let mouse = NSEvent.mouseLocation
           let f = OverlayPosition.clamp(
             start.frame.offsetBy(dx: mouse.x - start.mouse.x, dy: mouse.y - start.mouse.y),
-            in: bounds)
+            in: moveBounds)
           setFrameOrigin(f.origin)
           if event.type == .leftMouseUp {
             self.start = nil

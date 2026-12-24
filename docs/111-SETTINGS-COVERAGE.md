@@ -6,32 +6,32 @@
 | --- | ---: | ---: | ---: |
 | 本地化 （general-localization） | 2 | 0 | 0 |
 | 管理员 （general-admin） | 2 | 0 | 0 |
-| 加载选项 （general-launch） | 2 | 0 | 4 |
+| 加载选项 （general-launch） | 3 | 0 | 3 |
 | 通知 （general-notifications） | 3 | 0 | 1 |
 | 数据 （general-data） | 15 | 0 | 2 |
-| 辅助功能 （general-accessibility） | 0 | 0 | 3 |
+| 辅助功能 （general-accessibility） | 3 | 0 | 0 |
 | 任务 （general-quests） | 0 | 0 | 8 |
 | 抽奖 （general-lottery） | 0 | 0 | 4 |
 | 小组件 （global-widgets） | 10 | 0 | 0 |
 | 外观 （general-appearance） | 0 | 0 | 2 |
 | 主播 （global-streamer） | 1 | 0 | 2 |
-| 全局选项 （decktracker-global） | 16 | 0 | 6 |
-| 浮窗 （decktracker-overlays） | 5 | 0 | 3 |
+| 全局选项 （decktracker-global） | 18 | 0 | 4 |
+| 浮窗 （decktracker-overlays） | 6 | 0 | 2 |
 | 启动选项 （decktracker-launch） | 6 | 0 | 0 |
-| 你的套牌 （decktracker-your-deck） | 96 | 0 | 8 |
-| 对手的套牌 （decktracker-opponent-deck） | 73 | 0 | 13 |
+| 你的套牌 （decktracker-your-deck） | 100 | 0 | 4 |
+| 对手的套牌 （decktracker-opponent-deck） | 77 | 0 | 9 |
 | 大厅 （decktracker-lobby） | 2 | 0 | 0 |
 | 起手换牌 （decktracker-mulligan） | 3 | 0 | 1 |
 | 回合计时器 （decktracker-turn-timer） | 5 | 0 | 0 |
 | 通用 （battlegrounds-global） | 8 | 0 | 0 |
-| 浮窗 （battlegrounds-overlay） | 31 | 0 | 6 |
+| 浮窗 （battlegrounds-overlay） | 32 | 0 | 5 |
 | 对战胜率 （battlegrounds-battle-odds） | 9 | 0 | 1 |
-| 随从列表 （battlegrounds-minions-list） | 12 | 0 | 8 |
+| 随从列表 （battlegrounds-minions-list） | 18 | 0 | 2 |
 | 随从类型 （battlegrounds-tribes） | 6 | 0 | 0 |
 | 战绩记录小组件 （battlegrounds-session-widget） | 6 | 0 | 1 |
 | 排行榜 （battlegrounds-leaderboard） | 3 | 0 | 0 |
 | 通用 （arena-general） | 11 | 0 | 2 |
-| 赛季回顾 （arena-session-widget） | 6 | 0 | 3 |
+| 赛季回顾 （arena-session-widget） | 9 | 0 | 0 |
 | 通用 （mercenaries-general） | 0 | 0 | 12 |
 | 通用 （replay-general） | 1 | 0 | 0 |
 | 通用 （collection-general） | 0 | 0 | 6 |
@@ -66,20 +66,16 @@
 | 提交错误 | 发送反馈 / 报告错误 | `sendFeedback` |
 | 模组 | 刷新 | `refreshMods` |
 
-## 仅保存的选项（106）
+## 仅保存的选项（81）
 
 | 页面 | 控件 | 标识 |
 | --- | --- | --- |
 | 加载选项 | 游戏开始时启动 Firestone | `launchAppOnGameStart` |
 | 加载选项 | 整合模式 | `collectionUseOverlay` |
-| 加载选项 | 关闭到系统托盘 | `closeToTray` |
 | 加载选项 | 在应用启动时隐藏版本说明 | `dontShowNewVersionNotif` |
 | 通知 | 对战结束时显示经验回顾 | `showXpRecapAtGameEnd` |
 | 数据 | 同意分享游戏信息 | `allowGamesShare` |
 | 数据 | 禁用并清理缓存 | `disableLocalCache` |
-| 辅助功能 | 使炉石窗口闪烁 | `flashWindowOnYourTurn` |
-| 辅助功能 | 显示 Windows 系统通知 | `showNotificationOnYourTurn` |
-| 辅助功能 | 缩放等级 | `globalZoomLevel` |
 | 任务 | 启用任务小组件 | `enableQuestsWidget` |
 | 任务 | 任务栏为空时也显示 | `showQuestsWidgetWhenEmpty` |
 | 任务 | 在对战中显示 | `showQuestsInGame` |
@@ -98,27 +94,16 @@
 | 主播 | 全局小组件尺寸 | `bgsAnomalyFullOverlayScale` |
 | 全局选项 | 显示变形后的卡牌 | `overlayShowTransformedInto` |
 | 全局选项 | 分别显示创建的卡牌 | `overlayShowGiftedCardsInSeparateLine` |
-| 全局选项 | 在单独分区显示衍生（非初始牌库中的）卡牌 | `overlayShowGiftedCardsSeparateZone` |
-| 全局选项 | 将相同卡牌合并列出 | `overlayGroupSameCardsTogether` |
 | 全局选项 | 交易后重置位置 | `overlayResetDeckPositionAfterTrade2` |
 | 全局选项 | 显示卡牌数值变化 | `overlayShowStatsChange` |
 | 浮窗 | “发现”建议 | `overlayEnableDiscoverHelp` |
 | 浮窗 | 发现时的卡牌数据 | `constructedShowCardStatDuringDiscovers` |
-| 浮窗 | 武器使用顺序 | `decktrackerShowWeaponPlayOrderOnBoard` |
-| 你的套牌 | 新式记牌器 | `overlayGroupByZone` |
-| 你的套牌 | 已使用的卡牌在底端 | `overlayCardsGoToBottom` |
-| 你的套牌 | 显示当前效果 | `overlayShowCurrentEffects` |
-| 你的套牌 | 使用强化效果名称 | `decktracker-your-deck::overlayShowCurrentEffectsUseEnchantmentName` |
 | 你的套牌 | 发现区 | `overlayShowDiscoveryZone` |
 | 你的套牌 | 显示牌库顶 | `overlayShowTopCardsSeparately` |
 | 你的套牌 | 显示牌库底 | `overlayShowBottomCardsSeparately` |
 | 你的套牌 | 显示死亡骑士符文 | `overlayShowDkRunes` |
 | 对手的套牌 | 加载已知卡牌列表 | `opponentLoadKnownDecklist` |
 | 对手的套牌 | 加载AI套牌 | `opponentLoadAiDecklist` |
-| 对手的套牌 | 新式记牌器 | `opponentOverlayGroupByZone` |
-| 对手的套牌 | 已使用的卡牌在底端 | `opponentOverlayCardsGoToBottom` |
-| 对手的套牌 | 显示当前效果 | `opponentOverlayShowCurrentEffects` |
-| 对手的套牌 | 使用强化效果名称 | `decktracker-opponent-deck::overlayShowCurrentEffectsUseEnchantmentName` |
 | 对手的套牌 | 显示牌库顶 | `opponentOverlayShowTopCardsSeparately` |
 | 对手的套牌 | 显示牌库底 | `opponentOverlayShowBottomCardsSeparately` |
 | 对手的套牌 | 显示死亡骑士符文 | `opponentOverlayShowDkRunes` |
@@ -131,23 +116,13 @@
 | 浮窗 | 显示饰品数据 | `bgsShowTrinketStatsOverlay` |
 | 浮窗 | 显示时空扭曲统计数据 | `bgsShowTimewarpedStatsOverlay` |
 | 浮窗 | 显示任务统计数据 | `bgsShowQuestStatsOverlay` |
-| 浮窗 | 自动高亮随从类型 | `bgsEnableTribeAutoHighlight` |
 | 浮窗 | 小组件尺寸 | `bgsQuestsOverlayScale` |
 | 对战胜率 | 使用云端战斗模拟器 | `bgsUseRemoteSimulator` |
-| 随从列表 | 高亮显示随从类型 | `bgsShowTribesHighlight` |
 | 随从列表 | 显示伙伴 | `bgsShowBuddies` |
-| 随从列表 | 显示饰品 | `bgsShowTrinkets` |
-| 随从列表 | 显示所有关键词 | `bgsShowAllMechanics` |
 | 随从列表 | 包括随从类型专属饰品 | `bgsIncludeTrinketsInTribeGroups` |
-| 随从列表 | 显示金卡 | `bgsMinionListShowGoldenCard` |
-| 随从列表 | 保持在范围内 | `bgsMinionsListKeepInBounds` |
-| 随从列表 | 淡化显示更高级等级卡牌 | `bgsMinionsListCompositionsFadeHigherTierCards` |
 | 战绩记录小组件 | 当好友列表展开时隐藏 | `hideCurrentSessionWidgetWhenFriendsListIsOpen` |
 | 通用 | 当好友列表展开时隐藏 | `arena-general::hideMulliganWhenFriendsListIsOpen` |
 | 通用 | 发现时的卡牌数据 | `arenaShowCardStatDuringDiscovers` |
-| 赛季回顾 | 在游戏中显示 | `arenaShowCurrentSessionWidgetInGame` |
-| 赛季回顾 | 在游戏中显示分组 | `arenaSessionWidgetShowGroupInGame` |
-| 赛季回顾 | 在游戏中显示轮次 | `arenaSessionWidgetShowMatchesInGame` |
 | 通用 | 启用佣兵战纪 | `mercenariesEnabled` |
 | 通用 | 己方队伍小组件 | `mercenariesEnablePlayerTeamWidget` |
 | 通用 | 对手队伍小组件 | `mercenariesEnableOpponentTeamWidget` |
@@ -197,7 +172,7 @@
 | [BGHeroRecommendation](../Sources/FirestoneUIPrototype/BGHeroRecommendation.swift) | 1 | 0 | 0 | 0 | 0 | 0 |
 | [BGMonitor](../Sources/FirestoneUIPrototype/BGMonitor.swift) | 21 | 0 | 2 | 5 | 0 | 1 |
 | [BGOverlay](../Sources/FirestoneUIPrototype/BGOverlay.swift) | 8 | 0 | 0 | 2 | 0 | 0 |
-| [BGPool](../Sources/FirestoneUIPrototype/BGPool.swift) | 9 | 0 | 0 | 0 | 0 | 1 |
+| [BGPool](../Sources/FirestoneUIPrototype/BGPool.swift) | 10 | 0 | 0 | 0 | 0 | 1 |
 | [BGReconnect](../Sources/FirestoneUIPrototype/BGReconnect.swift) | 1 | 0 | 0 | 1 | 0 | 0 |
 | [BGStatsFeed](../Sources/FirestoneUIPrototype/BGStatsFeed.swift) | 1 | 0 | 1 | 0 | 0 | 1 |
 | [BGTable](../Sources/FirestoneUIPrototype/BGTable.swift) | 9 | 0 | 3 | 10 | 0 | 3 |
