@@ -107,7 +107,7 @@ struct LiveEntity: Equatable {
     var isGift = false
     var maxHealth:Int?
     var damage = 0, armor = 0
-    var silenced = false
+    var silenced = false, taunt = false
     var heroClass = ""
     var exhausted = false, frozen = false, cannotAttack = false
     var enteredDuringMulligan = false
@@ -130,6 +130,20 @@ struct LiveMatch {
     private var playCost: Int?
     private var playSource: LiveEntity?
     private var latestChoice: Int?
+    private var pendingOptions = [Int:String]()
+    var discoveryOptions:[String] {
+        guard phase == .battle, latestChoice != nil else { return [] }
+        return pendingOptions.sorted { $0.key < $1.key }.map(\.value)
+    }
+    func revealedStarterCards(_ player:Int) -> [String] {
+        entities.values.compactMap { card in
+            guard card.owner == player, card.isCard, !card.generated, !card.wasMine,
+                  !card.concealed, card.transformedFrom == nil, !card.card.isEmpty,
+                  card.card != "GAME_005", ["PLAY","GRAVEYARD"].contains(card.zone)
+            else { return nil }
+            return card.card
+        }
+    }
     private var pendingPlagues = Set<Int>()
     private var players = [Int:Int]()
     private var aliases = [String:Int]()
@@ -275,16 +289,27 @@ struct LiveMatch {
         if phase == .battle, let start = line.range(of:"GameState.DebugPrintEntityChoices() - ") {
             let data = String(line[start.upperBound...]).trimmingCharacters(in:.whitespaces)
             if data.hasPrefix("id=") {
+                pendingOptions.removeAll()
                 latestChoice = data.contains("ChoiceType=GENERAL") ? number(data,"id=") : nil
             } else if data.hasPrefix("Source="), let choice = latestChoice,
                       let id = number(data," id=") ?? number(data,"Source="), let source = entities[id],
                       source.owner > 0, !source.concealed, !source.card.isEmpty {
                 tracked.choiceSource[choice] = (source.owner,source.card)
+            } else if data.hasPrefix("Entities["), let index = number(data,"Entities["),
+                      let choice = latestChoice, let me, number(data," player=") == me,
+                      tracked.choiceSource[choice]?.0 == me,
+                      let field = data.range(of:" cardId=") {
+                let card = String(data[field.upperBound...].prefix { !$0.isWhitespace && $0 != "]" })
+                if !card.isEmpty { pendingOptions[index] = card }
             }
             return
         }
         if phase == .battle, let start = line.range(of:"GameState.DebugPrintEntitiesChosen() - ") {
             let data = String(line[start.upperBound...]).trimmingCharacters(in:.whitespaces)
+            if data.hasPrefix("id="), let id = number(data,"id="), id == latestChoice {
+                latestChoice = nil
+                pendingOptions.removeAll()
+            }
             if data.hasPrefix("id="), let id = number(data,"id="), (number(data,"EntitiesCount=") ?? 0) > 0,
                let (p,source) = tracked.choiceSource.removeValue(forKey:id) {
                 tracked.choices[p,default:[]].append(source)
@@ -509,6 +534,7 @@ struct LiveMatch {
         case "CREATOR":
             e.creator = Int(value) ?? number(String(s[v.upperBound...])," id=") ?? 0
             e.generated = value != "0"
+        case "TAUNT": e.taunt = value == "1"
         case "EXHAUSTED": e.exhausted = value == "1"
         case "FROZEN": e.frozen = value == "1"
         case "CANT_ATTACK": e.cannotAttack = value == "1"

@@ -68,6 +68,10 @@ final class OverlayPanel: NSPanel {
   private var origin = CGRect.zero, bounds = CGRect.zero
   private var key = ""
   private var pass = false
+  private var topAnchored = false
+  private func offset(of frame:CGRect) -> CGPoint {
+    CGPoint(x:frame.minX-origin.minX, y:topAnchored ? frame.maxY-origin.maxY : frame.minY-origin.minY)
+  }
   private var directStart: (mouse: CGPoint, frame: CGRect)?
   private var moveBounds:CGRect {
     guard key.hasPrefix("bg."), key.hasSuffix(".pool"),
@@ -92,12 +96,13 @@ final class OverlayPanel: NSPanel {
     if end {
       directStart = nil
       OverlayPosition.shared.save(
-        key, delta: CGPoint(x: f.minX - origin.minX, y: f.minY - origin.minY), in: bounds.size)
+        key, delta: offset(of:f), in: bounds.size)
     }
   }
   private var start: (mouse: CGPoint, frame: CGRect)?
   private var outlined = false
   private var freeMove = false
+  var freeDragEnabled: Bool { freeMove && !pass && !SettingsCenterBackend.shared.flag("lockWidgetPositions",false) }
   // Header and content scale with window width via hudWidth. Intercept only
   // the header, so buttons and the scroll view still receive normal events.
   private var dragHeaderRatio: CGFloat = 0
@@ -110,12 +115,13 @@ final class OverlayPanel: NSPanel {
   }
   var moving: Bool { start != nil }
   func place(_ key: String, base: CGRect, in area: CGRect, pass: Bool, freeMove: Bool = false, dragHeaderRatio: CGFloat = 0, dragTrailingRatio: CGFloat = 0,
-             alignTop: Bool = false, avoiding deck: CGRect? = nil) {
+             alignTop: Bool = false, avoiding deck: CGRect? = nil, contentAspect: CGFloat = 0) {
     if self.key != key || bounds != area {
       start = nil
       directStart = nil
     }
     self.key = key
+    topAnchored = alignTop
     self.pass = pass
     self.freeMove = freeMove
     self.dragHeaderRatio = dragHeaderRatio
@@ -134,8 +140,13 @@ final class OverlayPanel: NSPanel {
     var target = key.isEmpty ? base : base.offsetBy(dx:d.x,dy:d.y)
     if alignTop {
       // Scrolling takes overflow. A longer list must not push its header up.
-      let height = min(target.height,max(80,target.maxY - bounds.minY))
-      target.origin.y = target.maxY - height
+      // hudWidth scales by the final integral window width. Leave a small
+      // margin for the last row's hover highlight, even at fractional zoom.
+      let top = min(target.maxY,bounds.maxY)
+      let width = OverlayPosition.clamp(target,in:bounds).integral.width
+      let desired = contentAspect > 0 ? ceil(width * contentAspect) + 4 : target.height
+      let height = min(desired,max(80,top - bounds.minY))
+      target.origin.y = top - height
       target.size.height = height
     }
     if !key.isEmpty { target = OverlayPosition.clamp(target, in:moveBounds) }
@@ -163,7 +174,7 @@ final class OverlayPanel: NSPanel {
       switch event.type {
       case .leftMouseDown
       where event.modifierFlags.contains(.option) || OverlayPosition.shared.editing
-        || (freeMove && !pass) || inDragHeader(event):
+        || freeDragEnabled || inDragHeader(event):
         if event.clickCount == 2 {
           OverlayPosition.shared.reset(key)
           setFrame(OverlayPosition.clamp(origin, in: moveBounds), display: true)
@@ -181,7 +192,7 @@ final class OverlayPanel: NSPanel {
           if event.type == .leftMouseUp {
             self.start = nil
             OverlayPosition.shared.save(
-              key, delta: CGPoint(x: f.minX - origin.minX, y: f.minY - origin.minY), in: bounds.size
+              key, delta: offset(of:f), in: bounds.size
             )
             refreshInput()
           }

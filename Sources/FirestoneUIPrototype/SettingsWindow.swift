@@ -139,7 +139,7 @@ extension SettingsCenterView {
         guard SettingsWindow.confirm("恢复所有浮窗位置？","将取消自定义位置、尺寸拖动和临时隐藏。") else { return }
         OverlayPosition.shared.resetAll()
         LiveOverlay.shared.heights = [:]
-        LiveOverlay.shared.hidden = []
+        LiveOverlay.shared.resetTrackers()
         backend.notice = "浮窗已恢复默认位置"
       case "login": cloud.show(referenceLibrary)
       case "editShortcuts": backend.selectedPage = "manual-shortcuts"

@@ -337,6 +337,7 @@ struct FirestoneUIPrototypeApp: App {
                     // A diagnostic run must never start background uploads or prompt for Keychain.
                     guard !SettingsWindow.isDiagnostic else { return }
                     await referenceLibrary.loadIfNeeded()
+                    live.openTrackerSettings = { [weak store] in store?.openSettings?() }
                     live.start(referenceLibrary)
                     SettingsShortcut.start()
                     BGStore.shared.startStats()
@@ -357,7 +358,7 @@ struct FirestoneUIPrototypeApp: App {
                 Toggle("Live overlays", isOn: $live.enabled)
                 Toggle("Click through", isOn: $live.locked)
                 Text("⌥ 拖动浮窗，⌥ 双击还原位置")
-                Button("Reset windows") { live.hidden = []; OverlayPosition.shared.resetAll() }
+                Button("Reset windows") { live.resetTrackers(); OverlayPosition.shared.resetAll() }
                 Text(live.state.phase.isEmpty ? "Waiting for Hearthstone" : live.state.phase)
             }
             CommandMenu("Navigate") {

@@ -94,6 +94,34 @@ import SwiftUI
     try verify(m.boardOrders(includeWeapon:true)[order] == 3 && m.boardOrders(includeWeapon:false)[order] == 2,"weapon order")
     try verify(ConstructedDeckbuilderBackend.requiredRunes([["FROSTRUNE":1],["FROSTRUNE":2],["BLOODRUNE":1]]) == ["Frost","Frost","Blood"],"rune maxima")
     try verify(ConstructedDeckbuilderBackend.requiredRunes([["FROSTRUNE":3,"BLOODRUNE":1]]).isEmpty,"invalid runes")
+    m.me = 1
+    func choice(_ s:String) { m.consume("GameState.DebugPrintEntityChoices() - " + s) }
+    choice("id=42 ChoiceType=GENERAL CountMin=1 CountMax=1")
+    choice("Source=[entityName=test id=10 player=1]")
+    choice("Entities[0]=[id=31 cardId=ABC player=1]")
+    choice("Entities[1]=[id=32 cardId=HIDDEN player=2]")
+    choice("Entities[2]=[id=33 cardId= player=1]")
+    choice("Entities[3]=[id=34 cardId=DEF player=1]")
+    try verify(m.discoveryOptions == ["ABC","DEF"],"local options only")
+    m.consume("GameState.DebugPrintEntitiesChosen() - id=42 EntitiesCount=1")
+    try verify(m.discoveryOptions.isEmpty,"dismiss after choice")
+    m.entities[10]?.owner = 2
+    try verify(m.revealedStarterCards(2) == ["C0"],"revealed rune source")
+    m.entities[10]?.generated = true
+    try verify(m.revealedStarterCards(2).isEmpty,"exclude generated rune sources")
+    m.entities[10]?.generated = false
+    m.entities[10]?.owner = 1
+    for count in 1...7 {
+        for own in [true,false] {
+            for scale:CGFloat in [0.5,1,1.5,2] {
+                let size = CGSize(width:1512,height:863)
+                let points = (0..<count).map { BoardOrderLayout.center(index:$0,count:count,own:own,taunt:false,size:size,scale:scale) }
+                try verify(abs(points[0].x + points[count-1].x - size.width) < 0.001 &&
+                    points.allSatisfy { $0.y + 12.25 * scale < size.height * (own ? 0.468 : 0.300) },"board order alignment")
+            }
+        }
+    }
+    print("PASS local discovery, public rune sources and marker alignment")
     line("CHANGE_ENTITY - Updating Entity=10 CardID=C4")
     try verify(m.entities[10]?.transformedFrom == "C0","visible transformation")
     print("PASS arena phases, turn transitions, highlights, tracker groups, enchantments and board order")

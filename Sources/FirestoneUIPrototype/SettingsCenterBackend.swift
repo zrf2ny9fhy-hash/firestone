@@ -339,7 +339,7 @@ struct SettingsItemDef: Codable, Identifiable {
     bools = [:]; numbers = [:]; choices = [:]; advanced = true
     syncMirrors()
     OverlayPosition.shared.resetAll()
-    LiveOverlay.shared.hidden = []
+    LiveOverlay.shared.resetTrackers()
     LiveOverlay.shared.heights = [:]
     translate()
     save()

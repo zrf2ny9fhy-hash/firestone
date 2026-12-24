@@ -882,6 +882,13 @@ struct TrackerRateRow: View {
     }
 }
 
+struct TrackerActions {
+    let deckCode: String?
+    let settings: () -> Void
+    let minimize: () -> Void
+    let close: () -> Void
+}
+
 struct TrackerColumnView: View {
     @EnvironmentObject private var refLib: ReferenceLibraryBackend
     let side: TrackerSideSeed
@@ -895,14 +902,52 @@ struct TrackerColumnView: View {
     let onTap: (String, String) -> Void
 
     var compact = false
+    var actions: TrackerActions?
+    var runes = [String]()
+    @State private var copied = false
+    @State private var inspectingRate = false
+
+    private var copyContent: (text:String, hint:String)? {
+        if let code = actions?.deckCode, !code.isEmpty { return (code,"复制套牌代码") }
+        // No deck string for an opponent. Only export what this tracker has revealed.
+        let names = side.zones.filter { $0.id != "Discovery" }.flatMap(\.cards).filter { $0.cardID != nil && $0.mark != .gift }
+        let rows = Dictionary(grouping:names,by:\.name).map { name, cards in
+            "\(cards.reduce(0) { $0 + $1.count })x \(name)"
+        }
+        return rows.isEmpty ? nil : (rows.sorted().joined(separator:"\n"),"复制可见的非衍生卡牌清单")
+    }
+
+    @ViewBuilder private var compactRate: some View {
+        let prefs = SettingsCenterBackend.shared
+        let deckRate = prefs.flag("overlayShowDeckWinrate")
+        let matchup = prefs.flag("overlayShowMatchupWinrate") && side.matchupWinRate != nil
+        if deckRate || matchup {
+            let showMatch = matchup && (!deckRate || inspectingRate)
+            let wins = showMatch ? side.matchupWins : record?.wins
+            let losses = showMatch ? side.matchupLosses : record?.losses
+            TrackerRateRow(label:showMatch ? side.matchupLabel ?? "对局胜率" : "Deck winrate",
+                           rate:showMatch ? side.matchupWinRate : record.flatMap { $0.games > 0 ? $0.winRate : nil },
+                           wins:wins, losses:losses)
+                .contentShape(Rectangle())
+                .onHover { inspectingRate = $0 }
+                .help("\(showMatch ? side.matchupLabel ?? "对局" : "套牌") · \(wins ?? 0) 胜 / \(losses ?? 0) 负")
+        }
+    }
+
     var body: some View {
         VStack(spacing: 2) {
             let prefs = SettingsCenterBackend.shared
-            if prefs.flag("overlayShowControlBar") { TrackerWindowBar() }
+            if prefs.flag("overlayShowControlBar") { TrackerWindowBar(actions:actions) }
             if prefs.flag("overlayShowTitleBar") { trackerIdentityRow }
-            if isPlayer && compact && prefs.flag("overlayShowDeckWinrate") {
-                TrackerRateRow(label:"Deck winrate",rate:record.flatMap { $0.games > 0 ? $0.winRate : nil },
-                               wins:record?.wins,losses:record?.losses)
+            if !runes.isEmpty {
+                HStack {
+                    Text("符文").font(FSFont.ui(11)).foregroundStyle(TrackerColors.blue)
+                    Spacer()
+                    TrackerRuneIcons(runes:runes)
+                }.padding(.horizontal,5).frame(height:23).background(Color(hex:0x121733))
+            }
+            if isPlayer && compact {
+                compactRate
             } else if isPlayer && !compact {
                 playerStatRows
                 if let record { localDatabaseRow(record) }
@@ -922,14 +967,24 @@ struct TrackerColumnView: View {
         HStack(spacing: 0) {
             HStack(spacing: 4) {
                 Text(topName).font(FSFont.ui(12, weight: .semibold)).foregroundStyle(TrackerColors.blue)
-                    .lineLimit(1).minimumScaleFactor(0.75)
+                    .lineLimit(1).minimumScaleFactor(0.75).help(topName)
                 Spacer(minLength: 0)
+                let payload = copyContent
                 Button {
+                    guard let payload else { return }
                     NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(topName, forType: .string)
+                    copied = NSPasteboard.general.setString(payload.text, forType:.string)
                 } label: {
-                    Image(systemName: "doc.on.doc").font(.system(size: 11, weight: .semibold)).foregroundStyle(TrackerColors.blue)
-                }.buttonStyle(.plain)
+                    Image(systemName:copied ? "checkmark" : "doc.on.doc")
+                        .font(.system(size:11,weight:.semibold)).foregroundStyle(copied ? TrackerColors.win : TrackerColors.blue)
+                        .frame(width:20,height:25).contentShape(Rectangle())
+                }.buttonStyle(.plain).disabled(payload == nil)
+                 .help(copied ? "已复制" : payload?.hint ?? "暂无可复制的卡牌")
+                 .task(id:copied) {
+                     guard copied else { return }
+                     try? await Task.sleep(nanoseconds:1_500_000_000)
+                     if !Task.isCancelled { copied = false }
+                 }
             }
             .padding(.horizontal, 5).frame(maxWidth: .infinity, alignment: .leading)
             .frame(height: 27)
@@ -942,6 +997,7 @@ struct TrackerColumnView: View {
             }.frame(width: 52, height: 27)
             .background(Color(hex: 0x1A2140).opacity(0.95))
             .overlay(Rectangle().stroke(Color(hex: 0x46537E), lineWidth: 1))
+            .help("手牌 · \(side.handCount) 张")
 
             HStack(spacing: 3) {
                 Image(systemName: "square.stack.3d.up.fill").font(.system(size: 11)).foregroundStyle(TrackerColors.blue)
@@ -949,6 +1005,7 @@ struct TrackerColumnView: View {
             }.frame(width: 52, height: 27)
             .background(Color(hex: 0x1A2140).opacity(0.95))
             .overlay(Rectangle().stroke(Color(hex: 0x46537E), lineWidth: 1))
+            .help("牌库 · \(side.deckCount) 张")
         }
         .frame(height: 27)
     }
@@ -986,22 +1043,46 @@ struct TrackerColumnView: View {
 }
 
 private struct TrackerWindowBar: View {
+    let actions: TrackerActions?
+    @State private var confirming = false
+    @State private var hover = ""
+
+    private func control(_ icon:String, _ title:String, action:@escaping () -> Void) -> some View {
+        Button(action:action) {
+            Image(systemName:icon).font(.system(size:11,weight:.semibold))
+                .frame(width:20,height:24).contentShape(Rectangle())
+                .foregroundStyle(hover == icon ? Color.white : TrackerColors.blue)
+                .background(hover == icon ? Color.white.opacity(0.14) : .clear)
+        }.buttonStyle(.plain).help(title).accessibilityLabel(title)
+         .onHover { if $0 { hover = icon } else if hover == icon { hover = "" } }
+    }
+
     var body: some View {
-        HStack(spacing: 5) {
-            if let logo = FSIconStore.image("firestone_logo_no_text") {
-                Image(nsImage: logo).resizable().interpolation(.high).scaledToFit().frame(width: 15, height: 17)
+        HStack(spacing: 0) {
+            if confirming, let actions {
+                Text("本局隐藏此牌表？").font(FSFont.ui(12, weight:.semibold))
+                Spacer()
+                Button("取消") { confirming = false }
+                Button("隐藏") { confirming = false; actions.close() }
+                    .foregroundStyle(TrackerColors.loss).padding(.leading,14)
             } else {
-                Image(systemName: "flame.fill").font(.system(size: 12)).foregroundStyle(TrackerColors.blue)
+                if let logo = FSIconStore.image("firestone_logo_no_text") {
+                    Image(nsImage:logo).resizable().scaledToFit().frame(width:15,height:17)
+                }
+                Text("Firestone").font(FSFont.ui(12, weight:.medium)).padding(.leading,5)
+                Spacer(minLength:0)
+                if let actions {
+                    control("ladybug.fill","反馈问题 · 在浏览器中打开 GitHub") {
+                        NSWorkspace.shared.open(URL(string:"https://github.com/zrf2ny9fhy-hash/firestone/issues/new")!)
+                    }
+                    control("gearshape.fill","打开此牌表的设置",action:actions.settings)
+                    control("minus","最小化",action:actions.minimize)
+                    control("xmark","本局隐藏此牌表") { confirming = true }
+                }
             }
-            Text("Firestone").font(FSFont.ui(12, weight: .medium)).foregroundStyle(TrackerColors.blue)
-            Spacer(minLength: 0)
-            Image(systemName: "ladybug.fill").font(.system(size: 11))
-            Image(systemName: "gearshape.fill").font(.system(size: 11))
-            Image(systemName: "minus").font(.system(size: 13, weight: .bold))
-            Image(systemName: "xmark").font(.system(size: 11, weight: .semibold))
         }
-        .foregroundStyle(TrackerColors.blue)
-        .padding(.horizontal, 5).frame(height: 24).background(Color(hex: 0x11162E))
+        .buttonStyle(.plain).foregroundStyle(TrackerColors.blue)
+        .padding(.horizontal,5).frame(height:24).background(Color(hex:0x11162E))
     }
 }
 
@@ -1407,11 +1488,11 @@ struct TrackerCounterHitShape: Shape {
     }
 }
 
-/// Same idea for the per-side board-attack circle (58×58 at y=8 + 30pt dagger badge at top).
+/// Same idea for the per-side board-attack circle (58×58 at y=12 + 30pt dagger badge at top).
 struct TrackerAttackHitShape: Shape {
     func path(in rect: CGRect) -> Path {
         var p = Path()
-        p.addEllipse(in: CGRect(x: 0, y: 8, width: 58, height: 58))
+        p.addEllipse(in: CGRect(x: 0, y: 12, width: 58, height: 58))
         p.addEllipse(in: CGRect(x: 14, y: 0, width: 30, height: 30))
         return p
     }
@@ -1419,22 +1500,24 @@ struct TrackerAttackHitShape: Shape {
 
 struct TrackerBoardAttackWidget: View {
     let value: Int
+    var side = ""
 
     var body: some View {
         ZStack(alignment: .top) {
             // Reference 05: big dark circle carries the count...
             Circle()
-                .fill(LinearGradient(colors: [Color(hex: 0x2F2860), Color(hex: 0x231C4C)], startPoint: .top, endPoint: .bottom))
+                .fill(RadialGradient(colors: [Color(hex: 0x302380), Color(hex: 0x18182B)], center:.center, startRadius:0, endRadius:29))
                 .frame(width: 58, height: 58)
-                .overlay(Circle().stroke(Color(hex: 0xA7AECB), lineWidth: 2))
+                .overlay(Circle().strokeBorder(Color(hex: 0x9FB6D7), lineWidth: 3.4))
                 .overlay(
                     Text("\(value)").font(FSFont.ui(20, weight: .semibold)).monospacedDigit()
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.65)
+                        .frame(width:46).offset(y:5)
                 )
-                .padding(.top, 8)
+                .padding(.top, 12)
             // ...and the little light badge on top carries the dagger.
             ZStack {
-                Circle().fill(Color(hex: 0xAEB6D2)).frame(width: 30, height: 30)
+                Circle().fill(Color(hex: 0x9FB6D7)).frame(width: 30, height: 30)
                 if let attackImage = TrackerFixedIcons.attack {
                     Image(nsImage: attackImage).resizable().interpolation(.high).frame(width: 18, height: 18)
                 } else {
@@ -1442,9 +1525,9 @@ struct TrackerBoardAttackWidget: View {
                 }
             }
         }
-        .frame(width: 58, height: 66)
+        .frame(width: 58, height: 70)
         .contentShape(TrackerAttackHitShape())
-        .help("Board attack")
+        .help("\(side)场攻 \(value) · 拖动移动，双击复位")
     }
 }
 

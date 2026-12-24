@@ -63,7 +63,15 @@ struct TrackerRunes: View {
     if settings.flag("overlayShowDkRunes",false) {
       let cards = deck.cards.keys.compactMap { catalog[$0] }
       let runes = ConstructedDeckbuilderBackend.requiredRunes(cards.compactMap { $0.runeCosts })
-      if !runes.isEmpty {
+      TrackerRuneIcons(runes:runes)
+    }
+  }
+}
+
+struct TrackerRuneIcons: View {
+  let runes:[String]
+  var body:some View {
+    if !runes.isEmpty {
         HStack(spacing:2) {
           ForEach(0..<3,id:\.self) { i in
             let name = i < runes.count ? runes[i] : "empty"
@@ -74,7 +82,6 @@ struct TrackerRunes: View {
             }
           }
         }.help("套牌中的已知符文需求，空位表示未知")
-      }
     }
   }
 }
