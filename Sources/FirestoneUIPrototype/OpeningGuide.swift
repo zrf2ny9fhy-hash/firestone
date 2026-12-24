@@ -336,15 +336,33 @@ struct OpeningExtras: View {
   @ObservedObject var model: LiveOverlay
   let timer: Bool
   @State private var collapsed = false
+  private func clock(_ seconds:Int) -> String {
+    String(format:"%02d:%02d",seconds/60,seconds%60)
+  }
+
+  private func rows(_ seat:Int, own:Bool) -> [TrackerCounterSeed] {
+    var result = model.counterItems(seat)
+    guard model.state.match.constructed, model.state.match.phase == .battle else { return result }
+    let effects = own ? model.effects.player : model.effects.opponent
+    for effect in effects where !result.contains(where:{ $0.cardID == effect.cardID }) {
+      result.append(.init(id:"effect-" + effect.id,label:effect.label,value:"",cardID:effect.cardID,
+        icon:nil,tooltip:[effect.label, effect.effect, effect.tooltip].compactMap { $0 }.joined(separator:" · ")))
+    }
+    return result
+  }
+
   var body: some View {
     let match = model.state.match
     let me = match.me ?? 1
+    let battle = match.phase == .battle
     VStack(spacing: 5) {
       if timer {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
           let seconds = max(0, Int(ctx.date.timeIntervalSince(match.started)))
-          Text("起手换牌    " + String(format: "%02d:%02d", seconds / 60, seconds % 60))
-            .monospacedDigit()
+          let title = battle ? "第\(max(1,(match.turn+1)/2))回合" : "起手换牌"
+          let total = battle && SettingsCenterBackend.shared.flag("showTurnTimerMatchLength",false)
+          let time = seconds + (total ? match.elapsed.values.reduce(0,+) : 0)
+          Text(title + "    " + clock(time)).monospacedDigit()
         }
       } else {
         Button {
@@ -361,12 +379,21 @@ struct OpeningExtras: View {
             VStack(spacing: 5) {
               if timer {
                 Text(SettingsCenterBackend.shared.flag("global-streamer::useStreamerMode",false) ? (seat == me ? "玩家" : "对手") : match.displayNames[seat] ?? (seat == me ? "玩家" : "对手"))
-                Text("–").padding(.top, 12)
+                if battle {
+                  TimelineView(.periodic(from:.now,by:1)) { ctx in
+                    let active = match.activePlayer == seat
+                    let elapsed = active ? max(0,Int(ctx.date.timeIntervalSince(match.started))) : 0
+                    VStack(spacing:4) {
+                      Text(active ? clock(elapsed) : "–").foregroundStyle(active ? .white : TrackerColors.blue)
+                      Text(clock((match.elapsed[seat] ?? 0)+elapsed)).font(FSFont.ui(13))
+                    }.monospacedDigit()
+                  }
+                } else { Text("–").padding(.top,12) }
               } else {
                 Text(seat == me ? "玩家" : "对手").foregroundStyle(
                   seat == me ? TrackerColors.win : TrackerColors.loss)
                 ScrollView(showsIndicators: false) {
-                  ForEach(model.counterItems(seat)) { counter in
+                  ForEach(rows(seat,own:seat == me)) { counter in
                     counterRow(counter, own: seat == me)
                   }
                 }
@@ -393,7 +420,7 @@ struct OpeningExtras: View {
       } else {
         Text(counter.label)
       }
-      if SettingsCenterBackend.shared.flag("countersUseExpandedView",false), counter.cardID != nil {
+      if counter.cardID != nil && (counter.value.isEmpty || SettingsCenterBackend.shared.flag("countersUseExpandedView",false)) {
         Text(counter.label).font(FSFont.ui(11)).lineLimit(2)
       }
       Spacer(minLength:2)

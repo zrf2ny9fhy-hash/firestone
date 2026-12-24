@@ -1,5 +1,7 @@
 # Firestone for macOS
 
+v0.9.29 keeps the [compact opening overlay throughout Constructed play](docs/120-CONSTRUCTED-HUD.md), including its clock, counters and attack markers. After installing a local build, run `scripts/verify-installed.sh` to check the running executable.
+
 v0.9.28 keeps the [compact Constructed trackers and final Battlegrounds forecast](docs/119-FINAL-ODDS-AND-TRACKER.md) visible through the appropriate phase transitions.
 
 v0.9.27 fixes [Battlegrounds action counts and APM](docs/118-BG-ACTIONS.md) for tavern upgrades, purchases, sales, refreshes, freezes and repositioning.
