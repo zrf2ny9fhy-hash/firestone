@@ -5,6 +5,7 @@ enum BGCheck {
   @MainActor static func run(_ paths: [String]) async throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
+    checkTurnActivity()
     let store = BGStore(root: root)
     try await checkStats(root:root.appendingPathComponent("stats"),online:paths.contains("--check-stats-api"))
     let a = BGUnit(id: 1, card: "BG28_590", attack: 12, health: 12)
@@ -412,6 +413,61 @@ enum BGCheck {
       precondition((frame.game.segments?.count ?? 1) == [1,2,1][i])
     }
     print("PASS snapshot before mode, same seed and independent new game")
+  }
+
+  private static func checkTurnActivity() {
+    let session = URL(fileURLWithPath:"/tmp/Hearthstone_2026_01_01_09_00_00")
+    var power = BGPower()
+    func send(_ event:String, _ time:String = "00.0000000", stream:String = "Power") {
+      power.consume("D 09:00:"+time+" GameState.DebugPrint"+stream+"() - "+event,session:session)
+    }
+    func begin(_ seed:Int, _ time:String) {
+      send("CREATE_GAME",time)
+      send("GameEntity EntityID=1")
+      send("tag=TURN value=3")
+      send("tag=GAME_SEED value=\(seed)")
+      send("Player EntityID=2")
+      send("tag=PLAYER_ID value=6")
+      send("tag=PLAYER_TECH_LEVEL value=1")
+      send("GameType=GT_BATTLEGROUNDS",time,stream:"Game")
+    }
+    begin(123,"00.0000000")
+    let upgrade = "BLOCK_START BlockType=PLAY Entity=[id=632 zone=PLAY cardId=TB_BaconShopTechUp02_Button player=6]"
+    send(upgrade,"19.0000000")
+    send("    BLOCK_START BlockType=POWER Entity=632")
+    send("TAG_CHANGE Entity=2 tag=RESOURCES_USED value=4")
+    send("TAG_CHANGE Entity=2 tag=PLAYER_TECH_LEVEL value=2")
+    send("    BLOCK_END")
+    send("BLOCK_END")
+    send(upgrade,"19.0000000")
+    send("BLOCK_END")
+    power.consume("D 09:00:19.0000000 PowerTaskList.DebugPrintPower() - "+upgrade,session:session)
+    precondition(power.frame?.actions == 1 && power.frame!.avgApm > 3 && power.frame!.avgApm < 3.2)
+    begin(123,"20.0000000")
+    precondition(power.frame?.actions == 1)
+    let cards = ["TB_BaconShop_DragBuy","TB_BaconShop_DragSell","TB_BaconShop_8p_Reroll_Button",
+      "TB_BaconShop_8p_Reroll_Button","TB_BaconShopLockAll_Button","TB_BaconShopLockAll_Button","BG28_300"]
+    for (i,id) in cards.enumerated() {
+      send("BLOCK_START BlockType=PLAY Entity=[id=7 cardId=\(id) player=6]","21.\(i)000000")
+      send("BLOCK_END")
+    }
+    send("TAG_CHANGE Entity=2 tag=NUM_CARDS_PLAYED_THIS_TURN value=1")
+    send("BLOCK_START BlockType=MOVE_MINION Entity=[id=7 player=6]","22.0000000")
+    send("BLOCK_END")
+    send("BLOCK_START BlockType=MOVE_MINION Entity=[id=8 player=14]","22.1000000")
+    send("BLOCK_END")
+    send("id=3 ChoiceType=GENERAL CountMin=1 CountMax=1",stream:"EntityChoices")
+    send("id=3 EntitiesCount=1","22.2000000",stream:"EntitiesChosen")
+    send("id=3 EntitiesCount=1","22.3000000",stream:"EntitiesChosen")
+    send("TAG_CHANGE Entity=GameEntity tag=BACON_IN_COMBAT_PHASE value=1")
+    send(upgrade,"23.0000000")
+    send("BLOCK_END")
+    precondition(power.frame?.actions == 10 && power.frame!.peakApm == 150)
+    send("TAG_CHANGE Entity=GameEntity tag=TURN value=5","24.0000000")
+    precondition(power.frame?.actions == 0 && power.frame?.avgApm == 0 && power.frame?.peakApm == 0)
+    begin(456,"25.0000000")
+    precondition(power.frame?.actions == 0)
+    print("PASS BG upgrade, buys, sells, refresh, freeze, moves, choice, resume and APM")
   }
 
   @MainActor private static func checkStats(root:URL, online:Bool) async throws {

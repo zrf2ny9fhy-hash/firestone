@@ -33,6 +33,27 @@ private struct BGObject {
   }
 }
 
+// One server-confirmed recruit action can produce several resource, tier,
+// PLAY counter and animation updates. None of those tags is a second action.
+private struct BGTurnActivity {
+  var start: Date?
+  var pendingChoice: Int?
+  var seen = Set<String>()
+  var recent = [Date]()
+  var peak = 0.0
+  var average = 0.0
+
+  mutating func record(_ event:String, at time:Date) {
+    guard seen.insert(event).inserted else { return }
+    if start == nil { start = time }
+    recent.removeAll { time.timeIntervalSince($0) >= 4 }
+    recent.append(time)
+    let elapsed = max(1, time.timeIntervalSince(start ?? time))
+    peak = max(peak, Double(recent.count) * 60 / min(4,elapsed))
+    average = Double(seen.count) * 60 / elapsed
+  }
+}
+
 // Only the GameState stream is authoritative. PowerTaskList replays the same
 // events later for animation. Player IDs, entity IDs and controllers differ.
 struct BGPower {
@@ -40,9 +61,7 @@ struct BGPower {
   private var heroes = [Int: Int]()
   private var focus = 0, gameID = 0, playerID = 0, dummy = 0, attacker = 0
   private var started: Date?
-  private var actionSamples: [(Date, Int)] = []
-  private var turnStartedAt: Date?
-  private var peakApm = 0.0
+  private var activity = BGTurnActivity()
   private var key = ""
   private var data = BGFrame(game: BGGame(id: "", start: .distantPast, mode: ""))
   private var active = false
@@ -62,6 +81,9 @@ struct BGPower {
   var frame: BGFrame? {
     guard active else { return nil }
     var copy = data
+    copy.actions = activity.seen.count
+    copy.peakApm = activity.peak
+    copy.avgApm = activity.average
     copy.game.players = players()
     // Snapshot tags can precede GameType, especially after a reconnect.
     for id in [playerID,heroes[data.game.me] ?? 0] where id > 0 {
@@ -199,8 +221,8 @@ struct BGPower {
     let index = data.game.rounds.count - 1
     data.game.rounds[index].damageToMine = 0
     data.game.rounds[index].damageToTheirs = 0
-    data.game.rounds[index].hud = BGRoundHUD(actions:data.actions,peakApm:data.peakApm,
-                                               avgApm:data.avgApm,counters:counts)
+    data.game.rounds[index].hud = BGRoundHUD(actions:activity.seen.count,peakApm:activity.peak,
+                                               avgApm:activity.average,counters:counts)
   }
   private mutating func closeCombat() {
     if data.combat, let i = data.game.rounds.indices.last, data.game.rounds[i].id == data.turn,
@@ -246,7 +268,11 @@ struct BGPower {
         data.game.appendTo(old)
         data.turn = max(data.turn,old.lastTurn ?? 0)
         self.started = old.start
+        if old.lastTurn != data.turn { activity = BGTurnActivity() }
+      } else {
+        activity = BGTurnActivity()
       }
+      if data.turn > 0 && activity.start == nil { activity.start = bgLineDate(line) }
       data.game.lastTurn = data.turn
       if data.turn == 0 { collectOffers() }
       preceding = nil
@@ -258,11 +284,31 @@ struct BGPower {
       }
       return
     }
+    if active, !complete, !data.game.ended, data.turn > 0, !data.combat {
+      if rest.hasPrefix("EntityChoices() - id=") {
+        activity.pendingChoice = rest.contains("ChoiceType=GENERAL")
+          ? Int(rest.dropFirst("EntityChoices() - id=".count).prefix(while: { $0.isNumber })) : nil
+        return
+      }
+      if rest.hasPrefix("EntitiesChosen() - id=") {
+        if let id = activity.pendingChoice,
+           Int(rest.dropFirst("EntitiesChosen() - id=".count).prefix(while: { $0.isNumber })) == id {
+          activity.pendingChoice = nil
+          if let count = rest.range(of:"EntitiesCount="),
+             (Int(rest[count.upperBound...].prefix(while: { $0.isNumber })) ?? 0) > 0 {
+            activity.record("choice-"+String(id),at:actionDate(line))
+          }
+        }
+        return
+      }
+    }
     guard rest.hasPrefix("Power() - ") else { return }
     let s = String(rest.dropFirst(10).drop(while: { $0.isWhitespace }))
     if s == "CREATE_GAME" {
       let previous = active && !data.game.ended ? data.game : nil
+      let priorActivity = activity
       self = BGPower()
+      if previous != nil { activity = priorActivity }
       preceding = previous
       key = session.lastPathComponent + "-" + String(line.dropFirst(2).prefix(16))
       var m = LiveMatch()
@@ -283,6 +329,21 @@ struct BGPower {
     // PROPOSED_ATTACKER would apply start-of-combat effects a second time.
     if s.hasPrefix("BLOCK_START") {
       if s.contains("BlockType=ATTACK") { capture() }
+      // Root actions are unindented. A discover can leave a PLAY block open
+      // across several power lists, so depth alone is not a reliable filter.
+      if active, !data.game.ended, !data.combat, data.turn > 0, data.game.me > 0,
+         rest.hasPrefix("Power() - BLOCK_START BlockType=PLAY ") ||
+         rest.hasPrefix("Power() - BLOCK_START BlockType=MOVE_MINION ") {
+        let source = s.prefix { $0 != "]" }
+        let player = source.range(of:" player=").flatMap {
+          Int(source[$0.upperBound...].prefix(while: { $0.isNumber }))
+        }
+        if let id = Int(field("Entity=")) ?? Int(field(" id=")) ?? Int(field("Entity=[id=")),
+           (player ?? objects[id]?.owner) == data.game.me {
+          let stamp = String(line.dropFirst(2).prefix(16))
+          activity.record(stamp+"-"+field("BlockType=")+"-"+String(id),at:actionDate(line))
+        }
+      }
       if active, !data.combat, data.turn > 0, s.hasPrefix("BLOCK_START BlockType=PLAY "),
          let source = Int(field("Entity=")) ?? Int(field(" id=")),
          let e = objects[source], e.owner == data.game.me {
@@ -362,22 +423,6 @@ struct BGPower {
       setupDepth = blockDepth
       if obj.seat > 0 { data.opponent = obj.seat }
     }
-    if id == playerID && tag == "NUM_CARDS_PLAYED_THIS_TURN" && n != data.actions {
-      let now = bgLineDate(line)
-      if turnStartedAt == nil || now < turnStartedAt! { turnStartedAt = now }
-      actionSamples.append((now, n))
-      let cutoff = now.addingTimeInterval(-4)
-      actionSamples.removeAll { $0.0 < cutoff }
-      if let oldest = actionSamples.first, now.timeIntervalSince(oldest.0) > 0.25 {
-        let apm = Double(n - oldest.1) / now.timeIntervalSince(oldest.0) * 60
-        peakApm = max(peakApm, apm)
-      }
-      data.actions = max(0, n)
-      data.peakApm = peakApm
-      if let started = turnStartedAt {
-        data.avgApm = 60 * Double(max(0, n)) / max(1, now.timeIntervalSince(started))
-      }
-    }
     if id == gameID {
       switch tag {
       case "TURN":
@@ -386,10 +431,7 @@ struct BGPower {
         data.game.lastTurn = data.turn
         if data.turn != oldTurn {
           turnCounts.nextTurn()
-          turnStartedAt = bgLineDate(line)
-          actionSamples = []
-          peakApm = 0
-          data.actions = 0; data.peakApm = 0; data.avgApm = 0
+          activity = BGTurnActivity(start:actionDate(line))
         }
       case "BACON_COMBAT_DAMAGE_CAP": data.cap = n
       case "BACON_COMBAT_DAMAGE_CAP_ENABLED": if n == 0 { data.cap = 0 }
@@ -504,6 +546,11 @@ struct BGPower {
     guard !hand.isEmpty, hand.count >= data.game.offers.count,
           hand.enumerated().allSatisfy({ $0.offset+1 == $0.element["ZONE_POSITION"] }) else { return }
     data.game.offers = hand.map(\.base)
+  }
+
+  private func actionDate(_ line:String) -> Date {
+    let fraction = line.dropFirst(10).prefix { $0 == "." || $0.isNumber }
+    return bgLineDate(line).addingTimeInterval(Double("0"+fraction) ?? 0)
   }
 
   private func bgLineDate(_ line: String) -> Date {

@@ -1,5 +1,7 @@
 # Firestone for macOS
 
+v0.9.27 fixes [Battlegrounds action counts and APM](docs/118-BG-ACTIONS.md) for tavern upgrades, purchases, sales, refreshes, freezes and repositioning.
+
 v0.9.26 separates [Battlegrounds counters, tribes and the card pool](docs/117-BG-WIDGETS.md) and preloads official zhCN card faces without a temporary preview.
 
 v0.9.25 adds a [draggable Battlegrounds pool and hover previews](docs/116-BG-POOL.md). Drag the title bar to move it and double-click to reset. Normal cards and spells no longer depend on the golden preview option.
