@@ -66,9 +66,9 @@ struct BGHeroSelectionWindow: View {
             Text("Show/Hide")
             Text("⌥").frame(width:24,height:16).border(BGInk.light)
             Text("+")
-            Text("B").frame(width:24,height:16).border(BGInk.light)
+            Text(SettingsShortcut.key("bgShortcut")).frame(width:24,height:16).border(BGInk.light)
           }
-        }.help("最小化到各英雄下方 · ⌥B")
+        }.help("最小化到各英雄下方 · ⌥\(SettingsShortcut.key("bgShortcut"))")
         Button { settings.toggle() } label: { Image(systemName:"gearshape.fill") }
           .popover(isPresented:$settings) { BGSettings(store:store).padding(10) }
         Button(action:minimize) {
@@ -78,7 +78,7 @@ struct BGHeroSelectionWindow: View {
           Button { zoom.toggle() } label: { Image(systemName:zoom ? "rectangle.compress.vertical" : "square") }
             .help(zoom ? "显示英雄评级榜" : "放大候选英雄")
         }
-        Button(action:close) { Image(systemName:"xmark").frame(width:20,height:26).contentShape(Rectangle()) }.help("关闭本局推荐 · 按 ⌥B 恢复")
+        Button(action:close) { Image(systemName:"xmark").frame(width:20,height:26).contentShape(Rectangle()) }.help("关闭本局推荐 · 按 ⌥\(SettingsShortcut.key("bgShortcut")) 恢复")
       }.padding(.horizontal,14).frame(height:38)
       HStack(spacing:16) {
         Text(page).font(FSFont.ui(17,weight:.semibold)).foregroundStyle(BGInk.gold)
@@ -187,6 +187,7 @@ struct BGHeroSelectionWindow: View {
           Text("Matches played").help("本机已获名次的场次")
           Text(String(places.count)).bold().foregroundStyle(BGInk.gold)
         }
+        if SettingsCenterBackend.shared.flag("bgsShowHeroTipsOverlay") {
         Text("Strategies").foregroundStyle(BGInk.gold).padding(.top,15)
         rule
         if !strategy.isEmpty {
@@ -195,6 +196,7 @@ struct BGHeroSelectionWindow: View {
           }.multilineTextAlignment(.center).fixedSize(horizontal:false,vertical:true).lineSpacing(4)
         } else {
           Text("暂无策略数据").foregroundStyle(BGInk.light.opacity(0.7))
+        }
         }
         Text("Recommended curves").foregroundStyle(BGInk.gold).padding(.top,16)
         rule

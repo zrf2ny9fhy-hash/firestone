@@ -39,6 +39,14 @@ struct FirestoneUIPrototypeApp: App {
     @StateObject private var referenceLibrary = ReferenceLibraryBackend()
 
     init() {
+        if CommandLine.arguments.contains("--settings-check"), CommandLine.arguments.contains("--integration-check") {
+            Task { @MainActor in
+                do { try await SettingsCheck.run(); exit(0) }
+                catch { print("Settings failure",error); exit(1) }
+            }
+            RunLoop.main.run()
+            exit(1)
+        }
         if CommandLine.arguments.contains("--loopback-peer") { exit(OverlayChecks.peer()) }
         if CommandLine.arguments.contains("--cloud-check") {
             Task {
@@ -314,8 +322,11 @@ struct FirestoneUIPrototypeApp: App {
                 .frame(minWidth: 980, minHeight: 680)
                 .preferredColorScheme(.dark)
                 .task {
+                    // A diagnostic run must never start background uploads or prompt for Keychain.
+                    guard !SettingsWindow.isDiagnostic else { return }
                     await referenceLibrary.loadIfNeeded()
                     live.start(referenceLibrary)
+                    SettingsShortcut.start()
                     BGStore.shared.startStats()
                     CloudHistory.shared.start()
                     await ReferenceLibraryAutoUpdater.shared.start(library: referenceLibrary)
@@ -324,6 +335,9 @@ struct FirestoneUIPrototypeApp: App {
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1512, height: 942)
         .commands {
+            CommandGroup(replacing:.appSettings) {
+                Button("设置…") { store.select(section:.general) }.keyboardShortcut(",",modifiers:.command)
+            }
             CommandMenu("Cloudflare") {
                 Button("云端战绩…") { CloudHistory.shared.show(referenceLibrary) }
             }

@@ -3,6 +3,11 @@ import SwiftUI
 struct ShellView: View {
     @EnvironmentObject private var store: PrototypeStore
 
+    @EnvironmentObject private var library:ReferenceLibraryBackend
+    @EnvironmentObject private var meta:ConstructedMetaBackend
+    @EnvironmentObject private var replays:ReplaysBackend
+    @ObservedObject private var prefs = SettingsCenterBackend.shared
+
     var body: some View {
         GeometryReader { geo in
             let designWidth: CGFloat = max(1512, geo.size.width)
@@ -10,7 +15,7 @@ struct ShellView: View {
             let designHeight = geo.size.height / max(scale, 0.01)
             Group {
                 if store.section == .general {
-                    SettingsCenterView()
+                    SettingsCenterView(close:{ store.back() })
                 } else {
                     content
                 }
@@ -18,7 +23,19 @@ struct ShellView: View {
             .frame(width: designWidth, height: designHeight, alignment: .topLeading)
             .scaleEffect(scale, anchor: .topLeading)
         }
-        .onAppear { configureWindowOnLaunch() }
+        .onAppear {
+            configureWindowOnLaunch()
+            let lib = library, decks = meta, history = replays
+            store.openSettings = { SettingsWindow.show(lib,decks,history) }
+            SettingsWindow.onLaunch()
+        }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for:NSWorkspace.didTerminateApplicationNotification)) { event in
+            guard let app = event.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                  app.bundleIdentifier == "unity.Blizzard Entertainment.Hearthstone",
+                  prefs.flag("showSessionRecapOnExit",false) else { return }
+            store.select(section:.replays)
+            NSApp.windows.first(where:{ $0.title == "Firestone" })?.makeKeyAndOrderFront(nil)
+        }
     }
 
     private var content: some View {
@@ -35,14 +52,16 @@ struct ShellView: View {
                         .padding(.top, 8)
                 }
             }
-            if let toast = store.toast {
+            if prefs.flag("setAllNotifications"), let toast = store.toast {
                 Text(toast)
                     .font(FSFont.ui(13, weight: .semibold))
                     .foregroundStyle(FS.textBright)
                     .padding(.horizontal, 16).padding(.vertical, 10)
                     .background(FS.surfaceRaised, in: Capsule())
                     .overlay(Capsule().stroke(FS.accent.opacity(0.5), lineWidth: 1))
-                    .padding(.bottom, 22)
+                    .padding(22)
+                    .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:toastCorner)
+                    .allowsHitTesting(false)
                     .transition(.opacity)
             }
         }
@@ -50,6 +69,14 @@ struct ShellView: View {
         .font(FSFont.ui(13))
     }
 
+    private var toastCorner:Alignment {
+        switch prefs.choices["notificationsPosition"] {
+        case "右上": return .topTrailing
+        case "左上": return .topLeading
+        case "左下": return .bottomLeading
+        default: return .bottomTrailing
+        }
+    }
     private func configureWindowOnLaunch() {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
             guard let w = NSApp.windows.first(where: { $0.title == "Firestone" }) else { return }
@@ -266,11 +293,11 @@ private struct TopTabs: View {
         .padding(.bottom, 10)
         .overlay(alignment: .topTrailing) {
             HStack(spacing: 7) {
-                Text("显示/隐藏: Alt+C")
+                Text("显示/隐藏  ⌥" + SettingsShortcut.key("mainShortcut"))
                     .font(FSFont.ui(13)).foregroundStyle(FS.tabInactive)
                     .padding(.trailing, 14)
-                    .help("显示/隐藏浮窗 (Alt+C)")
-                    .onTapGesture { store.flash("显示/隐藏浮窗：Alt+C") }
+                    .help("显示/隐藏主窗口")
+                    .onTapGesture { SettingsShortcut.toggleMain() }
                 Button { presentShare() } label: {
                     ShareNetworkGlyph().foregroundStyle(FS.text).frame(width: 22, height: 22).frame(width: 28, height: 30)
                 }.buttonStyle(.plain).help("分享").accessibilityLabel("Share")

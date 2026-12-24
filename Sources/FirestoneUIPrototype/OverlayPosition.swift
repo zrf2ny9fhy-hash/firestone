@@ -16,11 +16,17 @@ import SwiftUI
     offsets = defaults.dictionary(forKey: storage) as? [String: [Double]] ?? [:]
   }
 
+  var snapshot:[String:[Double]] { offsets }
+  func restore(_ values:[String:[Double]]) {
+    offsets = values
+    defaults.set(values,forKey:storage)
+  }
+
   func watch() {
     guard timer == nil else { return }
     let timer = Timer(timeInterval: 0.075, repeats: true) { _ in
       MainActor.assumeIsolated {
-        let edit = NSEvent.modifierFlags.contains(.option)
+        let edit = NSEvent.modifierFlags.contains(.option) && !SettingsCenterBackend.shared.flag("lockWidgetPositions",false)
         if self.editing != edit { self.editing = edit }
         for case let p as OverlayPanel in NSApp.windows where p.isVisible { p.refreshInput() }
       }
@@ -62,7 +68,7 @@ final class OverlayPanel: NSPanel {
   private var pass = false
   private var directStart: (mouse: CGPoint, frame: CGRect)?
   func dragDirectly(end: Bool) {
-    guard !key.isEmpty, !moving else { return }
+    guard !SettingsCenterBackend.shared.flag("lockWidgetPositions",false), !key.isEmpty, !moving else { return }
     let mouse = NSEvent.mouseLocation
     if directStart == nil {
       guard !end else { return }
@@ -91,6 +97,10 @@ final class OverlayPanel: NSPanel {
     self.key = key
     self.pass = pass
     self.freeMove = freeMove
+    let prefs = SettingsCenterBackend.shared
+    let zoom = key.isEmpty || base.size == area.size || key.hasPrefix("arena.") ? 1 : prefs.factor("globalWidgetScale")
+    let base = base.zoomed(zoom, in:area)
+    alphaValue = prefs.factor("globalWidgetOpacity")
     origin = base
     bounds = area
     refreshInput()
@@ -112,7 +122,7 @@ final class OverlayPanel: NSPanel {
     contentView?.layer?.borderWidth = edit ? 1.5 : 0
   }
   override func sendEvent(_ event: NSEvent) {
-    if !key.isEmpty {
+    if !key.isEmpty && !SettingsCenterBackend.shared.flag("lockWidgetPositions",false) {
       switch event.type {
       case .leftMouseDown
       where event.modifierFlags.contains(.option) || OverlayPosition.shared.editing
@@ -184,5 +194,13 @@ struct HUDMarker: ViewModifier {
 extension View {
   func hudMarker(_ key: String, x: CGFloat, y: CGFloat, in size: CGSize) -> some View {
     modifier(HUDMarker(key: key, point: CGPoint(x: x, y: y), size: size))
+  }
+}
+
+extension CGRect {
+  func zoomed(_ factor:CGFloat, in area:CGRect) -> CGRect {
+    guard factor != 1, width > 0, height > 0 else { return self }
+    let scale = max(0.05,min(factor,area.width/width,area.height/height))
+    return insetBy(dx:width*(1-scale)/2, dy:height*(1-scale)/2)
   }
 }

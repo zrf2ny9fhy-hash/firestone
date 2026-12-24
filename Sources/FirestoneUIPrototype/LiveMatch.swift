@@ -381,7 +381,7 @@ struct LiveMatch {
                 outcome = tied ? nil : value == "WON"
             }
         }
-        if (["CORPSES","FATIGUE","NUM_TIMES_EXCAVATED","RESOURCES"].contains(tag)
+        if (["CORPSES","FATIGUE","NUM_TIMES_EXCAVATED","RESOURCES","NUM_CARDS_DRAWN_THIS_TURN","NUM_CARDS_PLAYED_THIS_TURN","NUM_FRIENDLY_MINIONS_THAT_DIED_THIS_TURN","NUM_TIMES_HERO_POWER_USED_THIS_GAME"].contains(tag)
             || tag.hasPrefix("CTHUN_ABILITY")), let count = Int(value) {
             let alias = s.range(of:"Entity=").map { String(s[$0.upperBound..<t.lowerBound]).trimmingCharacters(in:.whitespaces) }
             if let who = players[focus ?? entity(s) ?? -1] ?? alias.flatMap({aliases[$0]}) {

@@ -258,26 +258,20 @@ struct BGSettings: View {
   @State private var tribes = Set<String>()
   @State private var place = 0
   @ObservedObject private var heroSettings = SettingsCenterBackend.shared
-  @AppStorage("bgReconnect") var reconnect = true
-  @AppStorage("bgShowRecap") var recap = true
-  @AppStorage("bgShowPool") var pool = true
-  @AppStorage("bgShowOdds") var odds = true
-  @AppStorage("bgShowTribes") var races = true
-  @AppStorage("bgShowRatings") var ratings = true
   @AppStorage("bgHeroCurvesURL") var curveURL = ""
   @ObservedObject private var curveStore = BGHeroCurveStore.shared
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
       HStack {
-        Toggle("Battlegrounds overlays", isOn: $store.overlays).font(.headline)
+        Toggle("Battlegrounds overlays", isOn: heroSettings.heroBinding("bgHUD")).font(.headline)
         Spacer()
         Button("云端战绩") { CloudHistory.shared.show(cloudLibrary) }
         Button("数据来源…") { sources = true }.popover(isPresented:$sources) { BGStatsSettings(store:store) }
       }
       HStack {
-        Toggle("Session Recap", isOn: $recap)
-        Toggle("Minions & Comps", isOn: $pool)
-        Toggle("Combat odds", isOn: $odds)
+        Toggle("Session Recap", isOn: heroSettings.heroBinding("bgShowRecap"))
+        Toggle("Minions & Comps", isOn: heroSettings.heroBinding("bgShowPool"))
+        Toggle("Combat odds", isOn: heroSettings.heroBinding("bgShowOdds"))
         Button("还原全部浮窗位置") { OverlayPosition.shared.resetAll() }.help("按住 ⌥ 拖动各浮窗，⌥ 双击还原单个浮窗")
       }
       HStack {
@@ -286,10 +280,10 @@ struct BGSettings: View {
         Toggle("选将时自动展开", isOn: heroSettings.heroBinding("bgHeroSelectWindow"))
       }
       HStack {
-        Toggle("左上角单击重新连接", isOn: $reconnect)
+        Toggle("左上角单击重新连接", isOn: heroSettings.heroBinding("bgReconnect"))
           .help("仅在战棋中手动断开炉石进程的全部连接，可能重连失败。鼠标穿透时按钮仍可点击。")
-        Toggle("Tribes", isOn: $races)
-        Toggle("Opponent ratings", isOn: $ratings)
+        Toggle("Tribes", isOn: heroSettings.heroBinding("bgShowTribes"))
+        Toggle("Opponent ratings", isOn: heroSettings.heroBinding("bgShowRatings"))
       }
       Divider()
       Text("Hero recommended curves").font(.headline)

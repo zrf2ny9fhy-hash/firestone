@@ -306,6 +306,18 @@ struct BGImport: Codable {
   private var db: BGDatabase?
   private var simulation: Task<Void, Never>?
   private var recentKey = ""
+  func resetSimulation() {
+    simulation?.cancel()
+    recentKey = ""
+    odds = BGForecast()
+  }
+  func reloadHistory() throws {
+    guard let db else { throw CocoaError(.fileReadUnknown) }
+    var rows = try db.read()
+    let merged = Set(rows.flatMap { g in (g.segments ?? []).filter { $0 != g.id } })
+    rows.removeAll { merged.contains($0.id) }
+    games = rows
+  }
   private(set) var combatAt = Date.distantPast
   private let root: URL
   var results: [BGGame] { games.filter(\.hasResult) }
@@ -501,10 +513,11 @@ struct BGImport: Codable {
       }
     }
     frame.turn = max(frame.turn,frame.game.lastTurn ?? 0)
-    guard frame != live else { return }
-    live = frame
     let g = frame.game
-    record(g)
+    if frame != live { live = frame; record(g) }
+    else if !recentKey.isEmpty || g.ended || g.rounds.isEmpty { return }
+    let settings = SettingsCenterBackend.shared
+    guard settings.flag("bgsEnableSimulation") else { return }
     guard !g.ended, let r = g.rounds.last else {
       recentKey = ""
       simulation?.cancel()
@@ -521,8 +534,10 @@ struct BGImport: Codable {
       return
     }
     odds = BGForecast()
+    let count = Int(min(49999,max(700,settings.amount("bgsSimulatorNumberOfSims",49999))))
+    let seconds = min(20,max(2,settings.amount("bgsSimulatorMaxDurationInMillis",12000)/1000))
     simulation = Task {
-      let result = await BGEngine.shared.run(r, me:g.me, tribes:g.tribes) { partial in
+      let result = await BGEngine.shared.run(r, me:g.me, tribes:g.tribes,trials:count,maxSeconds:seconds) { partial in
         await self.publish(partial,key:key)
       }
       if !Task.isCancelled && self.recentKey == key {
@@ -532,6 +547,6 @@ struct BGImport: Codable {
     }
   }
   private func publish(_ partial:BGForecast,key:String) {
-    if recentKey == key && !Task.isCancelled { odds = partial }
+    if SettingsCenterBackend.shared.flag("bgsSimShowIntermediaryResults"), recentKey == key && !Task.isCancelled { odds = partial }
   }
 }

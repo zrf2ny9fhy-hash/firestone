@@ -13,12 +13,16 @@ struct BGPool: View {
   @EnvironmentObject var lib: ReferenceLibraryBackend
   @State private var selectedTier: Int?
   @State private var tribe = ""
-  @State private var mode = 0
+  @ObservedObject private var prefs = SettingsCenterBackend.shared
+  @State private var chosen = 0
+  private var modes:[Int] { [0] + (prefs.flag("bgsShowMechanicsTiers") ? [1] : []) + (prefs.flag("bgsMinionsListShowCompositions") ? [2] : []) }
+  private var mode:Int { modes.contains(chosen) ? chosen : 0 }
+  private var topTier:Int { prefs.flag("bgsShowTierSeven") ? 7 : 6 }
   @State private var expanded = ""
   var turn: Int
   var races: [String]
   var currentTier: Int
-  private var tier: Int { selectedTier ?? max(1, currentTier) }
+  private var tier: Int { min(topTier,selectedTier ?? max(1, currentTier)) }
   private var spells: [TavernSpell] {
     lib.bgSpells.filter { $0.tier == tier && tribe.isEmpty && lib.bgAllowed($0.id, duos:store.live?.game.duos ?? false) }.sorted {
       $0.name < $1.name
@@ -27,14 +31,15 @@ struct BGPool: View {
   private var pool: [RefMinion] {
     lib.minions.filter { m in
       let names = (m.races ?? []).map(BGStore.tribe)
-      return m.isBaconPool && lib.bgAllowed(m.id,duos:store.live?.game.duos ?? false) && !(m.mechanics ?? []).contains("BACON_TIMEWARPED") && m.tier == tier
+      return m.isBaconPool && lib.bgAllowed(m.id,duos:store.live?.game.duos ?? false) && (prefs.flag("bgsShowTimewarped",false) || !(m.mechanics ?? []).contains("BACON_TIMEWARPED")) && m.tier == tier
         && (tribe.isEmpty || names.contains(tribe))
         && (races.isEmpty || names.isEmpty || names.contains("All")
           || !Set(names).isDisjoint(with: races))
     }
   }
   private var groups: [String: [RefMinion]] {
-    Dictionary(grouping: pool) { m in
+    if !prefs.flag("bgsGroupMinionsIntoTheirTribeGroup") { return ["All":pool] }
+    return Dictionary(grouping: pool) { m in
       let names = (m.races ?? []).map(BGStore.tribe)
       return names.first(where: { races.contains($0) }) ?? names.first ?? "No tribe"
     }
@@ -46,14 +51,14 @@ struct BGPool: View {
   }
   var body: some View {
     VStack(spacing: 0) {
-      Text("Turn \(turn)").font(FSFont.ui(11, weight: .bold)).frame(
+      if prefs.flag("bgsEnableTurnNumbertOverlay") { Text("Turn \(turn)").font(FSFont.ui(11, weight: .bold)).frame(
         maxWidth: .infinity, alignment: .leading
-      ).frame(height: 19)
+      ).frame(height: 19) }
       VStack(spacing: 5) {
         HStack(spacing: 0) {
-          ForEach(0..<3, id: \.self) { i in
+          ForEach(modes, id: \.self) { i in
             Button {
-              mode = i
+              chosen = i
             } label: {
               Text(["Cards", "Mechanics", "Comps"][i]).font(FSFont.ui(10))
                 .frame(maxWidth: .infinity).frame(height: 21)
@@ -72,6 +77,7 @@ struct BGPool: View {
               comps
             } else {
               let grouped = mode == 0 ? groups : mechanics
+              if mode == 0 && !prefs.flag("bgsMinionListShowSpellsAtBottom") { spellRows }
               section("Tier \(tier)", pool.map(\.id))
               ForEach(
                 grouped.keys.sorted {
@@ -84,30 +90,34 @@ struct BGPool: View {
                   row(item.id, lib.bgName(item.id), item.mechanics ?? [], nil, lib.bgText(item.id,fallback:item.text))
                 }
               }
-              if mode == 0 && !spells.isEmpty {
-                section("Spell", spells.map(\.id))
-                ForEach(spells) { spell in row(spell.id, spell.name, [], spell.cost, spell.text) }
-              }
+              if mode == 0 && prefs.flag("bgsMinionListShowSpellsAtBottom") { spellRows }
             }
           }
         }.background(Color(hex: 0x1B0112).opacity(0.94))
       }
-    }.font(FSFont.ui(10)).foregroundStyle(Color(hex: 0xFFE2CD)).buttonStyle(.plain)
+    }.onChange(of:prefs.flag("bgsShowTribeTiers")) { if !$0 { tribe = "" } }.font(FSFont.ui(10)).foregroundStyle(Color(hex: 0xFFE2CD)).buttonStyle(.plain)
+  }
+  @ViewBuilder private var spellRows:some View {
+    if !spells.isEmpty {
+      section("Spell", spells.map(\.id))
+      ForEach(spells) { spell in row(spell.id, spell.name, [], spell.cost, spell.text) }
+    }
   }
   private var filters: some View {
     VStack(spacing: 6) {
       HStack(spacing: 1) {
-        ForEach(1...7, id: \.self) { i in
+        ForEach(1...topTier, id: \.self) { i in
           Button {
             selectedTier = selectedTier == i ? nil : i
           } label: {
-            BGTierShield(tier:i, size:25)
+            if prefs.flag("bgsUseNewTiersHeaderStyle") { BGTierShield(tier:i, size:25)
               .opacity(i == tier ? 1 : 0.78)
               .shadow(color:i == tier ? BGInk.gold : .clear,radius:2)
               .overlay(alignment:.bottom) {
                 if i == tier { Capsule().fill(BGInk.gold).frame(width:15,height:1.5).offset(y:2) }
               }
               .contentShape(Rectangle())
+            } else { Text(String(i)).frame(width:22,height:25).background(i == tier ? BGInk.muted : BGInk.plum,in:Circle()) }
           }.frame(maxWidth: .infinity).help("Tier \(i)").accessibilityLabel("酒馆 \(i) 星")
         }
         Button {
@@ -118,7 +128,7 @@ struct BGPool: View {
           Image(systemName: "arrow.counterclockwise").frame(width: 20)
         }.help("Reset filters and pins")
       }
-      let tribes = races.isEmpty ? BGStore.tribes : races
+      let tribes = prefs.flag("bgsShowTribeTiers") ? (races.isEmpty ? BGStore.tribes : races) : []
       HStack(spacing: 2) {
         ForEach(tribes, id: \.self) { name in
           Button {
@@ -168,7 +178,7 @@ struct BGPool: View {
             }
           }
       }.padding(.leading, 6).frame(height: 19).contentShape(Rectangle())
-    }.font(FSFont.ui(9)).help(refPlainText(text) + "\n" + tags.joined(separator: " · "))
+    }.font(FSFont.ui(9)).help(prefs.flag("bgsEnableMinionListMouseOver") ? refPlainText(text) + "\n" + tags.joined(separator: " · ") : "")
   }
   @ViewBuilder private var comps: some View {
     ForEach(store.external.comps ?? []) { entry in

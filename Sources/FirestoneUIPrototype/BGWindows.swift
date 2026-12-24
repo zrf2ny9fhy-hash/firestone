@@ -58,9 +58,13 @@ struct BGAPMView: View {
   init(store: BGStore? = nil) { self.store = store ?? BGStore.shared }
   deinit { if let shortcut { NSEvent.removeMonitor(shortcut) } }
 
+  func togglePanel() { heroPanel.toggle() }
   private func show<V: View>(
     _ id: Int, _ name: String, _ rect: CGRect, _ pass: Bool, _ view: V, move: Bool = false
   ) {
+    let settings = SettingsCenterBackend.shared
+    let keys = [1:"sessionWidgetScale",2:"bgsMinionsListScale",4:"bgsSimulatorScale",5:"bgsActionCountScale",6:"bgsBannedTribeScale",8:"bgsOpponentBoardScale"]
+    let rect = rect.zoomed(keys[id].map { settings.factor($0) } ?? 1,in:area)
     visible.insert(id)
     let p =
       windows[id]
@@ -83,6 +87,7 @@ struct BGAPMView: View {
       host.rootView = view
     }
     p.place("bg." + name, base: rect, in: area, pass: pass, freeMove: move)
+    if id == 1 { p.alphaValue *= settings.factor("sessionWidgetOpacity") }
     if !p.isVisible { p.orderFrontRegardless() }
   }
 
@@ -106,12 +111,13 @@ struct BGAPMView: View {
     let w = area.width
     let frame = scene == "BACON" ? nil : store.live
     let prefs = UserDefaults.standard
+    let settings = SettingsCenterBackend.shared
     func enabled(_ key: String) -> Bool { prefs.object(forKey: key) as? Bool ?? true }
     let stage = frame.map { $0.game.ended
       ? ($0.game.conceded == true && $0.game.placement == nil ? "lobby" : "result")
       : ($0.turn == 0 ? "pick" : "play") } ?? "lobby"
     ratingScanner.update(stage:stage,gameID:frame?.game.id,title:title,area:rect,store:store)
-    guard store.overlays else { return }
+    guard store.overlays && settings.flag("bgsUseOverlay") else { return }
     let heroSettings = SettingsCenterBackend.shared
     if last != (frame?.game.id ?? "") || currentStage != stage {
       last = frame?.game.id ?? ""
@@ -131,7 +137,8 @@ struct BGAPMView: View {
       let games = store.results.filter {
         $0.start.timeIntervalSince1970 >= prefs.double(forKey: "bgRecapStart")
       }
-      let height = (285 + CGFloat(min(5, games.count)) * 33) * scale
+      let count = settings.flag("sessionWidgetShowMatches") ? min(5,games.count,Int(settings.amount("sessionWidgetNumberOfMatchesToShow",5))) : 0
+      let height = (CGFloat(settings.flag("sessionWidgetShowGroup") ? 285 : 69) + CGFloat(count) * 33) * scale
       let origin: (CGFloat, CGFloat) =
         stage == "play" ? (0, 0.288) : stage == "result" ? (0.058, 0.295) : (0.74, 0.01)
       let r = box(origin.0, origin.1, 162 * scale, min(h * 0.65, height))
@@ -148,7 +155,7 @@ struct BGAPMView: View {
     guard let frame else { return }
     let game = frame.game
     if game.ended {
-      if !resultClosed {
+      if !resultClosed && settings.flag("bgsShowEndGameNotif") {
         let r = box(0.846, 0.941, 242 * scale, 50 * scale)
         show(
           7, "result.prompt", r, locked,
@@ -164,7 +171,7 @@ struct BGAPMView: View {
     }
     if shortcut == nil {
       shortcut = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
-        guard event.keyCode == 11, event.modifierFlags.contains(.option), !event.isARepeat else {
+        guard MainActor.assumeIsolated({ SettingsShortcut.matches(event,"bgShortcut") }) else {
           return
         }
         Task { @MainActor in
@@ -180,7 +187,9 @@ struct BGAPMView: View {
         3, "reconnect", box(0.006, 0.009, max(92, 88 * scale), max(23, 24 * scale)), false,
         BGReconnectButton(action: reconnect, gameID: game.id))
     }
-    if enabled("bgShowOdds") {
+    if enabled("bgShowOdds"), settings.flag("bgsEnableSimulation"),
+       !(frame.showingCombat && settings.flag("bgsShowSimResultsOnlyOnRecruit",false)),
+       !(!frame.showingCombat && settings.flag("bgsHideSimResultsOnRecruit",false)) {
       let width = 312 * scale
       let r = CGRect(
         x: area.midX + 0.015 * w - width / 2, y: area.maxY - 0.009 * h - 44 * scale, width: width,
@@ -202,26 +211,27 @@ struct BGAPMView: View {
     }
     if frame.turn == 0 { readTribes(game) }
     if frame.turn > 0 {
-      show(
+      if settings.flag("bgsActionCountEnabled") { show(
         5, "apm", box(0.038, 0.066, 142 * scale, 104 * scale), locked,
-        BGAPMView(frame: frame).hudWidth(142), move: true)
+        BGAPMView(frame: frame).hudWidth(142), move: true) }
       if enabled("bgShowTribes") && !game.tribes.isEmpty {
+        let single = settings.flag("bgsTribesOverlaySingleRow",false)
         let r = CGRect(
-          x: area.midX + h * 0.317, y: area.maxY - h * 0.19 - 94 * scale, width: 146 * scale,
-          height: 94 * scale)
-        show(6, "tribes", r, true, BGTribeCluster(tribes: game.tribes).hudWidth(146))
+          x: area.midX + h * 0.317, y: area.maxY - h * 0.19 - 94 * scale, width: (single ? 230 : 146) * scale,
+          height: (single ? 54 : 94) * scale)
+        show(6, "tribes", r, true, BGTribeCluster(tribes: game.tribes,single:single).hudWidth(single ? 230 : 146))
       }
       let cursor = NSEvent.mouseLocation
       let x = (cursor.x - area.midX) / h
       let y = (area.maxY - cursor.y) / h
       if !OverlayPosition.shared.editing {
-        previousHover = BGHover.rank(x: x, y: y)
+        previousHover = settings.flag("bgsEnableOpponentBoardMouseOver") ? BGHover.rank(x: x, y: y) : nil
         curveActive = !frame.showingCombat && BGHover.curve(x: x, y: y)
       }
       if let rank = previousHover, let target = game.players.first(where: { $0.rank == rank }) {
         let seen = game.rounds.contains { $0.rival == target.id }
         let width: CGFloat = seen ? 470 : 390
-        let r = box(0.13, 0.012, width * scale, (seen ? 78 : 67) * scale)
+        let r = box(0.13, settings.flag("bgsOpponentOverlayAtTop") ? 0.012 : 0.83, width * scale, (seen ? 78 : 67) * scale)
         show(
           8, "opponent", r, true,
           BGOpponentStrip(game: game, player: target, turn: frame.turn)
@@ -252,7 +262,7 @@ struct BGAPMView: View {
           }
         }
       }
-      if !frame.showingCombat {
+      if !frame.showingCombat && settings.flag("bgsEnableMinionAutoHighlight") {
         for (i, m) in frame.shop.enumerated() where store.pinned.contains(m.card) {
           let mid = area.midX + (CGFloat(i) - CGFloat(frame.shop.count - 1) / 2) * h * 0.123
           let r = CGRect(x: mid - 12, y: area.maxY - h * 0.30 - 12, width: 24, height: 24)
@@ -261,8 +271,12 @@ struct BGAPMView: View {
             Image(systemName: "bookmark.fill").foregroundStyle(BGInk.gold))
         }
       }
-      if !frame.counters.isEmpty {
-        let keys = frame.counters.keys.sorted()
+      let keys = frame.counters.keys.filter { key in
+        if key.contains("BLOOD_GEM") { return settings.flag("playerBgsBloodGemCounter") }
+        if key.contains("GOLD") { return settings.flag("playerBgsGoldDeltaCounter") }
+        return true
+      }.sorted()
+      if !keys.isEmpty {
         let r = CGRect(
           x: area.midX - h * 0.40 - 80, y: area.minY + h * 0.32, width: 160,
           height: CGFloat(keys.count) * 21)
@@ -296,13 +310,13 @@ struct BGAPMView: View {
       }
       show(65,"pick.details",box(0.006,0.054,max(92,105*scale),max(23,24*scale)),locked,
            Button { [weak self] in self?.heroPanel.mode = .expanded } label: {
-             Text("英雄详情  ⌥ B").font(FSFont.ui(11,weight:.semibold))
+             Text("英雄详情  ⌥ " + SettingsShortcut.key("bgShortcut")).font(FSFont.ui(11,weight:.semibold))
                .foregroundStyle(BGInk.gold).frame(maxWidth:.infinity,maxHeight:.infinity)
                .background(BGInk.base.opacity(0.94)).contentShape(Rectangle())
            }.buttonStyle(.plain))
     }
     if heroPanel.mode == .expanded && !game.offers.isEmpty {
-      let width = min(w * 0.708, h * 1.35)
+      let width = min(w,h * 1.55,min(w * 0.708, h * 1.35) * settings.factor("bgsHeroSelectionOverlayScale"))
       let r = CGRect(
         x: area.midX - width / 2, y: area.maxY - 0.083 * h - width * 0.583, width: width,
         height: width * 0.583)

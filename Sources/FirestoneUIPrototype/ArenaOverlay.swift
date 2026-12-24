@@ -165,7 +165,8 @@ final class ArenaOverlay {
         let height = area.height - (fullscreen ? 0 : 28)
         let editing = stage == .discard
         let package = stage == .package
-        if let layer = scan.metricLayer(for: book) {
+        let prefs = SettingsCenterBackend.shared
+        if prefs.flag(stage == .hero ? "arenaShowHeroSelectionOverlay" : "arenaShowCardSelectionOverlay"), let layer = scan.metricLayer(for: book) {
             let metrics = ArenaMetricLayer(scan:layer,stats:store.stats,run:run,choices:book.choices)
             if metrics != renderedMetrics || panels[0]?.isVisible != true || panels[0]?.frame != area {
                 show(0,frame:area,pass:true,view:metrics)
@@ -173,20 +174,21 @@ final class ArenaOverlay {
             }
         } else { panels[0]?.orderOut(nil) }
         // At 2x backing scale the supplied panels are 303px, 311px and 481px wide.
-        let scale = min(0.80,max(0.64,height/1082))
-        if stage != .hero && !closed && !editing && !package && !readyAfterDraft {
-            let scale = max(0.57,min(1.45,min(height/944,area.width*0.089/194)))
+        let scale = min(0.80,max(0.64,height/1082)) * prefs.factor("arenaOocTrackerScale") * prefs.factor("globalWidgetScale")
+        if prefs.flag("arenaShowCurrentSessionWidget") && stage != .hero && !closed && !editing && !package && !readyAfterDraft {
+            let scale = max(0.57,min(1.45,min(height/944,area.width*0.089/194))) * prefs.factor("arenaSessionWidgetScale") * prefs.factor("globalWidgetScale")
             let h = min((book.runs.isEmpty ? 368 : 460)*scale,height-15)
             let view = ArenaRecap(book:book,catalog:catalog,close:{ [weak self] in self?.closed = true; self?.panels[1]?.orderOut(nil) })
                 .frame(width:194,height:h/scale).scaleEffect(scale)
                 .frame(width:194*scale,height:h)
             show(1,frame:recapFrame(area:area,w:194*scale,h:h),view:view)
+            panels[1]?.alphaValue = prefs.factor("arenaSessionWidgetOpacity") * prefs.factor("globalWidgetOpacity")
         } else { panels[1]?.orderOut(nil) }
-        if stage != .hero && !package && (editing || (!run.finished && !run.cards.isEmpty)) {
+        if prefs.flag("arenaShowOocTracker") && stage != .hero && !package && (editing || (!run.finished && !run.cards.isEmpty)) {
             let w:CGFloat = (editing ? 300 : 196)*scale
             let h = min(height-18,(CGFloat(max(1,run.counts.count))*(editing ? 20 : 22)+46)*scale)
             let counts = run.counts.map { "\($0.key)=\($0.value)" }.sorted().joined(separator:",")
-            let deckSig = "\(run.id)|\(run.heroClass)|\(counts)|\(store.stats.score(run)?.description ?? "-")|\(editing)"
+            let deckSig = "\(scale)|\(run.id)|\(run.heroClass)|\(counts)|\(store.stats.score(run)?.description ?? "-")|\(editing)"
             // Reassigning NSHostingView.rootView every poll while a row has hover state
             // made other rows flash; only rebuild when the displayed deck data changed.
             if editing || renderedDeckSig != deckSig || panels[2]?.isVisible != true {

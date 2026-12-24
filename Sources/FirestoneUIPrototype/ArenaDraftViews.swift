@@ -260,6 +260,8 @@ struct ArenaRecap:View {
             }
             Button { allTime.toggle() } label: { Text(allTime ? "all time" : "this season").underline() }
                 .buttonStyle(.plain).frame(maxWidth:.infinity,alignment:.leading).padding(.bottom,5)
+            let prefs = SettingsCenterBackend.shared
+            if prefs.flag("arenaSessionWidgetShowGroup") {
             ForEach(groups,id:\.lowerBound) { group in
                 let matches = done.filter { group.contains($0.wins) }
                 HStack(spacing:5) {
@@ -270,9 +272,12 @@ struct ArenaRecap:View {
                     Spacer(minLength:0)
                 }.frame(height:28)
             }
+            }
+            if prefs.flag("arenaSessionWidgetShowMatches") {
             if !all.isEmpty { Rectangle().fill(arenaBlue).frame(height:0.6).padding(.vertical,4) }
             ScrollView(showsIndicators:false) {
-                VStack(spacing:3) { ForEach(all) { run in history(run) } }
+                VStack(spacing:3) { ForEach(all.prefix(max(1,Int(prefs.amount("arenaSessionWidgetNumberOfMatchesToShow",100))))) { run in history(run) } }
+            }
             }
         }.font(FSFont.ui(10)).foregroundStyle(arenaBlue).lineLimit(1).minimumScaleFactor(0.72)
             .padding(7).background(LinearGradient(colors:[Color(hex:0x10101F),Color(hex:0x211E48),Color(hex:0x10101F)],startPoint:.top,endPoint:.bottom).opacity(0.97))

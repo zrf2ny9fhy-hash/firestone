@@ -45,7 +45,9 @@ final class PrototypeStore: ObservableObject {
         section.tabs.first(where: { $0.id == activeTabID }) ?? section.tabs[0]
     }
 
+    var openSettings:(() -> Void)?
     func select(section next: AppSection) {
+        if next == .general, let openSettings { openSettings(); return }
         guard next != section else { return }
         backStack.append(Route(section: section, tab: activeTabID))
         section = next

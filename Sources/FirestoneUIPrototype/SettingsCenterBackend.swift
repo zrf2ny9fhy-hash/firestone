@@ -73,8 +73,55 @@ struct SettingsItemDef: Codable, Identifiable {
   @Published var bools: [String: Bool] = [:]
   @Published var numbers: [String: Double] = [:]
   @Published var choices: [String: String] = [:]
-  @Published var selectedPage = "localization"
+  @Published var selectedPage = "general-localization"
   @Published var search = ""
+  @Published var onlyNew = false
+  @Published var readIDs = Set(UserDefaults.standard.stringArray(forKey:"readSettings.017") ?? []) {
+    didSet { UserDefaults.standard.set(Array(readIDs),forKey:"readSettings.017") }
+  }
+  static let newIDs:Set<String> = ["onLaunch","aiTranslations","editShortcuts","login","bgReconnect","bgsSimulatorNumberOfSims","btn30","btn31","btn09","arenaShowCardSelectionOverlay","sessionWidgetNumberOfMatchesToShow"]
+  var unread:Set<String> { Self.newIDs.intersection(pages.flatMap(\.sections).flatMap(\.items).map(\.id)).subtracting(readIDs) }
+  func clearFilters() { search = ""; onlyNew = false }
+  func markRead(_ id:String) {
+    readIDs.insert(id)
+    if unread.isEmpty { onlyNew = false }
+  }
+  @Published var advanced = UserDefaults.standard.object(forKey:"settingsAdvanced") as? Bool ?? true {
+    didSet { UserDefaults.standard.set(advanced,forKey:"settingsAdvanced") }
+  }
+  @Published var notice = ""
+  @Published var dictionary = [String:String]()
+  @Published var translating = false
+  private var languageTask:Task<Void,Never>?
+  var language:String { choices["locale"] ?? "简体中文" }
+  func tr(_ value:String) -> String {
+    if let v = dictionary[value] { return v }
+    if language == "English" {
+      return ["语言":"Language","设置":"Settings","新功能":"What's new","搜索…":"Search…","显示高级设置":"Show advanced settings","隐藏高级设置":"Hide advanced settings","账号":"Account","快捷键":"Shortcuts","附加组件":"Add-ons","应用":"App","全局":"Global"][value] ?? value
+    }
+    return value
+  }
+  func translate() {
+    languageTask?.cancel()
+    dictionary = [:]
+    translating = false
+    let language = self.language
+    let ai = flag("aiTranslations",false)
+    guard let code = SettingsText.codes[language], code != "zhCN" || ai else { return }
+    translating = true
+    languageTask = Task {
+      do {
+        let values = try await SettingsText.load(code,ai:ai)
+        guard !Task.isCancelled, language == self.language else { return }
+        dictionary = values
+        notice = language + " · " + String(values.count) + " 项译文已加载"
+      } catch {
+        guard !Task.isCancelled else { return }
+        notice = "语言包暂时不可用，保留中文。可点「重试」。"
+      }
+      translating = false
+    }
+  }
   @Published private(set) var catalogSource = "内置"
   @Published private(set) var catalogUpdated = ""
   @Published var statusMessage = ""
@@ -84,20 +131,18 @@ struct SettingsItemDef: Codable, Identifiable {
   private var stamp: Date?
   /// Settings whose state is also an existing UserDefaults key used by live features.
   static let mirrors: [String: String] = [
-    "referenceAutoUpdate.enabled": "referenceAutoUpdate.enabled", "bgHUD": "bgHUD",
+    "bgReconnect":"bgReconnect", "referenceAutoUpdate.enabled": "referenceAutoUpdate.enabled", "bgHUD": "bgHUD",
     "bgHeroSelectWindow": "bgHeroSelectWindow", "bgShowRecap": "bgShowRecap",
     "bgShowPool": "bgShowPool", "bgShowOdds": "bgShowOdds",
     "bgShowTribes": "bgShowTribes", "bgShowRatings": "bgShowRatings"
   ]
-  private struct StateFile: Codable { var bools: [String: Bool]?; var numbers: [String: Double]?; var choices: [String: String]? }
+  private struct StateFile: Codable { var bools: [String: Bool]?; var numbers: [String: Double]?; var choices: [String: String]?; var advanced:Bool?; var positions:[String:[Double]]? }
 
   private init() {
     loadState()
-    for (id, key) in Self.mirrors {
-      if bools[id] == nil, let v = UserDefaults.standard.object(forKey: key) as? Bool { bools[id] = v }
-    }
     loadBundled()
     loadLocalCatalogIfChanged()
+    translate()
     if page(selectedPage) == nil { selectedPage = pages.first?.id ?? selectedPage }
     let t = Timer(timeInterval: 3, repeats: true) { [weak self] _ in
       Task { @MainActor in self?.loadLocalCatalogIfChanged() }
@@ -106,13 +151,41 @@ struct SettingsItemDef: Codable, Identifiable {
     timer = t
   }
 
+  static func decodeCatalog(_ data:Data) throws -> SettingsCatalog {
+    guard data.count < 4_000_000 else { throw CocoaError(.fileReadCorruptFile) }
+    var c = try JSONDecoder().decode(SettingsCatalog.self,from:data)
+    for p in c.pages.indices {
+      for s in c.pages[p].sections.indices {
+        if c.pages[p].sections[s].id == "decktracker-global-counters", s > 0 {
+          c.pages[p].sections[s].id = "decktracker-extra-counters"
+        }
+      }
+    }
+    let ids = Set(c.pages.map(\.id))
+    let items = c.pages.flatMap(\.sections).flatMap(\.items)
+    guard !ids.isEmpty, ids.count == c.pages.count, !c.groups.isEmpty,
+          Set(c.groups.map(\.id)).count == c.groups.count,
+          Set(c.groups.flatMap(\.pageIds)) == ids,
+          c.groups.allSatisfy({ Set($0.pageIds).count == $0.pageIds.count }),
+          c.pages.allSatisfy({ Set($0.sections.map(\.id)).count == $0.sections.count }),
+          Set(items.map(\.id)).count == items.count else { throw CocoaError(.fileReadCorruptFile) }
+    for item in items {
+      if item.kind == "slider" {
+        guard let low = item.min, let high = item.max, low < high, low >= -1000000, high <= 1000000,
+              (low...high).contains(item.defaultNumber ?? low) else { throw CocoaError(.fileReadCorruptFile) }
+      }
+      if item.kind == "picker", item.options?.isEmpty != false { throw CocoaError(.fileReadCorruptFile) }
+    }
+    return c
+  }
+
   private func loadBundled() {
     guard catalog.pages.isEmpty else { return }
     for root in FSResources.roots {
       let url = root.appendingPathComponent("SettingsCatalog/settings_catalog.json")
       if let data = try? Data(contentsOf: url),
-         let c = try? JSONDecoder().decode(SettingsCatalog.self, from: data) {
-        catalog = c; catalogSource = "内置"; catalogUpdated = "2026-12-22"
+         let c = try? Self.decodeCatalog(data) {
+        catalog = c; catalogSource = "内置"; catalogUpdated = c.updatedAt ?? ""
         return
       }
     }
@@ -124,15 +197,21 @@ struct SettingsItemDef: Codable, Identifiable {
     let mtime = (try? FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date) ?? nil
     if mtime != stamp {
       stamp = mtime
-      if let data = try? Data(contentsOf: url), let c = try? JSONDecoder().decode(SettingsCatalog.self, from: data) {
+      if mtime == nil { restoreBundled(); return }
+      if let data = try? Data(contentsOf: url), let c = try? Self.decodeCatalog(data) {
         catalog = c; catalogSource = "本地目录"; catalogUpdated = c.updatedAt ?? ""
       }
     }
   }
 
+  func restoreBundled() {
+    catalog = .empty
+    loadBundled()
+    stamp = nil
+  }
   func loadFile(_ url: URL) throws {
     let data = try Data(contentsOf: url)
-    let c = try JSONDecoder().decode(SettingsCatalog.self, from: data)
+    let c = try Self.decodeCatalog(data)
     try data.write(to: Self.catalogFileURL, options: .atomic)
     catalog = c; catalogSource = "本地目录"; catalogUpdated = c.updatedAt ?? ""
     stamp = (try? FileManager.default.attributesOfItem(atPath: Self.catalogFileURL.path)[.modificationDate] as? Date) ?? nil
@@ -150,7 +229,7 @@ struct SettingsItemDef: Codable, Identifiable {
       let (data, response) = try await URLSession.shared.data(for: req)
       let code = (response as? HTTPURLResponse)?.statusCode ?? -1
       guard code == 200 else { throw URLError(.badServerResponse) }
-      let c = try JSONDecoder().decode(SettingsCatalog.self, from: data)
+      let c = try Self.decodeCatalog(data)
       try data.write(to: Self.catalogFileURL, options: .atomic)
       catalog = c; catalogSource = "API"; catalogUpdated = c.updatedAt ?? ""
       statusMessage = "设置目录已从 API 更新（\(c.pages.count) 页面）"
@@ -160,54 +239,132 @@ struct SettingsItemDef: Codable, Identifiable {
     }
   }
 
+  private(set) var revision = 0
   func save() {
+    revision &+= 1
     let s = StateFile(bools: bools, numbers: numbers, choices: choices)
-    if let d = try? JSONEncoder().encode(s) { try? d.write(to: Self.stateFileURL, options: .atomic) }
+    do { try JSONEncoder().encode(s).write(to:Self.stateFileURL,options:.atomic) } catch { notice = "保存失败 · "+error.localizedDescription }
   }
   private func loadState() {
     guard let d = try? Data(contentsOf: Self.stateFileURL),
           let s = try? JSONDecoder().decode(StateFile.self, from: d) else { return }
     bools = s.bools ?? [:]; numbers = s.numbers ?? [:]; choices = s.choices ?? [:]
+    if choices["locale"] == nil, let old = choices["language"], SettingsText.codes[old] != nil { choices["locale"] = old }
+    if ["最新补丁","本赛季内"].contains(choices["replaysLoadPeriod"] ?? "") { choices.removeValue(forKey:"replaysLoadPeriod") }
   }
-  func resetAll() { bools = [:]; numbers = [:]; choices = [:]; save() }
+  func exportPreferences() throws -> Data {
+    var values = bools.filter { Self.key($0.key) == $0.key }
+    for id in Self.mirrors.keys { values[id] = flag(id) }
+    let state = StateFile(bools:values,numbers:numbers,choices:choices,advanced:advanced,positions:OverlayPosition.shared.snapshot)
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.prettyPrinted,.sortedKeys]
+    return try encoder.encode(state)
+  }
 
-  func heroBinding(_ id:String) -> Binding<Bool> {
-    let key = id == "bgsShowHeroSelectionScreen" ? "bgHeroSelectWindow" : id
-    let fallback = ["bgHeroSelectWindow","bgsShowHeroSelectionTiers","bgsShowHeroSelectionAchievements"].contains(key)
-    return Binding(get: { [self] in
-      bools[key] ?? (key == "bgHeroSelectWindow" ? bools["bgsShowHeroSelectionScreen"] : nil) ?? fallback
-    }, set: { [self] value in
-      bools[key] = value
-      if key == "bgHeroSelectWindow" {
-        bools["bgsShowHeroSelectionScreen"] = value
-        UserDefaults.standard.set(value,forKey:key)
+  func restore(_ data:Data) throws {
+    guard data.count <= 2_000_000 else { throw CocoaError(.fileReadCorruptFile) }
+    let file = try JSONDecoder().decode(StateFile.self,from:data)
+    guard file.bools != nil || file.numbers != nil || file.choices != nil else { throw CocoaError(.fileReadCorruptFile) }
+    var b = [String:Bool](), n = [String:Double](), c = [String:String]()
+    for item in pages.flatMap(\.sections).flatMap(\.items) {
+      let id = item.id
+      if item.kind == "toggle", let value = file.bools?[id] { b[Self.key(id)] = value }
+      if item.kind == "slider", let value = file.numbers?[id] {
+        guard (item.min ?? 0) <= value, value <= (item.max ?? 100), value.isFinite else { throw CocoaError(.fileReadCorruptFile) }
+        n[id] = value
       }
-      save()
-    })
-  }
-  var heroScale: Double { numbers["bgsHeroSelectionOverlayScale"] ?? 100 }
-
-  func boolBinding(_ item: SettingsItemDef) -> Binding<Bool> {
-    if ["bgHeroSelectWindow","bgsShowHeroSelectionScreen","bgsShowHeroSelectionTiers","bgsShowHeroSelectionAchievements"].contains(item.id) {
-      return heroBinding(item.id)
+      if item.kind == "picker", let value = file.choices?[id] {
+        guard item.options?.contains(value) == true else { throw CocoaError(.fileReadCorruptFile) }
+        c[id] = value
+      }
     }
-    return Binding(get: { [self] in bools[item.id] ?? item.defaultBool ?? false },
-            set: { [self] v in
-              bools[item.id] = v; save()
-              if let key = Self.mirrors[item.id] {
-                if key == "bgHUD" { BGStore.shared.overlays = v }
-                else if key == "referenceAutoUpdate.enabled" { ReferenceLibraryAutoUpdater.shared.enabled = v }
-                else { UserDefaults.standard.set(v, forKey: key) }
-              }
-            })
+    for id in Self.mirrors.keys { if let value = file.bools?[id] { b[id] = value } }
+    for (id,key) in SettingsShortcut.defaults {
+      let v = file.choices?[id] ?? key
+      guard SettingsShortcut.keys.contains(v), !SettingsShortcut.defaults.keys.contains(where: { c[$0] == v }) else { throw CocoaError(.fileReadCorruptFile) }
+      c[id] = v
+    }
+    guard !b.isEmpty || !n.isEmpty || file.choices?.keys.contains(where: { c[$0] != nil }) == true else { throw CocoaError(.fileReadCorruptFile) }
+    if let offsets = file.positions {
+      guard offsets.values.allSatisfy({ $0.count == 2 && $0.allSatisfy { abs($0) <= 2 } }) else { throw CocoaError(.fileReadCorruptFile) }
+    }
+    try JSONEncoder().encode(StateFile(bools:b,numbers:n,choices:c)).write(to:Self.stateFileURL,options:.atomic)
+    bools = b; numbers = n; choices = c
+    revision &+= 1
+    if let value = file.advanced { advanced = value }
+    if let values = file.positions { OverlayPosition.shared.restore(values) }
+    syncMirrors()
+    translate()
+  }
+  func resetAll() {
+    bools = [:]; numbers = [:]; choices = [:]; advanced = true
+    syncMirrors()
+    OverlayPosition.shared.resetAll()
+    LiveOverlay.shared.hidden = []
+    LiveOverlay.shared.heights = [:]
+    translate()
+    save()
+  }
+  private func syncMirrors() {
+    for (id,key) in Self.mirrors { apply(key,bools[id] ?? true) }
+    BGStore.shared.resetSimulation()
+  }
+  private func apply(_ key:String,_ v:Bool) {
+    if key == "bgHUD" { BGStore.shared.overlays = v }
+    else if key == "referenceAutoUpdate.enabled" { ReferenceLibraryAutoUpdater.shared.enabled = v }
+    else { UserDefaults.standard.set(v,forKey:key) }
+  }
+  static func key(_ id:String) -> String {
+    ["bgsShowHeroSelectionScreen":"bgHeroSelectWindow","bgsFullToggle":"bgHUD",
+     "bgsEnableBattleSimulationOverlay":"bgShowOdds","bgsEnableMinionListOverlay":"bgShowPool",
+     "showCurrentSessionWidgetBgs":"bgShowRecap","bgsShowAvailableTribesOverlay":"bgShowTribes",
+     "bgsShowMmrInLeaderboardOverlay":"bgShowRatings","decktracker-global::useStreamerMode":"global-streamer::useStreamerMode"][id] ?? id
+  }
+  func flag(_ id:String,_ fallback:Bool = true) -> Bool {
+    let k = Self.key(id)
+    if let pref = Self.mirrors[k], let v = UserDefaults.standard.object(forKey:pref) as? Bool { return v }
+    if Self.mirrors[k] != nil {
+      return bools[k] ?? (k == "bgHeroSelectWindow" ? bools["bgsShowHeroSelectionScreen"] : nil) ?? fallback
+    }
+    return bools[k] ?? bools[id] ?? fallback
+  }
+  func setFlag(_ id:String,_ value:Bool) {
+    let k = Self.key(id)
+    bools[k] = value
+    if k == "bgHeroSelectWindow" { bools["bgsShowHeroSelectionScreen"] = value }
+    if let key = Self.mirrors[k] { apply(key,value) }
+    if id == "aiTranslations" { translate() }
+    if id == "bgsEnableSimulation" { BGStore.shared.resetSimulation() }
+    if value && id == "bgsHideSimResultsOnRecruit" { bools["bgsShowSimResultsOnlyOnRecruit"] = false }
+    if value && id == "bgsShowSimResultsOnlyOnRecruit" { bools["bgsHideSimResultsOnRecruit"] = false }
+    save()
+  }
+  func heroBinding(_ id:String) -> Binding<Bool> {
+    Binding(get:{ self.flag(id) },set:{ self.setFlag(id,$0) })
+  }
+  var heroScale: Double { amount("bgsHeroSelectionOverlayScale") }
+  func amount(_ id:String,_ fallback:Double = 100) -> Double {
+    guard let value = numbers[id], value.isFinite else { return fallback }
+    return min(1_000_000,max(0,value))
+  }
+  func factor(_ id:String) -> CGFloat {
+    let low:Double = id.hasSuffix("Opacity") ? 0 : 0.1
+    return min(4,max(low,CGFloat(amount(id)/100)))
+  }
+  func boolBinding(_ item: SettingsItemDef) -> Binding<Bool> {
+    Binding(get:{ self.flag(item.id,item.defaultBool ?? false) },set:{ self.setFlag(item.id,$0) })
   }
   func numberBinding(_ item: SettingsItemDef) -> Binding<Double> {
-    Binding(get: { [self] in item.id == "bgsHeroSelectionOverlayScale" ? heroScale : (numbers[item.id] ?? item.defaultNumber ?? 0) },
-            set: { [self] v in numbers[item.id] = v; save() })
+    Binding(get: { min(item.max ?? 100,max(item.min ?? 0,self.numbers[item.id] ?? item.defaultNumber ?? 0)) },
+            set: { v in self.numbers[item.id] = min(item.max ?? 100,max(item.min ?? 0,v.rounded())); self.save() })
   }
   func choiceBinding(_ item: SettingsItemDef) -> Binding<String> {
-    Binding(get: { [self] in choices[item.id] ?? item.defaultString ?? item.options?.first ?? "" },
-            set: { [self] v in choices[item.id] = v; save() })
+    Binding(get: { self.choices[item.id] ?? item.defaultString ?? item.options?.first ?? "" },
+            set: { v in
+              guard item.options?.contains(v) == true else { return }
+              self.choices[item.id] = v; self.save()
+              if item.id == "locale" { self.translate() }
+            })
   }
 
   func page(_ id: String) -> SettingsPageDef? { catalog.pages.first { $0.id == id } }

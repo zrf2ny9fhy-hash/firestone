@@ -1,5 +1,7 @@
 # Firestone for macOS
 
+v0.9.17 adds a [separate settings window](docs/107-SETTINGS.md), search, unread filters, shortcut editing, preference backups, Cloudflare controls and live overlay settings. Preferences marked **仅保存** are stored for compatibility and have no runtime effect yet.
+
 v0.9.16 adds [private Cloudflare match history](docs/106-CLOUDFLARE.md) for Battlegrounds, Constructed and Arena. Open **Cloudflare → 云端战绩** to sync records, read them on demand, replay a Battlegrounds match or export JSON. No server credentials ship with the app.
 
 v0.9.7 restores the [expanded Battlegrounds hero selection panel](docs/97-BG-HERO-OVERLAY.md). Minimize it to see three recommendations under each hero. The panel and desktop client share local game history, cached Firestone statistics and configurable aggregate feeds.

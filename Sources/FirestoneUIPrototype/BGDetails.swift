@@ -120,13 +120,14 @@ struct BGOpponentStrip: View {
 
 struct BGTribeCluster: View {
   let tribes: [String]
+  var single = false
   private let radius:CGFloat = 25
   var body: some View {
     let width = radius * sqrt(3.0)
     VStack(spacing: -radius/2 + 2) {
-      ForEach(0..<2, id: \.self) { row in
+      ForEach(0..<(single ? 1 : 2), id: \.self) { row in
         HStack(spacing: 2) {
-          ForEach(Array(tribes.prefix(5).dropFirst(row * 3).prefix(3)), id: \.self) { tribe in
+          ForEach(Array(tribes.prefix(5).dropFirst(row * 3).prefix(single ? 5 : 3)), id: \.self) { tribe in
             ZStack {
               BGInk.plum
               if let art = BGHeroArtStore.tribeImage(tribe) {

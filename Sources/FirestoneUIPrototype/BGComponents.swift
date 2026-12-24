@@ -132,7 +132,7 @@ struct BGOddsView: View {
       value("Tie", odds.percent(odds.ties), FS.textBright)
       value("Loss", odds.percent(odds.losses), TrackerColors.loss)
       Divider()
-      if odds.count > 0 {
+      if odds.count > 0 && SettingsCenterBackend.shared.flag("bgsEnableSimulationSampleInOverlay") {
         VStack(spacing:2) {
           Text(odds.engine.hasPrefix("Firestone") ? "模拟" : "基础估算").foregroundStyle(BGInk.light)
           Text(String(odds.count)).foregroundStyle(BGInk.gold)
@@ -203,6 +203,8 @@ struct BGRecap: View {
           Text(bgDelta(deltas.reduce(0,+))).foregroundStyle(deltas.reduce(0,+) >= 0 ? TrackerColors.win : TrackerColors.loss)
         }
       }.frame(height:31)
+      let prefs = SettingsCenterBackend.shared
+      if prefs.flag("sessionWidgetShowGroup") {
       ForEach(1...8,id:\.self) { place in
         let group = games.filter { $0.placement == place }
         HStack(spacing:3) {
@@ -214,8 +216,12 @@ struct BGRecap: View {
           Spacer(minLength:0)
         }.frame(height:27)
       }
-      if !games.isEmpty { Divider().padding(.vertical,4) }
-      ForEach(games.prefix(5)) { g in
+      }
+      if !games.isEmpty && prefs.flag("sessionWidgetShowMatches") {
+      Divider().padding(.vertical,4)
+      let count = min(games.count,Int(prefs.amount("sessionWidgetNumberOfMatchesToShow",5)))
+      ScrollView { VStack(spacing:2) {
+      ForEach(games.prefix(max(0,count))) { g in
         HStack(spacing:4) {
           BGPortrait(hero:g.hero,width:20)
           Text(lib.bgName(g.hero)).lineLimit(1)
@@ -223,6 +229,8 @@ struct BGRecap: View {
           Text(g.placementLabel).foregroundStyle(BGInk.light)
           Text(bgDelta(g.change)).foregroundStyle((g.change ?? 0) < 0 ? TrackerColors.loss : TrackerColors.win)
         }.frame(height:30).onHover { hover = $0 ? g.id : nil }
+      }
+      } }.frame(height:CGFloat(min(5,count))*32)
       }
     }.font(FSFont.ui(10)).foregroundStyle(BGInk.light).buttonStyle(.plain).padding(.horizontal,7).padding(.vertical,5)
       .background(BGInk.glass.opacity(0.89))

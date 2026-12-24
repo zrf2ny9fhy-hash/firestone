@@ -98,7 +98,14 @@ final class ReplaysBackend: ObservableObject {
     }
 
     var filteredRecords: [ReplayRecord] {
-        records.filter { record in
+        let prefs = SettingsCenterBackend.shared
+        let period = prefs.choices["replaysLoadPeriod"] ?? ""
+        let days = ["最近7天内":7,"最近30天内":30,"最近100天内":100][period]
+        let cutoff = period == "本月" ? Calendar.current.dateInterval(of:.month, for:Date())?.start :
+            days.flatMap { Calendar.current.date(byAdding:.day,value: -$0,to:Date()) }
+        let bots = prefs.flag("replaysHideGamesVsAi",false) ? Set(LocalHistory.shared.games.filter { ["GT_VS_AI","GT_PRACTICE"].contains($0.type) }.map(\.id)) : []
+        return records.filter { record in
+            (cutoff == nil || record.playedAt >= cutoff!) && !bots.contains(record.id) &&
             (region == "All regions" || record.region == region)
                 && (gameMode == "All game modes" || record.gameMode == gameMode)
                 && (heroQuery.isEmpty || record.playerClass.localizedCaseInsensitiveContains(heroQuery))

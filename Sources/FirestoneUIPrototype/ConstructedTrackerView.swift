@@ -897,12 +897,13 @@ struct TrackerColumnView: View {
     var opening = false
     var body: some View {
         VStack(spacing: 2) {
-            TrackerWindowBar()
-            trackerIdentityRow
-            if isPlayer && opening {
+            let prefs = SettingsCenterBackend.shared
+            if prefs.flag("overlayShowControlBar") { TrackerWindowBar() }
+            if prefs.flag("overlayShowTitleBar") { trackerIdentityRow }
+            if isPlayer && opening && prefs.flag("overlayShowDeckWinrate") {
                 TrackerRateRow(label:"Deck winrate",rate:record.flatMap { $0.games > 0 ? $0.winRate : nil },
                                wins:record?.wins,losses:record?.losses)
-            } else if isPlayer {
+            } else if isPlayer && !opening {
                 playerStatRows
                 if let record { localDatabaseRow(record) }
             }
@@ -964,9 +965,10 @@ struct TrackerColumnView: View {
 
     @ViewBuilder private var playerStatRows: some View {
         if let deck {
-            TrackerRateRow(label:deck.deckName,rate:record.flatMap { $0.games > 0 ? $0.winRate : nil },
+            if SettingsCenterBackend.shared.flag("overlayShowDeckWinrate") { TrackerRateRow(label:deck.deckName,rate:record.flatMap { $0.games > 0 ? $0.winRate : nil },
                            wins:record?.wins,losses:record?.losses)
-            if let label = side.matchupLabel {
+            }
+            if SettingsCenterBackend.shared.flag("overlayShowMatchupWinrate"), let label = side.matchupLabel {
                 TrackerRateRow(label:label,rate:side.matchupWinRate,wins:side.matchupWins,losses:side.matchupLosses)
             }
             if let record {
@@ -1309,6 +1311,9 @@ struct TrackerKnownCounterWidget: View {
                     Circle().fill(Color(hex: 0x2A2544))
                         .frame(width: 58, height: 58)
                         .overlay(TrackerSkullGlyph().frame(width: 36, height: 36))
+                } else if let icon = counter.icon, icon.hasPrefix("sf.") {
+                    Circle().fill(Color(hex:0x2A2750)).frame(width:58,height:58)
+                        .overlay(Image(systemName:String(icon.dropFirst(3))).font(.system(size:21)).foregroundStyle(TrackerColors.blue))
                 } else if let cardID = counter.cardID {
                     BGRoundArt(size: 58) { CardArtView(cardID: cardID, height: 58) }
                 } else {

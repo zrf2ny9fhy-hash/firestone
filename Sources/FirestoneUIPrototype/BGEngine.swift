@@ -74,7 +74,7 @@ actor BGEngine {
   // The JS iterator is synchronous. Use small independent batches to publish
   // useful odds quickly and check for a stage change between batches.
   func run(
-    _ round: BGRound, me: Int, tribes: [String] = [], trials: Int = BGEngine.limit,
+    _ round: BGRound, me: Int, tribes: [String] = [], trials: Int = BGEngine.limit, maxSeconds: Double = 12,
     progress: (@Sendable (BGForecast) async -> Void)? = nil
   ) async -> BGForecast {
     let budget = min(Self.limit, max(0, trials))
@@ -96,7 +96,7 @@ actor BGEngine {
     let start = ProcessInfo.processInfo.systemUptime
     var attempted = 0
     while attempted < budget && !Task.isCancelled
-      && ProcessInfo.processInfo.systemUptime - start < 12
+      && ProcessInfo.processInfo.systemUptime - start < maxSeconds
     {
       let n = min(attempted == 0 ? 512 : 4096, budget - attempted)
       input["options"] =

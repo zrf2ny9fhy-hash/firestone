@@ -37,7 +37,7 @@ struct OpponentHandBadges: View {
 
     var body: some View {
         GeometryReader { geo in
-            let diameter = min(23,max(10,geo.size.height * 0.0265),geo.size.height * 0.31 / CGFloat(max(1,hand.count)))
+            let diameter = SettingsCenterBackend.shared.factor("decktrackerOpponentHandScale") * min(23,max(10,geo.size.height * 0.0265),geo.size.height * 0.31 / CGFloat(max(1,hand.count)))
             ForEach(Array(hand.enumerated()),id:\.element.entityID) { i,entry in
                 let center = OpponentHandLayout.corner(index:i,count:hand.count,size:geo.size)
                 let marker: AnyView = entry.isCoin == true
@@ -47,8 +47,8 @@ struct OpponentHandBadges: View {
                         .foregroundStyle(TrackerColors.blue)
                         .frame(width:diameter,height:diameter).background(TrackerColors.panel,in:Circle())
                         .overlay(Circle().stroke(TrackerColors.blue,lineWidth:1.5)))
-                if movable { marker.hudMarker("opponent.hand.\(i)",x:center.x,y:center.y,in:geo.size) }
-                else { marker.position(center) }
+                if movable && SettingsCenterBackend.shared.flag("dectrackerShowOpponentTurnDraw") { marker.hudMarker("opponent.hand.\(i)",x:center.x,y:center.y,in:geo.size) }
+                else if !movable { marker.position(center) }
             }
         }.allowsHitTesting(movable)
     }
