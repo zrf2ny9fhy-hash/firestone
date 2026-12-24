@@ -75,11 +75,12 @@ actor BGEngine {
   // useful odds quickly and check for a stage change between batches.
   func run(
     _ round: BGRound, me: Int, tribes: [String] = [], trials: Int = BGEngine.limit, maxSeconds: Double = 12,
+    partners: BGRound? = nil, allowBasic: Bool = true,
     progress: (@Sendable (BGForecast) async -> Void)? = nil
   ) async -> BGForecast {
     let budget = min(Self.limit, max(0, trials))
     guard budget > 0, !Task.isCancelled else { return BGForecast() }
-    guard let js = open() else { return BGForecast.run(round, me: me, trials: min(2000, budget)) }
+    guard let js = open() else { return allowBasic ? BGForecast.run(round, me: me, trials: min(2000, budget)) : BGForecast() }
     var state: [String: Any] = [
       "currentTurn": round.id, "anomalies": round.anomalies ?? [],
       "numberOfPlayersAlive": max(2, round.players.filter { $0.health > 0 }.count),
@@ -92,6 +93,14 @@ actor BGEngine {
       "playerBoard": Self.side(round, seat: me, friendly: true),
       "opponentBoard": Self.side(round, seat: round.rival, friendly: false), "gameState": state,
     ]
+    if let partners {
+      if let ally = partners.players.first(where: { $0.id != partners.rival }) {
+        input["playerTeammateBoard"] = Self.side(partners,seat:ally.id,friendly:true)
+      }
+      if partners.players.contains(where: { $0.id == partners.rival }) {
+        input["opponentTeammateBoard"] = Self.side(partners,seat:partners.rival,friendly:false)
+      }
+    }
     var total = BGForecast()
     let start = ProcessInfo.processInfo.systemUptime
     var attempted = 0
@@ -110,7 +119,7 @@ actor BGEngine {
         let text = js.objectForKeyedSubscript("battle")?.call(withArguments: [input])?.toString(),
         let result = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any]
       else {
-        if total.count == 0 { return BGForecast.run(round, me: me, trials: min(2000, budget - n)) }
+        if total.count == 0 && allowBasic { return BGForecast.run(round, me: me, trials: min(2000, budget - n)) }
         break
       }
       func number(_ key: String) -> Int { result[key] as? Int ?? 0 }

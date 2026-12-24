@@ -51,7 +51,8 @@ struct BGLoginState {
     } else if line.contains("We are now logged in") {
       ready = true
       failed = false
-    } else if line.contains("Failed to get token to respond to login challenge")
+    } else if line.contains("A repeated token was retrieved when disallowed")
+                || line.contains("Failed to get token to respond to login challenge")
                 || line.contains("GLOBAL_ERROR_NETWORK_LOGIN_FAILURE") {
       ready = false
       failed = true
@@ -117,6 +118,7 @@ final class BGReconnect: ObservableObject {
   }
   private var policy = BGReconnectPolicy()
   private var failedGame: String?
+  private var failedProcess: pid_t?
   func observe(_ frame:BGFrame, enabled:Bool) {
     let settings = SettingsCenterBackend.shared
     let ready = enabled && !busy && failedGame != frame.game.id && retryAfter <= Date()
@@ -142,7 +144,9 @@ final class BGReconnect: ObservableObject {
   func click(gameID:String) {
     guard !busy else { return }
     guard retryAfter <= Date() else { feedback("请等待连接稳定"); return }
-    failedGame = nil
+    guard failedGame != gameID || failedProcess != NSWorkspace.shared.frontmostApplication?.processIdentifier else {
+      feedback("登录失败，请先重启炉石"); return
+    }
     guard let current = BGStore.shared.live ?? LiveOverlay.shared.state.battleground,
           Self.eligible(current,gameID:gameID) else {
       feedback("未确认战棋对局"); return
@@ -203,7 +207,8 @@ final class BGReconnect: ObservableObject {
         // Never send system-wide keystrokes or terminate a running game.
         if app.isTerminated || login.failed || scene == "FATAL_ERROR" {
           failedGame = id
-          feedback("登录中断，请检查炉石")
+          failedProcess = pid
+          feedback("登录失败，请先重启炉石")
           return
         }
         if connected && tick % 4 == 0 {
@@ -226,10 +231,11 @@ final class BGReconnect: ObservableObject {
         if !connected { label = "等待回到酒馆" }
         else if !signedIn { label = "已回桌 · 等待战网" }
         else if gate.connections < gate.required { label = "已回桌 · 等待联网" }
-        else if elapsed < 30 { label = "已回桌 · " + String(Int(ceil(30-elapsed))) + "s" }
+        else if elapsed < 30 { label = "确认中 · " + String(Int(ceil(30-elapsed))) + "s" }
         else { label = "正在确认连接" }
       }
       failedGame = id
+      failedProcess = nil
       blockedSegment = nil
       feedback(login.ready == false ? "未确认战网登录" : "未确认回桌")
     } catch BGSocketReset.Failure.denied(let code) {

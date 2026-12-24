@@ -197,6 +197,8 @@ struct BGPower {
       mine:board(data.game.me).map(enriched),theirs:board(dummy).map(enriched),
       players:seats,cap:data.cap,friendlyEffects:friendly,enemyEffects:enemy,anomalies:anomalies))
     let index = data.game.rounds.count - 1
+    data.game.rounds[index].damageToMine = 0
+    data.game.rounds[index].damageToTheirs = 0
     data.game.rounds[index].hud = BGRoundHUD(actions:data.actions,peakApm:data.peakApm,
                                                avgApm:data.avgApm,counters:counts)
   }
@@ -437,6 +439,13 @@ struct BGPower {
     if obj.owner == data.game.me && obj.kind == "BATTLEGROUND_QUEST_REWARD" && obj.zone == "PLAY" {
       data.game.reward = obj.card
       if data.game.questTurn == nil { data.game.questTurn = data.turn }
+    }
+    if !initial, data.combat, obj.kind == "MINION", obj.zone == "PLAY",
+       tag == "DAMAGE", oldHP > obj.hp, let i = data.game.rounds.indices.last,
+       data.game.rounds[i].id == data.turn {
+      let amount = oldHP - obj.hp
+      if obj.owner == data.game.me { data.game.rounds[i].damageToMine? += amount }
+      else if obj.owner == dummy && dummy > 0 { data.game.rounds[i].damageToTheirs? += amount }
     }
     if data.combat, obj.kind == "HERO", obj.zone == "PLAY", obj.hp < oldHP,
       tag == "DAMAGE" || tag == "ARMOR", let i = data.game.rounds.indices.last,

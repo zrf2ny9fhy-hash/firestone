@@ -104,19 +104,8 @@ struct ReplaysListView: View {
             if let g = game(backend.selectedReplay) { BGReplay(game:g).environmentObject(library) }
         }
         .sheet(item:$statsGame) { g in
-            VStack {
-                HStack {
-                    Text(g.placementLabel)
-                    BGCrown(duos:g.duos)
-                    Text(g.ratingBefore.map(String.init) ?? "–")
-                    Text("→")
-                    Text(g.ratingAfter.map(String.init) ?? "–")
-                    Text(bgDelta(g.change)+" Rating")
-                    Spacer()
-                    Button("Close") { statsGame = nil }
-                }
-                BGMonitor(store:BGStore.shared,initialPage:"Post-match stats").environmentObject(library)
-            }.padding(18).frame(width:920,height:580).background(FS.background)
+            BGPostMatch(report: BGMatchReport(g), samples: BGStore.shared.complete)
+                .environmentObject(library)
         }
     }
 
@@ -157,7 +146,6 @@ struct ReplaysListView: View {
             Spacer(minLength:8)
             if let g = game(record) {
                 Button {
-                    BGStore.shared.focusGame = g.id
                     statsGame = g
                 } label: { action("统计数据","chart.line.uptrend.xyaxis") }
                 divider

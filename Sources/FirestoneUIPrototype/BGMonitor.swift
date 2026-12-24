@@ -59,7 +59,11 @@ struct BGMonitor: View {
           ForEach(store.games) { g in Text(g.start.formatted()).tag(Optional(g.id)) }
         }.frame(width: 200)
       }
-      if let game = store.selected {
+      if page == "Simulator" {
+        BGSimulator(store:store,seed:store.selected?.rounds.last,owner:store.selected?.me,seedTribes:store.selected?.tribes ?? []).id(store.selected?.id)
+      } else if page == "Post-match stats",let game = store.selected {
+        BGPostMatch(report:BGMatchReport(game),samples:store.complete,embedded:true).id(game.id)
+      } else if let game = store.selected {
         FSPageScroll {
           VStack(alignment: .leading, spacing: 12) {
             if page == "Hero selection" {
@@ -92,19 +96,12 @@ struct BGMonitor: View {
                 Button("Watch") { replay = game }
               }
               if page == "Live stats" {
-                Text("Health by turn").foregroundStyle(FS.accent)
-                Chart {
-                  ForEach(game.rounds) { r in
-                    ForEach(r.players) { p in
-                      LineMark(x: .value("Turn", r.id), y: .value("Health", p.health))
-                        .foregroundStyle(by: .value("Hero", lib.bgName(p.hero)))
-                    }
-                  }
-                }.frame(height: 270)
+                Text("各回合生命值").foregroundStyle(FS.accent)
+                BGReportChart(report:BGMatchReport(game),samples:store.complete,tab:.health).frame(height:300)
               }
               if page != "Simulator" {
-                BGSeries(values: game.rounds.map { Double($0.strength) }, label: "Warband stats")
-                  .frame(height: 265)
+                Text("阵容数据").foregroundStyle(FS.accent)
+                BGReportChart(report:BGMatchReport(game),samples:store.complete,tab:.stats).frame(height:265)
               }
               ForEach(game.rounds.reversed()) { r in
                 HStack {
@@ -114,7 +111,7 @@ struct BGMonitor: View {
                   Text(bgDelta(r.damage)).foregroundStyle((r.damage ?? 0) < 0 ? FS.loss : FS.win)
                   Spacer()
                   BGLineup(units: r.theirs, size: 34)
-                  Button("Simulate") { BGSimulatorWindow.open(r, me: game.me, lib: lib) }
+                  Button("Simulate") { BGSimulatorWindow.open(r, me: game.me, lib: lib, tribes:game.tribes) }
                 }.padding(7).background(Color.white.opacity(0.055))
               }
             }
@@ -147,7 +144,7 @@ struct BGMonitor: View {
 
 @MainActor enum BGSimulatorWindow {
   static var window: NSWindow?
-  static func open(_ r: BGRound, me: Int, lib: ReferenceLibraryBackend) {
+  static func open(_ r: BGRound, me: Int, lib: ReferenceLibraryBackend, tribes:[String] = []) {
     let win =
       window
       ?? NSWindow(
@@ -156,170 +153,11 @@ struct BGMonitor: View {
     win.isReleasedWhenClosed = false
     win.title = "Firestone · Simulator"
     win.contentView = NSHostingView(
-      rootView: BGSimulator(store: .shared, seed: r, owner: me).environmentObject(lib).padding(14)
+      rootView: BGSimulator(store: .shared, seed: r, owner: me, seedTribes:tribes).environmentObject(lib).padding(14)
         .background(FS.background))
     if window == nil { win.center() }
     window = win
     win.makeKeyAndOrderFront(nil)
-  }
-}
-struct BGSimulator: View {
-  @ObservedObject var store: BGStore
-  var seed: BGRound?
-  var owner: Int?
-  @EnvironmentObject var lib: ReferenceLibraryBackend
-  @State private var round = BGRound(id: 1, rival: 2, mine: [], theirs: [], players: [], cap: 0)
-  @State private var me = 1
-  @State private var adding = 0
-  @State private var result = BGForecast()
-  @State private var running = false
-  @State private var trace = false
-  @State private var filter = ""
-  @State private var selectedUnit: BGUnit?
-  @State private var message = ""
-  var body: some View {
-    VStack(spacing: 14) {
-      HStack {
-        Stepper("Turn \(round.id)", value: $round.id, in: 1...100).fixedSize()
-        Spacer()
-        Text(result.count == 0 ? "" : result.engine + " · \(result.count) simulations")
-        Button("Import last combat") { load() }
-        Button("Reset") {
-          round.mine = []
-          round.theirs = []
-          result = BGForecast()
-        }
-      }
-      Spacer()
-      portrait(round.rival)
-      board($round.theirs, side: 2)
-      HStack(spacing: 25) {
-        Button(running ? "Simulating…" : "Simulate") { simulate() }.buttonStyle(.borderedProminent)
-          .tint(FS.tabInactive)
-          .disabled(running || round.mine.isEmpty && round.theirs.isEmpty)
-        BGOddsView(odds: result)
-        Button("Reposition") { round.mine.shuffle() }
-        Button {
-          trace = true
-        } label: {
-          Image(systemName: "play.rectangle")
-        }.disabled(result.count == 0)
-      }
-      board($round.mine, side: 1)
-      portrait(me)
-      Spacer()
-      Text(message).foregroundStyle(FS.loss)
-      HStack {
-        Spacer()
-        Button("Import") { paste() }
-        Button("Copy") {
-          if let bytes = try? JSONEncoder().encode(round) {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(String(decoding: bytes, as: UTF8.self), forType: .string)
-          }
-        }
-      }
-    }.foregroundStyle(FS.text).padding(18).background(Color.white.opacity(0.045))
-      .onAppear { load() }.onChange(of: round) { _ in result = BGForecast() }
-      .sheet(isPresented: Binding(get: { adding != 0 }, set: { if !$0 { adding = 0 } })) { picker }
-      .sheet(isPresented: $trace) {
-        VStack {
-          Text("Basic combat example").foregroundStyle(FS.accent)
-          ScrollView {
-            ForEach(result.example.indices, id: \.self) { i in Text(result.example[i]) }
-          }
-          Button("Close") { trace = false }
-        }.padding(20).frame(width: 510, height: 380)
-      }
-      .sheet(item: $selectedUnit) { unit in
-        BGUnitEditor(unit: unit) { edited in
-          if let i = round.mine.firstIndex(where: { $0.id == edited.id }) {
-            round.mine[i] = edited
-          } else if let j = round.theirs.firstIndex(where: { $0.id == edited.id }) {
-            round.theirs[j] = edited
-          }
-          selectedUnit = nil
-        }
-      }
-  }
-  func portrait(_ seat: Int) -> some View {
-    let hero = round.players.first { $0.id == seat }
-    return HStack {
-      Text("★ \(hero?.tier ?? 1)")
-      BGPortrait(hero: hero?.hero ?? "", width: 72, hp: hero?.health ?? 30)
-      Text(lib.bgName(hero?.hero ?? ""))
-    }
-  }
-  func board(_ units: Binding<[BGUnit]>, side: Int) -> some View {
-    HStack(spacing: 8) {
-      ForEach(Array(units.wrappedValue.enumerated()), id: \.element.id) { i, u in
-        Button {
-          selectedUnit = u
-        } label: {
-          BGPiece(unit: u, size: 62)
-        }.buttonStyle(.plain).help(lib.bgName(u.card))
-          .contextMenu {
-            Button("Move left") { units.wrappedValue.swapAt(i, i - 1) }.disabled(i == 0)
-            Button("Move right") { units.wrappedValue.swapAt(i, i + 1) }.disabled(
-              i + 1 >= units.wrappedValue.count)
-            Button("Remove") { units.wrappedValue.remove(at: i) }
-          }
-      }
-      if units.wrappedValue.count < 7 {
-        Button {
-          adding = side
-        } label: {
-          Image(systemName: "plus.circle").font(.title2)
-        }.buttonStyle(.plain)
-      }
-    }.frame(height: 83)
-  }
-  var picker: some View {
-    VStack {
-      TextField("Search minions", text: $filter)
-      List(
-        lib.minions.filter {
-          $0.isBaconPool && (filter.isEmpty || $0.name.localizedCaseInsensitiveContains(filter))
-        }
-      ) { m in
-        Button("★ \(m.tier)   \(m.name)    \(m.attack)/\(m.health)") {
-          let item = BGUnit(m, id: ((round.mine + round.theirs).map(\.id).max() ?? 100) + 1)
-          if adding == 1 { round.mine.append(item) } else { round.theirs.append(item) }
-          adding = 0
-        }.buttonStyle(.plain)
-      }
-      Button("Close") { adding = 0 }
-    }.padding().frame(width: 470, height: 530)
-  }
-  func load() {
-    if let value = seed ?? store.selected?.rounds.last {
-      round = value
-      me = owner ?? store.selected?.me ?? 1
-    }
-  }
-  func paste() {
-    guard let text = NSPasteboard.general.string(forType: .string),
-      let value = try? JSONDecoder().decode(BGRound.self, from: Data(text.utf8)),
-      value.mine.count <= 7, value.theirs.count <= 7,
-      (value.mine + value.theirs).allSatisfy({
-        (0...1_000_000).contains($0.attack) && (1...1_000_000).contains($0.health)
-      })
-    else {
-      message = "Invalid combat"
-      return
-    }
-    round = value
-    me = value.players.first { $0.id != value.rival && $0.hero == store.selected?.hero }?.id ?? me
-    message = ""
-  }
-  func simulate() {
-    let value = round
-    running = true
-    Task {
-      let forecast = await BGEngine.shared.run(value, me: me, tribes: store.selected?.tribes ?? [])
-      if value == round { result = forecast }
-      running = false
-    }
   }
 }
 struct BGUnitEditor: View {
@@ -328,16 +166,26 @@ struct BGUnitEditor: View {
   @Environment(\.dismiss) var dismiss
   var body: some View {
     VStack(alignment: .leading) {
-      Stepper("Attack  \(unit.attack)", value: $unit.attack, in: 0...1_000_000)
-      Stepper("Health  \(unit.health)", value: $unit.health, in: 1...1_000_000)
-      Toggle("Taunt", isOn: $unit.taunt)
-      Toggle("Divine Shield", isOn: $unit.shield)
-      Toggle("Reborn", isOn: $unit.reborn)
-      Toggle("Venomous", isOn: $unit.venom)
-      Toggle("Windfury", isOn: $unit.windfury)
       HStack {
-        Button("Cancel") { dismiss() }
-        Button("Save") { save(unit) }
+        Text("攻击力")
+        TextField("攻击力",value:$unit.attack,format:.number.grouping(.never))
+        Stepper("",value:$unit.attack,in:0...1_000_000).labelsHidden()
+      }
+      HStack {
+        Text("生命值")
+        TextField("生命值",value:$unit.health,format:.number.grouping(.never))
+        Stepper("",value:$unit.health,in:1...1_000_000).labelsHidden()
+      }
+      Toggle("剧毒", isOn:$unit.poison)
+      Toggle("潜行", isOn:Binding(get:{unit.stealth ?? false},set:{unit.stealth = $0}))
+      Toggle("嘲讽", isOn: $unit.taunt)
+      Toggle("圣盾", isOn: $unit.shield)
+      Toggle("复生", isOn: $unit.reborn)
+      Toggle("烈毒", isOn: $unit.venom)
+      Toggle("风怒", isOn: $unit.windfury)
+      HStack {
+        Button("取消") { dismiss() }
+        Button("保存") { save(unit) }.disabled(!(0...1_000_000).contains(unit.attack) || !(1...1_000_000).contains(unit.health))
       }
     }.padding(22).frame(width: 320)
   }

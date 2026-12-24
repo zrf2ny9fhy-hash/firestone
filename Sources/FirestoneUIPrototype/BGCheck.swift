@@ -16,6 +16,33 @@ enum BGCheck {
       id: "fixture", start: Date(timeIntervalSince1970: 1), mode: "GT_BATTLEGROUNDS")
     sample.me = 1
     sample.rounds = [round]
+    var detail = sample
+    var reportFirst = round
+    reportFirst.players = BGSimulationSetup().round.players
+    reportFirst.damage = 2
+    var third = reportFirst
+    third.id = 3
+    third.players.reverse()
+    detail.rounds = [third,reportFirst,reportFirst]
+    let report = BGMatchReport(detail)
+    precondition(report.rounds.map(\.id) == [1,3] && report.bestStreak == 1)
+    precondition(report.health(at:1).map(\.health) == [40,30] && report.health(at:2).isEmpty)
+    precondition(BGMatchReport.turn(at:300,width:700,last:7,bars:false) == 3)
+    precondition(BGMatchReport.turn(at:700,width:700,last:7,bars:true) == 7)
+    precondition(BGMatchReport.turn(at:-1,width:700,last:7,bars:false) == nil)
+    let full = (1...7).map { BGUnit(id:$0,card:"BGS_031",attack:$0,health:1) }
+    let options = BGSimulationSetup.candidates(full)
+    precondition(options.count == 22 && Set(options.map { $0.map(\.id) }).count == 22)
+    var setup = BGSimulationSetup()
+    setup.round.mine = full
+    var hand = BGSideEffects()
+    hand.hand = [BGUnit(id:9,card:"BG26_813t",attack:0,health:0)]
+    setup.round.friendlyEffects = hand
+    let saved = try JSONEncoder().encode(setup)
+    let restoredSetup = try JSONDecoder().decode(BGSimulationSetup.self,from:saved)
+    precondition(restoredSetup == setup && restoredSetup.valid)
+    setup.round.mine.append(full[0])
+    precondition(!setup.valid)
     sample.hero = "test"
     store.record(sample)
     precondition(store.complete.isEmpty)

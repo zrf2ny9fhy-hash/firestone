@@ -191,9 +191,26 @@ struct OpeningGuide: View {
             }
           }
         } label: {
-          Text(deck?.name ?? "选择套牌").frame(width: 126, height: 19)
-        }.menuStyle(.borderlessButton).frame(width: 145).padding(.horizontal, 4)
-          .background(TrackerColors.panelAlt).border(TrackerColors.blue.opacity(0.45))
+          Text(deck?.name ?? "选择套牌")
+        }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden)
+        .frame(width: 184, height: 22)
+        // AppKit may redraw a borderless menu title in the system's light appearance.
+        // Keep the native menu for keyboard and pointer input, with a fixed-contrast face.
+        .overlay {
+          HStack(spacing: 5) {
+            Text(deck?.name ?? "选择套牌")
+              .font(FSFont.ui(12, weight: .semibold))
+              .lineLimit(1).truncationMode(.middle)
+            Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
+          }
+          .foregroundStyle(Color(hex: 0xFFE4A1)).padding(.horizontal, 6)
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .background(TrackerColors.panelAlt)
+          .border(TrackerColors.blue.opacity(0.6))
+          .allowsHitTesting(false).accessibilityHidden(true)
+        }
+        .help(deck?.name ?? "选择套牌")
         HStack(spacing:4) {
           if let r = model.ladder { SmallLadderMedal(rank:r.rank,mode:r.format) }
           Text(model.ladder?.localized ?? "段位识别中…").foregroundStyle(TrackerColors.gold)
@@ -211,6 +228,7 @@ struct OpeningGuide: View {
           FSFont.ui(9))
       }
     }.lineLimit(1).minimumScaleFactor(0.75)
+      .environment(\.colorScheme, .dark)
   }
 
   private var filters: some View {

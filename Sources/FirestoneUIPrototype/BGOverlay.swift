@@ -137,7 +137,7 @@ struct BGHeroSelectionWindow: View {
                   }
                 }
                 BGLineup(units:r.theirs,size:35)
-                Button("推演") { BGSimulatorWindow.open(r,me:game.me,lib:lib) }
+                Button("推演") { BGSimulatorWindow.open(r,me:game.me,lib:lib,tribes:game.tribes) }
               }
             }
           }

@@ -469,11 +469,12 @@ struct BGAPMView: View {
     let win =
       resultWindow
       ?? NSWindow(
-        contentRect: NSRect(x: 0, y: 0, width: 940, height: 600),
+        contentRect: NSRect(x: 0, y: 0, width: 994, height: 620),
         styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
     win.isReleasedWhenClosed = false
     win.contentView = NSHostingView(
-      rootView: BGMonitor(store:store,initialPage:"Post-match stats").environmentObject(library).preferredColorScheme(.dark))
+      rootView: BGPostMatch(report:BGMatchReport(game),samples:store.complete,onClose:{ [weak win] in win?.close() })
+        .environmentObject(library).preferredColorScheme(.dark))
     win.title = "Firestone · Battlegrounds"
     win.center()
     resultWindow = win

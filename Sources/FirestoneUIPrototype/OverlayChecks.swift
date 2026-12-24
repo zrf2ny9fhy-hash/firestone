@@ -237,6 +237,10 @@ enum OverlayChecks {
     gate.connections = 1
     for _ in 0..<5 { precondition(!gate.advance(confirmed:true,elapsed:31)) }
     precondition(gate.advance(confirmed:true,elapsed:34))
+    login.consume("A repeated token was retrieved when disallowed. Setting to null token for failure")
+    precondition(login.failed && login.ready == false)
+    login.consume("We are now logged in")
+    precondition(login.ready == true && !login.failed)
     login.consume("GLOBAL_ERROR_NETWORK_LOGIN_FAILURE")
     precondition(login.failed && login.ready == false)
     print("PASS delayed login, failure, cooldown and interrupted connection recovery")

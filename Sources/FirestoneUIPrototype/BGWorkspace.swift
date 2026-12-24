@@ -56,7 +56,7 @@ struct BGWorkspace: View {
   }
   var body: some View {
     VStack(spacing: 10) {
-      controls.zIndex(50)
+      if tab != "simulator" { controls.zIndex(50) }
       if let issue = store.problem { Text(issue).foregroundStyle(FS.loss) }
       if tab == "simulator" {
         BGSimulator(store: store)

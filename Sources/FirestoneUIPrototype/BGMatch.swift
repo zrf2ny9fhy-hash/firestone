@@ -78,6 +78,7 @@ struct BGRound: Codable, Equatable, Identifiable {
   var enemyEffects: BGSideEffects?
   var anomalies: [String]?
   var damage: Int?
+  var damageToMine: Int?, damageToTheirs: Int?
   var attacks = [String]()
   var strength: Int { mine.reduce(0) { $0 + $1.strength } }
 }
