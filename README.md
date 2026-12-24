@@ -1,5 +1,7 @@
 # Firestone for macOS
 
+v0.9.24 uses the same gold portrait frame and health gem for empty and occupied Battlegrounds simulator slots, including teammates. If skin art is unavailable, the portrait uses the base hero artwork when available.
+
 v0.9.23 adds the [Battlegrounds simulator and interactive post-match charts](docs/115-BG-REPORT-AND-SIMULATOR.md), improves deck name contrast and blocks repeated disconnect attempts after login failure. The simulator uses the separately installed combat engine.
 
 v0.9.22 fixes [long filter menus and card origins](docs/114-MENUS-AND-RUNES.md) and shows rune requirements for the selected deck. The [settings report](docs/111-SETTINGS-COVERAGE.md) tracks 369 connected controls, 6 notes and 78 save-only options.

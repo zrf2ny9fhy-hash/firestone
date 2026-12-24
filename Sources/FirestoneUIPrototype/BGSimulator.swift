@@ -358,13 +358,9 @@ private struct BGSimSide:View {
       socket(.reward,1)
       VStack(spacing:2) {
         Button { choose(.hero) } label: {
-          ZStack {
-            if !player.hero.isEmpty { BGPortrait(hero:player.hero,width:68,hp:player.health) }
-            else {
-              BGHeroArchShape().stroke(BGInk.gold,lineWidth:2).frame(width:66,height:76)
-                .overlay(alignment:.bottomTrailing) { Text(String(player.health)).font(.system(size:16,weight:.bold)).foregroundStyle(.white) }
-            }
-          }.contentShape(Rectangle()).overlay(alignment:.top) { plus.offset(y:-6) }
+          BGPortrait(hero:player.hero,width:68,hp:player.health)
+            .contentShape(Rectangle())
+            .overlay(alignment:.top) { plus.offset(y:-6) }
         }.help(player.hero.isEmpty ? "选择英雄" : lib.bgName(player.hero))
           .overlay(alignment:.topTrailing) {
             Button { tierOpen.toggle() } label: { BGTierShield(tier:player.tier,size:24) }

@@ -38,7 +38,9 @@ enum BGHeroArtStore {
     }
 
     static func heroImage(heroID: String) -> NSImage? {
-        guard let url = heroIndex[heroID] else { return nil }
+        // Some skins ship only with artwork for the base hero.
+        if let url = heroIndex[heroID] { return NSImage(contentsOf: url) }
+        guard let suffix = heroID.range(of: "_SKIN"), let url = heroIndex[String(heroID[..<suffix.lowerBound])] else { return nil }
         return NSImage(contentsOf: url)
     }
 
@@ -48,20 +50,20 @@ enum BGHeroArtStore {
     }
 }
 
-/// Approximates Firestone's `clip-path: polygon(0 100%,0 56%,15% 20%,30% 7%,50% 0,70% 7%,85% 20%,100% 56%,100% 100%)`
-/// from bgs-hero-portrait.component.scss.
+// Smooth fallback for installations missing the portrait mask or frame.
 struct BGHeroArchShape: Shape {
     func path(in rect: CGRect) -> Path {
-        let w = rect.width, h = rect.height
         var p = Path()
+        let shoulder = rect.minY + 0.55 * rect.height
+        let crown = CGPoint(x: rect.midX, y: rect.minY)
         p.move(to: CGPoint(x: rect.minX, y: rect.maxY))
-        p.addLine(to: CGPoint(x: rect.minX, y: rect.minY + 0.56 * h))
-        p.addLine(to: CGPoint(x: rect.minX + 0.15 * w, y: rect.minY + 0.20 * h))
-        p.addLine(to: CGPoint(x: rect.minX + 0.30 * w, y: rect.minY + 0.07 * h))
-        p.addLine(to: CGPoint(x: rect.midX, y: rect.minY))
-        p.addLine(to: CGPoint(x: rect.minX + 0.70 * w, y: rect.minY + 0.07 * h))
-        p.addLine(to: CGPoint(x: rect.minX + 0.85 * w, y: rect.minY + 0.20 * h))
-        p.addLine(to: CGPoint(x: rect.maxX, y: rect.minY + 0.56 * h))
+        p.addLine(to: CGPoint(x: rect.minX, y: shoulder))
+        p.addCurve(to: crown,
+                   control1: CGPoint(x: rect.minX, y: rect.minY + 0.26 * rect.height),
+                   control2: CGPoint(x: rect.minX + 0.19 * rect.width, y: rect.minY + 0.07 * rect.height))
+        p.addCurve(to: CGPoint(x: rect.maxX, y: shoulder),
+                   control1: CGPoint(x: rect.maxX - 0.19 * rect.width, y: rect.minY + 0.07 * rect.height),
+                   control2: CGPoint(x: rect.maxX, y: rect.minY + 0.26 * rect.height))
         p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
         p.closeSubpath()
         return p
@@ -77,29 +79,35 @@ struct BGHeroPortraitView: View {
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
-            if let image {
-                Image(nsImage: image).resizable().interpolation(.high).scaledToFill()
-                    .frame(width: width, height: height)
-                    .mask(
-                        Group {
-                            if let mask = BGHeroArtStore.heroMask {
-                                Image(nsImage: mask).resizable().interpolation(.high).scaledToFit()
-                            } else {
-                                BGHeroArchShape().fill(Color.white)
-                            }
-                        }.frame(width: width, height: height)
-                    )
-                if let frame = BGHeroArtStore.heroFrame {
-                    Image(nsImage: frame).resizable().interpolation(.high).scaledToFit()
-                        .frame(width: width, height: height)
+            Group {
+                if let image {
+                    Image(nsImage: image).resizable().interpolation(.high).scaledToFill()
                 } else {
-                    BGHeroArchShape().stroke(FS.accent.opacity(0.85), lineWidth: 1.5).frame(width: width, height: height)
+                    RadialGradient(colors: [Color(hex: 0x50203E), Color(hex: 0x210C20)],
+                                   center: .center, startRadius: 0, endRadius: height * 0.59)
+                        .overlay {
+                            if !name.isEmpty {
+                                Text(String(name.prefix(1)))
+                                    .font(FSFont.ui(max(14, width * 0.35), weight: .bold))
+                                    .foregroundStyle(FS.accent)
+                            }
+                        }
                 }
+            }
+            .frame(width: width, height: height)
+            .mask {
+                if let mask = BGHeroArtStore.heroMask {
+                    Image(nsImage: mask).resizable().interpolation(.high).scaledToFit()
+                } else {
+                    BGHeroArchShape().fill(Color.white)
+                }
+            }
+            if let frame = BGHeroArtStore.heroFrame {
+                Image(nsImage: frame).resizable().interpolation(.high).scaledToFit()
+                    .frame(width: width, height: height)
             } else {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 8).fill(FS.surfaceRaised)
-                    Text(String(name.prefix(1))).font(FSFont.ui(max(14, width * 0.35), weight: .bold)).foregroundStyle(FS.accent)
-                }.frame(width: width, height: height)
+                BGHeroArchShape().stroke(FS.accent.opacity(0.85), lineWidth: 1.5)
+                    .frame(width: width, height: height)
             }
             if health > 0 {
                 Text("\(health)")
