@@ -115,15 +115,38 @@ import SwiftUI
         for own in [true,false] {
             for scale:CGFloat in [0.5,1,1.5,2] {
                 let size = CGSize(width:1512,height:863)
-                let points = (0..<count).map { BoardOrderLayout.center(index:$0,count:count,own:own,taunt:false,size:size,scale:scale) }
+                let points = (0..<count).map { BoardOrderLayout.center(index:$0,count:count,own:own,size:size,scale:scale) }
                 try verify(abs(points[0].x + points[count-1].x - size.width) < 0.001 &&
-                    points.allSatisfy { $0.y + 12.25 * scale < size.height * (own ? 0.468 : 0.300) },"board order alignment")
+                    Set(points.map(\.y)).count == 1 &&
+                    abs(points[0].y + 12.25 * scale + 2 - size.height * (own ? 0.468 : 0.300)) < 0.001,"one baseline at normal portrait height")
             }
         }
     }
     print("PASS local discovery, public rune sources and marker alignment")
     line("CHANGE_ENTITY - Updating Entity=10 CardID=C4")
     try verify(m.entities[10]?.transformedFrom == "C0","visible transformation")
+    line("CREATE_GAME")
+    m.phase = .battle
+    func enter(_ id:Int, _ card:String) {
+        for tag in ["FULL_ENTITY - Creating ID=\(id) CardID=\(card)", "tag=CONTROLLER value=1", "tag=ZONE value=PLAY", "tag=CARDTYPE value=MINION"] {
+            line(tag)
+        }
+    }
+    enter(50,"EDR_840t2")
+    for id in 51...53 { enter(id,"DINO_136t") }
+    func markers(_ ids:[Int]) -> [Int] {
+        let ranks = m.boardOrders(includeWeapon:false)
+        return ids.compactMap { m.entities[$0].flatMap { ranks[$0.order] } }
+    }
+    try verify(markers([50,51,52,53]) == [1,2,3,4],"simultaneous summons keep individual order")
+    line("TAG_CHANGE Entity=51 tag=ZONE value=GRAVEYARD")
+    try verify(markers([50,52,53]) == [1,2,3],"remaining play order")
+    for width in 70...500 {
+      let w = CGFloat(width)
+      let inset = TrackerGutter.side(forColumn:w)
+      try verify(TrackerGutter.columnWidth(w+2*inset) == w && inset > w*0.05,"card overflow geometry")
+    }
+    print("PASS summon order, removal and hover geometry")
     print("PASS arena phases, turn transitions, highlights, tracker groups, enchantments and board order")
   }
 

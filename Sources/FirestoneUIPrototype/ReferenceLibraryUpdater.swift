@@ -85,18 +85,6 @@ enum OfficialChineseCardSource {
          "tier": [Int](), "text_filter": "", "attack": -1, "health": -1, "sort": "tier:asc"]
     }
 
-    /// Optional fallback for cards the official CN API does not list (older/current-pool
-    /// minions, hero powers): the zhCN client card data, keyed by dbfId.
-    static func zhCNFallback(_ data: Data) throws -> [Int: Entry] {
-        guard let arr = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return [:] }
-        var out = [Int: Entry]()
-        for item in arr {
-            guard let id = item["dbfId"] as? Int, let name = item["name"] as? String, !name.isEmpty else { continue }
-            out[id] = Entry(name: name, text: item["text"] as? String ?? "")
-        }
-        return out
-    }
-
     static func load() async throws -> Result {
         var out = Result()
         for set in ["standard", "wild"] {
@@ -352,7 +340,7 @@ enum ReferencePoolBuilder {
             "minions": minions.count, "minionsCurrent": minions.filter { $0.isBaconPool }.count
         ]
         let meta = RefMeta(
-            source: "官方中文卡牌库 (webapi.blizzard.cn) + zhCN 补全 · @firestone-hs/reference-data@\(version)",
+            source: "zhCN 全关系卡牌 + 官方中文卡牌库补全 · @firestone-hs/reference-data@\(version)",
             cardsJsonSha256: digest,
             cardsUrl: "https://webapi.blizzard.cn/hs-cards-api-server/api/web/cards/{constructed,tavern}",
             generated: formatter.string(from: Date()),
@@ -361,7 +349,7 @@ enum ReferencePoolBuilder {
                 "hero": "set=Battlegrounds, type=Hero, battlegroundsHeroSkin falsy, battlegroundsHero truthy",
                 "trinket": "set=Battlegrounds, type=Battleground_trinket; slot from spellSchool LESSER_TRINKET/GREATER_TRINKET",
                 "minion": "set=Battlegrounds, type=Minion, with techLevel (isBaconPool marks current pool)",
-                "chinese": "name/text/hero names from Blizzard China official card library API (dbfId=id); structure from @firestone-hs/reference-data"
+                "chinese": "cards_zhCN.gz.json by dbfId, supplemented by Blizzard China; structure from @firestone-hs/reference-data"
             ],
             counts: counts, standardSets: layout.standard, arenaSets: layout.arena,
             wildSets: layout.wild)
@@ -456,6 +444,11 @@ final class ReferenceLibraryAutoUpdater: ObservableObject {
             let oldSource = library.data?.meta.source
             let report = try await Self.downloadAndBuild(existingSetNames: library.data?.setNames ?? [:])
             try Self.save(report.library)
+            if let cards = report.localized {
+                try JSONEncoder().encode(cards).write(to:ZhCardIndex.cache,options:.atomic)
+                let index = await Task.detached(priority:.utility) { ZhCardIndex(update:cards) }.value
+                OfficialCardCatalog.shared.apply(index)
+            }
             library.applyUpdatedLibrary(report.library)
             let now = Date()
             lastChecked = now
@@ -472,7 +465,10 @@ final class ReferenceLibraryAutoUpdater: ObservableObject {
         }
     }
 
-    private struct UpdateReport { let library: RefLibrary }
+    private struct UpdateReport {
+        let library: RefLibrary
+        let localized: [ArenaOfficialCard]?
+    }
 
     private static let session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
@@ -508,18 +504,21 @@ final class ReferenceLibraryAutoUpdater: ObservableObject {
         guard let setsJS else { throw ReferenceUpdateError.missingSetFile }
         let cardsURL = URL(string: "https://static.zerotoheroes.com/data/cards/cards_enUS.gz.json")!
         let cardsData = try await get(cardsURL)
-        var chinese = try await OfficialChineseCardSource.load()
-        guard !chinese.cards.isEmpty else { throw ReferenceUpdateError.officialChinese("empty Chinese card list") }
-        // Fill the official CN API's gaps (e.g. Timewarped minions, BG hero powers) with
-        // the zhCN client localization; official entries always win.
-        if let zhData = try? await get(URL(string: "https://static.zerotoheroes.com/data/cards/cards_zhCN.gz.json")!),
-           let fallback = try? OfficialChineseCardSource.zhCNFallback(zhData) {
-            for (id, e) in fallback where chinese.cards[id] == nil { chinese.cards[id] = e }
+        let zhData = try? await get(URL(string:"https://static.zerotoheroes.com/data/cards/cards_zhCN.gz.json")!)
+        let localized = zhData.flatMap(ZhCardIndex.validated)
+        var chinese = (try? await OfficialChineseCardSource.load()) ?? .init()
+        // Keep the Chinese API's set names, tavern details and any missing text.
+        let primary = localized ?? Array(ZhCardIndex.shared.cards.values)
+        for card in primary {
+            guard let id = card.dbfId, !card.name.isEmpty else { continue }
+            let text = card.text.flatMap { $0.isEmpty ? nil : $0 } ?? chinese.cards[id]?.text ?? ""
+            chinese.cards[id] = .init(name:card.name,text:text)
         }
+        guard !chinese.cards.isEmpty else { throw ReferenceUpdateError.officialChinese("empty Chinese card list") }
         let library = try ReferencePoolBuilder.build(cardsData: cardsData, setsJS: setsJS,
                                                       version: version, existingSetNames: existingSetNames,
                                                       chinese: chinese)
-        return UpdateReport(library: library)
+        return UpdateReport(library:library, localized:localized)
     }
 
     private static func save(_ library: RefLibrary) throws {

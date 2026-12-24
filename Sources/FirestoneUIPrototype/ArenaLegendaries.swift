@@ -2,14 +2,6 @@ import Foundation
 import SwiftUI
 import Combine
 
-struct ArenaOfficialCard: Decodable {
-    let id: String
-    let name: String
-    let cost: Int?
-    let rarity: String?
-    let type: String?
-}
-
 struct ArenaLegendaryRow: Identifiable, Hashable {
     let id: String
     let name: String

@@ -1,5 +1,7 @@
 # Firestone for macOS
 
+v0.9.31 improves [Constructed tracker scrolling, hover and zhCN card relationships](docs/122-TRACKER-AND-ZHCN.md). Board markers retain play order.
+
 v0.9.30 adds [movable attack counters, anchored board markers and live tracker controls](docs/121-TRACKER-HEIGHT-AND-ATTACK.md). The compact tracker fits changing zones, including Other and visible Discover options.
 
 v0.9.29 keeps the [compact opening overlay throughout Constructed play](docs/120-CONSTRUCTED-HUD.md), including its clock, counters and attack markers. After installing a local build, run `scripts/verify-installed.sh` to check the running executable.

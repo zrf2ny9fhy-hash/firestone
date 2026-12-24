@@ -6,14 +6,7 @@ struct LiveDeck: Equatable {
     let cards: [String:Int]
     let format: String
 
-    static let ids: [String:String] = {
-        for root in FSResources.roots {
-            let url = root.appendingPathComponent("ReferenceLibrary/deck_ids.json")
-            if let data = try? Data(contentsOf: url),
-               let map = try? JSONDecoder().decode([String:String].self, from: data) { return map }
-        }
-        return [:]
-    }()
+    static var ids: [String:String] { ZhCardIndex.shared.ids }
 
     static func decode(_ code: String, name: String) -> LiveDeck? {
         guard let data = Data(base64Encoded: code) else { return nil }
@@ -32,6 +25,7 @@ struct LiveDeck: Equatable {
         guard read() == 0, read() == 1, let format = read(), let heroes = read(), (1...5).contains(heroes) else { return nil }
         for _ in 0..<heroes { guard read() != nil else { return nil } }
         var cards = [String:Int]()
+        let ids = Self.ids
         for copies in 1...3 {
             guard let count = read(), count <= 100 else { return nil }
             for _ in 0..<count {

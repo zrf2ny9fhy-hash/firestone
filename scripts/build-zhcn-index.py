@@ -1,0 +1,29 @@
+"""Build the offline index from Firestone cards_zhCN.gz.json and HearthstoneJSON zhCN/cards.json."""
+import gzip
+import json
+import sys
+from pathlib import Path
+
+
+def read(path):
+    data = Path(path).read_bytes()
+    return json.loads(gzip.decompress(data) if data.startswith(b'\x1f\x8b') else data)
+
+
+primary = read(sys.argv[1])
+fallback = {c["id"]: c for c in read(sys.argv[2])}
+dbfs = {row["dbfId"] for row in primary}
+assert len(dbfs) == len(primary) == len({row["id"] for row in primary})
+assert len(dbfs) > 30000 and sum(bool(c.get("relatedCardDbfIds")) for c in primary) > 2000
+rows = []
+for row in primary:
+    alt = fallback.get(row["id"], {})
+    assert all(x in dbfs for x in row.get("relatedCardDbfIds", []))
+    card = {"id": row["id"], "dbfId": row["dbfId"], "name": row["name"] or alt.get("name", "")}
+    for key in ("cost", "text", "type", "rarity", "relatedCardDbfIds"):
+        value = row.get(key, alt.get(key))
+        if value is not None:
+            card[key] = value.upper() if key in ("type", "rarity") else value
+    rows.append(json.dumps(card, ensure_ascii=False, separators=(",", ":")))
+target = Path(__file__).resolve().parents[1] / "Sources/FirestoneUIPrototype/Resources/OfficialAllCardsZhCN.json"
+target.write_text("[\n" + ",\n".join(rows) + "\n]\n", encoding="utf-8")

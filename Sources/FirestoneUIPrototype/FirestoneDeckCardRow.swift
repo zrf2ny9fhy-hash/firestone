@@ -99,6 +99,7 @@ struct FirestoneDeckCardRow: View {
     var highlighted: Bool = false
     var onHoverChange: (Bool) -> Void = { _ in }
     var forceHover: Bool = false
+    var marker: TrackerMarker? = nil
     @State private var hovering = false
 
     private var emphasized: Bool { hovering || forceHover }
@@ -136,6 +137,15 @@ struct FirestoneDeckCardRow: View {
                     .shadow(color: .black.opacity(0.85), radius: 0.4, x: 0, y: 0)
                     .padding(.leading, compactArena ? 6 : 10)
                 Spacer(minLength: 4)
+                if let marker {
+                    FirestoneDeckBadge {
+                        if marker == .skull {
+                            TrackerSkullGlyph().frame(width:14,height:14)
+                        } else {
+                            Image(systemName:"gift.fill").font(.system(size:12,weight:.semibold)).foregroundStyle(FS.accent)
+                        }
+                    }.padding(.trailing,3)
+                }
                 if isLegendary {
                     FirestoneDeckBadge { FirestoneLegendaryStar() }
                 } else if count > 1 {

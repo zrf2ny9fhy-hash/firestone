@@ -445,7 +445,14 @@ enum LiveChecks {
         checkArgusPortalCounter()
         checkReplayCardNames()
         checkLadderInference()
-        precondition(LiveDeck.ids.count > 1000 && LiveOverlay.related.count > 1000)
+        let index = ZhCardIndex.shared
+        precondition(index.ids.count > 30000 && index.related.count > 2000)
+        precondition(index.ids["122770"] == "CATA_526" && index.cards["CATA_526"]?.cost == 2)
+        precondition(index.ids["95004"] == "REV_COIN2" && index.cards["REV_COIN2"]?.name == "幸运币")
+        precondition(index.ids["120083"] == "TIME_020t2" && index.related["TIME_020"]?.contains("TIME_020t2") == true)
+        precondition(index.cards["TIME_020t2"]?.reference(nil).name == "第一道阿古斯传送门")
+        precondition(index.related.values.joined().allSatisfy { index.cards[$0] != nil })
+        print("PASS zhCN full card index, token preview and relationship targets")
         var match = LiveMatch()
         func send(_ body:String) { match.consume("D 00:00:00.0000000 GameState.DebugPrintPower() - "+body) }
         send("CREATE_GAME")

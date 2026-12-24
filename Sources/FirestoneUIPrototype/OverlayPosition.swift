@@ -60,6 +60,14 @@ import SwiftUI
   }
 }
 
+// Make room for a 110% card and its glow without changing the layout width.
+// Rounding once per side keeps the inset reversible for every integral width.
+enum TrackerGutter {
+  static func side(forColumn width:CGFloat) -> CGFloat { (width / 10).rounded() }
+  static func side(forWindow width:CGFloat) -> CGFloat { (width / 12).rounded() }
+  static func columnWidth(_ width:CGFloat) -> CGFloat { width - 2 * side(forWindow:width) }
+}
+
 /// Option-drag is handled before NSHostingView, so moving a control can never
 /// click the control beneath it (particularly the reconnect button).
 final class OverlayPanel: NSPanel {
@@ -69,8 +77,10 @@ final class OverlayPanel: NSPanel {
   private var key = ""
   private var pass = false
   private var topAnchored = false
+  private(set) var gutter: CGFloat = 0
+  var trackerFrame: CGRect { frame.insetBy(dx:gutter,dy:0) }
   private func offset(of frame:CGRect) -> CGPoint {
-    CGPoint(x:frame.minX-origin.minX, y:topAnchored ? frame.maxY-origin.maxY : frame.minY-origin.minY)
+    CGPoint(x:frame.minX+gutter-origin.minX, y:topAnchored ? frame.maxY-origin.maxY : frame.minY-origin.minY)
   }
   private var directStart: (mouse: CGPoint, frame: CGRect)?
   private var moveBounds:CGRect {
@@ -115,7 +125,7 @@ final class OverlayPanel: NSPanel {
   }
   var moving: Bool { start != nil }
   func place(_ key: String, base: CGRect, in area: CGRect, pass: Bool, freeMove: Bool = false, dragHeaderRatio: CGFloat = 0, dragTrailingRatio: CGFloat = 0,
-             alignTop: Bool = false, avoiding deck: CGRect? = nil, contentAspect: CGFloat = 0) {
+             alignTop: Bool = false, avoiding deck: CGRect? = nil, contentAspect: CGFloat = 0, cardOverflow:Bool = false, fixedSize:Bool = false) {
     if self.key != key || bounds != area {
       start = nil
       directStart = nil
@@ -155,7 +165,19 @@ final class OverlayPanel: NSPanel {
       if deck.minX - target.width - 5 >= area.minX { target.origin.x = deck.minX - target.width - 5 }
       else if deck.maxX + target.width + 5 <= area.maxX { target.origin.x = deck.maxX + 5 }
     }
-    if frame != target.integral { setFrame(target.integral, display: true) }
+    // CGRect.integral rounds both edges outwards. For two identical attack
+    // discs that can change the diameter as a function of the drag offset.
+    if fixedSize {
+      target = CGRect(x:target.minX.rounded(),y:target.minY.rounded(),
+                      width:ceil(target.width),height:ceil(target.height))
+    } else {
+      target = target.integral
+    }
+    gutter = cardOverflow ? TrackerGutter.side(forColumn:target.width) : 0
+    if gutter > 0 {
+      target = OverlayPosition.clamp(target.insetBy(dx:-gutter,dy:0), in:moveBounds)
+    }
+    if frame != target { setFrame(target, display:true) }
   }
 
   func refreshInput() {
@@ -169,7 +191,32 @@ final class OverlayPanel: NSPanel {
     contentView?.layer?.borderColor = NSColor.systemOrange.cgColor
     contentView?.layer?.borderWidth = edit ? 1.5 : 0
   }
+  // The compact column has no system scroller. Route wheel and trackpad deltas
+  // to its clip view, including momentum, without enabling a transient track.
+  private func scrollColumn(_ event: NSEvent) -> Bool {
+    guard gutter > 0, !pass, event.scrollingDeltaY != 0, let contentView else { return false }
+    func findScroll(_ view:NSView) -> NSScrollView? {
+      if let view = view as? NSScrollView { return view }
+      for child in view.subviews {
+        if let scroll = findScroll(child) { return scroll }
+      }
+      return nil
+    }
+    guard let scroll = findScroll(contentView) else { return false }
+    let clip = scroll.contentView
+    let document = clip.documentRect
+    let limit = document.maxY - clip.bounds.height
+    guard limit > document.minY else { return true }
+    let unit = event.hasPreciseScrollingDeltas ? clip.bounds.height / max(1,frame.height) : 28
+    var point = clip.bounds.origin
+    point.y = min(limit, max(document.minY, point.y - event.scrollingDeltaY * unit))
+    clip.scroll(to:point)
+    scroll.reflectScrolledClipView(clip)
+    return true
+  }
+
   override func sendEvent(_ event: NSEvent) {
+    if event.type == .scrollWheel && scrollColumn(event) { return }
     if !key.isEmpty && !SettingsCenterBackend.shared.flag("lockWidgetPositions",false) {
       switch event.type {
       case .leftMouseDown
@@ -177,7 +224,10 @@ final class OverlayPanel: NSPanel {
         || freeDragEnabled || inDragHeader(event):
         if event.clickCount == 2 {
           OverlayPosition.shared.reset(key)
-          setFrame(OverlayPosition.clamp(origin, in: moveBounds), display: true)
+          let reset = CGRect(x:origin.minX.rounded()-gutter,
+                             y:topAnchored ? origin.maxY.rounded()-frame.height : origin.minY.rounded(),
+                             width:frame.width,height:frame.height)
+          setFrame(OverlayPosition.clamp(reset, in: moveBounds), display: true)
         } else {
           start = (convertPoint(toScreen:event.locationInWindow), frame)
         }

@@ -1156,7 +1156,7 @@ struct TrackerZoneBlock: View {
                     let rowKey = "\(zone.id)|\(card.id)"
                     let focused = focusRowKey == rowKey
                     let isHighlighted = highlightedNames.contains(card.name.lowercased())
-                    TrackerCardRowView(card: card, ref: refLib.card(named: card.name), rowKey: rowKey,
+                    TrackerCardRowView(card: card, ref: card.cardID.flatMap { OfficialCardCatalog.shared.reference($0) } ?? refLib.card(named: card.name), rowKey: rowKey,
                                       highlighted: isHighlighted, focused: focused,
                                       shaded: zone.shaded || card.used == true, onHover: onHover, onTap: onTap)
                         .background {
@@ -1167,7 +1167,7 @@ struct TrackerZoneBlock: View {
                                 }
                             }
                         }
-                        .zIndex(focused || isHighlighted ? 2 : 0)
+                        .zIndex(focused ? 9 : isHighlighted ? 2 : 0)
                 }
             }
         }
@@ -1185,8 +1185,6 @@ private struct TrackerCardRowView: View {
     let onTap: (String, String) -> Void
 
     private var isLegendary: Bool { (ref?.rarity ?? "").lowercased() == "legendary" }
-    private var badgeOffset: CGFloat { isLegendary || card.count > 1 ? 26 : 4 }
-
     var body: some View {
         ZStack(alignment: .trailing) {
             if card.name == "Unknown card" {
@@ -1195,20 +1193,7 @@ private struct TrackerCardRowView: View {
                 FirestoneDeckCardRow(artID: card.cardID ?? ref?.id, cost: card.cost, name: card.name + (card.originLabel.map { " · " + $0 } ?? ""), count: card.count,
                                      isLegendary: isLegendary, rarity: ref?.rarity, height: 26, tintName: SettingsCenterBackend.shared.flag("overlayShowRarityColors",false),
                                      highlighted: highlighted, onHoverChange: { inside in onHover(rowKey, card.name, inside) },
-                                     forceHover: focused)
-            }
-            if let mark = card.mark {
-                FirestoneDeckBadge {
-                    if mark == .skull {
-                        TrackerSkullGlyph().frame(width: 14, height: 14)
-                    } else {
-                        Image(systemName: "gift.fill")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(FS.accent)
-                    }
-                }
-                .padding(.trailing, badgeOffset)
-                .allowsHitTesting(false)
+                                     forceHover: focused, marker:card.mark)
             }
         }
         .opacity(shaded ? 0.56 : 1)
