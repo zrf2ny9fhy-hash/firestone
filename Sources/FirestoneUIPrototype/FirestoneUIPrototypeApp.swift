@@ -352,6 +352,7 @@ struct FirestoneUIPrototypeApp: App {
             }
             CommandMenu("直播学习") {
                 Button("打开直播学习中心…") { StreamWindow.shared.show() }
+                Button("导出战棋训练样本…") { CombatTrainingExport.save() }
             }
             CommandMenu("Cloudflare") {
                 Button("云端战绩…") { CloudHistory.shared.show(referenceLibrary) }
