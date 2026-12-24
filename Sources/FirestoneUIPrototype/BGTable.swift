@@ -247,6 +247,7 @@ struct BGMinionCardFace: View {
 }
 
 struct BGSettings: View {
+  @EnvironmentObject private var cloudLibrary: ReferenceLibraryBackend
   @ObservedObject var store: BGStore
   @Environment(\.dismiss) var dismiss
   @State private var sources = false
@@ -270,6 +271,7 @@ struct BGSettings: View {
       HStack {
         Toggle("Battlegrounds overlays", isOn: $store.overlays).font(.headline)
         Spacer()
+        Button("云端战绩") { CloudHistory.shared.show(cloudLibrary) }
         Button("数据来源…") { sources = true }.popover(isPresented:$sources) { BGStatsSettings(store:store) }
       }
       HStack {

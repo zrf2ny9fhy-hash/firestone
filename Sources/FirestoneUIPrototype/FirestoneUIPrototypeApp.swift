@@ -40,6 +40,34 @@ struct FirestoneUIPrototypeApp: App {
 
     init() {
         if CommandLine.arguments.contains("--loopback-peer") { exit(OverlayChecks.peer()) }
+        if CommandLine.arguments.contains("--cloud-check") {
+            Task {
+                do {
+                    let records = try CloudLocal.collect()
+                    print("Local",Dictionary(grouping:records,by:\.kind).mapValues(\.count))
+                    if CommandLine.arguments.contains("--cloud-bind") {
+                        let connection = try JSONDecoder().decode(CloudConnection.self,from:FileHandle.standardInput.readDataToEndOfFile())
+                        _ = try await CloudAPI(connection:connection).list()
+                        try connection.save()
+                    }
+                    if CommandLine.arguments.contains("--cloud-upload") {
+                        let api = CloudAPI(connection:try CloudConnection.load())
+                        let result = try await api.sync()
+                        print("Remote",result.rows.count,"changed",result.changed,"conflicts",result.conflicts)
+                        guard result.conflicts == 0 else { throw CloudFailure.invalid }
+                        for kind in ["bg","constructed","arena"] {
+                            if let row = result.rows.first(where:{ $0.kind == kind }) {
+                                let data = try await api.retrieve(row)
+                                guard records.contains(where:{ $0.id == row.id && $0.payload == String(decoding:data,as:UTF8.self) }) else { throw CloudFailure.invalid }
+                                print("Verified",kind,data.count)
+                            }
+                        }
+                    }
+                    exit(0)
+                } catch { print("Cloud check failed", (error as? CloudFailure)?.rawValue ?? String(describing:type(of:error))); exit(1) }
+            }
+            return
+        }
         FSFonts.registerAll()
         #if DEBUG
         if let i = CommandLine.arguments.firstIndex(of:"--overlay-previews"),i+1 < CommandLine.arguments.count {
@@ -289,12 +317,16 @@ struct FirestoneUIPrototypeApp: App {
                     await referenceLibrary.loadIfNeeded()
                     live.start(referenceLibrary)
                     BGStore.shared.startStats()
+                    CloudHistory.shared.start()
                     await ReferenceLibraryAutoUpdater.shared.start(library: referenceLibrary)
                 }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1512, height: 942)
         .commands {
+            CommandMenu("Cloudflare") {
+                Button("云端战绩…") { CloudHistory.shared.show(referenceLibrary) }
+            }
             CommandMenu("Live Tracker") {
                 Toggle("Live overlays", isOn: $live.enabled)
                 Toggle("Click through", isOn: $live.locked)

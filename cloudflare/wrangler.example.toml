@@ -1,0 +1,10 @@
+name = "firestone-data"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+workers_dev = true
+preview_urls = false
+
+[[d1_databases]]
+binding = "DB"
+database_name = "firestone-data"
+database_id = "REPLACE_WITH_OWN_D1_ID"

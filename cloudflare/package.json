@@ -1,0 +1,10 @@
+{
+  "name": "firestone-cloudflare",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node tests/records.mjs",
+    "deploy": "wrangler deploy --keep-vars"
+  },
+  "devDependencies": { "wrangler": "4.177.0" }
+}

@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS sync_records (
+ id TEXT PRIMARY KEY, kind TEXT NOT NULL, played INTEGER NOT NULL,
+ label TEXT NOT NULL, detail TEXT NOT NULL, digest TEXT NOT NULL,
+ updated INTEGER NOT NULL, payload TEXT NOT NULL
+);
