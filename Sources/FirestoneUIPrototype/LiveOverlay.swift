@@ -1301,6 +1301,7 @@ struct LiveWidget: View {
                         Label("\(match.cards(player,"DECK").count)",systemImage:"square.stack.3d.up")
                     }
                     if own, let deck = model.selected {
+                        if !match.isArena { TrackerRunes(deck:deck,catalog:model.catalog) }
                         Button { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(deck.code,forType:.string) }
                             label: { Image(systemName:"doc.on.doc") }.buttonStyle(.plain).help("Copy deck code")
                     }
@@ -1438,15 +1439,24 @@ struct LiveWidget: View {
                 if own { return true }
                 return !e.concealed && (key == "PLAY" || key == "GRAVEYARD")
             }
+            let byOrigin = prefs.flag("overlayShowGiftedCardsInSeparateLine",false)
+            let transforms = prefs.flag("overlayShowTransformedInto",false)
+            func origin(_ e:LiveEntity) -> String? {
+                func label(_ id:String) -> String { OfficialCardCatalog.shared.name(id) ?? model.catalog[id]?.name ?? id }
+                if transforms, let from = e.transformedFrom { return "由" + label(from) + "变形" }
+                if byOrigin, e.generated { return match.publicCreator(e).map { "来自" + label($0) } ?? "衍生" }
+                return nil
+            }
             let groups = Dictionary(grouping:visible) { e in
-                combine ? e.card : e.card + "|" + (key == "GRAVEYARD" && e.type == "MINION" ? "skull" : e.generated ? "gift" : "")
+                let marker = key == "GRAVEYARD" && e.type == "MINION" ? "skull" : e.generated ? "gift" : ""
+                return e.card + "|" + (combine ? "" : marker) + "|" + (origin(e) ?? "")
             }
             var rows: [TrackerCardSeed] = groups.values.compactMap { group in
                 guard let e = group.first else { return nil }
                 let ref = model.catalog[e.card]
                 let mark = key == "GRAVEYARD" && e.type == "MINION" ? "skull" : group.allSatisfy(\.generated) ? "gift" : nil
                 let cost = own && prefs.flag("overlayShowCostReduction",false) ? (e.cost ?? ref?.cost) : ref?.cost
-                return TrackerCardSeed(name:OfficialCardCatalog.shared.name(e.card) ?? ref?.name ?? e.card,cost:cost ?? 0,count:group.count,marker:mark,cardID:e.card)
+                return TrackerCardSeed(name:OfficialCardCatalog.shared.name(e.card) ?? ref?.name ?? e.card,cost:cost ?? 0,count:group.count,marker:mark,cardID:e.card,originLabel:origin(e))
             }
             if key == "GRAVEYARD" && !prefs.flag(prefix+"SortByManaInOtherZone") {
                 rows.sort { $0.name < $1.name }

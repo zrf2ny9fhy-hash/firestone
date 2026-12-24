@@ -15,10 +15,10 @@
 | 小组件 （global-widgets） | 10 | 0 | 0 |
 | 外观 （general-appearance） | 0 | 0 | 2 |
 | 主播 （global-streamer） | 1 | 0 | 2 |
-| 全局选项 （decktracker-global） | 18 | 0 | 4 |
+| 全局选项 （decktracker-global） | 20 | 0 | 2 |
 | 浮窗 （decktracker-overlays） | 6 | 0 | 2 |
 | 启动选项 （decktracker-launch） | 6 | 0 | 0 |
-| 你的套牌 （decktracker-your-deck） | 100 | 0 | 4 |
+| 你的套牌 （decktracker-your-deck） | 101 | 0 | 3 |
 | 对手的套牌 （decktracker-opponent-deck） | 77 | 0 | 9 |
 | 大厅 （decktracker-lobby） | 2 | 0 | 0 |
 | 起手换牌 （decktracker-mulligan） | 3 | 0 | 1 |
@@ -66,7 +66,7 @@
 | 提交错误 | 发送反馈 / 报告错误 | `sendFeedback` |
 | 模组 | 刷新 | `refreshMods` |
 
-## 仅保存的选项（81）
+## 仅保存的选项（78）
 
 | 页面 | 控件 | 标识 |
 | --- | --- | --- |
@@ -92,8 +92,6 @@
 | 外观 | 新版卡牌砖块 | `useNewCardTileStyle` |
 | 主播 | 显示完整的畸变浮窗 | `bgsShowAnomalyFullOverlay` |
 | 主播 | 全局小组件尺寸 | `bgsAnomalyFullOverlayScale` |
-| 全局选项 | 显示变形后的卡牌 | `overlayShowTransformedInto` |
-| 全局选项 | 分别显示创建的卡牌 | `overlayShowGiftedCardsInSeparateLine` |
 | 全局选项 | 交易后重置位置 | `overlayResetDeckPositionAfterTrade2` |
 | 全局选项 | 显示卡牌数值变化 | `overlayShowStatsChange` |
 | 浮窗 | “发现”建议 | `overlayEnableDiscoverHelp` |
@@ -101,7 +99,6 @@
 | 你的套牌 | 发现区 | `overlayShowDiscoveryZone` |
 | 你的套牌 | 显示牌库顶 | `overlayShowTopCardsSeparately` |
 | 你的套牌 | 显示牌库底 | `overlayShowBottomCardsSeparately` |
-| 你的套牌 | 显示死亡骑士符文 | `overlayShowDkRunes` |
 | 对手的套牌 | 加载已知卡牌列表 | `opponentLoadKnownDecklist` |
 | 对手的套牌 | 加载AI套牌 | `opponentLoadAiDecklist` |
 | 对手的套牌 | 显示牌库顶 | `opponentOverlayShowTopCardsSeparately` |

@@ -3,19 +3,12 @@ import SwiftUI
 /// Mirrors Firestone's `filter-dropdown` CSS:
 /// Open Sans 13, 30px height, rgba(255,255,255,0.08) background,
 /// 1px #841063 border, 30px right caret in #dfb3d3.
-@MainActor final class FSFilterMenuCoordinator: ObservableObject {
-    static let shared = FSFilterMenuCoordinator()
-    @Published var openMenuID: UUID?
-}
-
 struct FSFilterMenu: View {
     @Binding var selection: String
     let options: [String]
     var width: CGFloat = 155
     var iconProvider: ((String) -> NSImage?)? = nil
-    @State private var menuID = UUID()
-    @StateObject private var coordinator = FSFilterMenuCoordinator.shared
-    private var isOpen: Bool { coordinator.openMenuID == menuID }
+    @State private var isOpen = false
 
     private func modeLabel(_ raw:String) -> String {
         let names = [
@@ -40,7 +33,7 @@ struct FSFilterMenu: View {
 
     var body: some View {
         Button {
-            coordinator.openMenuID = isOpen ? nil : menuID
+            isOpen.toggle()
         } label: {
             HStack(spacing: 6) {
                 if let icon = iconProvider?(selection) {
@@ -64,51 +57,50 @@ struct FSFilterMenu: View {
             .overlay(Rectangle().stroke(borderColor, lineWidth: 1))
         }
         .buttonStyle(.plain)
-        .overlay(alignment: .topLeading) {
-            if isOpen {
-                ZStack(alignment: .topLeading) {
-                    Rectangle().fill(menuBackground)
-                    ScrollView {
-                        VStack(spacing: 0) {
-                            ForEach(options, id: \.self) { option in
-                                Button {
-                                    selection = option
-                                    coordinator.openMenuID = nil
-                                } label: {
-                                    HStack {
-                                        if let icon = iconProvider?(option) {
-                                            Image(nsImage: icon).resizable().interpolation(.high).scaledToFit().frame(width: 18, height: 18)
-                                        }
-                                        Text(modeLabel(option))
-                                            .font(FSFont.ui(13))
-                                            .foregroundStyle(textColor)
-                                            .lineLimit(1).minimumScaleFactor(0.72)
-                                        Spacer(minLength: 0)
-                                        if option == selection {
-                                            Image(systemName: "checkmark")
-                                                .font(.system(size: 11, weight: .semibold))
-                                                .foregroundStyle(Color(hex: 0xce73b4))
-                                        }
+        .contentShape(Rectangle())
+        .disabled(options.isEmpty)
+        .help(options.isEmpty ? "暂无可用选项" : modeLabel(selection))
+        .popover(isPresented:$isOpen,arrowEdge:.bottom) {
+            ZStack(alignment: .topLeading) {
+                Rectangle().fill(menuBackground)
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(options, id: \.self) { option in
+                            Button {
+                                selection = option
+                                isOpen = false
+                            } label: {
+                                HStack {
+                                    if let icon = iconProvider?(option) {
+                                        Image(nsImage: icon).resizable().interpolation(.high).scaledToFit().frame(width: 18, height: 18)
                                     }
-                                    .padding(.horizontal, 9)
-                                    .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
-                                    .background(option == selection ? Color(hex: 0x5f0b47) : Color.clear)
-                                    .contentShape(Rectangle())
+                                    Text(modeLabel(option))
+                                        .font(FSFont.ui(13))
+                                        .foregroundStyle(textColor)
+                                        .lineLimit(1).minimumScaleFactor(0.72)
+                                    Spacer(minLength: 0)
+                                    if option == selection {
+                                        Image(systemName: "checkmark")
+                                            .font(.system(size: 11, weight: .semibold))
+                                            .foregroundStyle(Color(hex: 0xce73b4))
+                                    }
                                 }
-                                .buttonStyle(.plain)
+                                .padding(.horizontal, 9)
+                                .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
+                                .background(option == selection ? Color(hex: 0x5f0b47) : Color.clear)
+                                .contentShape(Rectangle())
                             }
+                            .buttonStyle(.plain)
                         }
                     }
                 }
-                .frame(width: width, height: min(CGFloat(max(1, options.count)) * 30, 360), alignment: .topLeading)
-                .overlay(Rectangle().stroke(borderColor, lineWidth: 1))
-                .clipShape(Rectangle())
-                .offset(y: 29)
             }
+            .frame(width: width, height: min(CGFloat(max(1, options.count)) * 30, 360), alignment: .topLeading)
+            .overlay(Rectangle().stroke(borderColor, lineWidth: 1))
+            .clipShape(Rectangle())
+            .onExitCommand { isOpen = false }
         }
-        .zIndex(isOpen ? 1000 : 0)
-        .onDisappear { if isOpen { coordinator.openMenuID = nil } }
-        .onExitCommand { if isOpen { coordinator.openMenuID = nil } }
+        .onDisappear { isOpen = false }
     }
 }
 

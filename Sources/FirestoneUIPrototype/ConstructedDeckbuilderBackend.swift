@@ -50,15 +50,17 @@ final class ConstructedDeckbuilderBackend: ObservableObject {
     }
 
     var runes: [String] {
-        var maxima: [String: Int] = [:]
-        for entry in selectedCards {
-            for (key, kept) in entry.card.runeCosts ?? [:] {
-                guard let label = runeLabel(forKey: key), kept > 0 else { continue }
-                maxima[label] = max(maxima[label, default: 0], kept)
-            }
+        Self.requiredRunes(selectedCards.compactMap { $0.card.runeCosts })
+    }
+
+    static func requiredRunes(_ costs:[[String:Int]]) -> [String] {
+        var result = [String]()
+        for (key,label) in [("FROSTRUNE","Frost"),("BLOODRUNE","Blood"),("UNHOLYRUNE","Unholy")] {
+            let amount = costs.compactMap { $0[key] }.max() ?? 0
+            guard (0...3).contains(amount), amount + result.count <= 3 else { return [] }
+            result += Array(repeating:label,count:amount)
         }
-        let order = ["Frost", "Blood", "Unholy"]
-        return order.flatMap { Array(repeating: $0, count: maxima[$0, default: 0]) }
+        return result
     }
 
     var displayRunes: [String] {

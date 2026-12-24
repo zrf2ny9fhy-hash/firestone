@@ -63,6 +63,10 @@ import SwiftUI
                  TrackerZoneSeed(id:"Other",label:"",total:1,cards:[used],shaded:true,showTotal:nil)]
     let flat = TrackerZoneSeed.flatten(zones,combine:false,usedLast:true)[0]
     try verify(flat.total == 5 && flat.cards.last?.spent == true && Set(flat.cards.map(\.id)).count == 4,"used last")
+    var fromTwo = zones
+    fromTwo[1] = TrackerZoneSeed(id:"Other",label:"",total:1,cards:[TrackerCardSeed(name:"a",cost:3,count:1,marker:"gift",cardID:"A",originLabel:"来源")],shaded:true,showTotal:nil)
+    let distinct = TrackerZoneSeed.flatten(fromTwo,combine:true,usedLast:true)[0]
+    try verify(distinct.cards.filter { $0.cardID == "A" }.count == 2,"preserve generated sources")
     let merged = TrackerZoneSeed.flatten(zones,combine:true,usedLast:true)[0]
     try verify(merged.cards.count == 3 && merged.cards.first { $0.cardID == "A" }?.count == 2 &&
                merged.cards.first { $0.cardID == nil }?.name == "?","preserve card identity and unknowns")
@@ -88,6 +92,10 @@ import SwiftUI
     try verify(m.activeEffects(1,enchantment:false).isEmpty,"expired effect")
     let order = m.entities[12]?.order ?? -1
     try verify(m.boardOrders(includeWeapon:true)[order] == 3 && m.boardOrders(includeWeapon:false)[order] == 2,"weapon order")
+    try verify(ConstructedDeckbuilderBackend.requiredRunes([["FROSTRUNE":1],["FROSTRUNE":2],["BLOODRUNE":1]]) == ["Frost","Frost","Blood"],"rune maxima")
+    try verify(ConstructedDeckbuilderBackend.requiredRunes([["FROSTRUNE":3,"BLOODRUNE":1]]).isEmpty,"invalid runes")
+    line("CHANGE_ENTITY - Updating Entity=10 CardID=C4")
+    try verify(m.entities[10]?.transformedFrom == "C0","visible transformation")
     print("PASS arena phases, turn transitions, highlights, tracker groups, enchantments and board order")
   }
 

@@ -55,6 +55,30 @@ enum OpeningLayout {
 
 // A single component for both the pre-queue and in-match deck lists.
 // Use fixed design units for the columns so the header and rows stay aligned.
+struct TrackerRunes: View {
+  let deck: LiveDeck
+  let catalog:[String:RefCard]
+  @ObservedObject private var settings = SettingsCenterBackend.shared
+  var body:some View {
+    if settings.flag("overlayShowDkRunes",false) {
+      let cards = deck.cards.keys.compactMap { catalog[$0] }
+      let runes = ConstructedDeckbuilderBackend.requiredRunes(cards.compactMap { $0.runeCosts })
+      if !runes.isEmpty {
+        HStack(spacing:2) {
+          ForEach(0..<3,id:\.self) { i in
+            let name = i < runes.count ? runes[i] : "empty"
+            if let art = RuneIconStore.image(name) {
+              Image(nsImage:art).resizable().scaledToFit().frame(width:16,height:16)
+            } else {
+              Text(["Frost":"冰","Blood":"血","Unholy":"邪"][name] ?? "·")
+            }
+          }
+        }.help("套牌中的已知符文需求，空位表示未知")
+      }
+    }
+  }
+}
+
 struct OpeningGuide: View {
   @ObservedObject var model: LiveOverlay
   @ObservedObject private var official = OfficialCardCatalog.shared
@@ -153,8 +177,10 @@ struct OpeningGuide: View {
 
   private var header: some View {
     VStack(spacing: 5) {
-      Text("卡牌起手调度总览").font(FSFont.ui(12, weight: .semibold)).foregroundStyle(
-        TrackerColors.gold)
+      HStack(spacing:5) {
+        Text("卡牌起手调度总览").font(FSFont.ui(12, weight: .semibold)).foregroundStyle(TrackerColors.gold)
+        if let deck { TrackerRunes(deck:deck,catalog:model.catalog) }
+      }
       if lobby {
         Menu {
           Button("自动识别") { model.manualCode = nil }

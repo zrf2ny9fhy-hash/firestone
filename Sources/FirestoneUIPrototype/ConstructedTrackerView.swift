@@ -554,7 +554,7 @@ extension FS {
 }
 
 extension TrackerCardSeed: Identifiable {
-    var id: String { "\(name)#\(cost)#\(count)#\(marker ?? "")#\(cardID ?? "")#\(spent == true)" }
+    var id: String { "\(name)#\(cost)#\(count)#\(marker ?? "")#\(cardID ?? "")#\(spent == true)#\(originLabel ?? "")" }
 }
 
 private struct TrackerGlobalEffectsHeightKey: PreferenceKey {
@@ -1111,7 +1111,7 @@ private struct TrackerCardRowView: View {
             if card.name == "Unknown card" {
                 unknownRow
             } else {
-                FirestoneDeckCardRow(artID: card.cardID ?? ref?.id, cost: card.cost, name: card.name, count: card.count,
+                FirestoneDeckCardRow(artID: card.cardID ?? ref?.id, cost: card.cost, name: card.name + (card.originLabel.map { " · " + $0 } ?? ""), count: card.count,
                                      isLegendary: isLegendary, rarity: ref?.rarity, height: 26, tintName: SettingsCenterBackend.shared.flag("overlayShowRarityColors",false),
                                      highlighted: highlighted, onHoverChange: { inside in onHover(rowKey, card.name, inside) },
                                      forceHover: focused)

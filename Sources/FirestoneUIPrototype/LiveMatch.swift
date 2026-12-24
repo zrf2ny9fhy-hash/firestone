@@ -102,6 +102,7 @@ struct LiveEntity: Equatable {
     var progress = 0, goal = 0
     var cost: Int?, lastHandCost: Int?, script1: Int?, script2: Int?, stacks: Int?
     var attached = 0, creator = 0, order = 0
+    var transformedFrom:String?
     var pendingSummon = false
     var isGift = false
     var maxHealth:Int?
@@ -363,6 +364,10 @@ struct LiveMatch {
             if let c = s.range(of: "CardID=", options: .backwards) {
                 let value = String(s[c.upperBound...].prefix { !$0.isWhitespace })
                 if !value.isEmpty {
+                    if s.hasPrefix("CHANGE_ENTITY"), !e.concealed, !e.card.isEmpty, e.card != value,
+                       e.zone == "PLAY" || e.zone == "GRAVEYARD" || (e.owner == me && e.zone == "HAND") {
+                        e.transformedFrom = e.card
+                    } else if e.concealed { e.transformedFrom = nil }
                     e.card = value
                     e.concealed = false
                     if e.pendingSummon, e.type == "MINION", e.owner > 0, e.zone == "PLAY" {
@@ -573,6 +578,12 @@ struct LiveMatch {
         for (id, x) in entities where x.owner == me { entities[id]?.wasMine = true }
     }
 
+    func publicCreator(_ card:LiveEntity) -> String? {
+        guard card.generated, !card.concealed, let source = entities[card.creator], !source.concealed,
+              !source.card.isEmpty, ["PLAY","GRAVEYARD","REMOVEDFROMGAME"].contains(source.zone) else { return nil }
+        return source.card
+    }
+
     func activeEffects(_ player:Int, enchantment:Bool) -> [String] {
         guard phase == .battle else { return [] }
         return entities.sorted { $0.key < $1.key }.compactMap { _, e in
@@ -581,10 +592,7 @@ struct LiveMatch {
             let target = entities[e.attached]
             let hero = target?.owner == player && target?.type == "HERO" && target?.zone == "PLAY"
             guard players[e.attached] == player || hero else { return nil }
-            if !enchantment, let source = entities[e.creator], !source.concealed,
-               !source.card.isEmpty, ["PLAY","GRAVEYARD","REMOVEDFROMGAME"].contains(source.zone) {
-                return source.card
-            }
+            if !enchantment, let source = publicCreator(e) { return source }
             return e.card
         }
     }

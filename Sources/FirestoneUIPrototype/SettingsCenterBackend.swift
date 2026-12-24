@@ -176,6 +176,12 @@ struct SettingsItemDef: Codable, Identifiable {
           case "closeToTray":
             c.pages[p].sections[s].items[i].label = "关闭主窗口时保留在菜单栏"
             c.pages[p].sections[s].items[i].help = "使用窗口关闭按钮或 ⌘W 隐藏主窗口。点击菜单栏火焰图标可恢复或退出。"
+          case "overlayShowGiftedCardsInSeparateLine":
+            c.pages[p].sections[s].items[i].help = "按公开的来源分行，未知来源统一标为衍生。此设置优先于相同编号合并。"
+          case "overlayShowTransformedInto":
+            c.pages[p].sections[s].items[i].help = "日志确认变形前后的卡牌后，在当前卡牌旁标出变形前的名称。"
+          case "overlayShowDkRunes":
+            c.pages[p].sections[s].items[i].help = "按所选套牌中每种符文的最高需求显示。空位表示未知。"
           case "overlayGroupByZone", "opponentOverlayGroupByZone", "bgsMinionsListKeepInBounds":
             c.pages[p].sections[s].items[i].defaultBool = true
           default: break
