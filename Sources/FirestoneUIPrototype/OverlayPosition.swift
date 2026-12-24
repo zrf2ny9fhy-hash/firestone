@@ -63,6 +63,8 @@ import SwiftUI
 /// Option-drag is handled before NSHostingView, so moving a control can never
 /// click the control beneath it (particularly the reconnect button).
 final class OverlayPanel: NSPanel {
+  var acceptsTextEntry = false
+  override var canBecomeKey:Bool { acceptsTextEntry || super.canBecomeKey }
   private var origin = CGRect.zero, bounds = CGRect.zero
   private var key = ""
   private var pass = false

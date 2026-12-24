@@ -56,6 +56,7 @@ struct BGPower {
 
   private var blockDepth = 0
   private var setupDepth: Int?
+  private var turnCounts = TavernPlayCounts()
   private var ownCasts = Set<Int>()
   var finished: Bool { data.game.ended }
   var frame: BGFrame? {
@@ -65,13 +66,42 @@ struct BGPower {
     // Snapshot tags can precede GameType, especially after a reconnect.
     for id in [playerID,heroes[data.game.me] ?? 0] where id > 0 {
       guard let object = objects[id] else { continue }
-      for (key,value) in object.tags where BGCounterItem.label(key) != nil {
+      for (key,value) in object.tags where BGCounterItem.label(key) != nil || TavernCounters.tags.contains(key) {
         copy.counters[key] = value
       }
     }
-    if let casts = copy.game.spellsByTurn, !casts.isEmpty {
+    if let count = copy.counters["TAVERN_SPELLS_PLAYED_THIS_GAME"] {
+      copy.counters["TAVERN_CASTS"] = count
+    } else if let casts = copy.game.spellsByTurn, !casts.isEmpty {
       copy.counters["TAVERN_CASTS"] = casts.values.reduce(0) { $0+$1.count }
     }
+    // Read active enchantments once per entity, including after a full reconnect snapshot.
+    let me = data.game.me
+    for e in objects.values where e.zone == "PLAY" {
+      if e.kind == "ENCHANTMENT", e["ATTACHED"] == playerID || (e["ATTACHED"] == 0 && e.owner == me) {
+        if let n = e.tags["BACON_FREE_REFRESH_COUNT"] { copy.counters["BACON_FREE_REFRESH_COUNT"] = n }
+        guard ["BG31_816pe","BG31_808pe","BG26_502pe","BG25_011pe","BG_ShopBuff","BG34_854pe",
+               "BG_ShopBuff_Elemental","BG30_MagicItem_544pe"].contains(e.card) else { continue }
+        for i in 1...2 {
+          if let n = e.tags["TAG_SCRIPT_DATA_NUM_"+String(i)] {
+            copy.counters[e.card+"."+String(i),default:0] += n
+          }
+        }
+      }
+    }
+    for e in objects.values where (e.owner == me && ["HAND","PLAY"].contains(e.zone)) ||
+      (!data.combat && dummy > 0 && e.owner == dummy && e.zone == "PLAY") {
+      switch e.card {
+      case "BG25_046","BG25_046_G":
+        copy.counters["magmalocFactor"] = max(copy.counters["magmalocFactor"] ?? 0,e.card.hasSuffix("_G") ? 2 : 1)
+        copy.counters["minionPlays"] = turnCounts.minions
+      case "BG27_083","BG27_083_G": copy.counters["spellKinds"] = turnCounts.spells.count
+      case "BGS_105","TB_BaconUps_207": copy.counters["elementalPlays"] = turnCounts.elementals
+      case "BGS_048","TB_BaconUps_140": copy.counters["pirateBuys"] = turnCounts.pirateBuys
+      default: break
+      }
+    }
+    if turnCounts.pirates > 0 { copy.counters["piratePlays"] = turnCounts.pirates }
     copy.board = board(data.game.me)
     if !data.combat { copy.shop = board(dummy) }
     return copy
@@ -250,6 +280,16 @@ struct BGPower {
     // PROPOSED_ATTACKER would apply start-of-combat effects a second time.
     if s.hasPrefix("BLOCK_START") {
       if s.contains("BlockType=ATTACK") { capture() }
+      if active, !data.combat, data.turn > 0, s.hasPrefix("BLOCK_START BlockType=PLAY "),
+         let source = Int(field(" id=")) ?? Int(field("Entity=")),
+         let e = objects[source], e.owner == data.game.me {
+        let target = s.range(of:" Target=").flatMap { range -> String? in
+          let part = s[range.upperBound...]
+          let start = part.range(of:" id=")?.upperBound ?? part.startIndex
+          return Int(part[start...].prefix(while: \.isNumber)).flatMap { objects[$0]?.card }
+        }
+        turnCounts.record(e.card,kind:e.kind,target:target)
+      }
       if s.contains("BlockType=PLAY"),let source = Int(field(" id=")) ?? Int(field("Entity=")),
          let e = objects[source],e.owner == data.game.me,e.kind == "BATTLEGROUND_SPELL",
          ownCasts.insert(source).inserted, !e.card.isEmpty, data.turn > 0 {
@@ -341,6 +381,7 @@ struct BGPower {
         data.turn = max(data.turn,(n + 1) / 2)
         data.game.lastTurn = data.turn
         if data.turn != oldTurn {
+          turnCounts.nextTurn()
           turnStartedAt = bgLineDate(line)
           actionSamples = []
           peakApm = 0

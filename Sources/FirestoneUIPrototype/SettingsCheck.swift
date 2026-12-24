@@ -27,6 +27,14 @@ import SwiftUI
   static func run() async throws {
     let prefs = SettingsCenterBackend.shared
     let items = prefs.pages.flatMap(\.sections).flatMap(\.items)
+    if CommandLine.arguments.contains("--settings-audit") {
+      for page in prefs.pages {
+        for i in page.sections.flatMap(\.items) {
+          let status = SettingsCenterBackend.supported(i) ? "active" : "stored"
+          print(["ITEM",page.id,i.id,i.kind,status,i.label.replacingOccurrences(of:"\n",with:" ")].joined(separator:"\t"))
+        }
+      }
+    }
     func verify(_ value:Bool,_ name:String) throws {
       if !value { throw NSError(domain:name,code:1) }
     }
@@ -53,6 +61,33 @@ import SwiftUI
     }
     history.records = [sample(3,"Wild"),sample(4,"Battlegrounds"),sample(2,"Friendly"),
                        sample(0,"Standard"),sample(6,"Brawl"),sample(5,"Arena"),sample(1,"Casual")]
+    var arenaNormal = sample(7,"Arena"), underground = sample(8,"Arena")
+    var solo = sample(9,"Battlegrounds"), duo = sample(10,"Battlegrounds")
+    arenaNormal.variant = "Arena Normal"; underground.variant = "Arena Underground"
+    solo.variant = "Battlegrounds Solo"; duo.variant = "Battlegrounds Duos"
+    history.records += [arenaNormal,underground,solo,duo,sample(11,"Twist")]
+    for option in history.gameModeOptions {
+      history.gameMode = option
+      let expected = history.records.filter { option == "All game modes" || $0.gameMode == option || $0.variant == option }
+      try verify(!expected.isEmpty && Set(history.filteredRecords.map(\.id)) == Set(expected.map(\.id)),option)
+      history.heroQuery = "mage"
+      try verify(history.filteredRecords.count == expected.count,"hero+mode")
+      history.heroQuery = " 法师 "
+      history.opponentQuery = "猎人"
+      try verify(history.filteredRecords.count == expected.count,"Chinese class names")
+      history.opponentQuery = "牧师"
+      try verify(history.filteredRecords.isEmpty,"exclude unmatched opponent")
+      history.opponentQuery = ""
+      history.heroQuery = ""
+    }
+    history.gameMode = "All game modes"
+    try verify(history.filteredRecords.count == 12,"reset modes")
+    print("PASS replay mode filtering, subtypes and reset",history.gameModeOptions.count)
+    try verify(BGBannedTribes.missing(["Demons","Dragons"]).isEmpty,"incomplete tribes")
+    try verify(BGBannedTribes.missing(Array(BGStore.tribes.prefix(5))).count == BGStore.tribes.count-5,"banned tribes")
+    try verify(SettingsCenterBackend.key("decktracker-overlays::arenaDraftOverlayScale") == SettingsCenterBackend.key("arena-general::arenaDraftOverlayScale"),"arena slider aliases")
+    try CounterChecks.run()
+    history.records.removeLast(5)
     history.opponentQuery = "no matches"
     let recent = history.recentConstructed
     try verify(history.filteredRecords.isEmpty && recent.map(\.id) == ["3","2","1"],"independent recent games")

@@ -194,7 +194,7 @@ struct BGRecap: View {
         Text("\(games.count) 场对局")
         Spacer()
         if let rating = store.currentRating {
-          Image(systemName:"crown.fill").foregroundStyle(BGInk.muted)
+          BGCrown(duos:store.live?.game.duos ?? (store.lobbyRating == nil && games.first?.duos == true),width:18)
           Text(String(rating)).bold().foregroundStyle(.white).help(store.ratingStatus)
         } else {
           Text("积分 –").foregroundStyle(BGInk.gold).help(store.ratingStatus)
@@ -241,6 +241,7 @@ struct BGRecap: View {
         if let game = games.first(where: { $0.id == hover }) {
           VStack(spacing:8) {
             HStack(spacing:10) {
+              BGCrown(duos:game.duos,width:20)
               Text(game.placementLabel).foregroundStyle(BGInk.gold)
               Text((game.ratingBefore.map(String.init) ?? "–") + " → " + (game.ratingAfter.map(String.init) ?? "–"))
               Text(bgDelta(game.change)+" 分").foregroundStyle((game.change ?? 0) < 0 ? TrackerColors.loss : TrackerColors.win)

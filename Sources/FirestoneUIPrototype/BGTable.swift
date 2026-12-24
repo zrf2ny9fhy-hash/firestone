@@ -109,7 +109,7 @@ struct BGTable: View {
             } else if leaders {
               HStack {
                 Text(item.rank.map { "#\($0)" } ?? "–").frame(width: 70, alignment: .leading)
-                Text(item.rating.map(String.init) ?? "–").frame(width: 210, alignment: .leading)
+                HStack(spacing:5) { BGCrown(duos:duos); Text(item.rating.map(String.init) ?? "–") }.frame(width: 210, alignment: .leading)
                 Text(item.name ?? item.id).foregroundStyle(FS.accent).frame(
                   maxWidth: .infinity, alignment: .leading)
               }.padding(.horizontal, 12).frame(height: 49).background(

@@ -441,7 +441,7 @@ private struct TrackerMulliganView: View {
                 .frame(width: 66, alignment: .leading)
             FirestoneDeckCardRow(artID: ref?.id, cost: row.cost, name: row.name, count: 1,
                                  isLegendary: (ref?.rarity ?? "").lowercased() == "legendary",
-                                 rarity: ref?.rarity, height: rowHeight,
+                                 rarity: ref?.rarity, height: rowHeight, tintName: SettingsCenterBackend.shared.flag("overlayShowRarityColors",false),
                                  highlighted: focused,
                                  onHoverChange: { inside in
                                      if inside { hoveredMulliganRow = row.name }
@@ -974,7 +974,9 @@ struct TrackerColumnView: View {
             if let record {
                 let arena = ["Arena","Underground"].contains(record.mode)
                 HStack(spacing: 4) {
-                    Text(arena ? "Deck score" : "Recognized rank").font(FSFont.ui(11)).foregroundStyle(TrackerColors.blue)
+                    if arena { ArenaEmblem(underground:record.mode == "Underground",size:21) }
+                    else { SmallLadderMedal(rank:deck.rank,mode:deck.format) }
+                    Text(arena ? "套牌评分" : "段位").font(FSFont.ui(11)).foregroundStyle(TrackerColors.blue)
                     Spacer(minLength: 0)
                     Text(arena ? record.rank : deck.rankLabel).font(FSFont.ui(11, weight: .semibold)).foregroundStyle(TrackerColors.blue)
                 }.padding(.horizontal, 5).frame(height: 21).background(Color(hex: 0x0E122B))
@@ -1110,7 +1112,7 @@ private struct TrackerCardRowView: View {
                 unknownRow
             } else {
                 FirestoneDeckCardRow(artID: ref?.id, cost: card.cost, name: card.name, count: card.count,
-                                     isLegendary: isLegendary, rarity: ref?.rarity, height: 26,
+                                     isLegendary: isLegendary, rarity: ref?.rarity, height: 26, tintName: SettingsCenterBackend.shared.flag("overlayShowRarityColors",false),
                                      highlighted: highlighted, onHoverChange: { inside in onHover(rowKey, card.name, inside) },
                                      forceHover: focused)
             }
@@ -1351,7 +1353,9 @@ struct TrackerTimerPanel: View {
                     Text("第\(timer.roundNumber)回合").font(FSFont.ui(13, weight: .semibold)).foregroundStyle(TrackerColors.blue)
                 }
                 Spacer(minLength: 0)
-                Text(timer.turnTime).font(FSFont.ui(13, weight: .semibold)).monospacedDigit().foregroundStyle(.white)
+                if SettingsCenterBackend.shared.flag("showTurnTimerMatchLength",false) {
+                    Text(timer.turnTime).font(FSFont.ui(13, weight: .semibold)).monospacedDigit().foregroundStyle(.white)
+                }
             }
             .help("One round = first player's personal turn + second player's personal turn. Individual turn \(timer.turn) is in round \(timer.roundNumber).")
             HStack {

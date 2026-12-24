@@ -36,6 +36,8 @@ struct ReplayRecord: Identifiable, Hashable {
     var bgPlacement: Int? = nil
     var bgGameID: String? = nil
     var bgHero: String? = nil
+    var variant: String? = nil
+    var opponentAliases: [String] = []
     var playedAt: Date = .distantPast
 
     var isBattlegrounds: Bool { gameMode == "Battlegrounds" }
@@ -55,7 +57,7 @@ final class ReplaysBackend: ObservableObject {
     @Published var isLoading = false
 
     let regionOptions = ["All regions", "Local"]
-    let gameModeOptions = ["All game modes", "Standard", "Wild", "Twist", "Casual", "Friendly", "Arena", "Battlegrounds", "Brawl"]
+    let gameModeOptions = ["All game modes", "Standard", "Wild", "Twist", "Casual", "Friendly", "Arena", "Arena Normal", "Arena Underground", "Battlegrounds", "Battlegrounds Solo", "Battlegrounds Duos", "Brawl"]
     @Published var records = [ReplayRecord]()
     private var subscriptions = Set<AnyCancellable>()
 
@@ -79,7 +81,8 @@ final class ReplaysBackend: ObservableObject {
                 dateGroup: run.created.formatted(.dateTime.month(.abbreviated).day().year().locale(Locale(identifier:"en_US"))),
                 outcome: outcome, gameMode: "Arena", region: "Local", playerClass: run.heroClass,
                 opponentClass: "", opponent: "Arena", duration: "—", rankText: "\(run.wins) wins", placement: nil,
-                timeline: timeline, arenaWins: run.wins, playedAt: run.created)
+                timeline: timeline, arenaWins: run.wins, variant: run.mode == "Underground" ? "Arena Underground" : "Arena Normal",
+                opponentAliases: run.games.flatMap { [$0.opponent,arenaClassZh($0.opponent)] }, playedAt: run.created)
         }
         out += completed.map { g in
             let p = g.placement ?? 0
@@ -94,7 +97,8 @@ final class ReplaysBackend: ObservableObject {
                 playerClass: g.hero, opponentClass: "", opponent: "", duration: dur,
                 rankText: before+" → "+after, placement: g.placement.map(String.init) ?? "–", timeline: timeline,
                 bgBefore: g.ratingBefore, bgAfter: g.ratingAfter, bgDelta: g.change, bgPlacement: g.placement,
-                bgGameID: g.id, bgHero: g.hero, playedAt: g.start)
+                bgGameID: g.id, bgHero: g.hero, variant: g.duos ? "Battlegrounds Duos" : "Battlegrounds Solo",
+                opponentAliases: g.players.filter { $0.id != g.me }.flatMap { [$0.hero,BGTavernCard.bundled[$0.hero]?.name ?? ""] }, playedAt: g.start)
         }
         records = out
     }
@@ -117,11 +121,15 @@ final class ReplaysBackend: ObservableObject {
     }
 
     var filteredRecords: [ReplayRecord] {
-        visibleRecords { record in
+        let heroQuery = self.heroQuery.trimmingCharacters(in:.whitespacesAndNewlines)
+        let opponentQuery = self.opponentQuery.trimmingCharacters(in:.whitespacesAndNewlines)
+        return visibleRecords { record in
             (region == "All regions" || record.region == region)
-                && (gameMode == "All game modes" || record.gameMode == gameMode)
-                && (heroQuery.isEmpty || record.playerClass.localizedCaseInsensitiveContains(heroQuery))
-                && (opponentQuery.isEmpty || record.opponent.localizedCaseInsensitiveContains(opponentQuery) || record.opponentClass.localizedCaseInsensitiveContains(opponentQuery))
+                && (gameMode == "All game modes" || record.gameMode == gameMode || record.variant == gameMode)
+                && (heroQuery.isEmpty || record.playerClass.localizedCaseInsensitiveContains(heroQuery) || arenaClassZh(record.playerClass).localizedCaseInsensitiveContains(heroQuery) || (record.bgHero.flatMap { BGTavernCard.bundled[$0]?.name }?.localizedCaseInsensitiveContains(heroQuery) == true))
+                && (opponentQuery.isEmpty || record.opponent.localizedCaseInsensitiveContains(opponentQuery) || record.opponentClass.localizedCaseInsensitiveContains(opponentQuery)
+                    || arenaClassZh(record.opponentClass).localizedCaseInsensitiveContains(opponentQuery)
+                    || record.opponentAliases.contains { $0.localizedCaseInsensitiveContains(opponentQuery) })
         }
     }
 

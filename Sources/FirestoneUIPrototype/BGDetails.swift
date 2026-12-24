@@ -90,6 +90,7 @@ struct BGOpponentStrip: View {
   var game: BGGame
   var player: BGPlayer
   var turn: Int
+  @ObservedObject private var settings = SettingsCenterBackend.shared
   private var upgrade: Int? {
     game.rounds.first { r in r.players.contains { $0.id == player.id && $0.tier == player.tier } }?
       .id
@@ -97,7 +98,13 @@ struct BGOpponentStrip: View {
   var body: some View {
     let seen = game.rounds.last { $0.rival == player.id }
     HStack(spacing: 10) {
-      BGPortrait(hero: player.hero, width: 39, hp: player.health)
+      VStack(spacing:0) {
+        BGPortrait(hero: player.hero, width: 39, hp: player.health)
+        if settings.flag("bgsShowMmrInOpponentRecap",false),
+           let mmr = player.rating ?? (settings.flag("bgsUseLeaderboardDataInOverlay",true) ? BGStore.shared.external.opponents?[player.hero] : nil) {
+          HStack(spacing:2) { BGCrown(duos:game.duos,width:15); Text(String(mmr)).monospacedDigit() }
+        }
+      }
       VStack(alignment: .leading, spacing: 3) {
         if let seen {
           Text("\(max(0,turn-seen.id)) 回合前的阵容")
@@ -107,11 +114,11 @@ struct BGOpponentStrip: View {
         }
       }
       Spacer(minLength: 0)
-      Text(player.triples == 0 ? "No triples" : "Triples \(player.triples)")
+      Text(player.triples == 0 ? "暂无三连" : "三连 \(player.triples)")
       VStack {
         Text("最近一次升级")
-        Label("\(player.tier)", systemImage: "star.fill").foregroundStyle(BGInk.gold)
-        Text(upgrade.map { "Turn \($0)" } ?? "–")
+        BGTierShield(tier:player.tier,size:19).help("酒馆 \(player.tier) 星")
+        Text(upgrade.map { "第\($0)回合" } ?? "–")
       }
     }.font(FSFont.ui(10)).lineLimit(1).minimumScaleFactor(0.65)
       .padding(7).background(BGInk.glass.opacity(0.95))
@@ -170,6 +177,7 @@ struct BGResultPrompt: View {
     HStack(spacing: 7) {
       Button(action: open) {
         HStack {
+          BGCrown(duos:game.duos,width:23)
           BGPortrait(hero: game.hero, width: 29)
           VStack(alignment:.leading) {
             Text(game.placementLabel+"    "+bgDelta(game.change)+" Rating")
@@ -180,5 +188,29 @@ struct BGResultPrompt: View {
       Button(action: close) { Image(systemName: "xmark").font(.system(size: 9)) }
     }.buttonStyle(.plain).foregroundStyle(BGInk.gold).padding(7).background(
       Color(hex: 0x2E0A10).opacity(0.96))
+  }
+}
+
+struct BGBannedTribes:View {
+  let tribes:[String]
+  let column:Bool
+  let colors:Bool
+  static func missing(_ available:[String]) -> [String] {
+    let active = Set(available)
+    guard active.count == 5, active.isSubset(of:Set(BGStore.tribes)) else { return [] }
+    return BGStore.tribes.filter { !active.contains($0) }
+  }
+  var body:some View {
+    let layout = column ? AnyLayout(VStackLayout(spacing:3)) : AnyLayout(HStackLayout(spacing:3))
+    layout {
+      ForEach(tribes,id:\.self) { tribe in
+        let index = BGStore.tribes.firstIndex(of:tribe) ?? 0
+        BGTribeBadge(tribe:tribe,size:28)
+          .saturation(colors ? 1 : 0.1)
+          .overlay(Circle().stroke(colors ? Color(hue:Double(index)/Double(BGStore.tribes.count),saturation:0.6,brightness:1) : BGInk.muted,lineWidth:1.3))
+          .overlay(Image(systemName:"slash.circle").font(.system(size:23)).foregroundStyle(Color.red.opacity(0.78)))
+          .accessibilityLabel("本局禁用 "+tribe)
+      }
+    }.padding(4).background(BGInk.glass,in:RoundedRectangle(cornerRadius:5))
   }
 }

@@ -51,8 +51,7 @@ struct ArenaHighWinsView: View {
 
     private func runRow(_ run: ArenaHighWinRun) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: run.wins >= 12 ? "seal.fill" : "sparkle")
-                .font(.system(size: 24)).foregroundStyle(run.color).frame(width: 34)
+            ArenaWinsMedal(wins:run.wins,size:34)
             Text(run.scoreLabel).font(FSFont.ui(17, weight: .semibold)).monospacedDigit()
                 .foregroundStyle(run.wins >= 12 ? FS.win : FS.textBright).frame(width: 74, alignment: .leading)
             Rectangle().fill(FS.line).frame(width: 1, height: 24)

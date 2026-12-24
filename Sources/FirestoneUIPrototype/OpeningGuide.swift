@@ -168,7 +168,10 @@ struct OpeningGuide: View {
           Text(deck?.name ?? "选择套牌").frame(width: 126, height: 19)
         }.menuStyle(.borderlessButton).frame(width: 145).padding(.horizontal, 4)
           .background(TrackerColors.panelAlt).border(TrackerColors.blue.opacity(0.45))
-        Text(model.ladder?.localized ?? "段位识别中…").foregroundStyle(TrackerColors.gold)
+        HStack(spacing:4) {
+          if let r = model.ladder { SmallLadderMedal(rank:r.rank,mode:r.format) }
+          Text(model.ladder?.localized ?? "段位识别中…").foregroundStyle(TrackerColors.gold)
+        }
       } else {
         Text(deck?.name ?? "起手牌").foregroundStyle(TrackerColors.gold).font(FSFont.ui(12))
       }
@@ -250,7 +253,7 @@ struct OpeningGuide: View {
           width: 59)
       FirestoneDeckCardRow(
         artID: id, cost: cardCost, name: cardName, count: 1,
-        isLegendary: card?.rarity?.uppercased() == "LEGENDARY", rarity: card?.rarity, height: 25,
+        isLegendary: card?.rarity?.uppercased() == "LEGENDARY", rarity: card?.rarity, height: 25, tintName: SettingsCenterBackend.shared.flag("overlayShowRarityColors",false),
         compactArena: true
       )
       .frame(width: 169.44).scaleEffect(0.72).frame(width: 122, height: 18)
@@ -346,7 +349,10 @@ struct OpeningExtras: View {
       } else {
         Text(counter.label)
       }
-      Spacer()
+      if SettingsCenterBackend.shared.flag("countersUseExpandedView",false), counter.cardID != nil {
+        Text(counter.label).font(FSFont.ui(11)).lineLimit(2)
+      }
+      Spacer(minLength:2)
       Text(counter.value).foregroundStyle(.white)
     }.padding(5).background(
       (own ? Color.green : Color.red).opacity(0.23), in: RoundedRectangle(cornerRadius: 6)

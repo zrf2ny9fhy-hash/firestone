@@ -1,5 +1,7 @@
 # Firestone for macOS
 
+v0.9.19 aligns [rank badges, replay controls and match counters](docs/110-UI-COUNTERS.md) across the client and overlays. The [settings report](docs/111-SETTINGS-COVERAGE.md) lists 341 wired controls, 6 notes and 106 save-only options.
+
 v0.9.18 updates [Constructed and Battlegrounds overlays, reconnect handling, match results and mode data](docs/109-MODE-AUDIT.md). Automatic reconnect is off by default and can interrupt the game connection. This release also adds [inline keyboard shortcuts, widget controls and recent Constructed replays](docs/108-SETTINGS-REPLAYS.md). The settings catalog identifies 258 preferences that are saved for compatibility only.
 
 v0.9.17 adds a [separate settings window](docs/107-SETTINGS.md), search, unread filters, shortcut editing, preference backups, Cloudflare controls and live overlay settings. Preferences marked **仅保存** are stored for compatibility and have no runtime effect yet.

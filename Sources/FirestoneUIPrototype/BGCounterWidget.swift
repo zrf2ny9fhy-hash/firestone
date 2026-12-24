@@ -5,6 +5,7 @@ struct BGCounterItem: Identifiable {
   let name: String
   let value: String
   let icon: String
+  var card: String? = nil
 
   static func label(_ tag:String) -> String? {
     switch tag {
@@ -22,14 +23,18 @@ struct BGCounterItem: Identifiable {
 
   @MainActor static func rows(_ values:[String:Int],settings:SettingsCenterBackend) -> [Self] {
     var result = [Self]()
+    for key in TavernCounters.cards.keys.sorted() {
+      let id = "playerBgs"+key+"Counter"
+      guard settings.flag(id,key == "BloodGem"), let (label,card) = TavernCounters.cards[key],
+            let value = TavernCounters.special(key,values) else { continue }
+      result.append(Self(id:id,name:label,value:value,icon:"sparkles",card:card))
+    }
     for key in values.keys.sorted() {
+      if key.contains("BLOOD") || key == "NUM_SPELLS_PLAYED_THIS_GAME" { continue }
       guard let raw = values[key], raw != 0, let name = label(key),
             !result.contains(where:{ $0.name == name }) else { continue }
       let icon:String
-      if key.contains("BLOOD") {
-        guard settings.flag("playerBgsBloodGemCounter") else { continue }
-        icon = name.contains("攻击") ? "diamond.fill" : "heart.fill"
-      } else if key.contains("GOLD") {
+      if key.contains("GOLD") {
         guard settings.flag("playerBgsGoldDeltaCounter") else { continue }
         icon = "circle.grid.2x2.fill"
       } else if key.contains("TRIPLES") {
@@ -60,11 +65,16 @@ struct BGCounterWidget: View {
           VStack(spacing:1) {
             ForEach(rows) { item in
               HStack(spacing:3) {
-                Image(systemName:item.icon).foregroundStyle(BGInk.gold).frame(width:20,height:20)
-                  .background(BGInk.plum,in:Circle())
+                if let id = item.card {
+                  CardArtView(cardID:id,height:22).frame(width:21,height:21).clipShape(Circle())
+                    .overlay(Circle().stroke(BGInk.gold.opacity(0.65),lineWidth:0.7))
+                } else {
+                  Image(systemName:item.icon).foregroundStyle(BGInk.gold).frame(width:20,height:20)
+                    .background(BGInk.plum,in:Circle())
+                }
                 Text(item.name).lineLimit(1).minimumScaleFactor(0.65).font(FSFont.ui(9))
                 Spacer(minLength:0)
-                Text(item.value).monospacedDigit().bold()
+                Text(item.value).monospacedDigit().bold().lineLimit(1).fixedSize().foregroundStyle(BGInk.gold)
               }.padding(.horizontal,4).frame(height:26).background(Color(hex:0x273317).opacity(0.92),in:RoundedRectangle(cornerRadius:4))
                 .help(item.name+" "+item.value).accessibilityElement(children:.combine)
             }

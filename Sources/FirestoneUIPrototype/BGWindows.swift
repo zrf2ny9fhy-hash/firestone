@@ -93,7 +93,7 @@ struct BGAPMView: View {
     _ id: Int, _ name: String, _ rect: CGRect, _ pass: Bool, _ view: V, move: Bool = false
   ) {
     let settings = SettingsCenterBackend.shared
-    let keys = [1:"sessionWidgetScale",2:"bgsMinionsListScale",4:"bgsSimulatorScale",5:"bgsActionCountScale",6:"bgsBannedTribeScale",8:"bgsOpponentBoardScale"]
+    let keys = [1:"sessionWidgetScale",2:"bgsMinionsListScale",4:"bgsSimulatorScale",5:"bgsActionCountScale",6:"bgsBannedTribeScale",72:"bgsBannedTribeScale",8:"bgsOpponentBoardScale"]
     let rect = rect.zoomed(keys[id].map { settings.factor($0) } ?? 1,in:area)
     visible.insert(id)
     let p =
@@ -116,6 +116,7 @@ struct BGAPMView: View {
     } else if let host = p.contentView as? NSHostingView<V> {
       host.rootView = view
     }
+    if id == 2 { p.acceptsTextEntry = settings.flag("bgsShowSingleTier",false) && !pass }
     p.place("bg." + name, base: rect, in: area, pass: pass, freeMove: move)
     if id == 1 { p.alphaValue *= settings.factor("sessionWidgetOpacity") }
     if !p.isVisible { p.orderFrontRegardless() }
@@ -270,11 +271,11 @@ struct BGAPMView: View {
       let px = min(w-214*scale, max(w*0.73,w*0.5+h*0.44))
       let compact = frame.turn == 0
       let hovering = windows[2]?.frame.contains(NSEvent.mouseLocation) == true
-      let height = compact && !hovering ? 100 * scale : h*0.78
+      let height = compact && !hovering && windows[2]?.isKeyWindow != true ? (settings.flag("bgsShowSingleTier",false) ? 124 : 100) * scale : h*0.78
       let r = box(px/w, compact ? 0.109 : 0.11, 214 * scale, height)
       show(
         2, stage + ".pool", r, locked,
-        BGPool(store: store, browsing:hovering, turn: frame.visibleTurn, races: game.tribes, currentTier: tier)
+        BGPool(store: store, browsing:hovering || windows[2]?.isKeyWindow == true, turn: frame.visibleTurn, races: game.tribes, currentTier: tier)
           .environmentObject(library).id(game.id).hudWidth(214))
     }
     if frame.turn == 0 { readTribes(game) }
@@ -286,6 +287,15 @@ struct BGAPMView: View {
       let x = min(area.midX+h*0.317,right-width-5)
       let r = CGRect(x:x,y:area.maxY-h*(frame.turn == 0 ? 0.214 : 0.31)-height/2,width:width,height:height)
       show(6,"tribes",r,true,BGTribeCluster(tribes:game.tribes,single:single).hudWidth(single ? 230 : 146))
+    }
+    if settings.flag("bgsShowBannedTribesOverlay",false), !BGBannedTribes.missing(game.tribes).isEmpty {
+      let column = settings.flag("bgsBannedTribesShowVertically",false)
+      let tribes = BGBannedTribes.missing(game.tribes)
+      let length = CGFloat(tribes.count)*31+6
+      let width = column ? 36 : length
+      let height = column ? length : 36
+      show(72,"banned",box(column ? 0.80 : 0.695,0.42,width*scale,height*scale),true,
+           BGBannedTribes(tribes:tribes,column:column,colors:settings.flag("bgsUseBannedTribeColors",false)).hudWidth(width))
     }
     if frame.turn > 0 {
       if settings.flag("bgsShowOverlayButton",false), !game.offers.isEmpty, heroPanel.mode != .expanded {
@@ -341,13 +351,13 @@ struct BGAPMView: View {
       }
       if enabled("bgShowRatings") {
         for p in game.players where (1...8).contains(p.rank) {
-          if let rating = p.rating ?? store.external.opponents?[p.hero] {
+          if let rating = p.rating ?? (settings.flag("bgsUseLeaderboardDataInOverlay",true) ? store.external.opponents?[p.hero] : nil) {
             let r = CGRect(
               x: area.midX - h * 0.618 - 36,
               y: area.maxY - h * (0.21 + CGFloat(p.rank - 1) * 0.089), width: 72, height: 18)
             show(
               20 + p.rank, "mmr.\(p.rank)", r, true,
-              Text("\(rating) MMR").font(FSFont.ui(10))
+              HStack(spacing:2) { BGCrown(duos:game.duos,width:16); Text("\(rating)").monospacedDigit() }.font(FSFont.ui(10))
                 .foregroundStyle(BGInk.light).padding(2).background(BGInk.base))
           }
         }
@@ -366,13 +376,13 @@ struct BGAPMView: View {
         : frame.counters
       let counters = BGCounterItem.rows(values,settings:settings)
       if !counters.isEmpty {
-        let width = 103*scale
+        let width = 139*scale
         let height = CGFloat(counterFolded ? 24 : 26+min(5,counters.count)*27)*scale
         let right = enabled("bgShowPool") ? windows[2]?.frame.minX ?? area.maxX : area.maxX
         let r = CGRect(x:right-width-5,y:area.maxY-0.084*h-height,width:width,height:height)
         show(10,"counters",r,locked,
           BGCounterWidget(rows:counters,folded:counterFolded) { [weak self] in self?.counterFolded.toggle() }
-            .hudWidth(103))
+            .hudWidth(139))
       }
     }
     if stage == "pick", !game.offers.isEmpty, heroPanel.mode != .expanded {

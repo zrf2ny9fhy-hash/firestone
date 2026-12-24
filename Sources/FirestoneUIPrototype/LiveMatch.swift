@@ -100,6 +100,13 @@ struct LiveEntity: Equatable {
     var owner = 0, position = 0, entered = 0, attack = 0
     var zone = "", card = "", type = "", original = ""
     var progress = 0, goal = 0
+    var cost: Int?, lastHandCost: Int?, script1: Int?, script2: Int?, stacks: Int?
+    var attached = 0
+    var pendingSummon = false
+    var isGift = false
+    var maxHealth:Int?
+    var damage = 0, armor = 0
+    var silenced = false
     var heroClass = ""
     var exhausted = false, frozen = false, cannotAttack = false
     var enteredDuringMulligan = false
@@ -117,6 +124,12 @@ struct LiveMatch {
     var type = "", format = ""
     var me: Int?
     var counters = [Int:[String:Int]]()
+    var tracked = MatchCounterHistory()
+    private var playTarget: Int?
+    private var playCost: Int?
+    private var playSource: LiveEntity?
+    private var latestChoice: Int?
+    private var pendingPlagues = Set<Int>()
     private var players = [Int:Int]()
     private var aliases = [String:Int]()
     func hero(_ player:Int) -> String? {
@@ -196,11 +209,14 @@ struct LiveMatch {
         return time.timeIntervalSinceNow > 60 ? time.addingTimeInterval(-86400) : time
     }
     private mutating func completePlay() {
-        defer { playID = nil }
+        defer { playID = nil; playTarget = nil; playCost = nil; playSource = nil }
         guard let id = playID, let e = entities[id], e.owner > 0, !e.card.isEmpty, !e.concealed,
               e.zone != "HAND", e.zone != "DECK", e.zone != "SECRET" || e.owner == me || e.goal > 0 else { return }
-        played[e.owner,default:[]].append(e.card)
-        events.append(.init(turn:turn, player:e.owner, action:"Play", card:e.card))
+        let source = playSource.flatMap { $0.card.isEmpty || $0.concealed || $0.owner == 0 ? nil : $0 } ?? e
+        tracked.play(source, turn:turn, cost:playCost ?? e.lastHandCost, target:playTarget, local:me)
+        if source.type == "LOCATION" && source.zone == "PLAY" { return }
+        played[e.owner,default:[]].append(source.card)
+        events.append(.init(turn:turn, player:e.owner, action:"Play", card:source.card))
         if e.owner == me && !secretTriggered && !secretsAtPlay.isEmpty && secretsAtPlay == secretIDs() {
             if e.type == "SPELL" { observations.append("spell_cast_no_trigger") }
             if e.type == "MINION" { observations.append("minion_played_no_trigger") }
@@ -254,6 +270,25 @@ struct LiveMatch {
             reconcileOpponentName()
             return
         }
+        if phase == .battle, let start = line.range(of:"GameState.DebugPrintEntityChoices() - ") {
+            let data = String(line[start.upperBound...]).trimmingCharacters(in:.whitespaces)
+            if data.hasPrefix("id=") {
+                latestChoice = data.contains("ChoiceType=GENERAL") ? number(data,"id=") : nil
+            } else if data.hasPrefix("Source="), let choice = latestChoice,
+                      let id = number(data," id=") ?? number(data,"Source="), let source = entities[id],
+                      source.owner > 0, !source.concealed, !source.card.isEmpty {
+                tracked.choiceSource[choice] = (source.owner,source.card)
+            }
+            return
+        }
+        if phase == .battle, let start = line.range(of:"GameState.DebugPrintEntitiesChosen() - ") {
+            let data = String(line[start.upperBound...]).trimmingCharacters(in:.whitespaces)
+            if data.hasPrefix("id="), let id = number(data,"id="), (number(data,"EntitiesCount=") ?? 0) > 0,
+               let (p,source) = tracked.choiceSource.removeValue(forKey:id) {
+                tracked.choices[p,default:[]].append(source)
+            }
+            return
+        }
         guard let r = line.range(of: "GameState.DebugPrintPower() - ") else { return }
         let s = line[r.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
         // Hearthstone masks PlayerName in DebugPrintGame as UNKNOWN HUMAN PLAYER, but the
@@ -289,9 +324,21 @@ struct LiveMatch {
                 }
             }
             if s.hasPrefix("BLOCK_START BlockType=PLAY ") && blockDepth == 0 {
-                playID = entity(s)
+                let head = s.components(separatedBy:" Target=").first ?? s
+                playID = entity(head)
+                playSource = playID.flatMap { entities[$0] }
+                playCost = playSource?.cost
+                if let r = s.range(of:" Target=") {
+                    let target = String(s[r.upperBound...])
+                    if let id = number(target," id=") ?? Int(target.prefix(while:\.isNumber)), let who = entities[id],
+                       ["MINION","HERO"].contains(who.type), who.zone == "PLAY" { playTarget = who.owner }
+                }
                 secretsAtPlay = secretIDs()
                 secretTriggered = false
+            }
+            if blockDepth == 0, phase == .battle, s.hasPrefix("BLOCK_START BlockType=ATTACK "),
+               let id = entity(s.components(separatedBy:" Target=").first ?? s), let hero = entities[id], hero.type == "HERO" {
+                tracked.attacks[hero.owner,default:0] += 1
             }
             blockDepth += 1
             return
@@ -317,6 +364,13 @@ struct LiveMatch {
                 if !value.isEmpty {
                     e.card = value
                     e.concealed = false
+                    if e.pendingSummon, e.type == "MINION", e.owner > 0, e.zone == "PLAY" {
+                        tracked.summoned[e.owner,default:[]].append(value)
+                        e.pendingSummon = false
+                    }
+                    if pendingPlagues.contains(id), e.owner > 0, e.zone == "DECK" {
+                        tracked.revealShuffle(e); pendingPlagues.remove(id)
+                    }
                     if e.original.isEmpty { e.original = value }
                     if phase == .battle, e.zone == "DECK", pendingArgusPortalDeck.contains(id),
                        LiveMatch.argusPortalIDs.contains(value) {
@@ -383,7 +437,7 @@ struct LiveMatch {
             }
         }
         if (["CORPSES","FATIGUE","NUM_TIMES_EXCAVATED","RESOURCES","NUM_CARDS_DRAWN_THIS_TURN","NUM_CARDS_PLAYED_THIS_TURN","NUM_FRIENDLY_MINIONS_THAT_DIED_THIS_TURN","NUM_TIMES_HERO_POWER_USED_THIS_GAME"].contains(tag)
-            || tag.hasPrefix("CTHUN_ABILITY")), let count = Int(value) {
+            || MatchCounterHistory.playerTags.contains(tag) || tag.hasPrefix("CTHUN_ABILITY")), let count = Int(value) {
             let alias = s.range(of:"Entity=").map { String(s[$0.upperBound..<t.lowerBound]).trimmingCharacters(in:.whitespaces) }
             if let who = players[focus ?? entity(s) ?? -1] ?? alias.flatMap({aliases[$0]}) {
                 counters[who,default:[:]][tag] = count
@@ -447,7 +501,51 @@ struct LiveMatch {
         case "FROZEN": e.frozen = value == "1"
         case "CANT_ATTACK": e.cannotAttack = value == "1"
         case "ATK": e.attack = Int(value) ?? 0
+        case "HEALTH": e.maxHealth = Int(value)
+        case "COST": e.cost = Int(value)
+        case "IS_NIGHTMARE_BONUS": e.isGift = value == "1"
+        case "SILENCED": e.silenced = value == "1"
+        case "DAMAGE","ARMOR":
+            let next = Int(value) ?? 0
+            if phase == .battle, e.type == "HERO", e.zone == "PLAY", e.owner == activePlayer,
+               !s.hasPrefix("tag=") {
+                tracked.selfDamage[e.owner,default:0] += max(0,tag == "DAMAGE" ? next-e.damage : e.armor-next)
+            }
+            if tag == "DAMAGE" { e.damage = next } else { e.armor = next }
+        case "STARSHIP_LAUNCH_TRIGGER":
+            if phase == .battle, value == "1", e.owner > 0, !s.hasPrefix("tag=") {
+                tracked.launches[e.owner,default:[]].insert(id)
+            }
+        case "TAG_LAST_KNOWN_COST_IN_HAND": e.lastHandCost = Int(value)
+        case "TAG_SCRIPT_DATA_NUM_1": e.script1 = Int(value)
+        case "TAG_SCRIPT_DATA_NUM_2": e.script2 = Int(value)
+        case "SPAWN_TIME_COUNT": e.stacks = Int(value)
+        case "ATTACHED": e.attached = Int(value) ?? 0
         default: return
+        }
+        if phase == .battle {
+            if tag == "ZONE", oldZone != value {
+                if oldZone == "PLAY", value == "GRAVEYARD", e.type == "MINION", !e.concealed {
+                    tracked.dead[e.owner,default:[]].append(e.card)
+                }
+                e.pendingSummon = value == "PLAY"
+                tracked.shuffled.remove(id)
+                if oldZone == "DECK", value == "GRAVEYARD" { tracked.destroyedInDeck += 1 }
+                if oldZone == "DECK", value == "HAND", e.owner > 0 { tracked.draws[e.owner,default:0] += 1 }
+                if value == "DECK", blockDepth > 0 { pendingPlagues.insert(id) }
+                if value != "DECK" { pendingPlagues.remove(id) }
+            }
+            if pendingPlagues.contains(id), e.zone == "DECK", e.owner > 0, e.isCard, e.type != "" {
+                if tracked.shuffled.insert(id).inserted { tracked.shuffles[e.owner,default:0] += 1 }
+                if !e.card.isEmpty { tracked.revealShuffle(e); pendingPlagues.remove(id) }
+            }
+            if e.pendingSummon, e.type == "MINION", e.owner > 0, !e.card.isEmpty, !e.concealed {
+                tracked.summoned[e.owner,default:[]].append(e.card)
+                e.pendingSummon = false
+            }
+        }
+        if phase == .battle, e.card == "TSC_955t", e.zone == "HAND", !e.concealed, e.owner > 0, let n = e.script1 {
+            tracked.curses[e.owner] = max(tracked.curses[e.owner] ?? 0,n)
         }
         if e.zone == "HAND", oldZone != "HAND" || e.owner != oldOwner {
             if oldOwner != 0 && e.owner != oldOwner { e.entered = max(1,turn) }
@@ -466,6 +564,12 @@ struct LiveMatch {
         guard let me else { return }
         // At the moment me becomes known, cards dealt to me may already be in HAND, not DECK.
         for (id, x) in entities where x.owner == me { entities[id]?.wasMine = true }
+    }
+
+    func resourceCaps(_ player:Int,always:Bool) -> (health:Int?,mana:Int?) {
+        let health = entities.values.first { $0.owner == player && $0.zone == "PLAY" && $0.type == "HERO" }?.maxHealth
+        let mana = counters[player]?["MAXRESOURCES"]
+        return (always || health != 30 ? health : nil,always || mana != 10 ? mana : nil)
     }
 
     func cards(_ player: Int, _ zone: String) -> [LiveEntity] {

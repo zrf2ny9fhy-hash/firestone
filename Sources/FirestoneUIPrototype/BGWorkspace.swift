@@ -188,6 +188,7 @@ struct BGWorkspace: View {
     let score = usesLive ? store.currentRating : latest
     return VStack(alignment:.leading,spacing:10) {
       HStack(spacing:12) {
+        BGCrown(duos:duo,width:34)
         Text("当前积分").foregroundStyle(FS.text)
         Text(score.map(String.init) ?? "–").font(FSFont.ui(20,weight:.bold)).foregroundStyle(FS.accent)
         Text(usesLive || latest == nil ? store.ratingStatus : "最近结算").foregroundStyle(FS.textDim)
@@ -223,7 +224,7 @@ struct BGWorkspace: View {
               BGPortrait(hero:g.hero,width:26)
               Text(lib.bgName(g.hero)).lineLimit(1).frame(maxWidth:.infinity,alignment:.leading)
               Text(g.placement.map { "#\($0)" } ?? g.placementLabel).frame(width:56)
-              Text(g.ratingBefore.map(String.init) ?? "–").frame(width:56)
+              HStack(spacing:2) { BGCrown(duos:g.duos,width:17); Text(g.ratingBefore.map(String.init) ?? "–") }.frame(width:60)
               Text(bgDelta(g.change)).foregroundStyle((g.change ?? 0) > 0 ? FS.win : ((g.change ?? 0) < 0 ? FS.loss : FS.textDim)).frame(width:56)
               Text(g.ratingAfter.map(String.init) ?? "–").foregroundStyle(FS.accent).frame(width:56)
               HStack(spacing:10) {
@@ -529,6 +530,7 @@ struct BGWorkspace: View {
           ForEach(rows) { g in
             HStack(spacing: 10) {
               BGPortrait(hero: g.hero, width: 28)
+              BGCrown(duos:g.duos,width:24)
               Text("Perfect!").font(FSFont.ui(13, weight: .semibold)).foregroundStyle(FS.accent).frame(width: 70, alignment: .leading)
               Text(lib.bgName(g.hero)).font(FSFont.ui(13, weight: .medium)).foregroundStyle(FS.accent).frame(width: 120, alignment: .leading)
               BGLineup(units: g.last, size: 26)

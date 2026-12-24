@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 @MainActor enum SettingsWindow {
   static let isDiagnostic = CommandLine.arguments.contains {
-    $0.hasPrefix("--") && ($0.hasSuffix("-check") || $0.hasSuffix("-test") || $0.hasSuffix("-cli"))
+    $0 == "--overlay-previews" || $0.hasPrefix("--") && ($0.hasSuffix("-check") || $0.hasSuffix("-test") || $0.hasSuffix("-cli"))
   }
   static var window:NSWindow?
   private static var launched = false

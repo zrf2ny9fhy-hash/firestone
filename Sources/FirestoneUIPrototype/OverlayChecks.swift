@@ -131,6 +131,12 @@ enum OverlayChecks {
     event("CHANGE_ENTITY - Updating Entity=101 CardID=NewHero")
     precondition(power.frame?.game.offers == ["NewHero","Hero2"])
     event("TAG_CHANGE Entity=GameEntity tag=TURN value=4")
+    event("FULL_ENTITY - Creating ID=113 CardID=BG31_808pe")
+    for tag in ["ZONE value=PLAY","CARDTYPE value=ENCHANTMENT","CONTROLLER value=2","ATTACHED value=2",
+                "TAG_SCRIPT_DATA_NUM_1 value=3","TAG_SCRIPT_DATA_NUM_2 value=4"] { event("tag="+tag) }
+    precondition(TavernCounters.special("Beetle",power.frame?.counters ?? [:]) == "+3/+4")
+    event("TAG_CHANGE Entity=113 tag=ZONE value=REMOVEDFROMGAME")
+    precondition(TavernCounters.special("Beetle",power.frame?.counters ?? [:]) == nil)
     event("TAG_CHANGE Entity=GameEntity tag=BACON_IN_COMBAT_PHASE value=1")
     event("TAG_CHANGE Entity=GameEntity tag=BACON_IN_COMBAT_PHASE value=1", playback: true)
     event("TAG_CHANGE Entity=GameEntity tag=STEP value=MAIN_END")

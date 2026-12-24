@@ -85,6 +85,9 @@ extension SettingsCenterBackend {
     "disableLocalCache","replaysLoadPeriod","globalWidgetOpacity","cardTooltipNumberOfRelatedCards"
   ]
   static let integrated:Set<String> = Set("""
+    overlayShowRarityColors bgsShowBannedTribesOverlay bgsBannedTribesShowVertically bgsUseBannedTribeColors
+    bgsShowMmrInOpponentRecap bgsUseLeaderboardDataInOverlay bgsShowSingleTier
+    countersUseExpandedView showTurnTimerMatchLength overlayRemoveDuplicatesInTooltip overlayHighlightRelatedCards overlayShowHeroPowerInBoardZone overlayShowPlaguesOnTop overlayShowCostReduction
     arenaSessionWidgetShowGroup arenaSessionWidgetShowMatches arenaSessionWidgetNumberOfMatchesToShow
     bgAutoReconnect bgReconnectAfterBoard bgsEnableSimulationSampleInOverlay bgsShowEndGameNotif playerBgsBloodGemCounter playerBgsGoldDeltaCounter
     bgsTribesOverlaySingleRow bgsMinionListShowSpellsAtBottom bgsEnableMinionListMouseOver bgsUseNewTiersHeaderStyle
@@ -116,8 +119,11 @@ extension SettingsCenterBackend {
     bgsGroupMinionsIntoTheirTribeGroup bgsShowTimewarped bgsEnableMinionAutoHighlight bgsBannedTribeScale
     sessionWidgetShowGroup sessionWidgetShowMatches sessionWidgetNumberOfMatchesToShow sessionWidgetScale sessionWidgetOpacity
     arenaShowCurrentSessionWidget arenaSessionWidgetOpacity arenaSessionWidgetScale arenaShowOocTracker arenaOocTrackerScale
-    arenaShowHeroSelectionOverlay arenaShowCardSelectionOverlay
-    """.split(whereSeparator:\.isWhitespace).map(String.init)).union(mirrors.keys)
+    arenaShowHeroSelectionOverlay arenaShowCardSelectionOverlay arena-general::arenaDraftOverlayScale
+    arenaOocTrackerShowImpact arenaOocTrackerImpactOnlyOnRedraft arenaOocTrackerShowPickRate arenaOocTrackerShowCurrentOptions
+    showPlayerMaxResourcesWidget playerMaxResourcesWidgetAlwaysOn decktracker-your-deck::maxResourcesWidgetShowHorizontally maxResourcesWidgetScale
+    showOpponentMaxResourcesWidget opponentMaxResourcesWidgetAlwaysOn decktracker-opponent-deck::maxResourcesWidgetShowHorizontally opponentMaxResourcesWidgetScale
+    """.split(whereSeparator:\.isWhitespace).map(String.init)).union(mirrors.keys).union(TavernCounters.ids).union(MatchCounterHistory.ids)
   static func supported(_ item:SettingsItemDef) -> Bool {
     ["note","button"].contains(item.kind) || integrated.contains(key(item.id))
   }
@@ -143,7 +149,10 @@ extension SettingsCenterBackend {
   func resetItem(_ item:SettingsItemDef) {
     switch item.kind {
     case "toggle": setFlag(item.id,item.defaultBool ?? false)
-    case "slider": numbers.removeValue(forKey:item.id); save()
+    case "slider":
+      let key = Self.key(item.id)
+      for id in Array(numbers.keys) where Self.key(id) == key { numbers.removeValue(forKey:id) }
+      save()
     case "picker": choices.removeValue(forKey:item.id); save(); if item.id == "locale" { translate() }
     default: break
     }

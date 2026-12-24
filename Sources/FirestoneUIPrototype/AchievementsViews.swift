@@ -40,7 +40,8 @@ struct AchievementsCategoriesView: View {
                     } else {
                         ZStack {
                             Circle().fill(FS.surfaceRaised.opacity(0.55)).frame(width: 100, height: 100)
-                            Image(systemName: category.symbol).font(.system(size: 38)).foregroundStyle(FS.accent)
+                            if category.id == "battlegrounds" { BGCrown(duos:false,width:65) }
+                            else { Image(systemName: category.symbol).font(.system(size: 38)).foregroundStyle(FS.accent) }
                         }.frame(width: 122, height: 122)
                     }
                 }

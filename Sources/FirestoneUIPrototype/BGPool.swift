@@ -19,12 +19,10 @@ struct BGShopPrice: View {
   var price: Int
   var size: CGFloat = 20
   var body: some View {
-    ZStack {
-      Image(systemName:"seal.fill").resizable().foregroundStyle(
-        LinearGradient(colors:[Color(hex:0xFFE69F),Color(hex:0x926134),Color(hex:0xFFD580)],startPoint:.topLeading,endPoint:.bottomTrailing))
-      Circle().fill(RadialGradient(colors:[Color(hex:0x7C6C86),Color(hex:0x221730)],center:.center,startRadius:1,endRadius:size*0.44))
-        .overlay(Circle().strokeBorder(.yellow.opacity(0.55),lineWidth:0.7)).padding(size*0.14)
-      Text(String(price)).font(FSFont.ui(size*0.56,weight:.bold)).foregroundStyle(.white).shadow(color:.black,radius:1)
+    Group {
+      if let art = LadderMedal.asset("timewarped_tier_"+String(price)) {
+        Image(nsImage:art).resizable().interpolation(.high).scaledToFit()
+      } else { Text(String(price)) }
     }.frame(width:size,height:size).accessibilityLabel("时空扭曲商店价格 \(price)")
   }
 }
@@ -32,6 +30,11 @@ struct BGShopPrice: View {
 struct BGPool: View {
   @ObservedObject var store: BGStore
   @EnvironmentObject var lib: ReferenceLibraryBackend
+  @State private var query = ""
+  private var term:String { prefs.flag("bgsShowSingleTier",false) ? query.trimmingCharacters(in:.whitespacesAndNewlines) : "" }
+  private func matches(_ name:String,_ text:String?) -> Bool {
+    term.isEmpty || name.localizedCaseInsensitiveContains(term) || refPlainText(text).localizedCaseInsensitiveContains(term)
+  }
   @State private var selectedTier: Int?
   @State private var shopPrice: Int?
   var browsing = false
@@ -49,14 +52,15 @@ struct BGPool: View {
   private var tier: Int { min(topTier,selectedTier ?? max(1, currentTier)) }
   private var spells: [TavernSpell] {
     guard price == nil else { return [] }
-    return lib.bgSpells.filter { $0.tier == tier && tribe.isEmpty && lib.bgAllowed($0.id, duos:store.live?.game.duos ?? false) }.sorted {
+    return lib.bgSpells.filter { ($0.tier == tier || (!term.isEmpty && (1...topTier).contains($0.tier))) && tribe.isEmpty && lib.bgAllowed($0.id, duos:store.live?.game.duos ?? false) && matches($0.name,$0.text) }.sorted {
       $0.name < $1.name
     }
   }
   private var pool: [RefMinion] {
     lib.minions.filter { m in
       let names = (m.races ?? []).map(BGStore.tribe)
-      return m.isBaconPool && lib.bgAllowed(m.id,duos:store.live?.game.duos ?? false) && m.matchesShop(tier:tier,price:price)
+      return m.isBaconPool && lib.bgAllowed(m.id,duos:store.live?.game.duos ?? false) && (term.isEmpty || price != nil ? m.matchesShop(tier:tier,price:price) : !m.timewarped && (1...topTier).contains(m.tier))
+        && (term.isEmpty || matches(lib.bgName(m.id),lib.bgText(m.id,fallback:m.text)))
         && (tribe.isEmpty || names.contains(tribe))
         && (races.isEmpty || names.isEmpty || names.contains("All")
           || !Set(names).isDisjoint(with: races))
@@ -92,7 +96,16 @@ struct BGPool: View {
             }
           }
         }
-        if mode != 2 { filters }
+        if mode != 2 {
+          filters
+          if prefs.flag("bgsShowSingleTier",false) {
+            HStack {
+              Image(systemName:"magnifyingglass")
+              TextField(price == nil ? "按名称或描述搜索所有星级" : "搜索该价格",text:$query).textFieldStyle(.plain)
+              if !query.isEmpty { Button { query = "" } label: { Image(systemName:"xmark.circle.fill") } }
+            }.padding(4).background(Color.black.opacity(0.3))
+          }
+        }
       }.padding(5).background(BGInk.base.opacity(0.94)).overlay(
         Rectangle().stroke(BGInk.gold.opacity(0.6)))
       if turn > 0 || browsing {
@@ -103,7 +116,7 @@ struct BGPool: View {
             } else {
               let grouped = mode == 0 ? groups : mechanics
               if mode == 0 && !prefs.flag("bgsMinionListShowSpellsAtBottom") { spellRows }
-              section(price.map { "时空扭曲商店 · \($0)" } ?? "\(tier) 星", pool.map(\.id))
+              section(price.map { "时空扭曲商店 · \($0)" } ?? (term.isEmpty ? "\(tier) 星" : "所有星级 · \(pool.count)"), pool.map(\.id))
               ForEach(
                 grouped.keys.sorted {
                   ($0 == "No tribe" ? 1 : 0, $0) < ($1 == "No tribe" ? 1 : 0, $1)
@@ -160,6 +173,7 @@ struct BGPool: View {
         Button {
           shopPrice = nil
           selectedTier = nil
+          query = ""
           tribe = ""
         } label: {
           Image(systemName: "arrow.counterclockwise").frame(width: 14)

@@ -64,6 +64,7 @@ struct ArenaMetricLayer: View, Equatable {
     let scan:ArenaScan
     let first:Bool
     let values:[ArenaMetrics]
+    var metricScale:CGFloat = 1
     init(scan:ArenaScan,stats:ArenaStatsFile,run:DraftRun,choices:[String]) {
         self.scan = scan
         first = scan.stage == .legendary || (scan.stage == .pick && run.cards.isEmpty)
@@ -81,20 +82,22 @@ struct ArenaMetricLayer: View, Equatable {
             let hero = scan.stage == .hero
             let package = scan.stage == .package
             let gap = package ? scan.spacing*h : scan.spacing*w
-            let width = hero ? gap*0.49 : package ? min(w*0.37,gap*4.45) : gap*(scan.stage == .legendary ? 0.69 : first ? 0.62 : 0.46)
-            let height = hero ? gap*0.18 : package ? gap*0.70 : gap*(first ? 0.16 : 0.23)
+            let baseWidth = hero ? gap*0.49 : package ? min(w*0.37,gap*4.45) : gap*(scan.stage == .legendary ? 0.69 : first ? 0.62 : 0.46)
+            let ratio = min(metricScale,(package ? w*0.92 : gap*0.96)/max(1,baseWidth))
+            let width = baseWidth*ratio
+            let height = min(package ? gap*0.95 : h*0.25,ratio*(hero ? gap*0.18 : package ? gap*0.70 : gap*(first ? 0.16 : 0.23)))
             ForEach(scan.anchors.indices,id:\.self) { i in
                 let p = scan.anchors[i]
                 ArenaMetricPanel(metrics:values[i],
                                  stage:hero ? .hero : package ? .package : first ? .pick : .redraft)
                     .frame(width:width,height:height)
-                    .hudMarker("arena.\(scan.stage).\(i)",x:min(w-width/2,max(width/2,p.x*w)),y:min(h-height/2,p.y*h),in:geo.size)
+                    .hudMarker("arena.\(scan.stage).\(i)",x:min(w-width/2,max(width/2,p.x*w)),y:min(h-height/2,max(height/2,p.y*h)),in:geo.size)
             }
         }
     }
 }
 
-private func arenaClassZh(_ raw:String) -> String {
+func arenaClassZh(_ raw:String) -> String {
     switch raw.uppercased().replacingOccurrences(of:" ",with:"") {
     case "DEATHKNIGHT": return "死亡骑士"
     case "DEMONHUNTER": return "恶魔猎手"
@@ -116,12 +119,18 @@ struct ArenaDeckPanel:View {
     let stats:ArenaStatsFile
     let catalog:[String:RefCard]
     let discard:Bool
+    var options:[String] = []
+    var pickColumn:Bool? = nil
+    var impactColumn:Bool? = nil
+    private var pick:Bool { pickColumn ?? discard }
+    private var impact:Bool { impactColumn ?? discard }
+    private var columns:[Int] { [0,1,2].filter { $0 == 1 || ($0 == 0 ? pick : impact) } }
     @State private var sort = 2
     @State private var ascending = false
     private var ids:[String] {
         let counts = run.counts
-        let column = discard ? sort : 1
-        let up = !discard || ascending
+        let column = columns.contains(sort) ? sort : 1
+        let up = !columns.contains(sort) || ascending
         func number(_ id:String) -> Double? {
             if column == 1 { return catalog[id]?.cost.map(Double.init) }
             let metric = stats.metrics(id,run:run)
@@ -139,9 +148,9 @@ struct ArenaDeckPanel:View {
             let count = run.counts
             let h = max(14,min(discard ? 19 : 21,(geo.size.height-46)/CGFloat(max(count.count,1))-1))
             VStack(spacing:0) {
-                if discard {
+                if pick || impact {
                     HStack(spacing:0) {
-                        ForEach(0..<3,id:\.self) { i in
+                        ForEach(columns,id:\.self) { i in
                             Button(["Pick rate","Card","Impact"][i] + (i == sort ? (ascending ? "  ▴" : "  ▾") : "  ▴▾")) {
                                 ascending = sort == i ? !ascending : i == 1
                                 sort = i
@@ -171,18 +180,27 @@ struct ArenaDeckPanel:View {
                 }
                 ScrollView(showsIndicators:false) {
                     VStack(spacing:1) {
+                        if !options.isEmpty {
+                            Text("当前选项").font(FSFont.ui(11)).foregroundStyle(arenaGold)
+                            ForEach(options.indices,id:\.self) { index in
+                                let id = options[index], c = catalog[id]
+                                FirestoneDeckCardRow(artID:id,cost:c?.cost ?? 0,name:OfficialCardCatalog.shared.name(id) ?? c?.name ?? id,count:1,
+                                    isLegendary:c?.rarity?.uppercased() == "LEGENDARY",rarity:c?.rarity,height:h,compactArena:true)
+                            }
+                            Divider()
+                        }
                         ForEach(ids,id:\.self) { id in
                             let c = catalog[id]
                             let m = stats.metrics(id,run:run)
                             HStack(spacing:0) {
-                                if discard {
+                                if pick {
                                     Text(m.pickRate.map { String(format:"%.1f%%",$0) } ?? "–").frame(width:66)
                                         .foregroundStyle(ArenaMetricColor.rate(m.pickRate))
                                 }
                                 FirestoneDeckCardRow(artID:id,cost:c?.cost ?? 0,name:OfficialCardCatalog.shared.name(id) ?? c?.name ?? id,count:count[id] ?? 1,
                                     isLegendary:c?.rarity?.uppercased() == "LEGENDARY" && count[id] == 1,
                                     rarity:c?.rarity,height:h,compactArena:true)
-                                if discard {
+                                if impact {
                                     let impact = m.displayedImpact
                                     Text(impact.map { String(format:"%.2f",$0) } ?? "–").frame(width:66)
                                         .foregroundStyle(ArenaMetricColor.impact(impact))
@@ -208,12 +226,7 @@ struct ArenaRecap:View {
         book.runs.filter { (allTime || $0.season == book.season) && (!$0.games.isEmpty || !$0.cards.isEmpty) }
     }
     private func badge(_ w:Int) -> some View {
-        let color = w >= 9 ? arenaGold : w >= 6 ? arenaBlue : Color(hex:0xB17B44)
-        let url = URL(string:"https://static.zerotoheroes.com/hearthstone/asset/firestone/images/deck/ranks/arena/arena\(w)wins.png")
-        return AsyncImage(url:url) { image in image.resizable().scaledToFit() } placeholder: {
-            Image(systemName:w >= 9 ? "crown.fill" : w >= 6 ? "shield.fill" : "seal.fill")
-                .foregroundStyle(color.gradient)
-        }.frame(width:21,height:21)
+        ArenaWinsMedal(wins:w,size:21)
     }
     private func portrait(_ run:DraftRun) -> some View {
         Group {
@@ -223,7 +236,7 @@ struct ArenaRecap:View {
     }
     private func history(_ run:DraftRun) -> some View {
         HStack(spacing:5) {
-            badge(run.wins)
+            badge(run.wins).overlay(alignment:.bottomTrailing) { ArenaEmblem(underground:run.mode == "Underground",size:12).offset(x:3,y:2) }
             HStack(spacing:1) {
                 if run.games.isEmpty { Text("–") }
                 else {

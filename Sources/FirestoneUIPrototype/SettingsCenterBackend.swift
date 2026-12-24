@@ -158,8 +158,21 @@ struct SettingsItemDef: Codable, Identifiable {
   static func decodeCatalog(_ data:Data) throws -> SettingsCatalog {
     guard data.count < 4_000_000 else { throw CocoaError(.fileReadCorruptFile) }
     var c = try JSONDecoder().decode(SettingsCatalog.self,from:data)
+    let counterNames = ["RenferalTheMalignant":"雷弗拉尔，恶念巨蛛","Kiljaeden":"基尔加丹","RafaamTime":"时空大盗拉法姆",
+                        "RuniTemporalGuardian":"时光卫士露妮","TableFlip":"掀桌子","ElizaGoreblade":"伊丽扎·刺刃"]
     for p in c.pages.indices {
       for s in c.pages[p].sections.indices {
+        for i in c.pages[p].sections[s].items.indices {
+          let id = c.pages[p].sections[s].items[i].id
+          if let name = counterNames.first(where:{ id.hasSuffix($0.key+"Counter") })?.value {
+            c.pages[p].sections[s].items[i].label = name
+          }
+          if ["bgsUseLeaderboardDataInOverlay","bgsEnableApp","bgsFullToggle","bgHUD"].contains(id) {
+            c.pages[p].sections[s].items[i].defaultBool = true
+          }
+          guard id == "playerBgsSpellsPlayedCounter" else { continue }
+          c.pages[p].sections[s].items[i].help = "显示已施放法术的完整组数和本组进度，每组 \(TavernCounters.group) 个法术。"
+        }
         if c.pages[p].sections[s].id == "decktracker-global-counters", s > 0 {
           c.pages[p].sections[s].id = "decktracker-extra-counters"
         }
@@ -319,7 +332,7 @@ struct SettingsItemDef: Codable, Identifiable {
     else { UserDefaults.standard.set(v,forKey:key) }
   }
   static func key(_ id:String) -> String {
-    ["bgsShowHeroSelectionScreen":"bgHeroSelectWindow","bgsFullToggle":"bgHUD",
+    ["bgsEnableApp":"bgHUD","decktracker-overlays::arenaDraftOverlayScale":"arena-general::arenaDraftOverlayScale","bgsShowHeroSelectionScreen":"bgHeroSelectWindow","bgsFullToggle":"bgHUD",
      "bgsEnableBattleSimulationOverlay":"bgShowOdds","bgsEnableMinionListOverlay":"bgShowPool",
      "showCurrentSessionWidgetBgs":"bgShowRecap","bgsShowAvailableTribesOverlay":"bgShowTribes",
      "bgsShowMmrInLeaderboardOverlay":"bgShowRatings","decktracker-global::useStreamerMode":"global-streamer::useStreamerMode"][id] ?? id
@@ -348,7 +361,9 @@ struct SettingsItemDef: Codable, Identifiable {
   }
   var heroScale: Double { amount("bgsHeroSelectionOverlayScale") }
   func amount(_ id:String,_ fallback:Double = 100) -> Double {
-    guard let value = numbers[id], value.isFinite else { return fallback }
+    let key = Self.key(id)
+    let legacy = key == "arena-general::arenaDraftOverlayScale" ? numbers["decktracker-overlays::arenaDraftOverlayScale"] : nil
+    guard let value = numbers[key] ?? legacy ?? numbers[id], value.isFinite else { return fallback }
     return min(1_000_000,max(0,value))
   }
   func factor(_ id:String) -> CGFloat {
@@ -359,8 +374,8 @@ struct SettingsItemDef: Codable, Identifiable {
     Binding(get:{ self.flag(item.id,item.defaultBool ?? false) },set:{ self.setFlag(item.id,$0) })
   }
   func numberBinding(_ item: SettingsItemDef) -> Binding<Double> {
-    Binding(get: { min(item.max ?? 100,max(item.min ?? 0,self.numbers[item.id] ?? item.defaultNumber ?? 0)) },
-            set: { v in self.numbers[item.id] = min(item.max ?? 100,max(item.min ?? 0,v.rounded())); self.save() })
+    Binding(get: { min(item.max ?? 100,max(item.min ?? 0,self.amount(item.id,item.defaultNumber ?? 0))) },
+            set: { v in self.numbers[Self.key(item.id)] = min(item.max ?? 100,max(item.min ?? 0,v.rounded())); self.save() })
   }
   func choiceBinding(_ item: SettingsItemDef) -> Binding<String> {
     Binding(get: { self.choices[item.id] ?? item.defaultString ?? item.options?.first ?? "" },

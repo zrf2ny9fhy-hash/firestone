@@ -26,6 +26,27 @@
         try rep.representation(using: .png, properties: [:])!.write(
           to: root.appendingPathComponent(file + ".png"))
       }
+      try await save(VStack(spacing: 4) {
+        ForEach(["Standard","Wild"],id: \.self) { mode in
+          HStack(spacing: 10) {
+            ForEach(["Bronze 10","Silver 2","Gold 7","Platinum 3","Diamond 5","Diamond 1","Legend 3251"],id: \.self) { rank in
+              LadderMedal(rank:rank,mode:mode)
+            }
+          }
+        }
+      }.padding(6).background(Color(hex:0x281829)), "ladder", 366, 100)
+      try await save(HStack(spacing: 7) {
+        BGRatingMedal(score:3000,duos:false)
+        BGRatingMedal(score:12056,duos:true)
+        ForEach(1...7,id: \.self) { BGTierShield(tier:$0,size:26) }
+        BGShopPrice(price:1,size:26)
+        BGShopPrice(price:2,size:26)
+      }.background(Color(hex:0x281829)), "crowns", 410, 45)
+      try await save(HStack(spacing: 3) {
+        ArenaEmblem(underground:false)
+        ArenaEmblem(underground:true)
+        ForEach(0...12,id: \.self) { ArenaWinsMedal(wins:$0) }
+      }.background(Color(hex:0x281829)), "keys", 524, 44)
       let model = LiveOverlay()
       model.configureExample(lib)
       try await save(OpeningGuide(model: model, lobby: true), "guide", 240, 718)

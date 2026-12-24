@@ -1,0 +1,2043 @@
+{
+ "BG21_017": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG21_017_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG21_018": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG21_018_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG21_020": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG21_020_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG21_021": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG21_021_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG21_040": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG21_040_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG22_HERO_001p_t1et": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG22_HERO_001p_t1et_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG22_HERO_004_Buddy": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG22_HERO_004_Buddy_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG23_192": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG23_192_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG23_HERO_305_Buddy": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG23_HERO_305_Buddy_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG24_017": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG24_017_G": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG24_708": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG24_708_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG25_032": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG25_032_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG25_033": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG25_033_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG25_034": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG25_034_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG25_041": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG25_041_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG25_044": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG25_044_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG25_045": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG25_045_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG25_046": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG25_046_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG26_018": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG26_018_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG26_135": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG26_135_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG26_162": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG26_162_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG26_175": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG26_175_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG26_502t": {
+  "TAG_SCRIPT_DATA_NUM_1": 2,
+  "TAG_SCRIPT_DATA_NUM_2": 2
+ },
+ "BG26_535": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG26_535_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG26_537": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG26_537_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG26_766": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG26_766_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG26_810": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG26_810_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG26_812": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG26_812_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG26_814": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG26_814_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG26_815": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG26_815_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG26_817": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG26_817_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG26_HERO_101_Buddy": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG26_HERO_101_Buddy_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG27_005": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG27_005_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG27_011": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG27_011_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG27_012": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG27_012_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG27_013": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG27_013_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG27_018": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG27_018_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG27_080": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG27_080_G": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG27_503": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG27_503_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG27_555": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG27_555_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG28_556": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG28_556_G": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG28_597": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG28_597_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG28_707": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG28_707_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG28_903": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG28_903_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG28_904": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG28_904_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG28_HERO_800_Buddy": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG28_HERO_800_Buddy_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG28_Reward_518t": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG28_Reward_518t_G": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG29_502": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG29_502_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG29_844": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG29_844_G": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG29_864": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG29_864_G": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG29_865": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG29_865_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG29_866": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG29_866_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG29_873": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG29_873_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG29_877": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG29_877_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG29_879": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG29_879_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG30_102": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG30_102_G": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG30_111": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG30_111_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG30_118": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG30_118_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG30_119": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG30_119_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG30_120": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG30_120_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG30_128": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG30_128_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG30_160": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG30_160_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG30_HERO_304_Buddy": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG30_HERO_304_Buddy_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG31_035": {
+  "TAG_SCRIPT_DATA_NUM_1": 3,
+  "TAG_SCRIPT_DATA_NUM_2": 1
+ },
+ "BG31_332": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG31_332_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG31_360": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG31_360_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG31_810": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG31_810_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG31_812": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG31_812_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG31_813": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG31_813_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG31_815": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG31_815_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG31_816": {
+  "TAG_SCRIPT_DATA_NUM_1": 1,
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG31_816_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG31_817": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG31_817_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG31_818": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG31_818_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG31_820": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG31_820_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG31_821": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG31_821_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG31_822": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG31_822_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG31_824": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG31_824_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG31_825": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG31_825_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG31_826": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG31_826_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG31_840": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG31_840_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG31_842": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG31_842_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG31_843": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG31_843_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG31_859": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG31_859_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG31_HERO_003_Buddy": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG31_HERO_003_Buddy_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG32_111": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG32_111_G": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG32_230": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG32_230_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG32_231": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG32_231_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG32_232": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG32_232_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG32_234": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG32_234_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG32_235": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG32_235_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG32_236": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG32_236_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG32_841": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG32_841_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG32_842": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG32_842_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG32_843": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG32_843_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG32_844": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG32_844_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG32_846": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG32_846_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG33_311": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG33_311_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG33_320": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG33_320_G": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG33_331": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG33_331_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG33_334": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG33_334_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG33_337": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG33_337_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG33_820": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG33_820_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG33_821": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG33_821_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG33_822": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG33_822_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG33_823": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG33_823_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG33_825": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG33_825_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG33_826": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG33_826_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG33_827": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG33_827_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG33_828": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG33_828_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG33_830": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG33_830_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG34_230": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG34_230_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG34_234": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG34_234_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG34_235": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG34_235_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG34_236": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG34_236_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG34_320": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG34_320_G": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG34_500": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG34_500_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG34_502": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG34_502_G": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG34_521": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG34_521_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG34_765": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG34_765_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG34_856": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG34_856_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG34_857": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG34_857_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG34_858": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG34_858_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG34_865": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG34_865_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG34_950": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG34_950_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG34_Giant_001": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG34_Giant_001_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG34_Giant_006": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG34_Giant_006_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG34_Giant_012": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG34_Giant_012_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG34_Giant_015": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG34_Giant_015_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG34_Giant_021": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG34_Giant_021_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG34_Giant_032": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG34_Giant_032_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG34_Giant_040": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG34_Giant_040_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG34_Giant_066": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG34_Giant_066_G": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG34_Giant_067": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG34_Giant_067_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG34_Giant_074t": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG34_Giant_074t_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG34_Giant_110": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG34_Giant_110_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG34_Giant_205": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG34_Giant_205_G": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG34_Giant_208": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG34_Giant_208_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG34_Giant_324": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG34_Giant_324_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG34_Giant_326": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG34_Giant_326_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG34_Giant_327": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG34_Giant_327_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG34_Giant_335": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG34_Giant_335_G": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG34_Giant_336": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG34_Giant_336_G": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG34_Giant_361": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG34_Giant_361_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG34_Giant_580": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG34_Giant_580_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG34_Giant_586": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG34_Giant_586_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG34_Giant_589": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG34_Giant_589_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG34_Giant_592": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG34_Giant_592_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG34_Giant_675": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG34_Giant_675_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG34_Giant_676": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG34_Giant_676_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG34_Giant_679": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG34_Giant_679_G": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG34_Giant_680": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG34_Giant_680_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG34_Giant_684": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG34_Giant_684_G": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG34_Giant_686": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG34_Giant_686_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG34_Giant_777": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG34_Giant_777_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG34_PreMadeChamp_031": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG34_PreMadeChamp_031_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG34_PreMadeChamp_032": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG34_PreMadeChamp_032_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG34_PreMadeChamp_065": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG34_PreMadeChamp_065_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG34_PreMadeChamp_067": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG34_PreMadeChamp_067_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG35_700": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG35_700_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG35_701": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG35_701_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG35_702": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG35_702_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG35_881": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG35_881_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG35_882": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG35_882_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG36_180": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG36_180_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG36_181": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG36_181_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG36_342": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG36_342_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG36_343": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG36_343_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG36_344": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG36_344_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG36_351": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG36_351_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG36_352": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG36_352_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG36_360": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG36_360_G": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG36_360_Gt3": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG36_360_Gt4": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG36_360_Gt5": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG36_360_Gt6": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG36_360_Gt9": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG36_360t3": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG36_360t4": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG36_360t5": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG36_360t6": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG36_360t9": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG36_369": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG36_369_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG36_509": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG36_509_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG36_520": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG36_520_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG36_521": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG36_521_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG36_523": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG36_523_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG36_524": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG36_524_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG36_640": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG36_640_G": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG36_760": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG36_760_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG36_763": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG36_763_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG37_013": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG37_013_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG37_014": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG37_014_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG37_015": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG37_015_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG37_016": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG37_016_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG37_031": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG37_031_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG37_033": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG37_033_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG37_231": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG37_231_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG37_232": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG37_232_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG37_238": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG37_238_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG37_314": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG37_314_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG37_516": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG37_516_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG37_883": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG37_883_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG37_886": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG37_886_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG37_887": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG37_887_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG37_888": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG37_888_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG37_Giant_230": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG37_Giant_230_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG37_Giant_231": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG37_Giant_231_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG37_Giant_232": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG37_Giant_232_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG37_Giant_233": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG37_Giant_233_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG37_Giant_830": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG37_Giant_830_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG37_Giant_831": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG37_Giant_831_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG37_Giant_835": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG37_Giant_835_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG37_Giant_836": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG37_Giant_836_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG37_Giant_894": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG37_Giant_894_G": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG37_Giant_900": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG37_Giant_900_G": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG37_Giant_901": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG37_Giant_901_G": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG37_Giant_902": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG37_Giant_902_G": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG37_Giant_911": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG37_Giant_911_G": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BGDUO31_201": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BGDUO31_201_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BGDUO31_207": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BGDUO31_207_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BGDUO_108": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BGDUO_108_G": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BGDUO_110": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BGDUO_110_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BGDUO_115": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BGDUO_115_G": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BGDUO_118": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BGDUO_118_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BGS_048": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BGS_049": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BGS_053": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BGS_055": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BGS_056": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BGS_061": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BGS_061t": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BGS_066": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BGS_072": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BGS_081": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BGS_100": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BGS_115": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BGS_115t": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BGS_115t_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BGS_116": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BGS_119": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BGS_120": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BGS_121": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BGS_123": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BGS_124": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BGS_126": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BGS_127": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "BG_GIL_681": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG_GIL_681_G": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG_NEW1_027": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "BG_NX2_050": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG_NX2_050_G": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG_TSC_069": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "BG_TSC_069_G": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "TB_BaconShop_HERO_18_Buddy": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "TB_BaconShop_HERO_18_Buddy_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "TB_BaconShop_HERO_33_Buddy": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "TB_BaconShop_HERO_33_Buddy_G": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "TB_BaconShop_HERO_39_Buddy": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "TB_BaconShop_HERO_39_Buddy_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "TB_BaconShop_HERO_64_Buddy": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "TB_BaconShop_HERO_64_Buddy_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "TB_BaconShop_HERO_68_Buddy": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "TB_BaconShop_HERO_68_Buddy_G": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "TB_BaconShop_HERO_76_Buddy": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "TB_BaconShop_HERO_76_Buddy_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "TB_BaconShop_HERO_78_Buddy": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "TB_BaconShop_HERO_78_Buddy_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "TB_BaconShop_HERO_91_Buddy": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "TB_BaconShop_HERO_91_Buddy_G": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "TB_BaconShop_HP_033t": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "TB_BaconShop_HP_033t_G": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "TB_BaconShop_HP_033t_SKIN_A": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "TB_BaconShop_HP_033t_SKIN_A_G": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "TB_BaconShop_HP_033t_SKIN_B": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "TB_BaconShop_HP_033t_SKIN_B_G": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "TB_BaconShop_HP_033t_SKIN_D": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "TB_BaconShop_HP_033t_SKIN_D_G": {
+  "elemental": 1,
+  "pirate": 1
+ },
+ "TB_BaconUps_126": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "TB_BaconUps_127": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "TB_BaconUps_130": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "TB_BaconUps_133": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "TB_BaconUps_136": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "TB_BaconUps_138": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "TB_BaconUps_139": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "TB_BaconUps_140": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "TB_BaconUps_141": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "TB_BaconUps_141t": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "TB_BaconUps_143": {
+  "elemental": 0,
+  "pirate": 1
+ },
+ "TB_BaconUps_156": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "TB_BaconUps_159": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "TB_BaconUps_160": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "TB_BaconUps_162": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "TB_BaconUps_163": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "TB_BaconUps_165": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "TB_BaconUps_166": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "TB_BaconUps_167": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "TB_BaconUps_200": {
+  "elemental": 1,
+  "pirate": 0
+ },
+ "TB_Baconups_202": {
+  "elemental": 1,
+  "pirate": 0
+ }
+}

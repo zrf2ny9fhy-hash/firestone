@@ -446,13 +446,17 @@ final class LiveOverlay: ObservableObject {
             return
         }
         let prefs = SettingsCenterBackend.shared
-        let related = Self.related[ref.id] ?? TrackerArt.relatedTokens[ref.name] ?? TrackerArt.relatedTokens[ref.nameEN ?? ""] ?? []
+        var related = Self.related[ref.id] ?? TrackerArt.relatedTokens[ref.name] ?? TrackerArt.relatedTokens[ref.nameEN ?? ""] ?? []
+        if prefs.flag("overlayRemoveDuplicatesInTooltip",false) {
+            var seen = Set([ref.id])
+            related.removeAll { !seen.insert($0).inserted }
+        }
         let limit = Int(prefs.amount("cardTooltipNumberOfRelatedCards",100))
         let count = prefs.flag("overlayShowRelatedCards") ? related.count : 0
         let zoom = prefs.factor("cardTooltipScale")
         let fit = (lastArea?.width ?? 1512)*0.70 / (zoom*prefs.factor("globalWidgetScale"))
         let capacity = max(0,Int((fit-272)/164))
-        let tokens = count <= min(limit,capacity) ? Array(related.prefix(count)) : []
+        let tokens = Array(related.prefix(max(0,min(count,limit,capacity))))
         let base = LiveCardPreview.size(related:tokens.count)
         let size = CGSize(width:base.width*zoom,height:base.height*zoom)
         let frame = host.frame
@@ -531,7 +535,7 @@ final class LiveOverlay: ObservableObject {
         let values = match.counters[player] ?? [:]
         count("CardsDrawnThisTurn","本回合抽牌",values["NUM_CARDS_DRAWN_THIS_TURN"] ?? 0,"rectangle.stack")
         let spells = played.filter { $0.type.uppercased() == "SPELL" }
-        count("Spell","已使用法术",spells.count,"wand.and.stars")
+        count("Spell","已使用法术",values["NUM_SPELLS_PLAYED_THIS_GAME"] ?? spells.count,"wand.and.stars")
         count("HolySpells","已使用神圣法术",spells.filter { $0.spellSchool?.uppercased() == "HOLY" }.count,"sun.max.fill")
         func isDragon(_ card:RefCard) -> Bool { card.races?.contains { ["DRAGON","ALL"].contains($0.uppercased()) } == true }
         count("DragonsPlayed","已使用龙牌",played.filter(isDragon).count,"flame.fill")
@@ -544,6 +548,7 @@ final class LiveOverlay: ObservableObject {
             count("ComboCardsPlayed","已使用连击牌",played.filter { $0.mechanics?.contains("COMBO") == true }.count,"link")
             count("Menagerie","已使用随从类型",Set(played.filter { $0.type.uppercased() == "MINION" }.flatMap { $0.races ?? [] }).count,"square.grid.2x2")
         }
+        items += match.tracked.items(for:player,match:match,catalog:catalog) { prefs.flag($0,false) }
         let suffix = ["schools":"MulticasterCounter","CORPSES":"CorpsesCounter","FATIGUE":"FatigueCounter","NUM_TIMES_EXCAVATED":"ExcavateCounter","dig":"ExcavateCounter","cthun":"CthunCounter"]
         return items.filter { item in
             guard let key = suffix[item.id] else { return true }
@@ -551,6 +556,16 @@ final class LiveOverlay: ObservableObject {
         }
     }
 
+    func resources(_ slot:Int) -> (health:Int?,mana:Int?,horizontal:Bool)? {
+        guard slot == 32 || slot == 33, let me = state.match.me else { return nil }
+        let own = slot == 32, prefs = SettingsCenterBackend.shared
+        guard prefs.flag(own ? "showPlayerMaxResourcesWidget" : "showOpponentMaxResourcesWidget",false) else { return nil }
+        let values = state.match.resourceCaps(own ? me : 3-me,always:prefs.flag(own ? "playerMaxResourcesWidgetAlwaysOn" : "opponentMaxResourcesWidgetAlwaysOn",false))
+        guard values.health != nil || values.mana != nil else { return nil }
+        let key = (own ? "decktracker-your-deck" : "decktracker-opponent-deck")+"::maxResourcesWidgetShowHorizontally"
+        return (values.health,values.mana,prefs.flag(key,false))
+    }
+    private(set) var overflowCounters = false
     private(set) var widgets = [Int:TrackerCounterSeed]()
     /// True when a Start-of-Game card belongs in MY Counters column. A card the opponent hid
     /// in my deck (莱恩国王) has CONTROLLER=me but is NOT in my starting deck -> false.
@@ -561,6 +576,7 @@ final class LiveOverlay: ObservableObject {
 
     private(set) var effects = TrackerGlobalEffectsSeed(player:[],opponent:[])
     private func refreshWidgets() {
+        overflowCounters = false
         var result = [Int:TrackerCounterSeed]()
         let m = state.match
         guard let me = m.me, m.constructed || m.isArena, m.phase == .battle else {
@@ -569,7 +585,9 @@ final class LiveOverlay: ObservableObject {
             return
         }
         for player in [me,3-me] {
-            for (i,item) in counterItems(player).prefix(8).enumerated() {
+            let rows = counterItems(player)
+            if rows.count > 8 { overflowCounters = true }
+            for (i,item) in rows.prefix(8).enumerated() {
                 result[(player == me ? 10 : 20)+i] = item
             }
         }
@@ -656,10 +674,15 @@ final class LiveOverlay: ObservableObject {
             }
         }
         let opening = state.scene == "GAMEPLAY" && state.match.constructed && state.match.phase == .mulligan
-        let playing = state.scene == "GAMEPLAY" && state.match.constructed && state.match.phase == .battle
-        let extras: Set<Int> = opening ? [8,9,30] : (playing && (widgets.isEmpty || prefs.flag("useGroupedCounters",false)) ? [30] : [])
-        let grouped = prefs.flag("useGroupedCounters",false) && !widgets.isEmpty
-        let current = Set(0...7).union(grouped ? (playing ? [] : [31]) : Array(widgets.keys)).union(extras)
+        let playing = state.scene == "GAMEPLAY" && (state.match.constructed || state.match.isArena) && state.match.phase == .battle
+        let expanded = prefs.flag("countersUseExpandedView",false)
+        let asGroup = prefs.flag("useGroupedCounters",false) || expanded || overflowCounters
+        let extras: Set<Int> = opening ? [8,9,30] : (playing && (widgets.isEmpty || asGroup) ? [30] : [])
+        let grouped = asGroup && !widgets.isEmpty
+        var current = Set(0...7).union(grouped ? (playing ? [] : [31]) : Array(widgets.keys)).union(extras)
+        if playing {
+            for slot in [32,33] where resources(slot) != nil { current.insert(slot) }
+        }
         for (key,panel) in panels where !current.contains(key) && panel.isVisible { panel.orderOut(nil) }
         var lobbyFitChanged = false
         for slot in current.sorted() {
@@ -739,11 +762,16 @@ final class LiveOverlay: ObservableObject {
                 let y = CGFloat(i/4)*72
                 rect = CGRect(x:area.minX+w+16+x,y:slot >= 20 ? area.maxY-105-y : area.minY+20+y,width:60,height:70)
             }
+            if let caps = resources(slot) {
+                let width:CGFloat = caps.horizontal ? 108 : 54
+                let height:CGFloat = caps.horizontal ? 28 : 56
+                rect = CGRect(x:area.midX+area.height*0.31,y:area.midY+(slot == 32 ? -1 : 1)*area.height*0.335-height/2,width:width,height:height)
+            }
             let window: OverlayPanel
             if extras.contains(slot) {
                 let title:CGFloat = NSScreen.screens.contains { area.contains($0.frame.insetBy(dx:1,dy:1)) } ? 0 : 28
                 let metrics:(CGFloat,CGFloat,CGFloat,CGFloat) = slot == 8 ? (0,0.053,0.095,0.27)
-                    : slot == 9 ? (0.853,0.51,0.073,0.64) : (0.642,0.10,0.099,playing ? 0.82 : 0.62)
+                    : slot == 9 ? (0.853,0.51,0.073,0.64) : (0.642,0.10,expanded ? 0.18 : 0.12,playing ? 0.98 : 0.62)
                 let width = metrics.2 * area.width, height = width * metrics.3
                 rect = CGRect(x:area.minX+metrics.0*area.width,y:area.maxY-title-metrics.1*(area.height-title)-height,width:width,height:height)
             }
@@ -815,6 +843,9 @@ final class LiveOverlay: ObservableObject {
                 opacity = prefs.factor("turnTimerWidgetOpacity")
             } else if slot == 4 || slot == 5 { scale = prefs.factor(slot == 4 ? "countersScaleOpponentOther" : "countersScaleOther")
             } else if slot == 6 { scale = prefs.factor("secretsHelperScale") }
+            else if slot == 32 || slot == 33 {
+                scale = max(0.1,min(4,prefs.amount(slot == 32 ? "maxResourcesWidgetScale" : "opponentMaxResourcesWidgetScale",60)/100))
+            }
             else if slot == 31 || slot == 30 { scale = prefs.factor("groupedCountersScale") }
             else if (10..<30).contains(slot) { scale = prefs.factor("countersWidgetsScale") * prefs.factor(slot < 20 ? "countersScale" : "countersScaleOpponent") }
             window.place(key,base:rect.zoomed(scale,in:area),in:area,pass:locked || slot == 3)
@@ -1049,13 +1080,20 @@ struct LiveWidget: View {
                     }
                 }.font(FSFont.ui(12)).foregroundStyle(FS.textBright).padding(4)
                     .background(FS.background.opacity(0.91)).hudWidth(184).simultaneousGesture(drag)
+            } else if let caps = model.resources(slot) {
+                let layout = caps.horizontal ? AnyLayout(HStackLayout(spacing:4)) : AnyLayout(VStackLayout(spacing:3))
+                layout {
+                    if let health = caps.health { Label(String(health),systemImage:"heart.fill").foregroundStyle(FS.loss) }
+                    if let mana = caps.mana { Label(String(mana),systemImage:"diamond.fill").foregroundStyle(Color.cyan) }
+                }.font(FSFont.ui(14,weight:.bold)).padding(4).background(FS.background.opacity(0.94),in:RoundedRectangle(cornerRadius:6))
+                    .hudWidth(caps.horizontal ? 108 : 54).help(slot == 32 ? "我方生命与法力上限" : "对方生命与法力上限").simultaneousGesture(drag)
             } else if let item = model.widgets[slot] {
                 TrackerKnownCounterWidget(useWindowDrag:true,counter:item,isPlayer:slot<20).hudWidth(60)
                     .simultaneousGesture(drag)
             } else if slot == 8, let player {
                 liveColumn(player).hudWidth(247)
             } else if slot == 9 || slot == 30 {
-                OpeningExtras(model:model,timer:slot == 9).hudWidth(slot == 9 ? 190 : 240).simultaneousGesture(drag)
+                OpeningExtras(model:model,timer:slot == 9).hudWidth(slot == 9 ? 190 : prefs.flag("countersUseExpandedView",false) ? 324 : 240).simultaneousGesture(drag)
             } else if slot == 7 {
                 TrackerGlobalEffectPanel(useWindowDrag:true,effects:model.effects)
                     .frame(maxHeight:.infinity,alignment:.top).simultaneousGesture(drag)
@@ -1157,7 +1195,7 @@ struct LiveWidget: View {
                         let ref = library.card(named: card.name)
                         FirestoneDeckCardRow(artID: ref?.id, cost: card.cost, name: card.name, count: card.count,
                                              isLegendary: (ref?.rarity ?? "").lowercased() == "legendary",
-                                             rarity: ref?.rarity, height: 26)
+                                             rarity: ref?.rarity, height: 26, tintName: SettingsCenterBackend.shared.flag("overlayShowRarityColors",false))
                     }
                 }
             }
@@ -1246,6 +1284,12 @@ struct LiveWidget: View {
                     }.padding(.horizontal,5)
                 }
                 HStack {
+                    if own && match.isArena, let run = ArenaStore.shared.current {
+                        ArenaEmblem(underground:run.mode == "Underground",size:20)
+                        ArenaWinsMedal(wins:run.wins,size:21)
+                    } else if own {
+                        SmallLadderMedal(rank:lobby ? model.ladder?.rank : model.liveSummary?.rank, mode:lobby ? model.ladder?.format ?? "" : match.format)
+                    }
                     Text(lobby ? (model.ladder?.localized ?? model.selected?.format ?? "Waiting for queue") :
                          own ? [model.selected?.name,model.liveSummary?.rankLabel].compactMap { $0 }.joined(separator:" · ") : match.format)
                         .lineLimit(1).foregroundStyle(FS.accent)
@@ -1329,7 +1373,7 @@ struct LiveWidget: View {
         return nil
     }
     private var highlighted: Set<String> {
-        guard let card = focused else { return [] }
+        guard prefs.flag("overlayHighlightRelatedCards",false), let card = focused else { return [] }
         let linked = (LiveOverlay.related[card.id] ?? []).compactMap { model.catalog[$0]?.name }
         return Set((linked + (TrackerArt.relatedNames[card.name] ?? [])
                     + (TrackerArt.relatedNames[card.nameEN ?? ""] ?? [])).map { $0.lowercased() })
@@ -1341,6 +1385,10 @@ struct LiveWidget: View {
             return TrackerCardSeed(name:OfficialCardCatalog.shared.name(id) ?? ref?.name ?? id,cost:ref?.cost ?? 0,count:n,
                                    marker: generated.contains(id) ? "gift" : nil)
         }.sorted(by: trackerCardDisplayOrder)
+        if name == "Deck", prefs.flag("overlayShowPlaguesOnTop",false) {
+            let names = Set(["TTN_450t","TTN_450t2","TTN_450t3"].map { OfficialCardCatalog.shared.name($0) ?? model.catalog[$0]?.name ?? $0 })
+            rows = rows.filter { names.contains($0.name) } + rows.filter { !names.contains($0.name) }
+        }
         let unknown = total-counts.values.reduce(0,+)
         if unknown > 0 && prefs.flag("overlayShowUnknownCards") { rows.append(.init(name:"Unknown card",cost:0,count:unknown,marker:nil)) }
         return TrackerZoneSeed(id:name,label:name,total:total,cards:rows,shaded:shaded,showTotal:true)
@@ -1365,9 +1413,12 @@ struct LiveWidget: View {
         for (key,title) in [("HAND","Hand"),("PLAY","Board"),("SECRET","Secrets"),("GRAVEYARD","Other")] {
             if key == "PLAY" && !prefs.flag("overlayShowBoardCardsSeparateZone") { continue }
             let prefix = own ? "overlay" : "opponentOverlay"
-            let cards = match.cards(player,key).filter { e in
+            var cards = match.cards(player,key).filter { e in
                 if key == "GRAVEYARD" && e.generated && prefs.flag(prefix+"HideGeneratedCardsInOtherZone",false) { return false }
                 return key != "SECRET" || e.goal == 0
+            }
+            if key == "PLAY" && prefs.flag("overlayShowHeroPowerInBoardZone",false) {
+                cards += match.entities.values.filter { $0.owner == player && $0.type == "HERO_POWER" && $0.zone == "PLAY" && !$0.concealed }
             }
             guard !cards.isEmpty else { continue }
             let visible = cards.filter { e in
@@ -1384,7 +1435,8 @@ struct LiveWidget: View {
                 guard let e = group.first else { return nil }
                 let ref = model.catalog[e.card]
                 let mark = key == "GRAVEYARD" && e.type == "MINION" ? "skull" : e.generated ? "gift" : nil
-                return TrackerCardSeed(name:OfficialCardCatalog.shared.name(e.card) ?? ref?.name ?? e.card,cost:ref?.cost ?? 0,count:group.count,marker:mark)
+                let cost = own && prefs.flag("overlayShowCostReduction",false) ? (e.cost ?? ref?.cost) : ref?.cost
+                return TrackerCardSeed(name:OfficialCardCatalog.shared.name(e.card) ?? ref?.name ?? e.card,cost:cost ?? 0,count:group.count,marker:mark)
             }
             if key == "GRAVEYARD" && !prefs.flag(prefix+"SortByManaInOtherZone") {
                 rows.sort { $0.name < $1.name }

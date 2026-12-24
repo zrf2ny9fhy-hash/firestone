@@ -82,6 +82,19 @@ struct FirestoneDeckCardRow: View {
     let isLegendary: Bool
     var rarity: String? = nil
     var height: CGFloat = 30
+    var tintName = false
+    private var titleColor:Color {
+        if tintName {
+            switch rarity?.uppercased() {
+            case "LEGENDARY": return Color(hex:0xFFB43A)
+            case "EPIC": return Color(hex:0xDB90FF)
+            case "RARE": return Color(hex:0x73BDFF)
+            case "COMMON": return Color(hex:0xE1E4EC)
+            default: break
+            }
+        }
+        return Color(hex:0xFFE3BA)
+    }
     var compactArena = false
     var highlighted: Bool = false
     var onHoverChange: (Bool) -> Void = { _ in }
@@ -119,7 +132,7 @@ struct FirestoneDeckCardRow: View {
             HStack(spacing: 0) {
                 Text(verbatim: "\(cost)").font(FSFont.ui(compactArena ? 12 : 16, weight: .bold)).monospacedDigit().foregroundStyle(firestoneManaCostForeground(rarity))
                     .frame(width: compactArena ? 23 : 30, height: height).background(firestoneManaCostBackground(rarity))
-                Text(displayName).font(FSFont.ui(compactArena ? 10.5 : 13)).foregroundStyle(Color(hex: 0xFFE3BA)).lineLimit(1)
+                Text(displayName).font(FSFont.ui(compactArena ? 10.5 : 13)).foregroundStyle(titleColor).lineLimit(1)
                     .shadow(color: .black.opacity(0.85), radius: 0.4, x: 0, y: 0)
                     .padding(.leading, compactArena ? 6 : 10)
                 Spacer(minLength: 4)

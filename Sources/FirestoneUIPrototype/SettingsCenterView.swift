@@ -255,7 +255,7 @@ struct SettingsCenterView: View {
             Button(action) {
               let mine = i.id == "btn20"
               let items = backend.page(mine ? "decktracker-your-deck" : "decktracker-opponent-deck")?.sections.flatMap(\.items) ?? []
-              for item in items where item.kind == "toggle" && item.id.hasPrefix(mine ? "player" : "opponent") && item.id.contains("Counter") {
+              for item in items where item.kind == "toggle" && (item.id.components(separatedBy:"::").last ?? item.id).hasPrefix(mine ? "player" : "opponent") && item.id.contains("Counter") {
                 backend.bools[item.id] = action == "恢复默认" ? item.defaultBool ?? false : action == "全部开启"
               }
               backend.save()

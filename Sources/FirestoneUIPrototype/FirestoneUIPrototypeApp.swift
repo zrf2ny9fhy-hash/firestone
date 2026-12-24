@@ -322,6 +322,13 @@ struct FirestoneUIPrototypeApp: App {
                 .frame(minWidth: 980, minHeight: 680)
                 .preferredColorScheme(.dark)
                 .task {
+                    #if DEBUG
+                    if CommandLine.arguments.contains("--replay-ui-check") {
+                        await referenceLibrary.loadIfNeeded()
+                        store.select(section:.replays)
+                        return
+                    }
+                    #endif
                     if CommandLine.arguments.contains("--mode-check") {
                         await referenceLibrary.loadIfNeeded()
                         await SettingsCheck.visitModes(store)

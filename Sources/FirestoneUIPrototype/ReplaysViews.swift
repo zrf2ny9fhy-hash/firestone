@@ -14,6 +14,8 @@ struct ReplaysListView: View {
 
     private var tint: Color { Color(hex:0xA5BADF) }
     private var ink: Color { Color(hex:0xFCE3C9) }
+    @State private var choosingMode = false
+    @State private var hoveredMode: String?
     @State private var statsGame: BGGame?
     @EnvironmentObject private var library: ReferenceLibraryBackend
     private func game(_ record: ReplayRecord) -> BGGame? {
@@ -25,28 +27,43 @@ struct ReplaysListView: View {
     }
 
     private func modeLabel(_ mode:String) -> String {
-        ["All game modes":"所有模式","Standard":"标准","Wild":"狂野","Twist":"幻变","Casual":"休闲","Friendly":"好友","Arena":"竞技模式","Battlegrounds":"酒馆战棋","Brawl":"乱斗模式"][mode] ?? mode
+        ["All game modes":"所有模式","Standard":"标准","Wild":"狂野","Twist":"幻变","Casual":"休闲","Friendly":"好友","Arena":"竞技模式（全部）","Arena Normal":"竞技场","Arena Underground":"地下竞技场","Battlegrounds":"酒馆战棋（全部）","Battlegrounds Solo":"单人战棋","Battlegrounds Duos":"双人战棋","Brawl":"乱斗模式"][mode] ?? mode
     }
 
     private var listBody: some View {
         VStack(alignment:.leading,spacing:14) {
             HStack(spacing:8) {
-                Menu {
-                    ForEach(backend.gameModeOptions,id:\.self) { mode in
-                        Button(modeLabel(mode)) { backend.gameMode = mode }
-                    }
-                } label: {
-                    Text(modeLabel(backend.gameMode)).frame(width:163,height:30)
-                }.menuStyle(.borderlessButton).menuIndicator(.hidden)
-                    .frame(width:163,height:30).opacity(0.02).overlay {
+                Button { choosingMode.toggle() } label: {
                     HStack {
                         Text(modeLabel(backend.gameMode))
                         Spacer()
-                        Image(systemName:"triangle.fill").font(.system(size:8))
+                        Image(systemName:choosingMode ? "chevron.up" : "chevron.down").font(.system(size:10,weight:.bold))
                     }.padding(.horizontal,10).frame(width:163,height:30)
-                        .background(Color(hex:0x1E2032)).border(tint.opacity(0.55))
-                        .allowsHitTesting(false)
-                }
+                        .background(Color(hex:0x1E2032)).border(choosingMode ? FS.accent : tint.opacity(0.55))
+                        .contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityIdentifier("replay.mode")
+                    .popover(isPresented:$choosingMode,arrowEdge:.bottom) {
+                        VStack(spacing:1) {
+                            ForEach(backend.gameModeOptions,id:\.self) { mode in
+                                Button {
+                                    backend.gameMode = mode
+                                    choosingMode = false
+                                } label: {
+                                    HStack {
+                                        Text(modeLabel(mode))
+                                        Spacer()
+                                        if backend.gameMode == mode { Image(systemName:"checkmark") }
+                                    }.padding(.horizontal,10).frame(width:185,height:28)
+                                        .foregroundStyle(backend.gameMode == mode ? FS.accent : tint)
+                                        .background(hoveredMode == mode ? tint.opacity(0.15) : Color.clear)
+                                        .contentShape(Rectangle())
+                                }.buttonStyle(.plain).accessibilityIdentifier("replay.mode."+mode)
+                                    .onHover { hoveredMode = $0 ? mode : nil }
+                            }
+                        }.padding(5).background(Color(hex:0x181A2F))
+                            .onExitCommand { choosingMode = false }
+                            .onDisappear { hoveredMode = nil }
+                    }
                 searchField("搜索英雄…",text:$backend.heroQuery,width:201)
                 searchField("搜索对手…",text:$backend.opponentQuery,width:201)
                 Spacer()
@@ -62,6 +79,14 @@ struct ReplaysListView: View {
                     }
                     if backend.filteredRecords.isEmpty {
                         Text("暂无匹配的回放").foregroundStyle(tint).padding(.top,60)
+                        if !backend.heroQuery.isEmpty || !backend.opponentQuery.isEmpty || backend.gameMode != "All game modes" || backend.region != "All regions" {
+                            Button("清除筛选") {
+                                backend.heroQuery = ""
+                                backend.opponentQuery = ""
+                                backend.region = "All regions"
+                                backend.gameMode = "All game modes"
+                            }.buttonStyle(.plain).foregroundStyle(FS.accent).padding(.top,6)
+                        }
                     }
                 }.padding(.bottom,24)
             }
@@ -77,6 +102,7 @@ struct ReplaysListView: View {
             VStack {
                 HStack {
                     Text(g.placementLabel)
+                    BGCrown(duos:g.duos)
                     Text(g.ratingBefore.map(String.init) ?? "–")
                     Text("→")
                     Text(g.ratingAfter.map(String.init) ?? "–")
@@ -114,9 +140,9 @@ struct ReplaysListView: View {
                     .padding(.leading,14).frame(width:290,alignment:.leading)
                 divider
                 HStack(spacing:4) {
-                    Text(bgDelta(g.change)).foregroundStyle(g.change == nil ? tint : tone)
+                    Text(bgDelta(g.change)).foregroundStyle(g.change.map { $0 == 0 ? tint : ($0 > 0 ? Color.green : Color.red) } ?? tint)
                     Text("排名积分")
-                }.frame(width:84).help(record.rankText)
+                }.frame(width:98).lineLimit(1).minimumScaleFactor(0.8).help(record.rankText)
             } else {
                 ReplayMatchup(record:record,useClassIcons:backend.useClassIcons,compact:false)
             }
@@ -157,14 +183,7 @@ struct ReplaysListView: View {
     private func ratingBadge(_ g:BGGame) -> some View {
         let before = g.ratingBefore.map(String.init) ?? "–"
         let after = g.ratingAfter.map(String.init) ?? "–"
-        return ZStack {
-            Image(systemName:"star.fill").resizable().frame(width:31,height:30)
-                .foregroundStyle(LinearGradient(colors:[Color(hex:0xF4DEFF),Color(hex:0x5F4276),Color(hex:0xCE73B3)],startPoint:.top,endPoint:.bottom))
-            Image(systemName:"diamond.fill").font(.system(size:18)).foregroundStyle(Color(hex:0x42175C))
-            Text(before).font(FSFont.ui(11,weight:.heavy))
-                .foregroundStyle(Color.white).shadow(color:.black,radius:1)
-                .padding(.horizontal,2).background(Color(hex:0x281334).opacity(0.88),in:Capsule()).offset(y:3)
-        }.help("赛前 "+before+" · 赛后 "+after)
+        return BGRatingMedal(score:g.ratingBefore,duos:g.duos).help("赛前 "+before+" · 赛后 "+after)
     }
 
     private func copyLink(_ record: ReplayRecord) {
@@ -353,30 +372,68 @@ struct ClassicCoinView: View {
     }
 }
 
-enum RankMedalStore {
-    private static let index: [String: URL] = {
-        var r = [String: URL]()
-        for root in FSResources.roots {
-            guard let e = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) else { continue }
-            for case let url as URL in e where url.pathExtension.lowercased() == "png" && url.deletingLastPathComponent().lastPathComponent == "RankIcons" {
-                r[url.deletingPathExtension().lastPathComponent] = url
-            }
-        }
-        return r
-    }()
-    static func image(_ rank: String?) -> NSImage? {
+struct LadderMedal: View {
+    let rank: String?
+    let mode: String
+    private static let names = ["青铜","白银","黄金","白金","钻石"]
+    static func parts(_ rank: String?) -> (league: String, number: String)? {
         guard let rank else { return nil }
-        let l = rank.lowercased()
-        let key: String?
-        if l.contains("legend") || rank.contains("传说") { key = "legend" }
-        else if l.contains("diamond") || rank.contains("钻石") { key = "diamond" }
-        else if l.contains("platinum") || rank.contains("白金") { key = "platinum" }
-        else if l.contains("gold") || rank.contains("黄金") { key = "gold" }
-        else if l.contains("silver") || rank.contains("白银") { key = "silver" }
-        else if l.contains("bronze") || rank.contains("青铜") { key = "bronze" }
-        else { key = nil }
-        guard let key, let url = index[key] else { return nil }
-        return NSImage(contentsOf: url)
+        let text = rank.trimmingCharacters(in:.whitespaces)
+        let digits = text.drop(while:{ !$0.isNumber }).prefix(while:{ $0.isNumber })
+        if text.lowercased().hasPrefix("legend") || text.hasPrefix("传说") {
+            return ("Legend",String(digits))
+        }
+        for (i,league) in LadderInferenceEngine.leagues.enumerated()
+            where text.lowercased().hasPrefix(league.lowercased()) || text.hasPrefix(names[i]) || (i == 3 && text.hasPrefix("铂金")) {
+            return (league,Int(digits).flatMap { (1...10).contains($0) ? String($0) : nil } ?? "")
+        }
+        return nil
+    }
+    static let root = FSResources.roots.map { $0.appendingPathComponent("RankIcons") }
+        .first { FileManager.default.fileExists(atPath:$0.appendingPathComponent("Medal_Wild.png").path) }
+    private static let images = NSCache<NSString,NSImage>()
+    static func asset(_ name: String, ext:String = "png") -> NSImage? {
+        guard let path = root?.appendingPathComponent(name+"."+ext).path else { return nil }
+        if let cached = images.object(forKey:path as NSString) { return cached }
+        guard let image = NSImage(contentsOfFile:path) else { return nil }
+        images.setObject(image,forKey:path as NSString)
+        return image
+    }
+    @ViewBuilder private func layer(_ name:String, size:CGFloat) -> some View {
+        if let art = Self.asset(name) {
+            Image(nsImage:art).resizable().interpolation(.high).scaledToFit().frame(width:size,height:size)
+        }
+    }
+    var body: some View {
+        let wild = mode == "Wild" || mode == "狂野"
+        let standard = mode == "Standard" || mode == "标准"
+        if (standard || wild), let (league,number) = Self.parts(rank) {
+            let legend = league == "Legend"
+            ZStack {
+                if legend {
+                    layer("legend",size:41)
+                } else {
+                    if let n = Int(number) {
+                        layer("RankedPlay_Medal_Portrait_"+league+String(format:"_%02d",n),size:29)
+                            .clipShape(Circle()).offset(y:-1.2)
+                    }
+                    layer("Ranked_Medal_Frame_"+league,size:41)
+                }
+                if wild { layer("Medal_Wild",size:42) }
+                if !number.isEmpty {
+                    Text(number).font(.system(size:legend ? 14 : 13,weight:.black,design:.rounded))
+                        .monospacedDigit().foregroundStyle(.white)
+                        .lineLimit(1).minimumScaleFactor(0.58).frame(width:legend ? 31 : 22)
+                        .shadow(color:.black,radius:0.6,x:1,y:1).shadow(color:.black,radius:0.6,x:-1,y:1)
+                        .shadow(color:.black,radius:0.6,x:0,y:-1)
+                        .offset(y:legend ? 5 : 13)
+                }
+            }.frame(width:42,height:42)
+            .accessibilityElement(children:.ignore).accessibilityLabel((wild ? "狂野 " : "标准 ")+(rank ?? ""))
+        } else {
+            Text(wild ? "狂野" : standard ? "标准" : mode == "Casual" ? "休闲" : mode == "Friendly" ? "友谊" : mode == "Brawl" ? "乱斗" : "—")
+                .font(FSFont.ui(10)).foregroundStyle(Color(hex:0xA5BADF))
+        }
     }
 }
 
@@ -406,23 +463,15 @@ struct ReplayMatchup:View {
 
     @ViewBuilder private func rankBadge(_ record: ReplayRecord) -> some View {
         if record.gameMode == "Arena" {
-            ZStack {
-                Image(systemName:"rosette").font(.system(size:31)).foregroundStyle(FS.accent)
-                Text(String(record.arenaWins ?? 0)).bold()
-            }
-        } else if let medal = RankMedalStore.image(record.rankName) {
-            let rank = record.rankName ?? ""
-            let number = rank.filter(\.isNumber)
-            ZStack(alignment:.bottom) {
-                Image(nsImage:medal).resizable().interpolation(.high).scaledToFill()
-                    .frame(width:31,height:35,alignment:.bottom).clipShape(BGHex())
-                    .overlay(BGHex().stroke(tint,lineWidth:1))
-                Text(number).font(FSFont.ui(number.count>2 ? 10 : 13,weight:.heavy))
-                    .foregroundStyle(.white).shadow(color:.black,radius:1).shadow(color:.black,radius:1)
-                    .offset(y:2)
-            }
+            ArenaEmblem(underground:record.variant == "Arena Underground",size:40)
+                .overlay(alignment:.bottomTrailing) {
+                    if let wins = record.arenaWins {
+                        Text(String(wins)).font(.system(size:13,weight:.black,design:.rounded))
+                            .foregroundStyle(.white).shadow(color:.black,radius:1).shadow(color:.black,radius:1)
+                    }
+                }
         } else {
-            Image(systemName:"shield").font(.system(size:23)).foregroundStyle(tint)
+            LadderMedal(rank:record.rankName,mode:record.gameMode)
         }
     }
 

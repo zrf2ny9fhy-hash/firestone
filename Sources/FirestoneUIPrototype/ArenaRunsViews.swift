@@ -100,7 +100,7 @@ struct ArenaRunsView: View {
 
     private func runHeader(_ run: ArenaRunRow) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: "shield.lefthalf.filled").foregroundStyle(FS.accent).font(.system(size: 20))
+            ArenaWinsMedal(wins:run.wins).overlay(alignment:.bottomTrailing) { ArenaEmblem(underground:run.mode == "Underground",size:16).offset(x:4,y:2) }
             Text(run.scoreLabel).font(FSFont.ui(17, weight: .semibold)).monospacedDigit()
                 .foregroundStyle(run.wins > run.losses ? FS.win : FS.loss).frame(width: 58, alignment: .leading)
             if backend.useClassIcons, let crest = ClassCrestStore.image(run.heroClass) {

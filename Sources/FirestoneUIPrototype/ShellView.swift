@@ -176,7 +176,7 @@ struct ShellView: View {
         } else if store.section == .live && store.activeTabID == "overview" {
             MatchSimulationView()
         } else if store.section == .general {
-            SettingsMockView()
+            SettingsCenterView(close:{ store.back() })
         } else {
             EmptyView()
         }
@@ -533,7 +533,9 @@ private struct ModeCard: View {
             Text(title).font(FSFont.ui(16, weight: .semibold)).foregroundStyle(FS.accent)
                 .frame(maxWidth: .infinity)
             Group {
-                if let icon = MatchStatsModeIconStore.image(mode) {
+                if mode == .battlegrounds { BGCrown(duos:false,width:88).frame(height:82) }
+                else if mode == .arena { ArenaEmblem(underground:false,size:82) }
+                else if let icon = MatchStatsModeIconStore.image(mode) {
                     Image(nsImage: icon).resizable().interpolation(.high).scaledToFit().frame(height: 82)
                 } else {
                     Image(systemName: symbol).font(FSFont.ui(44, weight: .medium)).foregroundStyle(tint).frame(height: 82)
@@ -591,115 +593,6 @@ private struct XPGraphMockView: View {
         }
     }
 }
-
-private struct SettingsMockView: View {
-    @EnvironmentObject private var referenceLibrary: ReferenceLibraryBackend
-    @StateObject private var poolUpdater = ReferenceLibraryAutoUpdater.shared
-    @State private var opacity = 0.94
-    @State private var grouped = true
-
-    private static let stamp: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "MMM d, HH:mm"
-        return f
-    }()
-
-    private func dateText(_ date: Date?) -> String {
-        date.map { Self.stamp.string(from: $0) } ?? "Never"
-    }
-
-    private var counts: [String: Int] { referenceLibrary.data?.meta.counts ?? [:] }
-    private var source: String { referenceLibrary.data?.meta.source ?? "@firestone-hs/reference-data" }
-
-    private var cardPoolsCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Image(systemName: "arrow.triangle.2.circlepath").foregroundStyle(FS.accent)
-                Text("Card pools").font(FSFont.ui(20, weight: .semibold)).foregroundStyle(FS.accent)
-                Spacer()
-                Text(source).font(FSFont.ui(12)).foregroundStyle(FS.textDim)
-            }
-            Text("Keeps every mode's card pool current: Standard / Wild cards for Constructed, the Arena card pool, and the Battlegrounds heroes, trinkets and minions.")
-                .font(FSFont.ui(13)).foregroundStyle(FS.text).fixedSize(horizontal: false, vertical: true)
-            Toggle("Automatically update card pools", isOn: $poolUpdater.enabled)
-                .font(FSFont.ui(14, weight: .medium)).foregroundStyle(FS.textBright)
-            Text("Checks on launch, at most once every 24 hours, then hourly while Firestone is open. Downloads the latest @firestone-hs/reference-data sets and cards_enUS, rebuilds the pools and writes a local snapshot.")
-                .font(FSFont.ui(11)).foregroundStyle(FS.textDim).fixedSize(horizontal: false, vertical: true)
-
-            HStack(spacing: 18) {
-                Label("Last check: \(dateText(poolUpdater.lastChecked))", systemImage: "clock")
-                Label("Last update: \(dateText(poolUpdater.lastUpdated))", systemImage: "checkmark.circle")
-                Spacer()
-            }
-            .font(FSFont.ui(12)).foregroundStyle(FS.textDim)
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Connected mode pools").font(FSFont.ui(13, weight: .semibold)).foregroundStyle(FS.textBright)
-                Text("Constructed · Deckbuilder  →  Standard \(counts["standard"] ?? 0)  ·  Wild \(counts["cards"] ?? 0) cards")
-                Text("Arena · Card Library  →  \(counts["arena"] ?? 0) cards")
-                Text("Battlegrounds · Hero Library / Trinkets / Minions  →  \(counts["heroes"] ?? 0) heroes · \(counts["trinkets"] ?? 0) trinkets · \(counts["minions"] ?? 0) minions")
-            }
-            .font(FSFont.ui(12)).foregroundStyle(FS.text)
-
-            HStack(spacing: 12) {
-                Button(poolUpdater.isUpdating ? "Checking…" : "Check now") {
-                    Task { await poolUpdater.checkNow(library: referenceLibrary) }
-                }
-                .buttonStyle(.borderedProminent).tint(FS.accentDeep)
-                .disabled(poolUpdater.isUpdating)
-                if poolUpdater.isUpdating { ProgressView().controlSize(.small) }
-                Spacer()
-                Text(poolUpdater.enabled ? "Auto-update ON" : "Auto-update OFF")
-                    .font(FSFont.ui(12, weight: .semibold)).foregroundStyle(poolUpdater.enabled ? FS.win : FS.textDim)
-            }
-
-            Text(poolUpdater.statusMessage).font(FSFont.ui(12, weight: .medium))
-                .foregroundStyle(poolUpdater.lastError == nil ? FS.text : FS.loss)
-                .fixedSize(horizontal: false, vertical: true)
-            if let error = poolUpdater.lastError {
-                Text(error).font(FSFont.ui(11)).foregroundStyle(FS.loss).fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(20).background(FS.surface.opacity(0.55), in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(FS.line, lineWidth: 1))
-        .onChange(of: poolUpdater.enabled) { on in
-            if on { Task { await poolUpdater.autoUpdateIfNeeded(library: referenceLibrary) } }
-        }
-    }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                Text("Settings").font(FSFont.ui(32, weight: .bold)).foregroundStyle(FS.textBright)
-                Text("Card pool updates are live; the other controls are UI-only mock controls.")
-                    .foregroundStyle(FS.textDim)
-                cardPoolsCard
-                VStack(alignment: .leading, spacing: 14) {
-                    Toggle("Group by zone", isOn: $grouped)
-                    Toggle("Show unknown cards", isOn: .constant(true))
-                    HStack {
-                        Text("Overlay opacity")
-                        Slider(value: $opacity, in: 0.55...1.0).frame(width: 300)
-                        Text("\(Int(opacity * 100))%").monospacedDigit().foregroundStyle(FS.accent)
-                    }
-                    HStack {
-                        Text("Language").foregroundStyle(FS.text)
-                        Spacer()
-                        Text("English (mock)").foregroundStyle(FS.accent)
-                    }
-                    Button("Reset defaults") { }.buttonStyle(.borderedProminent).tint(FS.accentDeep)
-                }
-                .padding(20).background(FS.surface.opacity(0.55), in: RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(FS.line, lineWidth: 1))
-            }
-            .padding(24)
-        }
-    }
-}
-
-
-
 
 private struct ShareNetworkGlyph: View {
     var body: some View {

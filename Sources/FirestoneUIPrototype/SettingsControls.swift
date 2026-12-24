@@ -78,18 +78,40 @@ struct SettingsChoice: View {
   let item:SettingsItemDef
   @Binding var value:String
   @State private var hover = false
+  @State private var expanded = false
+  @State private var active: String?
   var body:some View {
-    Picker(backend.tr(item.label),selection:$value) {
-      ForEach(item.options ?? [],id:\.self) { option in Text(backend.tr(option)).tag(option) }
-    }.labelsHidden().pickerStyle(.menu).frame(width:156,height:33).opacity(0.015)
-      .overlay {
-        HStack(spacing:3) {
-          Text(backend.tr(value)).lineLimit(1).minimumScaleFactor(0.75)
-          Spacer(minLength:0)
-          Image(systemName:"triangle.fill").font(.system(size:8))
-        }.padding(.horizontal,10).frame(width:156,height:33).background(SC.panel2)
-          .border(hover ? SC.gold : SC.line).allowsHitTesting(false)
-      }.onHover { hover = $0 }
-      .accessibilityLabel(backend.tr(item.label))
+    Button { expanded.toggle() } label: {
+      HStack(spacing:3) {
+        Text(backend.tr(value)).lineLimit(1).minimumScaleFactor(0.75)
+        Spacer(minLength:0)
+        Image(systemName:expanded ? "chevron.up" : "chevron.down").font(.system(size:10,weight:.bold))
+      }.padding(.horizontal,10).frame(width:156,height:33).background(SC.panel2)
+        .border(hover || expanded ? SC.gold : SC.line).contentShape(Rectangle())
+    }.buttonStyle(.plain).onHover { hover = $0 }
+      .accessibilityLabel(backend.tr(item.label)).accessibilityValue(backend.tr(value))
+      .accessibilityIdentifier("settings.choice."+item.id)
+      .popover(isPresented:$expanded,arrowEdge:.bottom) {
+        let options = item.options ?? []
+        ScrollView {
+          VStack(spacing:0) {
+            ForEach(options,id:\.self) { option in
+              Button {
+                expanded = false
+                value = option
+              } label: {
+                HStack {
+                  Text(backend.tr(option)).lineLimit(1).minimumScaleFactor(0.7)
+                  Spacer()
+                  if option == value { Image(systemName:"checkmark") }
+                }.padding(.horizontal,9).frame(width:200,height:29)
+                  .background(active == option ? SC.panel2 : SC.side)
+                  .foregroundStyle(option == value ? SC.gold : Color.primary).contentShape(Rectangle())
+              }.buttonStyle(.plain).onHover { active = $0 ? option : nil }
+            }
+          }
+        }.frame(width:200,height:CGFloat(min(10,options.count))*29)
+          .background(SC.side).onExitCommand { expanded = false }.onDisappear { active = nil }
+      }
   }
 }
