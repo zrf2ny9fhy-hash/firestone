@@ -11,7 +11,8 @@ struct ConstructedMetaDecksView: View {
 
     private var sortedRows: [MetaDeckRow] {
         let rows = backend.filteredRows
-        return rows.sorted { a, b in
+        return rows.sorted { lhs, rhs in
+            let (a,b) = sortAscending ? (lhs,rhs) : (rhs,lhs)
             let less: Bool
             switch sortField {
             case "职业": less = a.heroClass < b.heroClass
@@ -20,7 +21,7 @@ struct ConstructedMetaDecksView: View {
             case "消耗": less = a.cost < b.cost
             default: less = a.winrate < b.winrate
             }
-            return sortAscending ? less : !less
+            return less
         }
     }
 

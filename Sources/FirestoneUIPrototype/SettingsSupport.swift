@@ -85,6 +85,7 @@ extension SettingsCenterBackend {
     "disableLocalCache","replaysLoadPeriod","globalWidgetOpacity","cardTooltipNumberOfRelatedCards"
   ]
   static let integrated:Set<String> = Set("""
+    collectionShowRelatedCards collectionCardScale collectionUseHighResImages
     overlayShowRarityColors bgsShowBannedTribesOverlay bgsBannedTribesShowVertically bgsUseBannedTribeColors
     bgsShowMmrInOpponentRecap bgsUseLeaderboardDataInOverlay bgsShowSingleTier
     countersUseExpandedView showTurnTimerMatchLength overlayRemoveDuplicatesInTooltip overlayHighlightRelatedCards overlayShowHeroPowerInBoardZone overlayShowPlaguesOnTop overlayShowCostReduction

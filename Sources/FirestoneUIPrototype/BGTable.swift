@@ -19,7 +19,7 @@ struct BGTable: View {
     if leaders {
       result = result.filter { entry in
         (entry.duos ?? false) == duos && (region == "All regions" || entry.region == region)
-      }.sorted { ($0.rating ?? -1) > ($1.rating ?? -1) }
+      }
     }
     if !leaders && result.isEmpty {
       var samples = [String: [Int]]()
@@ -49,7 +49,10 @@ struct BGTable: View {
     return result.filter {
       query.isEmpty || ($0.name ?? $0.id).localizedCaseInsensitiveContains(query)
     }.sorted { a, b in
-      if leaders { return (a.rating ?? -1) > (b.rating ?? -1) }
+      if leaders {
+        if a.rating != b.rating { return (a.rating ?? -1) > (b.rating ?? -1) }
+        return (a.rank ?? Int.max,a.id) < (b.rank ?? Int.max,b.id)
+      }
       if a.tier != b.tier { return (a.tier ?? "") < (b.tier ?? "") }
       if cards && sort == "Games" { return (a.games ?? 0) > (b.games ?? 0) }
       if cards && sort == "Impact" && a.impact != b.impact {
@@ -66,11 +69,11 @@ struct BGTable: View {
     VStack {
       if leaders {
         HStack {
-          Text("Rank").frame(width: 70, alignment: .leading)
-          Text("Rating").frame(width: 210, alignment: .leading)
-          Text("Name").frame(maxWidth: .infinity, alignment: .leading)
+          Text("排名").frame(width: 70, alignment: .leading)
+          Text("积分").frame(width: 210, alignment: .leading)
+          Text("玩家").frame(maxWidth: .infinity, alignment: .leading)
         }.padding(12)
-        HStack { Spacer(); Text("导入记录 " + String(list.count)).font(FSFont.ui(11)).foregroundStyle(FS.textDim) }.padding(.horizontal, 12)
+        HStack { Spacer(); Text("共 " + String(list.count) + " 名玩家").font(FSFont.ui(11)).foregroundStyle(FS.textDim) }.padding(.horizontal, 12)
       } else if cards {
         HStack {
           Text("Card ↕").frame(maxWidth: .infinity, alignment: .leading)
@@ -86,7 +89,7 @@ struct BGTable: View {
       FSPageScroll {
         LazyVStack(alignment: .leading, spacing: 2) {
           if list.isEmpty {
-            Text("No data · Import a Battlegrounds JSON file").foregroundStyle(FS.textDim).padding(
+            Text(!query.isEmpty ? "未找到匹配记录" : "暂无数据").foregroundStyle(FS.textDim).padding(
               20)
           }
           ForEach(Array(list.enumerated()), id: \.element.id) { i, item in

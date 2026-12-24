@@ -48,21 +48,14 @@ final class ArenaLegendariesBackend: ObservableObject {
 
     private var cache: [String: Resp] = [:]
 
-    private func period(_ patch: String) -> String {
-        switch patch {
-        case "All time": return "past-20"
-        case "Past 7 days": return "past-7"
-        case "Past 3 days": return "past-3"
-        case "Current season": return "current-season"
-        default: return "last-patch"
-        }
-    }
-
+    private var request = UUID()
     func load(cards: [RefCard], arenaType: String, patch: String, classFilter: String) async {
+        let ticket = UUID()
+        request = ticket
         isLoading = true; error = nil
-        let mode = arenaType == "Arena" ? "arena" : "arena-underground"
-        let urlStr = "https://static.zerotoheroes.com/api/arena/stats/legendary-buckets/\(mode)/\(period(patch)).gz.json?v=1"
-        defer { isLoading = false }
+        let path = ArenaCommunity.path(mode:arenaType,patch:patch)
+        let urlStr = "https://static.zerotoheroes.com/api/arena/stats/legendary-buckets/\(path).gz.json?v=1"
+        defer { if ticket == request { isLoading = false } }
         do {
             let resp: Resp
             if let hit = cache[urlStr] { resp = hit }
@@ -72,6 +65,7 @@ final class ArenaLegendariesBackend: ObservableObject {
                 resp = try JSONDecoder().decode(Resp.self, from: data)
                 cache[urlStr] = resp
             }
+            guard ticket == request, !Task.isCancelled else { return }
             let code: String
             if classFilter == "All classes" { code = "ALL" }
             else { code = classFilter.uppercased().replacingOccurrences(of: " ", with: "") }
@@ -89,6 +83,7 @@ final class ArenaLegendariesBackend: ObservableObject {
             legendaryCount = bs.count
             lastUpdate = resp.lastUpdateDate ?? ""
             if officialCards.isEmpty { await loadOfficialCards() }
+            guard ticket == request, !Task.isCancelled else { return }
             if !officialCards.isEmpty {
                 rows = rows.map { r in
                     let cid = String(r.id.split(separator: "|").first ?? "")
@@ -100,6 +95,7 @@ final class ArenaLegendariesBackend: ObservableObject {
                 }
             }
         } catch {
+            guard ticket == request, !Task.isCancelled else { return }
             self.error = "Legendaries 数据加载失败"
             rows = []
         }

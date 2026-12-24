@@ -7,8 +7,15 @@ struct ArenaTierClassRow: Identifiable, Hashable {
     let heroClass: String
     let winrate: Double
     let games: Int
-    let tier: String
+    struct Matchup: Hashable {
+        let name: String
+        let winrate: Double
+        let games: Int
+    }
+    var tier: String
     let winsProfile: [Double]
+    var counts: [Double] = []
+    var matchups: [Matchup] = []
     var howToPlay: String? = nil
 
     var winrateLabel: String { games > 0 ? String(format: "%.1f%%", winrate) : "–" }
@@ -17,24 +24,25 @@ struct ArenaTierClassRow: Identifiable, Hashable {
 @MainActor
 final class ArenaTierListBackend: ObservableObject {
     @Published var arenaType = "Underground Arena" { didSet { if subscription != nil { rebuild() } } }
-    @Published var patchFilter = "Patch 37.2.2" { didSet { if subscription != nil { rebuild() } } }
+    @Published var patchFilter = "最近补丁" { didSet { if subscription != nil { rebuild() } } }
     @Published var useClassIcons = true
     @Published var isLoading = false
     @Published private(set) var rows: [ArenaTierClassRow] = []
     @Published private(set) var totalGames = 0
 
-    let arenaOptions = ["All Arena", "Underground Arena", "Arena", "Arena Legacy"]
-    let patchOptions = ["All time", "Patch 37.2.2", "Current season", "Past 7 days", "Past 3 days"]
+    var arenaOptions: [String] { community ? ["All Arena","Underground Arena","Arena"] : ["All Arena", "Underground Arena", "Arena", "Arena Legacy"] }
+    var patchOptions: [String] { community ? ["最近补丁","Current season","Past 20 days","Past 7 days","Past 3 days"] : ["All time", "Patch 37.2.2", "Current season", "Past 7 days", "Past 3 days"] }
     let classOrder = ["Death Knight","Demon Hunter","Druid","Hunter","Mage","Paladin","Priest","Rogue","Shaman","Warlock","Warrior"]
     private var subscription: AnyCancellable?
 
     init(fixtures: Bool = false) {
         if fixtures { rows = MockArenaTierData.rows; totalGames = 553255; return }
-        rebuild()
+        community = true
         subscription = ArenaStore.shared.$book.sink { [weak self] book in self?.rebuild(book) }
     }
 
     func rebuild(_ snapshot:DraftBook? = nil) {
+        guard !community else { return }
         let book = snapshot ?? ArenaStore.shared.book
         let now = Date()
         let chosen = book.runs.filter { r in
@@ -70,17 +78,51 @@ final class ArenaTierListBackend: ObservableObject {
     }
 
     var tiers: [(name: String, rows: [ArenaTierClassRow])] {
-        ["Tier A", "Tier B", "Tier C"].compactMap { tier in
+        ["Tier S", "Tier A", "Tier B", "Tier C", "Tier D", "Tier E"].compactMap { tier in
             let filtered = rows.filter { $0.tier == tier }
             return filtered.isEmpty ? nil : (tier, filtered)
         }
     }
 
-    func loadIfNeeded() async {
-        guard !isLoading else { return }
+    @Published var community = false {
+        didSet {
+            if arenaType == "Arena Legacy" { arenaType = "All Arena" }
+            if !patchOptions.contains(patchFilter) { patchFilter = community ? "最近补丁" : "All time" }
+            totalGames = 0
+            rows = []
+            updated = ""
+            status = ""
+            if !community { rebuild() }
+        }
+    }
+    @Published var status = ""
+    @Published var updated = ""
+    private var request = UUID()
+    var key: String { community ? ArenaCommunity.path(mode:arenaType,patch:patchFilter) : "local" }
+    func loadIfNeeded(refresh:Bool = false) async {
+        let ticket = UUID()
+        request = ticket
+        guard community else { isLoading = false; return }
+        let filter = key
         isLoading = true
-        try? await Task.sleep(nanoseconds: 90_000_000)
-        isLoading = false
+        status = ""
+        updated = ""
+        rows = []
+        totalGames = 0
+        defer { if request == ticket { isLoading = false } }
+        do {
+            let (batch,stale) = try await ArenaCommunity.fetch(ArenaCommunity.Classes.self,path:"classes/"+filter,refresh:refresh)
+            guard request == ticket, key == filter, !Task.isCancelled else { return }
+            rows = batch.ranked()
+            totalGames = rows.reduce(0) { $0 + $1.games }
+            let fmt = ISO8601DateFormatter()
+            fmt.formatOptions.insert(.withFractionalSeconds)
+            updated = fmt.date(from:batch.lastUpdated)?.formatted(date:.abbreviated,time:.shortened) ?? String(batch.lastUpdated.prefix(10))
+            if stale { status = "更新失败，显示缓存" }
+        } catch {
+            guard request == ticket, key == filter, !Task.isCancelled else { return }
+            status = "公开数据暂时不可用，请刷新或切换本机"
+        }
     }
 }
 

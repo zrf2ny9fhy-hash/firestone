@@ -88,6 +88,7 @@ struct BGPool: View {
   static let headerHeight: CGFloat = 19
   static let dragHeaderRatio = headerHeight / designWidth
   @ObservedObject var store: BGStore
+  @ObservedObject private var community = BGCommunity.shared
   @EnvironmentObject var lib: ReferenceLibraryBackend
   @State private var query = ""
   private var term:String { prefs.flag("bgsShowSingleTier",false) ? query.trimmingCharacters(in:.whitespacesAndNewlines) : "" }
@@ -213,6 +214,8 @@ struct BGPool: View {
           }
         }.poolRegion().background(Color(hex: 0x1B0112).opacity(0.94))
       }
+    }.task(id:mode == 2 && store.statsConfig.source == .firestone) {
+      if mode == 2 && store.statsConfig.source == .firestone { await community.load(.strats) }
     }.coordinateSpace(name:"pool.content").onPreferenceChange(BGPoolLayout.self,perform:layoutChanged)
       .onChange(of:prefs.flag("bgsShowTribeTiers")) { if !$0 { tribe = "" } }.font(FSFont.ui(10)).foregroundStyle(Color(hex: 0xFFE2CD)).buttonStyle(.plain)
   }
@@ -351,18 +354,36 @@ struct BGPool: View {
       .accessibilityHint(refPlainText(text))
   }
   @ViewBuilder private var comps: some View {
-    ForEach(store.external.comps ?? []) { entry in
-      Button(entry.name ?? entry.id) { expanded = expanded == entry.id ? "" : entry.id }.padding(6)
+    let online = store.statsConfig.source == .firestone
+    let entries = (online ? community.results[.strats]?.rows : nil) ?? store.external.comps ?? []
+    if online && community.loading.contains(.strats) { Text("正在读取流派…").padding(5) }
+    if online && community.failed.contains(.strats) {
+      Button("流派更新失败 · 重试") { Task { await community.load(.strats,refresh:true) } }.foregroundStyle(BGInk.gold).padding(5)
+    }
+    ForEach(entries) { entry in
+      Button {
+        expanded = expanded == entry.id ? "" : entry.id
+      } label: {
+        HStack {
+          Text(entry.tier ?? "").foregroundStyle(BGInk.gold)
+          Text(entry.name ?? entry.id).lineLimit(1)
+          Spacer()
+          Image(systemName: expanded == entry.id ? "chevron.up" : "chevron.down")
+        }.padding(6).background(BGInk.base).contentShape(Rectangle())
+      }
       if expanded == entry.id {
-        Text(entry.strategy ?? "").padding(4)
-        ForEach(Array((entry.cards ?? []).enumerated()),id:\.offset) { _,id in
+        if let tip = entry.strategy, !tip.isEmpty { Text(refPlainText(tip)).fixedSize(horizontal:false,vertical:true).padding(5) }
+        Text("核心卡牌").foregroundStyle(BGInk.gold).padding(3)
+        let core = entry.cards ?? []
+        ForEach(Array((core + (entry.addons ?? [])).enumerated()),id:\.offset) { i,id in
+          if i == core.count { Text("补充卡牌").foregroundStyle(BGInk.gold).padding(3) }
           let level = lib.bgOfficial[id]?.tier ?? lib.minions.first { $0.id == id }?.tier ?? 0
           let fade = prefs.flag("bgsMinionsListCompositionsFadeHigherTierCards",false) && currentTier > 0 && level > currentTier
           row(id,lib.bgName(id),[],nil,lib.bgText(id,fallback:nil)).opacity(fade ? 0.4 : 1)
         }
       }
     }
-    if !store.complete.isEmpty || store.external.comps?.isEmpty != false {
+    if !store.complete.isEmpty || entries.isEmpty {
       Text("最近阵容").foregroundStyle(BGInk.gold)
       ForEach(store.complete.prefix(6)) { game in
         DisclosureGroup {

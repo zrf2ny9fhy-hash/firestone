@@ -141,6 +141,8 @@ struct BGImport: Codable {
     var region: String?
     var duos: Bool?
     var rank: Int?
+    var addons: [String]?
+    var difficulty, author, patch: String?
   }
   var heroes: [Stat]?, cards: [Stat]?, quests: [Stat]?, rewards: [Stat]?, comps: [Stat]?,
     leaderboard: [Stat]?
@@ -171,10 +173,11 @@ struct BGImport: Codable {
     case .firestone, .custom:
       if let value = snapshot, value.config == statsConfig {
         external = value.stats
-        // Firestone only supplies hero aggregates. Retain other manually imported categories.
+        // Keep imported categories unless a live aggregate is available.
         if statsConfig.source == .firestone {
           var base = imported
           base.heroes = value.stats.heroes
+          base.cards = value.stats.cards ?? base.cards
           external = base
         }
         statsLabel = value.label

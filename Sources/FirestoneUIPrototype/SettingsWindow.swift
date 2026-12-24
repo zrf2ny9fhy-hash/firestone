@@ -28,6 +28,7 @@ import UniformTypeIdentifiers
         styleMask:[.titled,.fullSizeContentView,.resizable,.closable],backing:.buffered,defer:false)
       w.isReleasedWhenClosed = false
       w.title = "Firestone · 设置"
+      w.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
       w.titleVisibility = .hidden
       w.titlebarAppearsTransparent = true
       w.isMovableByWindowBackground = true
@@ -43,8 +44,12 @@ import UniformTypeIdentifiers
     if window?.isVisible != true {
       SettingsCenterBackend.shared.clearFilters()
     }
-    window?.makeKeyAndOrderFront(nil)
+    guard let w = window else { return }
+    if w.isMiniaturized { w.deminiaturize(nil) }
+    let header = NSRect(x:w.frame.midX-40,y:w.frame.maxY-36,width:80,height:24)
+    if !NSScreen.screens.contains(where:{ $0.visibleFrame.intersects(header) }) { w.center() }
     NSApp.activate(ignoringOtherApps:true)
+    w.makeKeyAndOrderFront(nil)
   }
 
   static func confirm(_ prompt:String,_ info:String) -> Bool {

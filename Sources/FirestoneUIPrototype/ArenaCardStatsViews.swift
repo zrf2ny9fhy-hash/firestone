@@ -3,7 +3,6 @@ import SwiftUI
 struct ArenaCardStatsView: View {
     @EnvironmentObject private var backend: ArenaCardStatsBackend
     @EnvironmentObject private var library: ReferenceLibraryBackend
-    @EnvironmentObject private var usage: CardUsageBackend
     @State private var subtab = "Stats"
     @StateObject private var legends = ArenaLegendariesBackend()
     @State private var hideLowData = false
@@ -25,11 +24,14 @@ struct ArenaCardStatsView: View {
                 FSFilterMenu(selection: $backend.arenaType, options: backend.arenaOptions, width: 130)
                 FSFilterMenu(selection: $backend.patchFilter, options: backend.patchOptions, width: 120)
                 FSFilterMenu(selection: $backend.classFilter, options: backend.classOptions, width: 120)
+                if subtab == "Stats" {
                 FSFilterMenu(selection: $backend.cardClassFilter, options: backend.cardClassOptions, width: 130)
                 FSFilterMenu(selection: $backend.cardTypeFilter, options: backend.cardTypeOptions, width: 120)
                 Toggle("Advanced stats", isOn: $backend.advancedStats).toggleStyle(.switch).controlSize(.mini).font(FSFont.ui(12)).foregroundStyle(FS.text)
                 Toggle("Use class icons", isOn: $backend.useClassIcons).toggleStyle(.switch).controlSize(.mini).font(FSFont.ui(12)).foregroundStyle(FS.text)
+                }
                 Spacer(minLength: 4)
+                if subtab != "Discover" {
                 HStack(spacing: 5) {
                     Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(FS.accent)
                     TextField("Search card...", text: $backend.query).textFieldStyle(.plain).font(FSFont.ui(13)).foregroundStyle(FS.textBright)
@@ -37,6 +39,9 @@ struct ArenaCardStatsView: View {
                 .padding(.horizontal, 10).frame(width: 190, height: 30)
                 .background(Color.white.opacity(0.08))
                 .overlay(Rectangle().stroke(Color(hex: 0x841063), lineWidth: 1))
+                } else {
+                    Text(backend.pending ? "读取竞技场数据…" : backend.played.isEmpty ? "暂无竞技场使用次数" : "Firestone · "+backend.updated).foregroundStyle(FS.textDim)
+                }
             }.zIndex(100)
 
             HStack(spacing: 22) {
@@ -50,12 +55,12 @@ struct ArenaCardStatsView: View {
                 }
                 Spacer()
                 if subtab == "Stats" {
-                    Text("Last updated just now · Total games \(backend.totalGames.formatted()) · Total cards drafted \(backend.totalCardsDrafted.formatted())")
+                    Text(backend.pending ? "读取公开数据…" : (backend.firestoneRows == nil ? "公开数据暂不可用 · 本机" : "Firestone · "+backend.updated) + " · 对局 \(backend.totalGames.formatted()) · 选牌 \(backend.totalCardsDrafted.formatted())")
                         .font(FSFont.ui(12)).foregroundStyle(Color(hex: 0xce73b4))
                 }
             }
 
-            if backend.isLoading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
+            if backend.isLoading || (subtab == "Stats" && backend.pending) { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
             else if subtab == "Stats" { cardTable }
             else if subtab == "Legendaries" { legendariesView }
             else if subtab == "Discover" { arenaDiscoverList }
@@ -75,13 +80,11 @@ struct ArenaCardStatsView: View {
                 }
             }.allowsHitTesting(false)
         }
-        .task {
-            await library.loadIfNeeded()
+        .task { await library.loadIfNeeded() }
+        .task(id: "\(library.cards.count)|\(subtab)|\(backend.arenaType)|\(backend.patchFilter)|\(backend.classFilter)") {
+            guard !library.cards.isEmpty else { return }
             backend.attachCards(library.cards)
-            await backend.loadIfNeeded()
-        }
-        .task(id: "\(subtab)|\(backend.arenaType)|\(backend.patchFilter)|\(backend.classFilter)") {
-            if subtab == "Stats" {
+            if subtab == "Stats" || subtab == "Discover" {
                 await backend.loadFirestoneStatsIfNeeded()
                 return
             }
@@ -142,7 +145,7 @@ struct ArenaCardStatsView: View {
 
     private var legendariesView: some View {
         let byID = Dictionary(uniqueKeysWithValues: library.cards.map { ($0.id, $0) })
-        let shown = legends.rows.filter { !hideLowData || $0.offered >= 1000 }.sorted { a, b in
+        let shown = legends.rows.filter { (!hideLowData || $0.offered >= 1000) && (backend.query.isEmpty || $0.name.localizedCaseInsensitiveContains(backend.query) || $0.id.localizedCaseInsensitiveContains(backend.query)) }.sorted { a, b in
             switch legendSort {
             case "Pick rate": return a.pickRate > b.pickRate
             case "Average wins": return a.avgWins > b.avgWins
@@ -285,7 +288,7 @@ struct ArenaCardStatsView: View {
     private let arenaDiscoverClassChips = ["所有职业", "Deathknight", "Demonhunter", "Druid", "Hunter", "Mage", "Neutral", "Paladin", "Priest", "Rogue", "Shaman", "Warlock", "Warrior"]
 
     private var arenaDiscoverCards: [RefCard] {
-        var list = library.cards.filter { $0.isArena }
+        var list = library.cards.filter { backend.played.isEmpty ? $0.isArena : backend.played[$0.id] != nil }
         if discoverClassFilter != "所有职业" {
             let raw = discoverClassFilter == "Deathknight" ? "DEATHKNIGHT" : (discoverClassFilter == "Demonhunter" ? "DEMONHUNTER" : discoverClassFilter.uppercased())
             list = list.filter { ($0.classes ?? []).contains(raw) }
@@ -295,7 +298,8 @@ struct ArenaCardStatsView: View {
         switch discoverSortField {
         case "卡牌": list.sort { discoverSortAscending ? $0.name < $1.name : $0.name > $1.name }
         default: list.sort { a, b in
-            let av = usage.usage(for: a.id), bv = usage.usage(for: b.id)
+            let av = backend.played[a.id] ?? -1, bv = backend.played[b.id] ?? -1
+            if (av < 0) != (bv < 0) { return av >= 0 }
             if av == bv { return discoverSortAscending ? a.name < b.name : a.name > b.name }
             return discoverSortAscending ? av < bv : av > bv
         } }
@@ -349,7 +353,6 @@ struct ArenaCardStatsView: View {
                         Button { if discoverPinnedCard?.id == card.id { discoverPinnedCard = nil } else { discoverPinnedCard = card } } label: {
                             arenaDiscoverRow(card)
                         }.buttonStyle(.plain)
-                        .contextMenu { Button("记录使用一次（+1）") { usage.recordUsage(cardID: card.id) } }
                         .zIndex((discoverPinnedCard ?? discoverHoveredCard)?.id == card.id ? 100 : 0)
                     }
                     if arenaDiscoverCards.isEmpty { Text("没有符合条件的卡牌。").foregroundStyle(FS.textDim).padding(.top, 40) }
@@ -385,7 +388,7 @@ struct ArenaCardStatsView: View {
                                  }, forceHover: active)
                 .frame(width: 210)
             Spacer(minLength: 6)
-            Text(usage.usage(for: card.id).formatted())
+            Text(backend.played[card.id]?.formatted() ?? "—")
                 .font(FSFont.ui(13)).monospacedDigit().foregroundStyle(FS.text)
                 .frame(width: 80, alignment: .trailing).padding(.trailing, 12)
         }

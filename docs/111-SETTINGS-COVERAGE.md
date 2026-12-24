@@ -13,13 +13,13 @@
 | 任务 （general-quests） | 0 | 0 | 8 |
 | 抽奖 （general-lottery） | 0 | 0 | 4 |
 | 小组件 （global-widgets） | 10 | 0 | 0 |
-| 外观 （general-appearance） | 0 | 0 | 2 |
+| 外观 （general-appearance） | 1 | 0 | 1 |
 | 主播 （global-streamer） | 1 | 0 | 2 |
 | 全局选项 （decktracker-global） | 20 | 0 | 2 |
 | 浮窗 （decktracker-overlays） | 6 | 0 | 2 |
 | 启动选项 （decktracker-launch） | 6 | 0 | 0 |
-| 你的套牌 （decktracker-your-deck） | 101 | 0 | 3 |
-| 对手的套牌 （decktracker-opponent-deck） | 77 | 0 | 9 |
+| 你的套牌 （decktracker-your-deck） | 102 | 0 | 2 |
+| 对手的套牌 （decktracker-opponent-deck） | 78 | 0 | 8 |
 | 大厅 （decktracker-lobby） | 2 | 0 | 0 |
 | 起手换牌 （decktracker-mulligan） | 3 | 0 | 1 |
 | 回合计时器 （decktracker-turn-timer） | 5 | 0 | 0 |
@@ -34,7 +34,7 @@
 | 赛季回顾 （arena-session-widget） | 9 | 0 | 0 |
 | 通用 （mercenaries-general） | 0 | 0 | 12 |
 | 通用 （replay-general） | 1 | 0 | 0 |
-| 通用 （collection-general） | 0 | 0 | 6 |
+| 通用 （collection-general） | 2 | 0 | 4 |
 | 通用 （achievements-general） | 0 | 0 | 4 |
 | 账号 （manual-account） | 1 | 0 | 0 |
 | 快捷键 （manual-shortcuts） | 1 | 0 | 0 |
@@ -66,7 +66,7 @@
 | 提交错误 | 发送反馈 / 报告错误 | `sendFeedback` |
 | 模组 | 刷新 | `refreshMods` |
 
-## 仅保存的选项（78）
+## 仅保存的选项（73）
 
 | 页面 | 控件 | 标识 |
 | --- | --- | --- |
@@ -88,7 +88,6 @@
 | 抽奖 | 设置浮窗 | `lotteryOverlay` |
 | 抽奖 | 抽奖小组件透明度 | `lotteryOpacity` |
 | 抽奖 | 抽奖小组件尺寸 | `lotteryScale` |
-| 外观 | 高分辨率图片 | `collectionUseHighResImages` |
 | 外观 | 新版卡牌砖块 | `useNewCardTileStyle` |
 | 主播 | 显示完整的畸变浮窗 | `bgsShowAnomalyFullOverlay` |
 | 主播 | 全局小组件尺寸 | `bgsAnomalyFullOverlayScale` |
@@ -96,14 +95,12 @@
 | 全局选项 | 显示卡牌数值变化 | `overlayShowStatsChange` |
 | 浮窗 | “发现”建议 | `overlayEnableDiscoverHelp` |
 | 浮窗 | 发现时的卡牌数据 | `constructedShowCardStatDuringDiscovers` |
-| 你的套牌 | 发现区 | `overlayShowDiscoveryZone` |
 | 你的套牌 | 显示牌库顶 | `overlayShowTopCardsSeparately` |
 | 你的套牌 | 显示牌库底 | `overlayShowBottomCardsSeparately` |
 | 对手的套牌 | 加载已知卡牌列表 | `opponentLoadKnownDecklist` |
 | 对手的套牌 | 加载AI套牌 | `opponentLoadAiDecklist` |
 | 对手的套牌 | 显示牌库顶 | `opponentOverlayShowTopCardsSeparately` |
 | 对手的套牌 | 显示牌库底 | `opponentOverlayShowBottomCardsSeparately` |
-| 对手的套牌 | 显示死亡骑士符文 | `opponentOverlayShowDkRunes` |
 | 对手的套牌 | 当好友列表展开时隐藏 | `hideOpponentDecktrackerWhenFriendsListIsOpen` |
 | 对手的套牌 | 猜到的卡牌 | `dectrackerShowOpponentGuess` |
 | 对手的套牌 | 手牌增益 | `dectrackerShowOpponentBuffInHand` |
@@ -132,8 +129,6 @@
 | 通用 | 小组件尺寸 - 你的队伍 | `mercenariesPlayerTeamOverlayScale` |
 | 通用 | 小组件尺寸 - 对手队伍 | `mercenariesOpponentTeamOverlayScale` |
 | 通用 | 小组件尺寸 - 行动顺序 | `mercenariesActionsQueueOverlayScale` |
-| 通用 | 显示相关卡牌 | `collectionShowRelatedCards` |
-| 通用 | 我的收藏中的卡牌尺寸 | `collectionCardScale` |
 | 通用 | 启用通知 | `collectionEnableNotifications` |
 | 通用 | 奥术之尘回顾 | `showDust` |
 | 通用 | 非金色普通 | `showCommon` |
@@ -157,24 +152,27 @@
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | [AccountProgress](../Sources/FirestoneUIPrototype/AccountProgress.swift) | 7 | 0 | 0 | 0 | 0 | 1 |
 | [AchievementsViews](../Sources/FirestoneUIPrototype/AchievementsViews.swift) | 4 | 0 | 0 | 0 | 0 | 0 |
-| [ArenaCardStatsViews](../Sources/FirestoneUIPrototype/ArenaCardStatsViews.swift) | 6 | 0 | 0 | 3 | 0 | 2 |
+| [ArenaCardStatsViews](../Sources/FirestoneUIPrototype/ArenaCardStatsViews.swift) | 5 | 0 | 0 | 3 | 0 | 2 |
 | [ArenaDraftViews](../Sources/FirestoneUIPrototype/ArenaDraftViews.swift) | 3 | 0 | 0 | 0 | 0 | 0 |
-| [ArenaHighWinsViews](../Sources/FirestoneUIPrototype/ArenaHighWinsViews.swift) | 4 | 0 | 0 | 0 | 0 | 0 |
+| [ArenaHighWinsViews](../Sources/FirestoneUIPrototype/ArenaHighWinsViews.swift) | 6 | 0 | 0 | 1 | 0 | 0 |
 | [ArenaRunsViews](../Sources/FirestoneUIPrototype/ArenaRunsViews.swift) | 3 | 0 | 0 | 1 | 0 | 0 |
 | [ArenaStatsViews](../Sources/FirestoneUIPrototype/ArenaStatsViews.swift) | 0 | 0 | 0 | 2 | 0 | 0 |
-| [ArenaTierListViews](../Sources/FirestoneUIPrototype/ArenaTierListViews.swift) | 0 | 0 | 0 | 1 | 0 | 0 |
+| [ArenaTierListViews](../Sources/FirestoneUIPrototype/ArenaTierListViews.swift) | 2 | 0 | 0 | 2 | 0 | 0 |
+| [BGCommunity](../Sources/FirestoneUIPrototype/BGCommunity.swift) | 9 | 0 | 0 | 0 | 0 | 1 |
 | [BGComponents](../Sources/FirestoneUIPrototype/BGComponents.swift) | 3 | 0 | 0 | 0 | 0 | 0 |
 | [BGCounterWidget](../Sources/FirestoneUIPrototype/BGCounterWidget.swift) | 1 | 0 | 0 | 0 | 0 | 0 |
 | [BGDetails](../Sources/FirestoneUIPrototype/BGDetails.swift) | 2 | 0 | 0 | 0 | 0 | 0 |
 | [BGHeroRecommendation](../Sources/FirestoneUIPrototype/BGHeroRecommendation.swift) | 1 | 0 | 0 | 0 | 0 | 0 |
-| [BGMonitor](../Sources/FirestoneUIPrototype/BGMonitor.swift) | 21 | 0 | 2 | 5 | 0 | 1 |
+| [BGMatchReport](../Sources/FirestoneUIPrototype/BGMatchReport.swift) | 4 | 0 | 0 | 0 | 0 | 0 |
+| [BGMonitor](../Sources/FirestoneUIPrototype/BGMonitor.swift) | 6 | 0 | 2 | 7 | 0 | 2 |
 | [BGOverlay](../Sources/FirestoneUIPrototype/BGOverlay.swift) | 8 | 0 | 0 | 2 | 0 | 0 |
-| [BGPool](../Sources/FirestoneUIPrototype/BGPool.swift) | 10 | 0 | 0 | 0 | 0 | 1 |
+| [BGPool](../Sources/FirestoneUIPrototype/BGPool.swift) | 11 | 0 | 0 | 0 | 0 | 1 |
 | [BGReconnect](../Sources/FirestoneUIPrototype/BGReconnect.swift) | 1 | 0 | 0 | 1 | 0 | 0 |
+| [BGSimulator](../Sources/FirestoneUIPrototype/BGSimulator.swift) | 30 | 2 | 0 | 2 | 0 | 3 |
 | [BGStatsFeed](../Sources/FirestoneUIPrototype/BGStatsFeed.swift) | 1 | 0 | 1 | 0 | 0 | 1 |
 | [BGTable](../Sources/FirestoneUIPrototype/BGTable.swift) | 9 | 0 | 3 | 10 | 0 | 3 |
 | [BGWindows](../Sources/FirestoneUIPrototype/BGWindows.swift) | 2 | 0 | 0 | 0 | 0 | 0 |
-| [BGWorkspace](../Sources/FirestoneUIPrototype/BGWorkspace.swift) | 12 | 0 | 0 | 1 | 0 | 2 |
+| [BGWorkspace](../Sources/FirestoneUIPrototype/BGWorkspace.swift) | 13 | 0 | 0 | 1 | 0 | 2 |
 | [BattlegroundsCardsViews](../Sources/FirestoneUIPrototype/BattlegroundsCardsViews.swift) | 0 | 0 | 0 | 0 | 0 | 1 |
 | [BattlegroundsHeroesViews](../Sources/FirestoneUIPrototype/BattlegroundsHeroesViews.swift) | 2 | 0 | 0 | 1 | 0 | 0 |
 | [BattlegroundsPerfectGamesViews](../Sources/FirestoneUIPrototype/BattlegroundsPerfectGamesViews.swift) | 2 | 0 | 0 | 0 | 0 | 0 |
@@ -184,13 +182,14 @@
 | [CollectionCardsViews](../Sources/FirestoneUIPrototype/CollectionCardsViews.swift) | 5 | 0 | 0 | 0 | 0 | 2 |
 | [CollectionExtrasViews](../Sources/FirestoneUIPrototype/CollectionExtrasViews.swift) | 1 | 0 | 0 | 0 | 0 | 0 |
 | [CollectionExtrasViews2](../Sources/FirestoneUIPrototype/CollectionExtrasViews2.swift) | 4 | 0 | 0 | 1 | 0 | 0 |
+| [CollectionSummary](../Sources/FirestoneUIPrototype/CollectionSummary.swift) | 0 | 0 | 0 | 1 | 0 | 0 |
 | [ConstructedCardLibraryView](../Sources/FirestoneUIPrototype/ConstructedCardLibraryView.swift) | 8 | 0 | 0 | 0 | 0 | 1 |
 | [ConstructedDeckbuilderViews](../Sources/FirestoneUIPrototype/ConstructedDeckbuilderViews.swift) | 10 | 0 | 0 | 0 | 0 | 2 |
 | [ConstructedMetaMultiFilter](../Sources/FirestoneUIPrototype/ConstructedMetaMultiFilter.swift) | 4 | 0 | 0 | 0 | 0 | 0 |
 | [ConstructedMetaViews](../Sources/FirestoneUIPrototype/ConstructedMetaViews.swift) | 6 | 0 | 0 | 1 | 0 | 0 |
 | [ConstructedStatsViews](../Sources/FirestoneUIPrototype/ConstructedStatsViews.swift) | 1 | 0 | 0 | 1 | 0 | 0 |
 | [ConstructedTrackerLivePanel](../Sources/FirestoneUIPrototype/ConstructedTrackerLivePanel.swift) | 2 | 0 | 0 | 1 | 0 | 0 |
-| [ConstructedTrackerView](../Sources/FirestoneUIPrototype/ConstructedTrackerView.swift) | 15 | 0 | 0 | 0 | 0 | 1 |
+| [ConstructedTrackerView](../Sources/FirestoneUIPrototype/ConstructedTrackerView.swift) | 18 | 0 | 0 | 0 | 0 | 1 |
 | [ConstructedViews](../Sources/FirestoneUIPrototype/ConstructedViews.swift) | 10 | 1 | 1 | 4 | 0 | 1 |
 | [DuelsBucketsViews](../Sources/FirestoneUIPrototype/DuelsBucketsViews.swift) | 1 | 0 | 0 | 0 | 0 | 1 |
 | [DuelsDeckbuilderViews](../Sources/FirestoneUIPrototype/DuelsDeckbuilderViews.swift) | 2 | 0 | 0 | 1 | 0 | 2 |
@@ -199,19 +198,19 @@
 | [DuelsViews](../Sources/FirestoneUIPrototype/DuelsViews.swift) | 0 | 0 | 0 | 2 | 0 | 0 |
 | [FSFilterMenu](../Sources/FirestoneUIPrototype/FSFilterMenu.swift) | 3 | 0 | 0 | 0 | 0 | 0 |
 | [FirestoneUIPrototypeApp](../Sources/FirestoneUIPrototype/FirestoneUIPrototypeApp.swift) | 5 | 0 | 0 | 2 | 0 | 0 |
-| [LiveOverlay](../Sources/FirestoneUIPrototype/LiveOverlay.swift) | 5 | 1 | 0 | 0 | 0 | 0 |
+| [LiveOverlay](../Sources/FirestoneUIPrototype/LiveOverlay.swift) | 6 | 1 | 0 | 0 | 0 | 0 |
 | [MatchSimulationView](../Sources/FirestoneUIPrototype/MatchSimulationView.swift) | 5 | 0 | 2 | 0 | 0 | 0 |
 | [MercenariesViews](../Sources/FirestoneUIPrototype/MercenariesViews.swift) | 1 | 0 | 0 | 0 | 0 | 1 |
 | [MetaArtStores](../Sources/FirestoneUIPrototype/MetaArtStores.swift) | 1 | 0 | 0 | 0 | 0 | 0 |
 | [OpeningGuide](../Sources/FirestoneUIPrototype/OpeningGuide.swift) | 13 | 6 | 0 | 0 | 0 | 0 |
 | [ReferenceLibraryViews](../Sources/FirestoneUIPrototype/ReferenceLibraryViews.swift) | 3 | 0 | 0 | 0 | 0 | 4 |
-| [ReplaysViews](../Sources/FirestoneUIPrototype/ReplaysViews.swift) | 16 | 0 | 0 | 1 | 0 | 1 |
+| [ReplaysViews](../Sources/FirestoneUIPrototype/ReplaysViews.swift) | 15 | 0 | 0 | 1 | 0 | 1 |
 | [ResidualViews](../Sources/FirestoneUIPrototype/ResidualViews.swift) | 8 | 0 | 0 | 2 | 0 | 1 |
 | [SecretHelperView](../Sources/FirestoneUIPrototype/SecretHelperView.swift) | 1 | 0 | 0 | 0 | 0 | 0 |
 | [SettingsCenterView](../Sources/FirestoneUIPrototype/SettingsCenterView.swift) | 28 | 1 | 0 | 2 | 0 | 3 |
 | [SettingsControls](../Sources/FirestoneUIPrototype/SettingsControls.swift) | 4 | 0 | 0 | 0 | 1 | 1 |
 | [SettingsShortcuts](../Sources/FirestoneUIPrototype/SettingsShortcuts.swift) | 3 | 0 | 0 | 0 | 0 | 0 |
-| [ShellView](../Sources/FirestoneUIPrototype/ShellView.swift) | 10 | 0 | 0 | 0 | 0 | 0 |
+| [ShellView](../Sources/FirestoneUIPrototype/ShellView.swift) | 9 | 0 | 0 | 0 | 0 | 0 |
 | [StreamsViews](../Sources/FirestoneUIPrototype/StreamsViews.swift) | 2 | 0 | 0 | 0 | 0 | 0 |
 | [TavernBrawlViews](../Sources/FirestoneUIPrototype/TavernBrawlViews.swift) | 4 | 0 | 0 | 0 | 0 | 0 |
 | [TrackerDeckSelectView](../Sources/FirestoneUIPrototype/TrackerDeckSelectView.swift) | 2 | 0 | 0 | 0 | 0 | 0 |

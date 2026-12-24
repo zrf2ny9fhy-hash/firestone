@@ -58,7 +58,7 @@ enum BGStatsFeed {
     let lastUpdateDate:String
     let dataPoints:Int
   }
-  private static let tribes = [11:"Undead",14:"Murlocs",15:"Demons",17:"Mechs",18:"Elementals",
+  static let tribes = [11:"Undead",14:"Murlocs",15:"Demons",17:"Mechs",18:"Elementals",
                                20:"Beasts",23:"Pirates",24:"Dragons",43:"Quilboar",92:"Naga",126:"Aberrations"]
   enum Failure: Error { case invalid, unavailable, older }
   static func decode(_ data:Data, config:Config, now:Date = Date()) throws -> Snapshot {

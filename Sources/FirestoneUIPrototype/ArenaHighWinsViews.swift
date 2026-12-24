@@ -19,7 +19,8 @@ struct ArenaHighWinsView: View {
             else { runsList }
         }
         .padding(.horizontal, 24).padding(.top, 2)
-        .task { await backend.loadIfNeeded(); await refLib.loadIfNeeded() }
+        .task { await refLib.loadIfNeeded() }
+        .task(id:backend.key) { await backend.loadIfNeeded() }
         .onAppear { backend.applyLaunchArguments() }
     }
 
@@ -28,20 +29,32 @@ struct ArenaHighWinsView: View {
             HStack(spacing: 8) {
                 FSFilterMenu(selection: $backend.classFilter, options: backend.classOptions, width: 145)
                 FSFilterMenu(selection: $backend.winsFilter, options: backend.winsOptions, width: 145)
+                Toggle("公开数据", isOn:$backend.community).toggleStyle(.switch).controlSize(.mini).foregroundStyle(FS.text)
                 Spacer()
+                if !backend.status.isEmpty { Text(backend.status).foregroundStyle(FS.loss) }
+                if backend.community {
+                    Text("Firestone · "+backend.updated).font(FSFont.ui(12)).foregroundStyle(FS.textDim)
+                    Button { Task { await backend.loadIfNeeded(refresh:true) } } label: { Image(systemName:"arrow.clockwise") }
+                        .buttonStyle(.plain).disabled(backend.isLoading).help("刷新公开数据")
+                }
             }
 .zIndex(100)
             if backend.isLoading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
             else {
                 FSPageScroll {
-                    VStack(alignment: .leading, spacing: 0) {
-                        let days = backend.filteredRows.map(\.dateGroup).reduce(into:[String]()) { if !$0.contains($1) { $0.append($1) } }
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        let filtered = backend.filteredRows
+                        let days = filtered.map(\.dateGroup).reduce(into:[String]()) { if !$0.contains($1) { $0.append($1) } }
                         ForEach(days,id:\.self) { day in
                             Text(day).font(FSFont.ui(20, weight:.medium)).foregroundStyle(FS.accent).padding(.vertical,8)
-                            ForEach(backend.filteredRows.filter { $0.dateGroup == day }) { run in runRow(run) }
+                            LazyVGrid(columns:[GridItem(.adaptive(minimum:340),spacing:10)],spacing:6) {
+                                ForEach(filtered.filter { $0.dateGroup == day }) { run in
+                                    Button { backend.open(run) } label: { runRow(run).contentShape(Rectangle()) }.buttonStyle(.plain)
+                                }
+                            }
                         }
                         if backend.filteredRows.isEmpty {
-                            Text("暂无符合条件的本机高胜轮次。").foregroundStyle(FS.textDim).padding(.top, 60)
+                            Text("暂无符合条件的高胜轮次。").foregroundStyle(FS.textDim).padding(.top, 60)
                         }
                     }.padding(.bottom, 24)
                 }
@@ -50,7 +63,7 @@ struct ArenaHighWinsView: View {
     }
 
     private func runRow(_ run: ArenaHighWinRun) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 7) {
             ArenaWinsMedal(wins:run.wins,size:34)
             Text(run.scoreLabel).font(FSFont.ui(17, weight: .semibold)).monospacedDigit()
                 .foregroundStyle(run.wins >= 12 ? FS.win : FS.textBright).frame(width: 74, alignment: .leading)
@@ -63,9 +76,10 @@ struct ArenaHighWinsView: View {
                     .frame(width: 34, height: 34)
                     .overlay(Text(String(run.heroClass.prefix(1))).font(FSFont.ui(13, weight: .bold)).foregroundStyle(FS.background))
             }
-            Text(run.heroClass).font(FSFont.ui(14)).foregroundStyle(FS.text)
+            Text(arenaClassZh(run.heroClass)).font(FSFont.ui(14)).foregroundStyle(FS.text)
             Spacer()
-            Button("查看套牌") { backend.open(run) }.buttonStyle(.plain).font(FSFont.ui(15)).foregroundStyle(FS.textBright)
+            if let score = run.score { Text(String(format:"%.1f",score)).foregroundStyle(FS.accent).help("套牌评分") }
+            Text("套牌").font(FSFont.ui(13)).foregroundStyle(FS.textBright)
             Image(systemName: "rectangle.stack.fill").font(.system(size: 16)).foregroundStyle(FS.text).frame(width: 34, height: 26)
                 .overlay(RoundedRectangle(cornerRadius: 2).stroke(FS.text.opacity(0.7), lineWidth: 1))
         }
@@ -93,8 +107,14 @@ struct ArenaHighWinsView: View {
                                 Circle().fill(FS.accent).frame(width: 30, height: 30)
                                     .overlay(Text(String(run.heroClass.prefix(1))).font(FSFont.ui(12, weight: .bold)).foregroundStyle(FS.background))
                             }
-                            Text(run.heroClass).font(FSFont.ui(15)).foregroundStyle(FS.textBright)
+                            Text(arenaClassZh(run.heroClass)).font(FSFont.ui(15)).foregroundStyle(FS.textBright)
                             Spacer()
+                            if let code = run.code {
+                                Button("复制套牌代码") {
+                                    NSPasteboard.general.clearContents()
+                                    store.flash(NSPasteboard.general.setString(code,forType:.string) ? "套牌代码已复制" : "复制失败")
+                                }.buttonStyle(.plain).foregroundStyle(FS.accent)
+                            } else {
                             Button("查看轮次") {
                                 guard let record = replays.records.first(where:{ $0.id == "arena-"+run.id }) else {
                                     store.flash("暂无本机轮次记录")
@@ -103,11 +123,24 @@ struct ArenaHighWinsView: View {
                                 replays.watch(record)
                                 store.select(section:.replays)
                             }.buttonStyle(.plain).foregroundStyle(FS.textBright)
+                            }
                         }
                         .padding(.horizontal, 14).frame(height: 42)
                         .background(FS.surface.opacity(0.5))
+                        if run.code != nil {
+                            if groupedDeck.isEmpty { Text("无法解析此套牌，可复制原始代码。").foregroundStyle(FS.loss) }
+                            if let score = run.score { Text(String(format:"套牌评分  %.1f",score)).foregroundStyle(FS.accent) }
+                            if !run.notable.isEmpty {
+                                Text("关键卡牌").foregroundStyle(FS.accent)
+                                ForEach(Array(run.notable.enumerated()),id:\.offset) { _,id in
+                                    FirestoneDeckCardRow(artID:id,cost:OfficialCardCatalog.shared.cost(id) ?? 0,name:OfficialCardCatalog.shared.name(id) ?? id,count:1,isLegendary:false,rarity:nil,height:28).frame(width:270)
+                                }
+                            }
+                            Text("公开记录未包含逐轮选牌。").foregroundStyle(FS.textDim)
+                        } else {
                         Text("选牌记录").font(FSFont.ui(20, weight: .medium)).foregroundStyle(FS.accent).padding(.top, 4)
                         draftPicksPanel
+                        }
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }
             }.padding(.bottom, 24)
@@ -168,11 +201,15 @@ struct ArenaHighWinsView: View {
     }
 
     private var groupedDeck: [ArenaHighWinDeckGroup] {
-        let cards = backend.selectedDraftRun?.cards ?? []
+        let cards: [String]
+        if let code = backend.selectedRun?.code {
+            let deck = LiveDeck.decode(code,name:"竞技场")
+            cards = (deck?.cards ?? [:]).flatMap { Array(repeating:$0.key,count:min(30,max(0,$0.value))) }
+        } else { cards = backend.selectedDraftRun?.cards ?? [] }
         let groups = Dictionary(grouping: cards, by: { $0 })
         return groups.map { id, ids in
             let c = refLib.cards.first { $0.id == id }
-            return ArenaHighWinDeckGroup(id: id, name: OfficialCardCatalog.shared.name(id) ?? c?.name ?? id, cost: c?.cost ?? 0, count: ids.count)
+            return ArenaHighWinDeckGroup(id: id, name: OfficialCardCatalog.shared.name(id) ?? c?.name ?? id, cost: OfficialCardCatalog.shared.cost(id) ?? c?.cost ?? 0, count: ids.count)
         }.sorted { $0.cost == $1.cost ? $0.name < $1.name : $0.cost < $1.cost }
     }
 

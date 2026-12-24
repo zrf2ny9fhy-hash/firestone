@@ -54,11 +54,25 @@ struct BGWorkspace: View {
         && (tab == "personal-heroes" ? (heroTribes.isEmpty || $0.tribes.contains(where: { heroTribes.contains($0) })) : (tribe == "All tribes" || $0.tribes.contains(tribe)))
     }
   }
+  @State private var personalPerfect = false
+  private var community:Bool {
+    if tab == "perfect-games" && personalPerfect { return false }
+    return store.statsConfig.source == .firestone && ["leaderboard","perfect-games","meta-comps"].contains(tab)
+  }
   var body: some View {
     VStack(spacing: 10) {
-      if tab != "simulator" { controls.zIndex(50) }
+      if tab != "simulator" && !community {
+        HStack {
+          if tab == "perfect-games" && personalPerfect && store.statsConfig.source == .firestone {
+            Button("公开对局") { personalPerfect = false }
+          }
+          controls
+        }.zIndex(50)
+      }
       if let issue = store.problem { Text(issue).foregroundStyle(FS.loss) }
-      if tab == "simulator" {
+      if community {
+        BGCommunityPage(tab:tab,showSettings:$showSettings,showImport:$showImport,personal:$personalPerfect)
+      } else if tab == "simulator" {
         BGSimulator(store: store)
       } else if tab == "bg-live" {
         BGMonitor(store: store)

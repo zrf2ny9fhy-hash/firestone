@@ -44,6 +44,7 @@ struct AccountProgressView:View {
     let title:String
     @EnvironmentObject private var library:ReferenceLibraryBackend
     @EnvironmentObject private var store:PrototypeStore
+    @ObservedObject private var prefs = SettingsCenterBackend.shared
     @State private var rows = [ProgressItem]()
     @State private var query = ""
     @State private var group = "全部"
@@ -108,6 +109,17 @@ struct AccountProgressView:View {
                 HearthstoneCardRender(cardID:c.id,size:"512x").frame(width:330)
                 Text(c.name).font(FSFont.ui(19)).foregroundStyle(FS.accent)
                 Text(c.text ?? "").frame(width:390)
+                if prefs.flag("collectionShowRelatedCards",false), let related = ZhCardIndex.shared.related[c.id], !related.isEmpty {
+                    Text("关联卡牌").foregroundStyle(FS.accent)
+                    ScrollView(.horizontal) {
+                        HStack {
+                            ForEach(related,id:\.self) { id in
+                                HearthstoneCardRender(cardID:id).frame(width:120)
+                                    .help(OfficialCardCatalog.shared.name(id) ?? id)
+                            }
+                        }
+                    }.frame(width:405,height:190)
+                }
                 Button("关闭") { selectedCard = nil }.keyboardShortcut(.cancelAction)
             }.padding(24)
         }
@@ -169,7 +181,11 @@ struct AccountProgressView:View {
             && (selectedSet == nil || selectedSet == c.set)
         }
         let grouped = Dictionary(grouping:list,by:\.set)
-        return VStack(alignment:.leading) {
+        let width = CGFloat(min(150,max(75,prefs.amount("collectionCardScale"))))*1.6
+        let filtered = selectedSet == nil ? list : list.filter { (heroClass == "全部职业" || $0.classes?.contains(heroClass) == true) &&
+            (type == "全部类型" || $0.type == type) && (rarity == "全部稀有度" || $0.rarity == rarity) }
+        return HStack(alignment:.top,spacing:14) {
+          VStack(alignment:.leading) {
             if selectedSet != nil {
                 HStack {
                     FSFilterMenu(selection:$heroClass,options:["全部职业"]+Set(library.cards.flatMap { $0.classes ?? [] }).sorted())
@@ -183,29 +199,30 @@ struct AccountProgressView:View {
                 else if list.isEmpty { Text(library.errorMessage ?? "没有符合条件的卡牌") }
                 else if selectedSet == nil {
                     LazyVGrid(columns:[GridItem(.adaptive(minimum:150),spacing:12)],spacing:12) {
-                        ForEach(grouped.keys.sorted(),id:\.self) { key in
+                        ForEach(grouped.keys.sorted { (grouped[$0]?.first?.isStandard == true ? 0 : 1,$0) < (grouped[$1]?.first?.isStandard == true ? 0 : 1,$1) },id:\.self) { key in
                             let set = grouped[key] ?? []
-                            let own = set.compactMap { map[$0.id] }
-                            let known = own.count == set.count
+                            let normal = CollectionSummary(set,map,golden:false)
+                            let golden = CollectionSummary(set,map,golden:true)
+                            let title = set.first?.setName ?? key
                             Button { selectedSet = key } label: {
-                                VStack(spacing:8) {
-                                    Image(systemName:"seal.fill").font(.system(size:42)).foregroundStyle(FS.accent)
-                                    Text(set.first?.setName ?? key).font(FSFont.ui(14,weight:.semibold)).lineLimit(1)
-                                    Text("普通 \(known ? String(own.filter { $0.count > 0 }.count) : "—") / \(set.count)")
-                                    Text("金色 \(known && own.allSatisfy { $0.golden != nil } ? String(own.filter { ($0.golden ?? 0) > 0 }.count) : "—") / \(set.count)").foregroundStyle(FS.accent)
-                                }.frame(maxWidth:.infinity,minHeight:154).background(FS.surface)
-                            }.buttonStyle(.plain)
+                                VStack(spacing:5) {
+                                    AsyncImage(url:URL(string:"https://static.zerotoheroes.com/hearthstone/asset/firestone/images/sets/"+key.lowercased()+".png")) { phase in
+                                        if let art = phase.image { art.resizable().scaledToFit() }
+                                        else { Text(title).font(FSFont.ui(15,weight:.semibold)).multilineTextAlignment(.center) }
+                                    }.frame(width:136,height:84)
+                                    Text(normal.total.label)
+                                    Text(golden.total.label).foregroundStyle(FS.accent)
+                                }.frame(maxWidth:.infinity,minHeight:166).background(FS.surface.opacity(0.68))
+                            }.buttonStyle(.plain).help(title)
                         }
                     }
                 } else {
-                    let filtered = list.filter { (heroClass == "全部职业" || $0.classes?.contains(heroClass) == true) &&
-                        (type == "全部类型" || $0.type == type) && (rarity == "全部稀有度" || $0.rarity == rarity) }
                     if filtered.isEmpty { Text("没有符合条件的卡牌") }
-                    LazyVGrid(columns:[GridItem(.adaptive(minimum:170))]) {
+                    LazyVGrid(columns:[GridItem(.adaptive(minimum:width+10))]) {
                         ForEach(filtered) { c in
                             Button { selectedCard = c } label: {
                                 VStack {
-                                    HearthstoneCardRender(cardID:c.id).frame(width:160)
+                                    HearthstoneCardRender(cardID:c.id).frame(width:width)
                                     Text(c.name)
                                     if let item = map[c.id] { Text("普通 ×\(item.count)    金色 ×\(item.golden.map(String.init) ?? "—")").foregroundStyle(FS.accent) }
                                 }.padding(.bottom,10)
@@ -214,6 +231,8 @@ struct AccountProgressView:View {
                     }
                 }
             }
+          }
+          CollectionSidePanel(cards:filtered,map:map)
         }
     }
 }

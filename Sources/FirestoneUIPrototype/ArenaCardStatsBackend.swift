@@ -29,7 +29,7 @@ enum ArenaCardSort: String {
 @MainActor
 final class ArenaCardStatsBackend: ObservableObject {
     @Published var arenaType = "Underground Arena" { didSet { if subscription != nil { rebuild() } } }
-    @Published var patchFilter = "Patch 37.2.2" { didSet { if subscription != nil { rebuild() } } }
+    @Published var patchFilter = "最近补丁" { didSet { if subscription != nil { rebuild() } } }
     @Published var classFilter = "All classes"
     @Published var cardClassFilter = "All card classes"
     @Published var cardTypeFilter = "All card types"
@@ -44,8 +44,8 @@ final class ArenaCardStatsBackend: ObservableObject {
     @Published private(set) var totalGames = 0
     @Published private(set) var totalCardsDrafted = 0
 
-    let arenaOptions = ["All Arena", "Underground Arena", "Arena", "Arena Legacy"]
-    let patchOptions = ["All time", "Patch 37.2.2", "Current season", "Past 7 days", "Past 3 days"]
+    let arenaOptions = ["All Arena", "Underground Arena", "Arena"]
+    let patchOptions = ["最近补丁", "Past 20 days", "Current season", "Past 7 days", "Past 3 days"]
     let classOptions = ["All classes", "Death Knight", "Demon Hunter", "Druid", "Hunter", "Mage", "Paladin", "Priest", "Rogue", "Shaman", "Warlock", "Warrior"]
     let cardClassOptions = ["All card classes", "Only neutral", "Exclude neutral"]
     let cardTypeOptions = ["All card types", "Minion", "Spell", "Weapon"]
@@ -70,10 +70,13 @@ final class ArenaCardStatsBackend: ObservableObject {
         if patchFilter == "Current season" { return !book.season.isEmpty && r.season == book.season }
         if patchFilter == "Past 7 days" { return age <= 7 }
         if patchFilter == "Past 3 days" { return age <= 3 }
+        if patchFilter == "Past 20 days" { return age <= 20 }
+        if patchFilter == "最近补丁" { return r.patch?.isEmpty == false && r.patch == book.runs.max(by: { $0.created < $1.created })?.patch }
         return r.patch == patchFilter
     }
 
     func rebuild(_ snapshot:DraftBook? = nil) {
+        guard firestoneRows == nil else { return }
         let book = snapshot ?? ArenaStore.shared.book
         let now = Date()
         let chosen = book.runs.filter { r in
@@ -131,7 +134,7 @@ final class ArenaCardStatsBackend: ObservableObject {
         let filtered = (firestoneRows ?? rows).filter { row in
             (needle.isEmpty || row.name.localizedCaseInsensitiveContains(needle) || row.id.localizedCaseInsensitiveContains(needle))
                 && (classFilter == "All classes" || row.playerClass == classFilter)
-                && (cardClassFilter == "All card classes" || (cardClassFilter == "Only neutral" ? row.cardClass == "Neutral" : row.cardClass != "Neutral"))
+                && (cardClassFilter == "All card classes" || (cardClassFilter == "Only neutral" ? row.cardClass.uppercased() == "NEUTRAL" : row.cardClass.uppercased() != "NEUTRAL"))
                 && (cardTypeFilter == "All card types" || row.cardType.lowercased() == cardTypeFilter.lowercased())
         }
         return filtered.sorted { a, b in
@@ -162,24 +165,10 @@ final class ArenaCardStatsBackend: ObservableObject {
     }
 
     private var firestoneToken = ""
-    private var firestoneCache: [String: [ArenaCardStatRow]] = [:]
-
-    private var firestoneTime: String {
-        switch patchFilter {
-        case "Past 7 days": return "past-7"
-        case "Past 3 days": return "past-3"
-        case "Current season": return "current-season"
-        case "Patch 37.2.2": return "last-patch"
-        default: return "past-20"
-        }
-    }
-    private var firestoneMode: String {
-        switch arenaType {
-        case "Arena": return "arena"
-        case "Arena Legacy": return "all"
-        default: return "arena-underground"
-        }
-    }
+    @Published private(set) var played = [String:Int]()
+    @Published var updated = ""
+    @Published var pending = false
+    private var firestoneCache: [String: (rows:[ArenaCardStatRow], picked:Int, games:Int, date:String, played:[String:Int])] = [:]
     private var firestoneContext: String {
         if classFilter == "All classes" { return "global" }
         return classFilter.lowercased().replacingOccurrences(of: " ", with: "")
@@ -187,23 +176,37 @@ final class ArenaCardStatsBackend: ObservableObject {
 
     func loadFirestoneStatsIfNeeded() async {
         let token = [arenaType, patchFilter, classFilter].joined(separator: "|")
-        if token == firestoneToken { return }
+        if token == firestoneToken && firestoneRows != nil && !played.isEmpty { return }
         firestoneToken = token
+        firestoneRows = nil
+        played = [:]
+        pending = true
+        defer { if firestoneToken == token { pending = false } }
         if let cached = firestoneCache[token] {
-            firestoneRows = cached; return
-        }
-        guard let url = URL(string: "https://static.zerotoheroes.com/api/arena/stats/draft/\(firestoneMode)/\(firestoneTime)/\(firestoneContext).gz.json?v=6") else { return }
-        guard let (data, _) = try? await URLSession.shared.data(from: url),
-              let response = try? JSONDecoder().decode(FirestoneArenaDraftResponse.self, from: data) else {
-            firestoneRows = nil
+            firestoneRows = cached.rows
+            totalCardsDrafted = cached.picked
+            totalGames = cached.games
+            updated = cached.date
+            played = cached.played
             return
         }
+        rebuild()
+        let path = ArenaCommunity.path(mode:arenaType,patch:patchFilter)
+        let context = firestoneContext
+        guard let url = URL(string: "https://static.zerotoheroes.com/api/arena/stats/draft/\(path)/\(context).gz.json?v=6") else { return }
+        guard let (data, _) = try? await URLSession.shared.data(from: url),
+              let response = try? JSONDecoder().decode(FirestoneArenaDraftResponse.self, from: data) else {
+            return
+        }
+        guard firestoneToken == token, !Task.isCancelled else { return }
         var cardStats: [String: FirestoneArenaCardNumbers] = [:]
-        if let cu = URL(string: "https://static.zerotoheroes.com/api/arena/stats/cards/\(firestoneMode)/\(firestoneTime)/\(firestoneContext).gz.json?v=6"),
+        if let cu = URL(string: "https://static.zerotoheroes.com/api/arena/stats/cards/\(path)/\(context).gz.json?v=6"),
            let (cd, _) = try? await URLSession.shared.data(from: cu),
            let cResp = try? JSONDecoder().decode(FirestoneArenaCardResponse.self, from: cd) {
             for row in cResp.stats ?? [] { if let n = row.stats { cardStats[row.cardId] = n } }
         }
+        guard firestoneToken == token, !Task.isCancelled else { return }
+        played = cardStats.compactMapValues(\.played)
         var pickedSum = 0
         let mapped: [ArenaCardStatRow] = response.stats.map { st in
             let b0 = st.statsByWins["0"]
@@ -212,7 +215,7 @@ final class ArenaCardStatsBackend: ObservableObject {
             pickedSum += picked
             let rate = offered > 0 ? Double(picked) / Double(offered) * 100 : 0
             let high = (b6?.offered ?? 0) > 0 ? Double(b6!.picked) / Double(b6!.offered) * 100 : 0
-            let c = cardsByID[st.cardId]
+            let c = OfficialCardCatalog.shared.reference(st.cardId,fallback:cardsByID[st.cardId])
             let n = cardStats[st.cardId]
             let drawnN = n?.drawn ?? 0, drawnW = n?.drawnThenWin ?? 0
             let deckN = n?.decksWithCard ?? 0, deckW = n?.decksWithCardThenWin ?? 0
@@ -232,7 +235,10 @@ final class ArenaCardStatsBackend: ObservableObject {
                 totalGames: n?.inStartingDeck ?? 0, rarity: c?.rarity)
         }
         firestoneRows = mapped
-        firestoneCache[token] = mapped
+        let fmt = ISO8601DateFormatter()
+        fmt.formatOptions.insert(.withFractionalSeconds)
+        updated = fmt.date(from:response.lastUpdateDate)?.formatted(date:.abbreviated,time:.shortened) ?? String(response.lastUpdateDate.prefix(10))
+        if !cardStats.isEmpty { firestoneCache[token] = (mapped,pickedSum,response.dataPoints ?? 0,updated,played) }
         totalCardsDrafted = pickedSum
         totalGames = response.dataPoints ?? 0
     }
@@ -287,6 +293,7 @@ private struct FirestoneArenaDraftResponse: Decodable {
 
 
 private struct FirestoneArenaCardNumbers: Decodable {
+    let played: Int?
     let inStartingDeck: Int?
     let decksWithCard: Int?
     let decksWithCardThenWin: Int?

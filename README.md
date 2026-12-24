@@ -1,5 +1,7 @@
 # Firestone for macOS
 
+v0.9.32 restores [toolbar clicks and Settings, adds Arena class and deck data, Battlegrounds community views, and collection summaries](docs/123-CLIENT-AND-OVERLAY.md).
+
 v0.9.31 improves [Constructed tracker scrolling, hover and zhCN card relationships](docs/122-TRACKER-AND-ZHCN.md). Board markers retain play order.
 
 v0.9.30 adds [movable attack counters, anchored board markers and live tracker controls](docs/121-TRACKER-HEIGHT-AND-ATTACK.md). The compact tracker fits changing zones, including Other and visible Discover options.

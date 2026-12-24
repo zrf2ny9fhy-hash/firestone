@@ -178,8 +178,10 @@ final class HearthstoneCardImageCache {
 /// Shared, cached card art used by the card detail and related-card panels.
 /// Replaces AsyncImage so switching hover / pin does not refetch and briefly show an empty purple panel.
 struct HearthstoneCardRender: View {
+    @ObservedObject private var prefs = SettingsCenterBackend.shared
     let cardID: String
     var size = "256x"
+    private var renderSize:String { prefs.flag("collectionUseHighResImages",false) ? "512x" : size }
     @State private var image: NSImage?
     @State private var failed = false
 
@@ -194,12 +196,17 @@ struct HearthstoneCardRender: View {
             }
         }
         .aspectRatio(512.0 / 776.0, contentMode: .fit)
-        .task(id: "\(size)|\(cardID)") {
+        .task(id: "\(renderSize)|\(cardID)") {
+            let size = renderSize
             if let hit = HearthstoneCardImageCache.shared.cached(cardID: cardID, size: size) {
                 image = hit; failed = false; return
             }
+            image = nil
             failed = false
-            let loaded = await HearthstoneCardImageCache.shared.load(cardID: cardID, size: size)
+            var loaded = await HearthstoneCardImageCache.shared.load(cardID: cardID, size: size)
+            if loaded == nil && size == "512x" && !Task.isCancelled {
+                loaded = await HearthstoneCardImageCache.shared.load(cardID: cardID, size: "256x")
+            }
             if Task.isCancelled { return }
             image = loaded
             failed = loaded == nil

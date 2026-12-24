@@ -15,6 +15,9 @@ struct ArenaHighWinRun: Identifiable, Hashable {
     let losses: Int
     let heroClass: String
 
+    var code: String? = nil
+    var score: Double? = nil
+    var notable: [String] = []
     var scoreLabel: String { "\(wins) - \(losses)" }
     var color: Color { wins >= 12 ? Color(hex: 0xffd24a) : Color(hex: 0xd97a3a) }
 }
@@ -28,19 +31,20 @@ final class ArenaHighWinsBackend: ObservableObject {
     @Published private(set) var rows: [ArenaHighWinRun] = []
 
     let classOptions = ["All classes", "Death Knight", "Demon Hunter", "Druid", "Hunter", "Mage", "Paladin", "Priest", "Rogue", "Shaman", "Warlock", "Warrior"]
-    let winsOptions = ["11+ wins", "12+ wins"]
+    let winsOptions = ["10+ wins", "11+ wins", "12+ wins"]
     var dateGroup: String { rows.first?.dateGroup ?? "" }
-    let deck: [ArenaHighWinDeckCard] = MockArenaHighWinData.deck
+    private(set) var deck: [ArenaHighWinDeckCard] = []
     private var subscriptions = Set<AnyCancellable>()
 
     init(fixtures: Bool = false) {
-        if fixtures { rows = MockArenaHighWinData.runs; return }
-        rebuild()
+        if fixtures { deck = MockArenaHighWinData.deck; rows = MockArenaHighWinData.runs; return }
+        community = true
         ArenaStore.shared.$book.sink { [weak self] book in self?.rebuild(book) }.store(in: &subscriptions)
     }
 
     private func rebuild(_ snapshot:DraftBook? = nil) {
-        rows = (snapshot ?? ArenaStore.shared.book).runs.filter { $0.wins >= 11 }
+        guard !community else { return }
+        rows = (snapshot ?? ArenaStore.shared.book).runs.filter { $0.wins >= 10 }
             .sorted { $0.created > $1.created }
             .map { ArenaHighWinRun(id: $0.id,
                                    dateGroup: $0.created.formatted(.dateTime.month(.abbreviated).day().year()),
@@ -54,9 +58,10 @@ final class ArenaHighWinsBackend: ObservableObject {
     }
 
     var filteredRows: [ArenaHighWinRun] {
-        rows.filter { run in
+        let threshold = Int(winsFilter.prefix(2)) ?? 11
+        return rows.filter { run in
             (classFilter == "All classes" || run.heroClass == classFilter)
-                && (winsFilter == "11+ wins" || run.wins >= 12)
+                && run.wins >= threshold
         }
     }
 
@@ -68,11 +73,43 @@ final class ArenaHighWinsBackend: ObservableObject {
     func open(_ run: ArenaHighWinRun) { selectedRunID = run.id }
     func closeDeck() { selectedRunID = nil }
 
-    func loadIfNeeded() async {
-        guard !isLoading else { return }
+    @Published var community = false {
+        didSet {
+            selectedRunID = nil
+            rows = []
+            updated = ""
+            status = ""
+            if !community { rebuild() }
+        }
+    }
+    @Published var status = ""
+    @Published var updated = ""
+    private var request = UUID()
+    var key: String { community ? "last-patch" : "local" }
+    func loadIfNeeded(refresh:Bool = false) async {
+        let ticket = UUID()
+        request = ticket
+        guard community else { isLoading = false; return }
+        let filter = key
         isLoading = true
-        try? await Task.sleep(nanoseconds: 80_000_000)
-        isLoading = false
+        status = ""
+        updated = ""
+        rows = []
+
+        defer { if request == ticket { isLoading = false } }
+        do {
+            let (batch,stale) = try await ArenaCommunity.fetch(ArenaCommunity.Decks.self,path:"decks/"+filter,refresh:refresh)
+            guard request == ticket, key == filter, !Task.isCancelled else { return }
+            rows = batch.list()
+            applyLaunchArguments()
+            let fmt = ISO8601DateFormatter()
+            fmt.formatOptions.insert(.withFractionalSeconds)
+            updated = fmt.date(from:batch.lastUpdated)?.formatted(date:.abbreviated,time:.shortened) ?? String(batch.lastUpdated.prefix(10))
+            if stale { status = "更新失败，显示缓存" }
+        } catch {
+            guard request == ticket, key == filter, !Task.isCancelled else { return }
+            status = "公开数据暂时不可用，请刷新或切换本机"
+        }
     }
 
     func applyLaunchArguments() {

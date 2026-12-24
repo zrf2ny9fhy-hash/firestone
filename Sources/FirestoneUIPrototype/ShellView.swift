@@ -262,22 +262,14 @@ private struct RailButtonStyle: ButtonStyle {
 private struct TopTabs: View {
     @EnvironmentObject private var store: PrototypeStore
     @ObservedObject private var prefs = SettingsCenterBackend.shared
-    @State private var sharePicker: NSSharingServicePicker?
-
-    private func presentShare() {
-        guard let url = URL(string: "https://github.com/zrf2ny9fhy-hash/firestone") else { return }
-        let picker = NSSharingServicePicker(items: [url])
-        if let view = NSApp.keyWindow?.contentView {
-            picker.show(relativeTo: NSRect(x: view.bounds.maxX - 90, y: view.bounds.maxY - 16, width: 1, height: 1), of: view, preferredEdge: .minY)
-        }
-        sharePicker = picker
-    }
-
-    private func openExternal(_ string: String) {
-        if let url = URL(string: string) { NSWorkspace.shared.open(url) }
-    }
-
     var body: some View {
+        VStack(spacing: 3) {
+            FirestoneToolbar { store.select(section: .general) }
+            tabs
+        }
+    }
+
+    private var tabs: some View {
         HStack(alignment: .bottom, spacing: 12) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .bottom, spacing: 24) {
@@ -308,39 +300,120 @@ private struct TopTabs: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 24)
-        .padding(.top, 22)
         .padding(.bottom, 10)
-        .overlay(alignment: .topTrailing) {
-            HStack(spacing: 7) {
+    }
+}
+
+// A real row in the content area. A negative offset can put the controls in
+// the macOS window drag region even though their glyphs remain visible.
+struct FirestoneToolbar: View {
+    let settings: () -> Void
+    @ObservedObject private var prefs = SettingsCenterBackend.shared
+    @State private var active: Tool?
+    @State private var message = ""
+
+    enum Tool: String, CaseIterable {
+        case share = "分享", bug = "报告问题", gear = "设置", help = "帮助", discord = "Discord", site = "官网"
+        var address: String {
+            switch self {
+            case .share: return "https://github.com/zrf2ny9fhy-hash/firestone/releases/latest"
+            case .bug: return "https://github.com/zrf2ny9fhy-hash/firestone/issues/new"
+            case .help: return "https://github.com/zrf2ny9fhy-hash/firestone#readme"
+            case .discord: return "https://discord.gg/vKeB3gnKTy"
+            case .site: return "https://www.firestoneapp.com"
+            case .gear: return ""
+            }
+        }
+        var action: String {
+            switch self {
+            case .share: return "查看最新版"
+            case .bug: return "打开 GitHub 反馈页"
+            case .help: return "查看使用说明"
+            case .discord: return "打开社区邀请"
+            case .site: return "打开 Firestone 官网"
+            case .gear: return rawValue
+            }
+        }
+    }
+    @ViewBuilder private func glyph(_ tool: Tool) -> some View {
+        switch tool {
+        case .share: ShareNetworkGlyph().frame(width:22,height:22)
+        case .bug: Image(systemName:"ladybug.fill")
+        case .gear: Image(systemName:"gearshape")
+        case .help: Text("?").font(FSFont.ui(21,weight:.semibold))
+        case .discord: DiscordGlyph().frame(width:21,height:21)
+        case .site: Image(systemName:"globe")
+        }
+    }
+
+    var body:some View {
+        HStack(spacing:7) {
+            Spacer()
+            Button {
+                if let window = NSApp.currentEvent?.window, window.title == "Firestone" {
+                    window.miniaturize(nil)
+                } else if let window = NSApp.windows.first(where:{ $0.title == "Firestone" && $0.isVisible && !($0 is NSPanel) }) {
+                    window.miniaturize(nil)
+                } else { SettingsShortcut.toggleMain() }
+            } label: {
                 Text("显示/隐藏  " + SettingsShortcut.display("mainShortcut"))
                     .id(prefs.choices["mainShortcut"])
                     .font(FSFont.ui(13)).foregroundStyle(FS.tabInactive)
-                    .padding(.trailing, 14)
-                    .help("显示/隐藏主窗口")
-                    .onTapGesture { SettingsShortcut.toggleMain() }
-                Button { presentShare() } label: {
-                    ShareNetworkGlyph().foregroundStyle(FS.text).frame(width: 22, height: 22).frame(width: 28, height: 30)
-                }.buttonStyle(.plain).help("分享").accessibilityLabel("Share")
-                Button { openExternal("https://github.com/zrf2ny9fhy-hash/firestone/issues/new") } label: {
-                    Image(systemName: "ladybug.fill").font(.system(size: 18)).foregroundStyle(FS.text).frame(width: 28, height: 30)
-                }.buttonStyle(.plain).help("报告问题").accessibilityLabel("Report a bug")
-                Button { store.select(section: .general) } label: {
-                    Image(systemName: "gearshape").font(.system(size: 19, weight: .semibold)).foregroundStyle(FS.text).frame(width: 28, height: 30)
-                }.buttonStyle(.plain).help("设置").accessibilityLabel("Settings")
-                Button { openExternal("https://github.com/zrf2ny9fhy-hash/firestone#readme") } label: {
-                    Text("?").font(FSFont.ui(21, weight: .semibold)).foregroundStyle(FS.text).frame(width: 28, height: 30)
-                }.buttonStyle(.plain).help("帮助").accessibilityLabel("Help")
-                Button { openExternal("https://discord.gg/firestone") } label: {
-                    DiscordGlyph().foregroundStyle(FS.text).frame(width: 21, height: 21).frame(width: 28, height: 30)
-                }.buttonStyle(.plain).help("Discord").accessibilityLabel("Discord")
-                Button { openExternal("https://www.firestoneapp.com") } label: {
-                    Image(systemName: "globe").font(.system(size: 19)).foregroundStyle(FS.text).frame(width: 28, height: 30)
-                }.buttonStyle(.plain).help("官网").accessibilityLabel("Website")
+                    .padding(.horizontal,10).frame(height:31).contentShape(Rectangle())
+            }.help("显示/隐藏主窗口")
+            ForEach(Tool.allCases,id:\.self) { tool in
+                Button {
+                    if tool == .gear { active = nil; settings() }
+                    else { message = ""; active = tool }
+                } label: {
+                    glyph(tool).font(.system(size:18,weight:.semibold))
+                        .foregroundStyle(active == tool ? FS.accent : FS.text)
+                        .frame(width:31,height:31).contentShape(Rectangle())
+                }
+                .accessibilityLabel(tool.rawValue).help(tool.rawValue)
+                .popover(isPresented:Binding(get:{ active == tool }, set:{ if !$0 && active == tool { active = nil } }),arrowEdge:.bottom) {
+                    panel(tool)
+                }
             }
-            .padding(.top, 0)
-            .padding(.trailing, 12)
-            .scaleEffect(0.9, anchor: .topTrailing)
-            .offset(y: -27)
+        }.buttonStyle(.plain).padding(.trailing,12).padding(.top,1)
+    }
+
+    @ViewBuilder private func panel(_ tool:Tool) -> some View {
+        if let url = URL(string:tool.address) {
+            VStack(alignment:.leading,spacing:12) {
+                HStack {
+                    Text(tool.rawValue).font(.headline)
+                    Spacer()
+                    Button { active = nil } label: { Image(systemName:"xmark") }.buttonStyle(.plain).help("关闭")
+                }
+                switch tool {
+                case .help:
+                    HStack { Text("打开设置"); Spacer(); Text("⌘ ,") }
+                    HStack { Text("主窗口"); Spacer(); Text(SettingsShortcut.display("mainShortcut")) }
+                    HStack { Text("全部浮窗"); Spacer(); Text(SettingsShortcut.display("hudShortcut")) }
+                    Text("按住 ⌥ 拖动浮窗，双击可还原位置。")
+                case .bug:
+                    Text("在 GitHub 填写复现步骤。不会自动上传战绩、日志或截图。")
+                case .share:
+                    ShareLink(item:url) { Label("系统分享…",systemImage:"square.and.arrow.up") }
+                case .discord: Text("Firestone 玩家社区")
+                case .site: Text("Firestone 官方网站")
+                case .gear: EmptyView()
+                }
+                Text(tool.address).textSelection(.enabled).font(.callout).foregroundStyle(.secondary)
+                HStack {
+                    Button(tool.action) {
+                        if NSWorkspace.shared.open(url) { active = nil }
+                        else { message = "无法打开浏览器，请复制链接。" }
+                    }
+                    Button("复制链接") {
+                        let pb = NSPasteboard.general
+                        pb.clearContents()
+                        message = pb.setString(tool.address,forType:.string) ? "链接已复制" : "复制失败"
+                    }
+                }.buttonStyle(.bordered)
+                if !message.isEmpty { Text(message) }
+            }.padding(16).frame(width:310).fixedSize(horizontal:false,vertical:true)
         }
     }
 }
