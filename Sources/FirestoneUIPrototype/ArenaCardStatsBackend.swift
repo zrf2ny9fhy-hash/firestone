@@ -28,8 +28,8 @@ enum ArenaCardSort: String {
 
 @MainActor
 final class ArenaCardStatsBackend: ObservableObject {
-    @Published var arenaType = "Underground Arena"
-    @Published var patchFilter = "Patch 37.2.2"
+    @Published var arenaType = "Underground Arena" { didSet { if subscription != nil { rebuild() } } }
+    @Published var patchFilter = "Patch 37.2.2" { didSet { if subscription != nil { rebuild() } } }
     @Published var classFilter = "All classes"
     @Published var cardClassFilter = "All card classes"
     @Published var cardTypeFilter = "All card types"
@@ -56,7 +56,7 @@ final class ArenaCardStatsBackend: ObservableObject {
     init(fixtures: Bool = false) {
         if fixtures { rows = MockArenaCardData.rows; totalGames = 553255; totalCardsDrafted = 940833; return }
         rebuild()
-        subscription = ArenaStore.shared.$book.sink { [weak self] _ in self?.rebuild() }
+        subscription = ArenaStore.shared.$book.sink { [weak self] book in self?.rebuild(book) }
     }
 
     func attachCards(_ cards: [RefCard]) {
@@ -73,8 +73,8 @@ final class ArenaCardStatsBackend: ObservableObject {
         return r.patch == patchFilter
     }
 
-    func rebuild() {
-        let book = ArenaStore.shared.book
+    func rebuild(_ snapshot:DraftBook? = nil) {
+        let book = snapshot ?? ArenaStore.shared.book
         let now = Date()
         let chosen = book.runs.filter { r in
             let modeOK = arenaType == "All Arena" || (arenaType == "Underground Arena" ? r.mode == "Underground" : r.mode == arenaType)

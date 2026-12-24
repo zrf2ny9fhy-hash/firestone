@@ -12,6 +12,7 @@ struct ArenaHighWinsView: View {
     @EnvironmentObject private var store: PrototypeStore
     @EnvironmentObject private var refLib: ReferenceLibraryBackend
 
+    @EnvironmentObject private var replays:ReplaysBackend
     var body: some View {
         Group {
             if let run = backend.selectedRun { deckDetail(run) }
@@ -34,13 +35,13 @@ struct ArenaHighWinsView: View {
             else {
                 FSPageScroll {
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(backend.dateGroup).font(FSFont.ui(20, weight: .medium)).foregroundStyle(FS.accent)
-                            .padding(.top, 8).padding(.bottom, 8)
-                        ForEach(backend.filteredRows) { run in
-                            runRow(run)
+                        let days = backend.filteredRows.map(\.dateGroup).reduce(into:[String]()) { if !$0.contains($1) { $0.append($1) } }
+                        ForEach(days,id:\.self) { day in
+                            Text(day).font(FSFont.ui(20, weight:.medium)).foregroundStyle(FS.accent).padding(.vertical,8)
+                            ForEach(backend.filteredRows.filter { $0.dateGroup == day }) { run in runRow(run) }
                         }
                         if backend.filteredRows.isEmpty {
-                            Text("No high-win runs match these filters.").foregroundStyle(FS.textDim).padding(.top, 60)
+                            Text("暂无符合条件的本机高胜轮次。").foregroundStyle(FS.textDim).padding(.top, 60)
                         }
                     }.padding(.bottom, 24)
                 }
@@ -65,7 +66,7 @@ struct ArenaHighWinsView: View {
             }
             Text(run.heroClass).font(FSFont.ui(14)).foregroundStyle(FS.text)
             Spacer()
-            Button("View deck") { backend.open(run) }.buttonStyle(.plain).font(FSFont.ui(15)).foregroundStyle(FS.textBright)
+            Button("查看套牌") { backend.open(run) }.buttonStyle(.plain).font(FSFont.ui(15)).foregroundStyle(FS.textBright)
             Image(systemName: "rectangle.stack.fill").font(.system(size: 16)).foregroundStyle(FS.text).frame(width: 34, height: 26)
                 .overlay(RoundedRectangle(cornerRadius: 2).stroke(FS.text.opacity(0.7), lineWidth: 1))
         }
@@ -78,13 +79,13 @@ struct ArenaHighWinsView: View {
         FSPageScroll {
             VStack(alignment: .leading, spacing: 10) {
                 Button { backend.closeDeck() } label: {
-                    HStack(spacing: 6) { Image(systemName: "chevron.left"); Text("Back to high-win runs") }
+                    HStack(spacing: 6) { Image(systemName: "chevron.left"); Text("返回高胜轮次") }
                         .font(FSFont.ui(14)).foregroundStyle(FS.accent)
                 }.buttonStyle(.plain)
                 HStack(alignment: .top, spacing: 18) {
                     deckListColumn
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Run overview").font(FSFont.ui(20, weight: .medium)).foregroundStyle(FS.accent)
+                        Text("轮次概览").font(FSFont.ui(20, weight: .medium)).foregroundStyle(FS.accent)
                         HStack(spacing: 12) {
                             Text(run.scoreLabel).font(FSFont.ui(19, weight: .semibold)).monospacedDigit().foregroundStyle(FS.win)
                             if let img = HeroPortraitStore.image(run.heroClass) {
@@ -95,12 +96,18 @@ struct ArenaHighWinsView: View {
                             }
                             Text(run.heroClass).font(FSFont.ui(15)).foregroundStyle(FS.textBright)
                             Spacer()
-                            Button("View run") { store.flash("Run timeline is not available for this mock deck") }.buttonStyle(.plain).foregroundStyle(FS.textBright)
-                            Image(systemName: "chevron.down").foregroundStyle(FS.text)
+                            Button("查看轮次") {
+                                guard let record = replays.records.first(where:{ $0.id == "arena-"+run.id }) else {
+                                    store.flash("暂无本机轮次记录")
+                                    return
+                                }
+                                replays.watch(record)
+                                store.select(section:.replays)
+                            }.buttonStyle(.plain).foregroundStyle(FS.textBright)
                         }
                         .padding(.horizontal, 14).frame(height: 42)
                         .background(FS.surface.opacity(0.5))
-                        Text("Draft picks").font(FSFont.ui(20, weight: .medium)).foregroundStyle(FS.accent).padding(.top, 4)
+                        Text("选牌记录").font(FSFont.ui(20, weight: .medium)).foregroundStyle(FS.accent).padding(.top, 4)
                         draftPicksPanel
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -111,10 +118,16 @@ struct ArenaHighWinsView: View {
     private var deckListColumn: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack {
-                Button { store.flash("Deck code copied to the mock clipboard") } label: {
-                    HStack(spacing: 4) { Image(systemName: "doc.on.doc"); Text("Copy code") }
+                Button {
+                    let text = groupedDeck.map { "\($0.count)× \($0.name)" }.joined(separator:"\n")
+                    guard !text.isEmpty else { return }
+                    let pb = NSPasteboard.general
+                    pb.clearContents()
+                    store.flash(pb.setString(text,forType:.string) ? "已复制竞技场卡表" : "复制失败")
+                } label: {
+                    HStack(spacing: 4) { Image(systemName: "doc.on.doc"); Text("复制卡表") }
                         .font(FSFont.ui(12)).foregroundStyle(FS.accent)
-                }.buttonStyle(.plain)
+                }.buttonStyle(.plain).disabled(groupedDeck.isEmpty)
                 Spacer()
             }
             VStack(spacing: 1) {
@@ -130,7 +143,7 @@ struct ArenaHighWinsView: View {
             ForEach(realPickRows) { row in
                 HStack(spacing: 6) {
                     Text("\(row.id)").font(FSFont.ui(12)).foregroundStyle(FS.textDim).frame(width: 24, alignment: .trailing)
-                    ForEach(0..<3, id: \.self) { i in
+                    ForEach(row.picks.indices, id: \.self) { i in
                         draftPickCell(row.picks[i], chosen: i == row.chosen)
                     }
                 }.frame(height: 25)
@@ -171,7 +184,7 @@ struct ArenaHighWinsView: View {
                 let c = refLib.cards.first { $0.id == id }
                 return ArenaDraftPickChoice(cost: c?.cost ?? 0, name: OfficialCardCatalog.shared.name(id) ?? c?.name ?? id)
             }
-            return ArenaDraftPickRow(id: i, picks: choices, chosen: p.offered.firstIndex(of: p.selected) ?? 0)
+            return ArenaDraftPickRow(id: i+1, picks: choices, chosen: p.offered.firstIndex(of: p.selected) ?? -1)
         }
     }
 

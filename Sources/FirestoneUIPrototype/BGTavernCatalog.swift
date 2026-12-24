@@ -132,7 +132,7 @@ extension ReferenceLibraryBackend {
       guard let official = bgOfficial[card.id] else { return card }
       return RefMinion(id:card.id,name:official.name,text:bgText(card.id,fallback:card.text),
         tier:official.tier ?? card.tier,attack:card.attack,health:card.health,
-        races:card.races,isBaconPool:card.isBaconPool,mechanics:card.mechanics)
+        races:card.races,isBaconPool:card.isBaconPool,mechanics:card.mechanics,timewarpedCost:card.timewarpedCost)
     }
   }
 }

@@ -103,6 +103,7 @@ struct BGGame: Codable, Equatable, Identifiable {
   var segments: [String]?
   var finalPlaceConfirmed: Bool?
   var manualPlace: Bool?
+  var resultScreenPlace: Bool?
   var resultDelta: Int?
   var lastTurn: Int?
   var spellsByTurn: [Int:[String]]?
@@ -118,10 +119,20 @@ struct BGGame: Codable, Equatable, Identifiable {
     return String(p) + ([1:"st",2:"nd",3:"rd"][p] ?? "th")
   }
   func resumes(_ old:BGGame) -> Bool {
-    guard let seed, seed != 0, seed == old.seed, mode == old.mode,
-          me > 0, me == old.me, start >= old.start,
-          start.timeIntervalSince(old.start) < 7200 else { return false }
-    return hero.isEmpty || old.hero.isEmpty || hero == old.hero
+    guard mode == old.mode, me > 0, me == old.me, start >= old.start,
+          start.timeIntervalSince(old.start) < 7200,
+          hero.isEmpty || old.hero.isEmpty || hero == old.hero else { return false }
+    if let seed, seed != 0, let previous = old.seed, previous != 0 { return seed == previous }
+    // Some reconnect snapshots omit the seed. Do not join on timing or our hero alone.
+    if old.segments?.contains(id) == true { return true }
+    guard !old.ended, !hero.isEmpty, hero == old.hero, (old.lastTurn ?? 0) > 0 else { return false }
+    var common = Set<Int>()
+    for player in players where player.id != me && !player.hero.isEmpty {
+      guard let prior = old.players.first(where: { $0.id == player.id && !$0.hero.isEmpty }) else { continue }
+      guard prior.hero == player.hero else { return false }
+      common.insert(player.id)
+    }
+    return common.count >= 3
   }
 
   mutating func appendTo(_ old:BGGame) {
@@ -133,6 +144,8 @@ struct BGGame: Codable, Equatable, Identifiable {
       segments?.append(piece)
     }
     if current.ended { duration += max(0,Int(current.start.timeIntervalSince(old.start))) }
+    if seed == nil || seed == 0 { seed = old.seed }
+    if players.isEmpty { players = old.players }
     if hero.isEmpty { hero = old.hero }
     if offers.isEmpty { offers = old.offers }
     if tribes.isEmpty { tribes = old.tribes }
@@ -145,7 +158,16 @@ struct BGGame: Codable, Equatable, Identifiable {
     reward = reward ?? old.reward
     questTurn = questTurn ?? old.questTurn
     if let prior = old.spellsByTurn {
-      spellsByTurn = prior.merging(spellsByTurn ?? [:]) { Array(Set($0 + $1)).sorted() }
+      // Keep repeated casts. The current segment is cumulative, so only append
+      // observations beyond the multiplicity already saved for this turn.
+      spellsByTurn = prior.merging(spellsByTurn ?? [:]) { saved, incoming in
+        var counts = Dictionary(grouping:saved,by:{ $0 }).mapValues(\.count)
+        return saved + incoming.filter { id in
+          guard counts[id,default:0] > 0 else { return true }
+          counts[id,default:0] -= 1
+          return false
+        }
+      }
     }
     let ids = Set(rounds.map(\.id))
     rounds = (old.rounds.filter { !ids.contains($0.id) } + rounds).sorted { $0.id < $1.id }

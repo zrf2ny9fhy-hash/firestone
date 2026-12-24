@@ -142,9 +142,9 @@ final class ProfileMatchStatsBackend: ObservableObject {
             return
         }
         rebuild()
-        LocalHistory.shared.$games.sink { [weak self] _ in self?.rebuild() }.store(in: &subscriptions)
-        ArenaStore.shared.$book.sink { [weak self] _ in self?.rebuild() }.store(in: &subscriptions)
-        BGStore.shared.$games.sink { [weak self] _ in self?.rebuild() }.store(in: &subscriptions)
+        LocalHistory.shared.$games.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.rebuild() }.store(in: &subscriptions)
+        ArenaStore.shared.$book.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.rebuild() }.store(in: &subscriptions)
+        BGStore.shared.$games.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.rebuild() }.store(in: &subscriptions)
     }
 
     private func rebuild() {

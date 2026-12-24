@@ -1,46 +1,59 @@
 import Foundation
-import SwiftUI
 
-struct TavernBrawlClassStat: Identifiable, Hashable {
-    let id: String
-    let heroClass: String
-    let winrate: Double
-    let games: Int
-    let symbol: String
-
-    var winrateLabel: String { String(format: "%.1f%% winrate", winrate) }
-    var gamesLabel: String { "\(games) games" }
-    var deckCode: String { "AAECAfHhBA-\(id)-mock-tavern-brawl-deck" }
-}
-
-@MainActor
-final class TavernBrawlMetaBackend: ObservableObject {
-    @Published var isLoading = false
-    let startedLabel = "Tavern Brawl, started on November 8"
-    let entries: [TavernBrawlClassStat] = MockTavernBrawlData.entries
-
-    func loadIfNeeded() async {
-        guard !isLoading else { return }
-        isLoading = true
-        try? await Task.sleep(nanoseconds: 80_000_000)
-        isLoading = false
+enum PublicFeed {
+    static func read<T:Decodable>(_ url:String, as:T.Type) async throws -> T {
+        guard let target = URL(string:url), target.scheme == "https" else { throw URLError(.badURL) }
+        let (bytes,response) = try await URLSession.shared.data(for:URLRequest(url:target,timeoutInterval:18))
+        guard (response as? HTTPURLResponse)?.statusCode == 200, bytes.count <= 16_000_000 else { throw URLError(.badServerResponse) }
+        return try JSONDecoder().decode(T.self,from:bytes)
     }
 }
 
-enum MockTavernBrawlData {
-    // Class order verified by matching the 11 circular icons in reference 079 against ClassIcons:
-    // Priest, Paladin, Warrior, Shaman, Death Knight, Druid, Hunter, Warlock, Mage, Rogue, Demon Hunter.
-    static let entries: [TavernBrawlClassStat] = [
-        .init(id: "priest", heroClass: "Priest", winrate: 58.6, games: 8517, symbol: "cross.fill"),
-        .init(id: "paladin", heroClass: "Paladin", winrate: 56.9, games: 1411, symbol: "shield.fill"),
-        .init(id: "warrior", heroClass: "Warrior", winrate: 55.1, games: 1688, symbol: "shield.lefthalf.filled"),
-        .init(id: "shaman", heroClass: "Shaman", winrate: 51.0, games: 959, symbol: "bolt.fill"),
-        .init(id: "death-knight", heroClass: "Death Knight", winrate: 50.5, games: 3222, symbol: "snowflake"),
-        .init(id: "druid", heroClass: "Druid", winrate: 49.4, games: 4070, symbol: "leaf.fill"),
-        .init(id: "hunter", heroClass: "Hunter", winrate: 49.4, games: 1317, symbol: "scope"),
-        .init(id: "warlock", heroClass: "Warlock", winrate: 48.1, games: 1835, symbol: "sparkles"),
-        .init(id: "mage", heroClass: "Mage", winrate: 47.7, games: 4521, symbol: "wand.and.stars"),
-        .init(id: "rogue", heroClass: "Rogue", winrate: 45.0, games: 2192, symbol: "chevron.left.forwardslash.chevron.right"),
-        .init(id: "demon-hunter", heroClass: "Demon Hunter", winrate: 41.9, games: 1268, symbol: "flame.fill")
-    ]
+struct BrawlFeed:Decodable {
+    struct Info:Decodable { let scenarioId:Int; let name:String; let startDate:String }
+    struct Stat:Decodable {
+        let playerClass:String
+        let matches:Int
+        let wins:Int
+        let decklist:String?
+        let bestDecks:[Stat]?
+        var heroClass:String { refClassLabel(playerClass.replacingOccurrences(of:"_",with:"").replacingOccurrences(of:" ",with:"")) }
+        var winrate:Double { matches > 0 ? 100*Double(wins)/Double(matches) : 0 }
+        var winrateLabel:String { String(format:"胜率 %.1f%%",winrate) }
+        var gamesLabel:String { "\(matches) 场对局" }
+        var deckCode:String? { decklist ?? bestDecks?.compactMap(\.decklist).first }
+        var valid:Bool { matches > 0 && (0...matches).contains(wins) }
+    }
+    let info:Info
+    let stats:[Stat]
+}
+
+@MainActor final class TavernBrawlMetaBackend:ObservableObject {
+    @Published private(set) var isLoading = false
+    @Published private(set) var error:String?
+    @Published private(set) var overview:BrawlFeed?
+    @Published private(set) var details:BrawlFeed?
+    var entries:[BrawlFeed.Stat] { overview?.stats.filter(\.valid).sorted { $0.winrate > $1.winrate } ?? [] }
+    var startedLabel:String {
+        guard let info = overview?.info else { return "本周的乱斗模式" }
+        let parser = ISO8601DateFormatter()
+        parser.formatOptions = [.withInternetDateTime,.withFractionalSeconds]
+        let date = parser.date(from:info.startDate)?.formatted(.dateTime.month().day().locale(Locale(identifier:"zh_CN"))) ?? String(info.startDate.prefix(10))
+        return "本周的乱斗模式是   \(info.name)（开始于 \(date)）"
+    }
+    func loadIfNeeded() async {
+        guard !isLoading else { return }
+        isLoading = true
+        error = nil
+        defer { isLoading = false }
+        do {
+            let base = "https://static.zerotoheroes.com/api/tavern-brawl/"
+            let current = try await PublicFeed.read(base+"tavern-brawl-stats-2.gz.json",as:BrawlFeed.self)
+            overview = current
+            if details?.info.scenarioId != current.info.scenarioId { details = nil }
+            let decks = try await PublicFeed.read(base+"tavern-brawl-stats-detailed.gz.json",as:BrawlFeed.self)
+            guard current.info.scenarioId == decks.info.scenarioId else { throw URLError(.cannotParseResponse) }
+            details = decks
+        } catch { self.error = "乱斗数据未能完整刷新，请重试。" }
+    }
 }

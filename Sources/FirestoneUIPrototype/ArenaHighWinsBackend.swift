@@ -36,11 +36,11 @@ final class ArenaHighWinsBackend: ObservableObject {
     init(fixtures: Bool = false) {
         if fixtures { rows = MockArenaHighWinData.runs; return }
         rebuild()
-        ArenaStore.shared.$book.sink { [weak self] _ in self?.rebuild() }.store(in: &subscriptions)
+        ArenaStore.shared.$book.sink { [weak self] book in self?.rebuild(book) }.store(in: &subscriptions)
     }
 
-    private func rebuild() {
-        rows = ArenaStore.shared.book.runs.filter { $0.wins >= 11 }
+    private func rebuild(_ snapshot:DraftBook? = nil) {
+        rows = (snapshot ?? ArenaStore.shared.book).runs.filter { $0.wins >= 11 }
             .sorted { $0.created > $1.created }
             .map { ArenaHighWinRun(id: $0.id,
                                    dateGroup: $0.created.formatted(.dateTime.month(.abbreviated).day().year()),

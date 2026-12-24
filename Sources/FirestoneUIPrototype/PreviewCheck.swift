@@ -39,6 +39,10 @@
       try await save(BGHeroSelectionWindow(store: store, game: g, minimize: {}, close: {}), "heroes", 1180, 688)
       try await save(
         BGPool(store: store, turn: 4, races: g.tribes, currentTier: 3), "pool", 214, 680)
+      try await save(BGHeroRecommendationView(value:.resolve(id:"a",stat:nil,scale:BGHeroScale([]),history:[],tribes:[]),restore:{}),"header",168,36)
+      try await save(BGHeroMedals(places:[2],duo:false),"medals",110,28)
+      try await save(BGReconnectOptions(),"reconnect",173,52)
+      try await save(BGCounterWidget(rows:BGCounterItem.rows(["NUM_TRIPLES":1,"TAVERN_CASTS":3],settings:SettingsCenterBackend.shared),folded:false,toggle:{}),"counters",103,80)
       try await save(BGRecap(store: store, close: {}), "recap", 162, 350)
       try await save(ArenaRecap(book: DraftBook(), catalog: [:], close: {}), "arena", 194, 368)
       let guide = BGHeroCurveGuide(

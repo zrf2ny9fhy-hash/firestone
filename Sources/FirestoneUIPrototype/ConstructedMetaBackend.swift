@@ -17,6 +17,7 @@ struct MetaDeckRow: Identifiable, Hashable, Codable {
     let winrate: Double
     let games: Int
     let detail: MetaDeckDetail
+    var deckCode:String? = nil
 
     var winrateLabel: String { String(format: "%.1f%%", winrate) }
 }
@@ -244,7 +245,7 @@ extension ConstructedMetaBackend {
                     heroClass: hero, archetype: pretty, cost: dust,
                     winrate: (st.winrate ?? 0) * 100, games: st.totalGames,
                     detail: MetaDeckDetail(format: st.format.lowercased() == "wild" ? "Wild" : "Standard",
-                                           coreCards: entries(core), removedCards: entries(removed), addedCards: entries(added))))
+                                           coreCards: entries(core), removedCards: entries(removed), addedCards: entries(added)),deckCode:st.decklist))
             }
         }
         guard !converted.isEmpty else { return }

@@ -94,8 +94,11 @@ private struct CloudHistoryView: View {
     private func name(_ row:CloudRow) -> String {
         row.kind == "bg" ? lib.bgName(row.label) : row.label
     }
+    private func displayKind(_ row:CloudRow) -> String {
+        row.kind == "constructed" && row.detail.hasPrefix("乱斗 · ") ? "brawl" : row.kind
+    }
     private func category(_ k:String) -> String {
-        ["bg":"酒馆战棋","constructed":"构筑","arena":"竞技场"][k] ?? "全部"
+        ["bg":"酒馆战棋","constructed":"构筑","arena":"竞技场","brawl":"乱斗"][k] ?? "全部"
     }
     var body:some View {
         VStack(alignment:.leading,spacing:15) {
@@ -137,12 +140,12 @@ private struct CloudHistoryView: View {
             }
             HStack {
                 Picker("",selection:$kind) {
-                    ForEach(["","bg","constructed","arena"],id:\.self) { k in Text(category(k)).tag(k) }
+                    ForEach(["","bg","constructed","arena","brawl"],id:\.self) { k in Text(category(k)).tag(k) }
                 }.labelsHidden().pickerStyle(.segmented)
                 TextField("搜索英雄、套牌或结果",text:$query).textFieldStyle(.roundedBorder).frame(width:220)
             }
             let list = model.rows.filter { row in
-                (kind.isEmpty || kind == row.kind) && (query.isEmpty ||
+                (kind.isEmpty || kind == displayKind(row)) && (query.isEmpty ||
                     (name(row)+" "+row.detail).localizedCaseInsensitiveContains(query))
             }
             ScrollView {
@@ -154,7 +157,7 @@ private struct CloudHistoryView: View {
                             else { Image(systemName:row.kind == "arena" ? "trophy" : "rectangle.stack").frame(width:36) }
                             VStack(alignment:.leading,spacing:4) {
                                 Text(name(row)).font(.headline).lineLimit(1)
-                                Text(category(row.kind)+" · "+row.date.formatted(date:.numeric,time:.shortened)).font(.caption).foregroundStyle(.secondary)
+                                Text(category(displayKind(row))+" · "+row.date.formatted(date:.numeric,time:.shortened)).font(.caption).foregroundStyle(.secondary)
                             }.frame(width:195,alignment:.leading)
                             Text(row.detail).lineLimit(2)
                             Spacer()

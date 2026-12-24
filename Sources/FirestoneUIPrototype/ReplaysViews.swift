@@ -24,40 +24,44 @@ struct ReplaysListView: View {
         Binding(get:{ backend.showingDetail && game(backend.selectedReplay) != nil },set:{ if !$0 { backend.showingDetail = false } })
     }
 
+    private func modeLabel(_ mode:String) -> String {
+        ["All game modes":"所有模式","Standard":"标准","Wild":"狂野","Twist":"幻变","Casual":"休闲","Friendly":"好友","Arena":"竞技模式","Battlegrounds":"酒馆战棋","Brawl":"乱斗模式"][mode] ?? mode
+    }
+
     private var listBody: some View {
         VStack(alignment:.leading,spacing:14) {
             HStack(spacing:8) {
                 Menu {
                     ForEach(backend.gameModeOptions,id:\.self) { mode in
-                        Button(mode) { backend.gameMode = mode }
+                        Button(modeLabel(mode)) { backend.gameMode = mode }
                     }
                 } label: {
-                    Text(backend.gameMode).frame(width:163,height:30)
+                    Text(modeLabel(backend.gameMode)).frame(width:163,height:30)
                 }.menuStyle(.borderlessButton).menuIndicator(.hidden)
                     .frame(width:163,height:30).opacity(0.02).overlay {
                     HStack {
-                        Text(backend.gameMode)
+                        Text(modeLabel(backend.gameMode))
                         Spacer()
                         Image(systemName:"triangle.fill").font(.system(size:8))
                     }.padding(.horizontal,10).frame(width:163,height:30)
                         .background(Color(hex:0x1E2032)).border(tint.opacity(0.55))
                         .allowsHitTesting(false)
                 }
-                searchField("Search hero...",text:$backend.heroQuery,width:201)
-                searchField("Search opponent...",text:$backend.opponentQuery,width:201)
+                searchField("搜索英雄…",text:$backend.heroQuery,width:201)
+                searchField("搜索对手…",text:$backend.opponentQuery,width:201)
                 Spacer()
-                Toggle("Use class icons",isOn:$backend.useClassIcons).toggleStyle(.switch).controlSize(.small)
+                Toggle("使用职业图标",isOn:$backend.useClassIcons).toggleStyle(FirestoneSwitch(tint:tint))
                     .padding(.trailing,20)
             }.foregroundStyle(tint).font(FSFont.ui(13))
             ScrollView {
                 LazyVStack(alignment:.leading,spacing:0) {
                     ForEach(backend.dateGroups,id:\.date) { group in
-                        Text(group.date).font(FSFont.ui(15,weight:.medium)).foregroundStyle(FS.accent)
+                        Text(group.records.first?.playedAt.formatted(.dateTime.year().month().day().locale(Locale(identifier:"zh_CN"))) ?? group.date).font(FSFont.ui(15,weight:.medium)).foregroundStyle(FS.accent)
                             .padding(.top,10).padding(.bottom,5)
                         ForEach(group.records) { record in replayRow(record) }
                     }
                     if backend.filteredRecords.isEmpty {
-                        Text("No replays match these filters.").foregroundStyle(tint).padding(.top,60)
+                        Text("暂无匹配的回放").foregroundStyle(tint).padding(.top,60)
                     }
                 }.padding(.bottom,24)
             }
@@ -111,37 +115,27 @@ struct ReplaysListView: View {
                 divider
                 HStack(spacing:4) {
                     Text(bgDelta(g.change)).foregroundStyle(g.change == nil ? tint : tone)
-                    Text("Rating")
+                    Text("排名积分")
                 }.frame(width:84).help(record.rankText)
             } else {
-                rankBadge(record).frame(width:55).help(record.rankText)
-                divider
-                HStack(spacing:8) {
-                    replayHeroIcon(record.playerClass,size:30)
-                    Text("VS").font(FSFont.ui(11))
-                    replayHeroIcon(record.opponentClass,size:30)
-                    Text(record.opponent).foregroundStyle(ink.opacity(0.75)).lineLimit(1)
-                        .help(record.opponent+" · "+record.opponentClass)
-                }.padding(.leading,10).frame(width:220,alignment:.leading)
-                divider
-                coinIcon(record.isFirst).frame(width:50)
+                ReplayMatchup(record:record,useClassIcons:backend.useClassIcons,compact:false)
             }
             divider
-            Text(record.duration == "—" ? "—" : record.duration+" min")
+            Text(record.duration == "—" ? "—" : record.duration+" 分")
                 .monospacedDigit().padding(.leading,28)
             Spacer(minLength:8)
             if let g = game(record) {
                 Button {
                     BGStore.shared.focusGame = g.id
                     statsGame = g
-                } label: { action("Stats","chart.line.uptrend.xyaxis") }
+                } label: { action("统计数据","chart.line.uptrend.xyaxis") }
                 divider
             }
-            Button { backend.watch(record) } label: { action("Watch","play.fill") }
+            Button { backend.watch(record) } label: { action("观看","play.fill") }
             divider
             Button { copyLink(record) } label: {
                 HStack(spacing:14) {
-                    Text("Copy link")
+                    Text("复制链接")
                     Image(systemName:"doc.on.doc").foregroundStyle(ink.opacity(0.7))
                 }.padding(.horizontal,12).frame(height:38).contentShape(Rectangle())
             }.help("复制本机 Firestone 回放链接")
@@ -171,52 +165,6 @@ struct ReplaysListView: View {
                 .foregroundStyle(Color.white).shadow(color:.black,radius:1)
                 .padding(.horizontal,2).background(Color(hex:0x281334).opacity(0.88),in:Capsule()).offset(y:3)
         }.help("赛前 "+before+" · 赛后 "+after)
-    }
-
-    @ViewBuilder private func rankBadge(_ record: ReplayRecord) -> some View {
-        if record.gameMode == "Arena" {
-            ZStack {
-                Image(systemName:"rosette").font(.system(size:31)).foregroundStyle(FS.accent)
-                Text(String(record.arenaWins ?? 0)).bold()
-            }
-        } else if let medal = RankMedalStore.image(record.rankName) {
-            let rank = record.rankName ?? ""
-            let number = rank.filter(\.isNumber)
-            ZStack(alignment:.bottom) {
-                Image(nsImage:medal).resizable().interpolation(.high).scaledToFill()
-                    .frame(width:31,height:35,alignment:.bottom).clipShape(BGHex())
-                    .overlay(BGHex().stroke(tint,lineWidth:1))
-                Text(number).font(FSFont.ui(number.count>2 ? 10 : 13,weight:.heavy))
-                    .foregroundStyle(.white).shadow(color:.black,radius:1).shadow(color:.black,radius:1)
-                    .offset(y:2)
-            }
-        } else {
-            Image(systemName:"shield").font(.system(size:23)).foregroundStyle(tint)
-        }
-    }
-
-    @ViewBuilder private func replayHeroIcon(_ heroClass:String,size:CGFloat) -> some View {
-        let crest = ClassCrestStore.image(heroClass)
-        if let art = (backend.useClassIcons ? crest : HeroPortraitStore.image(heroClass)) ?? crest {
-            Image(nsImage:art).resizable().interpolation(.high).scaledToFill()
-                .frame(width:size,height:size).scaleEffect(backend.useClassIcons ? 1 : 1.52)
-                .clipShape(Circle()).help(heroClass)
-        } else {
-            Text(String(heroClass.prefix(1))).frame(width:size,height:size).background(FS.surfaceRaised,in:Circle())
-        }
-    }
-
-    @ViewBuilder private func coinIcon(_ first:Bool?) -> some View {
-        if let first {
-            ZStack {
-                Circle().fill(Color(hex:0xD49010))
-                if first {
-                    Image(systemName:"bolt.fill").foregroundStyle(Color(hex:0x4B2839))
-                } else {
-                    Circle().fill(FS.accent).padding(4)
-                }
-            }.frame(width:20,height:20).help(first ? "先手" : "后手 · 幸运币")
-        } else { Text("–") }
     }
 
     private func copyLink(_ record: ReplayRecord) {
@@ -254,10 +202,10 @@ struct ReplayMatchDetailsView: View {
                             .font(FSFont.ui(17)).foregroundStyle(FS.accent)
                     }.buttonStyle(.plain)
                     Spacer()
-                    Text("Match details").font(FSFont.ui(15)).foregroundStyle(FS.textDim)
+                    Text("对局详情").font(FSFont.ui(15)).foregroundStyle(FS.textDim)
                 }
                 if !record.isBattlegrounds { replayHeader }
-                if let game = history.games.first(where:{ $0.id == record.id }) { LocalReplayView(game:game) }
+                if let game = (history.games + history.brawls).first(where:{ $0.id == record.id }) { LocalReplayView(game:game) }
                 else if record.id.isEmpty { Text("暂无本地对局") }
                 else { viewer }
             }
@@ -286,7 +234,7 @@ struct ReplayMatchDetailsView: View {
             Circle().fill(record.outcome.color).frame(width: 8, height: 8)
             Text(record.outcome.rawValue.capitalized).font(FSFont.ui(13, weight: .semibold)).foregroundStyle(record.outcome.color)
             Text(record.playerClass).font(FSFont.ui(14)).foregroundStyle(FS.text)
-            Text("VS").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
+            Text("对阵").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
             Text(record.opponent).font(FSFont.ui(15, weight: .medium)).foregroundStyle(FS.textBright)
             Text(record.opponentClass).font(FSFont.ui(12)).foregroundStyle(FS.textDim)
             Spacer()
@@ -298,51 +246,31 @@ struct ReplayMatchDetailsView: View {
         .overlay(alignment: .leading) { Rectangle().fill(record.outcome.color).frame(width: 3) }
     }
 
-    private var viewer: some View {
-        Group {
-            if record.isBattlegrounds { battlegroundsViewer } else { constructedViewer }
-        }
-    }
-
-    private var constructedViewer: some View {
-        VStack(spacing: 0) {
-            if let board = ReplayCaptureStore.image("replay_board_091") {
-                Image(nsImage: board).resizable().interpolation(.high).scaledToFit()
-                    .frame(maxWidth: .infinity)
-            } else {
-                Text("Replay board capture is not available.").font(FSFont.ui(15)).foregroundStyle(FS.textDim)
-                    .frame(maxWidth: .infinity).frame(height: 300).background(FS.surface)
-            }
-            Text(record.timeline[turnIndex].text)
-                .font(FSFont.ui(14)).foregroundStyle(FS.text).multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity).padding(.horizontal, 24).padding(.vertical, 8)
-            playbackControls
-            timelineList
-        }
-        .background(FS.surface.opacity(0.35))
-        .overlay(Rectangle().stroke(FS.line, lineWidth: 1))
-    }
-
-    private var battlegroundsViewer: some View {
-        Group {
-            if let recap = ReplayCaptureStore.image("replay_bg_recap_092") {
-                Image(nsImage: recap).resizable().interpolation(.high).scaledToFit()
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                Text("Battlegrounds recap capture is not available.").font(FSFont.ui(15)).foregroundStyle(FS.textDim)
-            }
+    @ViewBuilder private var viewer:some View {
+        if record.timeline.isEmpty { Text("暂无时间线") }
+        else {
+            VStack(spacing:16) {
+                Text(record.timeline[min(turnIndex,record.timeline.count-1)].text)
+                    .font(FSFont.ui(19)).foregroundStyle(FS.text).padding(22)
+                playbackControls
+                timelineList
+            }.background(FS.surface.opacity(0.35))
         }
     }
 
     private var playbackControls: some View {
         HStack(spacing: 12) {
-            Button("View online") { store.flash("Opening replay online is not available in the mock") }.buttonStyle(.bordered).controlSize(.small)
+            Button("复制本机回放链接") {
+                let pb = NSPasteboard.general
+                pb.clearContents()
+                store.flash(pb.setString("firestone://replay/\(record.id)",forType:.string) ? "已复制本机回放链接" : "复制失败")
+            }.controlSize(.small)
             Spacer()
-            Image(systemName: "backward.end.fill").font(.system(size: 15)).foregroundStyle(FS.text)
+            Button { turnIndex = 0 } label: { Image(systemName:"backward.end.fill") }.buttonStyle(.plain).foregroundStyle(FS.text)
             Button { turnIndex = max(0, turnIndex - 1) } label: { Image(systemName: "backward.frame.fill") }.buttonStyle(.plain).foregroundStyle(FS.textBright)
             Button { isPlaying.toggle() } label: { Image(systemName: isPlaying ? "pause.fill" : "play.fill").font(.system(size: 18)) }.buttonStyle(.plain).foregroundStyle(FS.accent)
             Button { turnIndex = min(record.timeline.count - 1, turnIndex + 1) } label: { Image(systemName: "forward.frame.fill") }.buttonStyle(.plain).foregroundStyle(FS.textBright)
-            Image(systemName: "forward.end.fill").font(.system(size: 15)).foregroundStyle(FS.text)
+            Button { turnIndex = record.timeline.count - 1 } label: { Image(systemName:"forward.end.fill") }.buttonStyle(.plain).foregroundStyle(FS.text)
             ForEach([1.0, 2.0, 4.0, 8.0], id: \.self) { value in
                 Button(value == 1 ? "1x" : "\(Int(value))x") { speed = value }
                     .buttonStyle(.plain).font(FSFont.ui(14, weight: speed == value ? .bold : .regular))
@@ -378,26 +306,6 @@ struct ReplayMatchDetailsView: View {
     }
 }
 
-
-enum ReplayCaptureStore {
-    private static let index: [String: URL] = {
-        var result: [String: URL] = [:]
-        func collect(from root: URL?) {
-            guard let root, let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) else { return }
-            for case let url as URL in enumerator where url.pathExtension.lowercased() == "png" && url.deletingLastPathComponent().lastPathComponent == "ReplayAssets" {
-                result[url.deletingPathExtension().lastPathComponent] = url
-            }
-        }
-        collect(from: Bundle.main.resourceURL)
-        FSResources.roots.forEach { collect(from: $0) }
-        return result
-    }()
-
-    static func image(_ name: String) -> NSImage? {
-        guard let url = index[name] else { return nil }
-        return NSImage(contentsOf: url)
-    }
-}
 
 struct LocalReplayView:View {
     let game:LocalGame
@@ -470,4 +378,76 @@ enum RankMedalStore {
         guard let key, let url = index[key] else { return nil }
         return NSImage(contentsOf: url)
     }
+}
+
+struct ReplayMatchup:View {
+    let record:ReplayRecord
+    let useClassIcons:Bool
+    let compact:Bool
+    private let tint = Color(hex:0xA5BADF)
+    private let ink = Color(hex:0xFCE3C9)
+    private var divider:some View { Rectangle().fill(ink.opacity(0.68)).frame(width:1,height:23) }
+    var body:some View {
+        HStack(spacing:0) {
+            rankBadge(record).frame(width:compact ? 48 : 55).help(record.rankText)
+            divider
+            HStack(spacing:8) {
+                replayHeroIcon(record.playerClass,size:30)
+                Text("对阵").font(FSFont.ui(11))
+                replayHeroIcon(record.opponentClass,size:30)
+                Text(record.opponent).foregroundStyle(ink.opacity(0.75)).lineLimit(1)
+                    .help(record.opponent+" · "+record.opponentClass)
+            }.padding(.leading,10).frame(width:compact ? nil : 220,alignment:.leading)
+                .frame(maxWidth:compact ? .infinity : nil,alignment:.leading)
+            divider
+            coinIcon(record.isFirst).frame(width:compact ? 44 : 50)
+        }
+    }
+
+    @ViewBuilder private func rankBadge(_ record: ReplayRecord) -> some View {
+        if record.gameMode == "Arena" {
+            ZStack {
+                Image(systemName:"rosette").font(.system(size:31)).foregroundStyle(FS.accent)
+                Text(String(record.arenaWins ?? 0)).bold()
+            }
+        } else if let medal = RankMedalStore.image(record.rankName) {
+            let rank = record.rankName ?? ""
+            let number = rank.filter(\.isNumber)
+            ZStack(alignment:.bottom) {
+                Image(nsImage:medal).resizable().interpolation(.high).scaledToFill()
+                    .frame(width:31,height:35,alignment:.bottom).clipShape(BGHex())
+                    .overlay(BGHex().stroke(tint,lineWidth:1))
+                Text(number).font(FSFont.ui(number.count>2 ? 10 : 13,weight:.heavy))
+                    .foregroundStyle(.white).shadow(color:.black,radius:1).shadow(color:.black,radius:1)
+                    .offset(y:2)
+            }
+        } else {
+            Image(systemName:"shield").font(.system(size:23)).foregroundStyle(tint)
+        }
+    }
+
+    @ViewBuilder private func replayHeroIcon(_ heroClass:String,size:CGFloat) -> some View {
+        let crest = ClassCrestStore.image(heroClass)
+        if let art = (useClassIcons ? crest : HeroPortraitStore.image(heroClass)) ?? crest {
+            Image(nsImage:art).resizable().interpolation(.high).scaledToFill()
+                .frame(width:size,height:size).scaleEffect(useClassIcons ? 1 : 1.52)
+                .clipShape(Circle()).help(heroClass)
+        } else {
+            Text(String(heroClass.prefix(1))).frame(width:size,height:size).background(FS.surfaceRaised,in:Circle())
+        }
+    }
+
+    @ViewBuilder private func coinIcon(_ first:Bool?) -> some View {
+        if let first {
+            ZStack {
+                Circle().fill(Color(hex:0xD49010))
+                if first {
+                    Image(systemName:"bolt.fill").foregroundStyle(Color(hex:0x4B2839))
+                } else {
+                    Circle().fill(FS.accent).padding(4)
+                }
+            }.frame(width:20,height:20).help(first ? "先手" : "后手 · 幸运币")
+        } else { Text("–") }
+    }
+
 }

@@ -60,7 +60,7 @@ enum BGRatingVision {
     let anchors = tokens.filter { $0.text.range(of:labels,options:.regularExpression) != nil }
     var place:Int?
     if result {
-      for word in tokens where abs(word.x) < 0.32 {
+      for word in tokens where abs(word.x) < 0.19 && (0.28...0.76).contains(word.y) {
         if let r = word.text.range(of:#"(?i)第[1-8一二三四五六七八]名|[1-8](st|nd|rd|th)place|排名[:：]?[1-8]"#,options:.regularExpression) {
           place = word.text[r].compactMap(\.wholeNumberValue).first
           break
@@ -73,7 +73,7 @@ enum BGRatingVision {
       if !result && (abs(word.x-0.448) > 0.10 || abs(word.y-0.218) > 0.065) { continue }
       let linked = anchors.contains { abs(word.x-$0.x) < 0.21 && abs(word.y-$0.y) < 0.115 }
       let scoreSlot = !result && abs(word.x-0.453) < 0.054 && abs(word.y-0.22) < 0.042 && word.h > 0.014
-      let center = result && place != nil && abs(word.x) < 0.185 && word.y > 0.34
+      let center = result && place != nil && abs(word.x) < 0.185 && (0.34...0.785).contains(word.y)
       guard linked || scoreSlot || center else { continue }
       if let n = number(word.text), (linked || scoreSlot || (center && n >= 100)) {
         scores.insert(n)
@@ -128,7 +128,12 @@ enum BGRatingVision {
     task = Task { [weak self] in
       let reading = await Task.detached(priority:.utility) {
         guard let image = await DeckSelectOCR.captureWindow() else { return BGRatingReading?.none }
-        return BGRatingVision.read(image,result:result,titleFraction:title/area.height)
+        let reading = BGRatingVision.read(image,result:result,titleFraction:title/area.height)
+        // A fast concession can skip the result card and remain in GAMEPLAY.
+        if result && reading == nil {
+          return BGRatingVision.read(image,result:false,titleFraction:title/area.height)
+        }
+        return reading
       }.value
       guard !Task.isCancelled, let self, self.stage == key else { return }
       self.task = nil
@@ -140,7 +145,7 @@ enum BGRatingVision {
       self.repeats = self.candidate == reading ? self.repeats + 1 : 1
       self.candidate = reading
       guard self.repeats >= 2 else { return }
-      if result, let gameID { store.settle(reading,gameID:gameID) }
+      if result, let gameID, reading.place != nil || reading.delta != nil { store.settle(reading,gameID:gameID) }
       else if let score = reading.score { store.lobbyScore(score) }
     }
   }

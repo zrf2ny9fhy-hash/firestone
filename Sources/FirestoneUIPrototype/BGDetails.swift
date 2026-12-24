@@ -37,23 +37,23 @@ struct BGCurveTooltip: View {
   }
   var body: some View {
     VStack(alignment: .leading, spacing: 5) {
-      Text("\(name) · Tier \(guide.fromTier ?? 3) → \(target)").font(FSFont.ui(11, weight: .bold))
+      Text("\(name) · \(guide.fromTier ?? 3)级酒馆 → \(target)").font(FSFont.ui(11, weight: .bold))
         .foregroundStyle(BGInk.gold)
-      Text("Recommended curves")
+      Text("推荐升级曲线")
       if guide.source == "empty" { Text("暂无升本样本 · 当前回合 \(turn)").foregroundStyle(BGInk.light) }
       Grid(horizontalSpacing: 5, verticalSpacing: 5) {
         GridRow {
           Text("")
           ForEach(firstTier...(firstTier+2), id: \.self) { i in
-            Text("Tier \(i)").foregroundStyle(target == i ? BGInk.gold : BGInk.light)
+            Text("\(i)级").foregroundStyle(target == i ? BGInk.gold : BGInk.light)
           }
-          Text("vs avg.")
-          Text("Played")
+          Text("对比平均值")
+          Text("使用率")
         }.font(FSFont.ui(9))
-        line("Best", guide.best)
-        line("Most played", guide.mostPlayed)
+        line("最佳", guide.best)
+        line("最常用", guide.mostPlayed)
       }
-      Text("When \(name) reaches Tier \(target)").lineLimit(1)
+      Text("\(name)何时升至\(target)级酒馆").lineLimit(1)
       let values = bars
       let peak = max(1, values.map(\.1).max() ?? 0)
       HStack(alignment: .bottom, spacing: 3) {
@@ -62,7 +62,7 @@ struct BGCurveTooltip: View {
             Text(String(format: "%.0f%%", value))
             Rectangle().fill(n == turn ? BGInk.gold : Color(hex: 0xCB73B4))
               .frame(height: max(1, value / peak * 41))
-            Text(n == turn ? "now" : (n == 9 ? "9+" : String(n)))
+            Text(n == turn ? "现在" : (n == 9 ? "9+" : String(n)))
           }.frame(maxWidth: .infinity)
         }
       }.font(FSFont.ui(9))
@@ -75,7 +75,7 @@ struct BGCurveTooltip: View {
     GridRow {
       Text(title).frame(width: 72, alignment: .leading)
       ForEach((firstTier-2)...firstTier, id: \.self) { i in
-        Text((row?.turns.count ?? 0) > i ? "Turn \(row!.turns[i])" : "–")
+        Text((row?.turns.count ?? 0) > i ? "第\(row!.turns[i])回合" : "–")
           .frame(width: 48, height: 20).background(BGInk.base.opacity(0.73))
           .overlay(RoundedRectangle(cornerRadius: 3).stroke(i + 2 == target ? BGInk.gold : .clear))
       }
@@ -100,16 +100,16 @@ struct BGOpponentStrip: View {
       BGPortrait(hero: player.hero, width: 39, hp: player.health)
       VStack(alignment: .leading, spacing: 3) {
         if let seen {
-          Text("Board as seen \(max(0,turn-seen.id)) turns ago")
+          Text("\(max(0,turn-seen.id)) 回合前的阵容")
           BGLineup(units: seen.theirs, size: 29)
         } else {
-          Text("You have not fought this player yet")
+          Text("尚未与该玩家交手")
         }
       }
       Spacer(minLength: 0)
       Text(player.triples == 0 ? "No triples" : "Triples \(player.triples)")
       VStack {
-        Text("Latest upgrade")
+        Text("最近一次升级")
         Label("\(player.tier)", systemImage: "star.fill").foregroundStyle(BGInk.gold)
         Text(upgrade.map { "Turn \($0)" } ?? "–")
       }

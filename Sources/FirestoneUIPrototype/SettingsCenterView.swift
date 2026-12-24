@@ -1,11 +1,11 @@
 import SwiftUI
 import AppKit
 
-private enum SC {
-  static let bg = Color(hex:0x070509)
-  static let panel = Color(hex:0x1B1619)
-  static let panel2 = Color(hex:0x292125)
-  static let side = Color(hex:0x0B080E)
+enum SC {
+  static let bg = Color(hex:0x170F15)
+  static let panel = Color(hex:0x2B2023)
+  static let panel2 = Color(hex:0x3A2D32)
+  static let side = Color(hex:0x120B11)
   static let gold = Color(hex:0xFBC05C)
   static let text = Color(hex:0xE6DCCE)
   static let dim = Color(hex:0xB7A696)
@@ -22,7 +22,6 @@ struct SettingsCenterView: View {
   @ObservedObject var cloud = CloudHistory.shared
   @AppStorage("settingsCatalogURL") private var catalogURL = ""
   @FocusState private var focused:Bool
-  @State var shortcuts = false
   @State private var stats = false
   @State private var hover = ""
   @State private var helpID = ""
@@ -50,7 +49,7 @@ struct SettingsCenterView: View {
       }.frame(height:30).background(SC.side)
       Rectangle().fill(SC.line).frame(height:1)
       HStack(spacing:0) {
-        sidebar(pages,page?.id,unread).frame(width:208).background(SC.side)
+        sidebar(pages,page?.id,unread).frame(width:210).background(SC.side)
         Rectangle().fill(SC.line).frame(width:1)
         VStack(spacing:0) {
           if !backend.notice.isEmpty {
@@ -70,7 +69,7 @@ struct SettingsCenterView: View {
                   if page.id == "manual-account" { cloudPanel }
                   if page.id == "manual-addons" { Button("打开目录") { act("refreshMods") } }
                 }
-              }.padding(.horizontal,13).padding(.bottom,24)
+              }.padding(.horizontal,14).padding(.top,6).padding(.bottom,24)
             }.id(page.id+backend.search+String(backend.onlyNew))
           } else {
             Spacer()
@@ -81,7 +80,6 @@ struct SettingsCenterView: View {
         }.frame(maxWidth:.infinity,maxHeight:.infinity)
       }
     }.font(FSFont.ui(13)).buttonStyle(.plain).foregroundStyle(SC.text).background(SC.bg)
-      .sheet(isPresented:$shortcuts) { shortcutEditor }
       .onChange(of:backend.search) { _ in selectFirst() }
       .onChange(of:backend.onlyNew) { v in if v { selectFirst() } }
       .onChange(of:backend.selectedPage) { _ in backend.notice = "" }
@@ -134,7 +132,7 @@ struct SettingsCenterView: View {
                       Spacer(minLength:0)
                     }.padding(.horizontal,9).frame(height:29).contentShape(Rectangle())
                       .background(current == p.id ? SC.panel2 : hoverPage == p.id ? SC.panel : .clear)
-                  }.padding(.leading,23).padding(.trailing,14).id(p.id)
+                  }.padding(.leading,31).padding(.trailing,14).id(p.id)
                     .onHover { hoverPage = $0 ? p.id : "" }
                 }
               }
@@ -155,10 +153,11 @@ struct SettingsCenterView: View {
   }
   private func sectionView(_ section:SettingsSectionDef,_ unread:Set<String>) -> some View {
     VStack(alignment:.leading,spacing:6) {
-      if let title = section.title,!title.isEmpty { Text(tr(title)).font(FSFont.ui(14,weight:.bold)) }
+      if let title = section.title,!title.isEmpty,!section.items.contains(where:{ $0.id == "editShortcuts" }) { Text(tr(title)).font(FSFont.ui(14,weight:.bold)) }
       VStack(alignment:.leading,spacing:0) {
+        if section.items.contains(where:{ $0.id == "editShortcuts" }) { Text(tr("快捷键")).font(FSFont.ui(16,weight:.bold)).padding(.leading,14).padding(.top,10) }
         if let d = section.description,!d.isEmpty {
-          Text(tr(d)).lineSpacing(3).fixedSize(horizontal:false,vertical:true).padding(12)
+          Text(tr(d)).lineSpacing(4).fixedSize(horizontal:false,vertical:true).padding(14)
         }
         if section.id == "general-localization" {
           HStack(spacing:3) {
@@ -167,9 +166,6 @@ struct SettingsCenterView: View {
             Text("的教程。")
           }.padding(.horizontal,12)
           Text("设置语言即时生效，缺失的译文保留原文。").foregroundStyle(SC.dim).padding(12)
-        }
-        if section.id == "manual-shortcuts" || section.items.contains(where:{ $0.id == "editShortcuts" }) {
-          Text("主窗口  ⌥"+SettingsShortcut.key("mainShortcut")+"      战棋窗口  ⌥"+SettingsShortcut.key("bgShortcut")+"      全部浮窗  ⌥"+SettingsShortcut.key("hudShortcut")).foregroundStyle(SC.gold).padding(.horizontal,12)
         }
         if section.id == "general-data-games" { Text("已加载 \(replays.records.count) 条记录，当前筛选 \(replays.filteredRecords.count) 条。").padding(12) }
         ForEach(section.items) { item in itemView(item,unread.contains(item.id)) }
@@ -181,13 +177,30 @@ struct SettingsCenterView: View {
       "bgsOpponentBoardScale":"bgsEnableOpponentBoardMouseOver","bgsSimShowIntermediaryResults":"bgsEnableSimulation",
       "bgsSimulatorNumberOfSims":"bgsEnableSimulation","bgsSimulatorMaxDurationInMillis":"bgsEnableSimulation",
       "turnTimerWidgetScale":"showTurnTimer","turnTimerWidgetWidth":"showTurnTimer","turnTimerWidgetOpacity":"showTurnTimer",
-      "notificationsPosition":"setAllNotifications","bgsMinionsListScale":"bgShowPool","bgsSimulatorScale":"bgShowOdds",
+      "groupedCountersScale":"useGroupedCounters","notificationsScale":"setAllNotifications","showXpRecapAtGameEnd":"setAllNotifications","notificationsPosition":"setAllNotifications","bgsMinionsListScale":"bgShowPool","bgsSimulatorScale":"bgShowOdds",
       "opponentOverlayScale":"opponentTracker","opponentOverlayOpacityInPercent":"opponentTracker","overlayShowRelatedCards":"overlayShowTooltipsOnHover"]
-    return requirements[id].map { !backend.flag($0) } ?? false
+    return requirements[id].map { !backend.flag($0,$0 != "useGroupedCounters") } ?? false
   }
   @ViewBuilder private func itemView(_ i:SettingsItemDef,_ fresh:Bool) -> some View {
     let disabled = inactive(i.id)
-    if i.kind == "note" { Text(tr(i.label)).padding(12) }
+    if i.id == "editShortcuts" {
+      ShortcutRows(backend:backend).overlay(alignment:.topTrailing) {
+        if fresh {
+          Button("新") { backend.markRead(i.id) }.border(SC.gold).foregroundStyle(SC.gold)
+            .help("标记为已读").padding(.trailing,14)
+        }
+      }
+    }
+    else if i.id == "btn09" {
+      HStack {
+        Button { act(i.id) } label: {
+          Text(tr(i.label)).frame(width:144,height:23).border(SC.dim)
+        }.help(tr(i.help ?? i.label))
+        if fresh {
+          Button("新") { backend.markRead(i.id) }.border(SC.gold).foregroundStyle(SC.gold).help("标记为已读")
+        }
+      }.padding(14)
+    } else if i.kind == "note" { Text(tr(i.label)).padding(12) }
     else {
       HStack(spacing:6) {
         if i.id != "locale" {
@@ -205,23 +218,23 @@ struct SettingsCenterView: View {
             Spacer(minLength:0)
           }.frame(maxWidth:.infinity,alignment:.leading)
         }
-        control(i).frame(width:i.id == "locale" ? 160 : 196,alignment:.leading).disabled(disabled)
+        control(i).frame(width:i.id == "locale" ? 160 : 218,alignment:.leading).disabled(disabled)
         if i.id == "locale" {
           if backend.translating { ProgressView().controlSize(.small) }
-          else if backend.language != "简体中文" || backend.flag("aiTranslations",false) { Button("重试"){backend.translate()} }
+          else if backend.translationFailed { Button("重试"){backend.translate()} }
           Spacer()
         }
         HStack(spacing:5) {
           if ["toggle","picker","slider"].contains(i.kind) {
             Button { backend.resetItem(i) } label:{ Image(systemName:"arrow.counterclockwise").font(.system(size:11)) }
-              .help("恢复默认值").opacity(hover == i.id ? 1 : 0.4)
+              .help("恢复默认值").opacity(hover == i.id ? 1 : 0).allowsHitTesting(hover == i.id)
           }
           if fresh {
             Button { backend.markRead(i.id) } label:{ Text("新").font(FSFont.ui(10)).padding(2).border(SC.gold) }
               .help("标记为已读").foregroundStyle(SC.gold)
           }
-        }.frame(width:45,alignment:.trailing)
-      }.padding(.horizontal,12).padding(.vertical,5).frame(minHeight:42)
+        }.frame(width:fresh ? 40 : 18,alignment:.trailing)
+      }.padding(.horizontal,12).padding(.vertical,4).frame(minHeight:46)
         .background(hover == i.id ? SC.panel2 : .clear).opacity(disabled ? 0.42 : 1)
         .onHover { hover = $0 ? i.id : "" }
     }
@@ -229,30 +242,12 @@ struct SettingsCenterView: View {
   @ViewBuilder private func control(_ i:SettingsItemDef) -> some View {
     switch i.kind {
     case "toggle":
-      Toggle(tr(i.label),isOn:backend.boolBinding(i)).toggleStyle(.switch).labelsHidden().tint(SC.gold).controlSize(.small)
+      Toggle(isOn:backend.boolBinding(i)) { EmptyView() }.toggleStyle(FirestoneSwitch())
+        .accessibilityLabel(tr(i.label)).padding(.leading,12)
     case "slider":
-      let b = backend.numberBinding(i)
-      HStack(spacing:5) {
-        Slider(value:b,in:(i.min ?? 0)...(i.max ?? 100),step:1).tint(SC.gold).accessibilityLabel(tr(i.label))
-        TextField(tr(i.label),value:b,format:.number.grouping(.never)).textFieldStyle(.plain).multilineTextAlignment(.trailing)
-          .frame(width:46).padding(4).border(SC.line).monospacedDigit()
-        Text(i.unit ?? "").font(FSFont.ui(11))
-      }
+      SettingsRange(item:i,value:backend.numberBinding(i))
     case "picker":
-      let b = backend.choiceBinding(i)
-      Menu {
-        ForEach(i.options ?? [],id:\.self) { o in
-          Button { b.wrappedValue = o } label:{
-            if b.wrappedValue == o { Label(tr(o),systemImage:"checkmark") } else { Text(tr(o)) }
-          }
-        }
-      } label:{
-        HStack {
-          Text(tr(b.wrappedValue)).lineLimit(1)
-          Spacer()
-          Image(systemName:"arrowtriangle.up.fill").font(.system(size:8))
-        }.padding(.horizontal,9).frame(height:30).background(SC.panel2).border(SC.line)
-      }.menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width:155).accessibilityLabel(tr(i.label))
+      SettingsChoice(backend:backend,item:i,value:backend.choiceBinding(i))
     case "button":
       if ["btn20","btn40"].contains(i.id) {
         Menu("批量设置") {
@@ -283,7 +278,7 @@ struct SettingsCenterView: View {
     VStack(alignment:.leading,spacing:12) {
       Text("Cloudflare · 私有战绩").font(.headline)
       Text(cloud.connected ? cloud.text : "未配置连接").foregroundStyle(SC.dim)
-      Toggle("自动上传本机战绩",isOn:$cloud.automatic).toggleStyle(.switch).disabled(!cloud.connected)
+      Toggle("自动上传本机战绩",isOn:$cloud.automatic).toggleStyle(FirestoneSwitch()).disabled(!cloud.connected)
       HStack(spacing:15) {
         Button("查看云端战绩") { cloud.show(referenceLibrary) }
         Button("立即同步") { Task { await cloud.update(upload:true) } }.disabled(!cloud.connected || cloud.busy)
@@ -291,28 +286,6 @@ struct SettingsCenterView: View {
         if cloud.busy { ProgressView().controlSize(.small) }
       }.foregroundStyle(SC.gold)
     }.padding(12).frame(maxWidth:.infinity,alignment:.leading).background(SC.panel)
-  }
-  private var shortcutEditor:some View {
-    VStack(alignment:.leading,spacing:15) {
-      Text("快捷键").font(.headline)
-      Text("选中已用的按键时，两个快捷键会互换。").foregroundStyle(SC.dim)
-      ForEach(["mainShortcut","bgShortcut","hudShortcut"],id:\.self) { key in
-        HStack {
-          Text(["mainShortcut":"主窗口","bgShortcut":"酒馆战棋窗口","hudShortcut":"全部浮窗"][key] ?? key)
-          Spacer()
-          Text("⌥")
-          Picker(key,selection:Binding(get:{ SettingsShortcut.key(key) },set:{ backend.chooseShortcut(key,$0) })) {
-            ForEach(SettingsShortcut.keys,id:\.self) { Text($0).tag($0) }
-          }.labelsHidden().frame(width:76)
-        }
-      }
-      HStack {
-        Link("辅助功能权限",destination:URL(string:"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
-        Spacer()
-        Button("恢复默认") { for (id,key) in SettingsShortcut.defaults { backend.choices[id] = key }; backend.save() }
-        Button("完成") { shortcuts = false }.keyboardShortcut(.defaultAction)
-      }
-    }.padding(22).frame(width:400)
   }
   private var dataFooterView: some View {
     VStack(alignment: .leading, spacing: 8) {

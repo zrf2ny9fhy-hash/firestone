@@ -112,7 +112,7 @@ enum CloudLocal {
         for blob in try rows(root,"tracker_stats","SELECT payload FROM constructed_games") {
             var game = try decoder.decode(LocalGame.self,from:blob)
             game.opponentLabel = nil
-            let detail = "\(game.result)  ·  \(game.opponent)  ·  \(game.progression)  ·  \(game.turns) 回合"
+            let detail = (game.deck.format == "Brawl" ? "乱斗 · " : "") + "\(game.result)  ·  \(game.opponent)  ·  \(game.progression)  ·  \(game.turns) 回合"
             records.append(try CloudRow("constructed",game.id,game.started,game.deck.deckName,detail,game))
         }
         for blob in try rows(root,"arena","SELECT snapshot FROM arena_book") {

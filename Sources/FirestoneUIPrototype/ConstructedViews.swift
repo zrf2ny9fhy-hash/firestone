@@ -8,7 +8,7 @@ struct ConstructedDecksView: View {
     @State private var heroClass = "所有职业"
     @State private var sortBy = "按最近使用排序"
     @State private var replayFilter = "所有回放"
-    @State private var useClassIcons = false
+    @AppStorage("decks.useClassIcons") private var useClassIcons = false
 
     var body: some View {
         if let selectedDeck {
@@ -39,7 +39,7 @@ struct ConstructedDecksView: View {
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 FSPageScroll {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 180), spacing: 14)], spacing: 14) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 135, maximum: 155), spacing: 10)], alignment:.leading, spacing: 10) {
                         ForEach(shownDecks) { deck in
                             Button { selectedDeck = deck } label: { DeckSummaryCard(deck: deck, useClassIcon: useClassIcons) }
                                 .buttonStyle(.plain)
@@ -66,44 +66,36 @@ struct ConstructedDecksView: View {
 
     private var filters: some View {
         GeometryReader { geo in
-            let u = geo.size.width
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: u * 0.011) {
-                    FSFilterMenu(selection: $region, options: ["所有地区", "中国", "亚太", "欧洲", "美洲"], width: u * 0.124)
-                    FSFilterMenu(selection: $backend.formatFilter, options: backend.formatOptions, width: u * 0.117)
-                    FSFilterMenu(selection: $backend.timeFilter, options: backend.timeOptions, width: u * 0.136)
-                    FSFilterMenu(selection: $backend.rankFilter, options: backend.rankOptions, width: u * 0.115)
+            let u = min(170,(geo.size.width-48)/5)
+            VStack(alignment:.leading,spacing:9) {
+                HStack(spacing:12) {
+                    FSFilterMenu(selection:$region, options:["所有地区"],width:u)
+                        .disabled(true).help("本机对局未提供服务器地区")
+                    FSFilterMenu(selection:$backend.formatFilter,options:backend.formatOptions,width:u)
+                    FSFilterMenu(selection:$backend.timeFilter,options:backend.timeOptions,width:u)
+                    FSFilterMenu(selection:$backend.rankFilter,options:backend.rankOptions,width:u)
+                    FSFilterMenu(selection:$sortBy,options:["按最近使用排序","按胜率排序","按对局数排序"],width:u)
                 }.zIndex(3)
-                HStack(spacing: u * 0.011) {
-                    FSFilterMenu(selection: $heroClass, options: ["所有职业", "死亡骑士", "恶魔猎手", "德鲁伊", "猎人", "法师", "圣骑士", "牧师", "潜行者", "萨满祭司", "术士", "战士"], width: u * 0.124)
-                    FSFilterMenu(selection: $sortBy, options: ["按最近使用排序", "按胜率排序", "按对局数排序"], width: u * 0.117)
-                    TextField("搜索套牌…", text: $backend.query)
-                        .textFieldStyle(.plain).font(FSFont.ui(13)).foregroundStyle(FS.textBright)
-                        .padding(.horizontal, 10).frame(width: u * 0.136, height: 30)
-                        .background(Color.white.opacity(0.08)).overlay(Rectangle().stroke(FS.lineStrong, lineWidth: 1))
-                    FSFilterMenu(selection: $replayFilter, options: ["所有回放", "有回放", "无回放"], width: u * 0.115)
-                    Spacer(minLength: 4)
-                    if !shownDecks.isEmpty {
-                        Text("\(shownDecks.count) 套牌 · " + filterSummary).font(FSFont.ui(11)).foregroundStyle(FS.textDim)
-                    }
-                }.zIndex(2)
-                HStack(spacing: 8) {
-                    Text("使用职业图标").font(FSFont.ui(13)).foregroundStyle(FS.text)
-                    Toggle("", isOn: $useClassIcons).labelsHidden().toggleStyle(.switch).controlSize(.mini)
-                    Spacer()
-                }
+                HStack(spacing:12) {
+                    HStack(spacing:6) {
+                        Image(systemName:"magnifyingglass")
+                        TextField("搜索套牌…",text:$backend.query).textFieldStyle(.plain)
+                        if !backend.query.isEmpty {
+                            Button { backend.query = "" } label: { Image(systemName:"xmark.circle.fill") }.buttonStyle(.plain)
+                        }
+                    }.padding(.horizontal,9).frame(width:u,height:30)
+                     .background(Color.white.opacity(0.08)).border(FS.lineStrong)
+                    FSFilterMenu(selection:$heroClass,options:["所有职业","死亡骑士","恶魔猎手","德鲁伊","猎人","法师","圣骑士","牧师","潜行者","萨满祭司","术士","战士"],width:u)
+                    Toggle("使用职业图标",isOn:$useClassIcons).toggleStyle(FirestoneSwitch(tint:FS.text))
+                    Menu {
+                        Picker("回放",selection:$replayFilter) {
+                            ForEach(["所有回放","有回放","无回放"],id:\.self) { Text($0).tag($0) }
+                        }
+                    } label: { Image(systemName:"line.3.horizontal.decrease.circle").foregroundStyle(replayFilter == "所有回放" ? FS.text : FS.accent) }
+                      .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help(replayFilter)
+                }.font(FSFont.ui(13)).foregroundStyle(FS.text).zIndex(2)
             }
-            .zIndex(100)
-        }.frame(height: 88).zIndex(100)
-    }
-
-    private var filterSummary: String {
-        guard let t = backend.filteredTotals else { return "no recorded stats in this filter" }
-        return String(format: "%d games · %.1f%% winrate", t.games, t.winRate)
-    }
-
-    private func filterMenu(selection: Binding<String>, options: [String]) -> some View {
-        FSFilterMenu(selection: selection, options: options, width: 155)
+        }.frame(height:70).zIndex(100)
     }
 }
 
@@ -113,10 +105,10 @@ private struct DeckSummaryCard: View {
     var useClassIcon = false
 
     var body: some View {
-        VStack(spacing: 5) {
+        VStack(spacing: 2) {
             Text(deck.deckName)
                 .font(FSFont.ui(15, weight: .semibold)).foregroundStyle(FS.accent)
-                .lineLimit(1).minimumScaleFactor(0.75)
+                .lineLimit(2).minimumScaleFactor(0.75).frame(height:34)
             Group {
                 if useClassIcon, let crest = ClassCrestStore.image(deck.heroClass) {
                     Image(nsImage: crest).resizable().interpolation(.high).scaledToFit().frame(width: 96, height: 96)
@@ -137,10 +129,10 @@ private struct DeckSummaryCard: View {
             }
             .padding(.top, 2)
             let stats = backend.statTotals(for: deck)
-            Text(stats == nil ? "no games in this filter" : "\(stats!.games) games").font(FSFont.ui(12)).foregroundStyle(FS.text)
-            Text(stats == nil ? "— winrate" : stats!.winRateLabel + " winrate").font(FSFont.ui(12)).foregroundStyle((stats?.winRate ?? 0) >= 50 ? FS.win : FS.loss)
+            Text(stats.map { "\($0.games) 场对局" } ?? "暂无对局").font(FSFont.ui(12)).foregroundStyle(FS.text)
+            Text("胜率 " + (stats?.winRateLabel ?? "—")).font(FSFont.ui(12)).foregroundStyle((stats?.winRate ?? 0) >= 50 ? FS.win : FS.loss)
             Text(deck.format+" · "+deck.rankLabel).font(FSFont.ui(11)).foregroundStyle(FS.text)
-            Text("Used: " + deck.usedLabel).font(FSFont.ui(11)).foregroundStyle(FS.textDim)
+            Text("最近使用 " + deck.usedLabel).lineLimit(1).minimumScaleFactor(0.7).font(FSFont.ui(11)).foregroundStyle(FS.textDim)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 12).padding(.horizontal, 8)
@@ -666,14 +658,35 @@ enum HeroPortraitStore {
 
 /// The persistent replay sidebar on the right of Firestone's constructed pages.
 struct ConstructedReplaySidebar: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("无回放").font(FSFont.ui(16, weight: .semibold)).foregroundStyle(FS.text)
-            Spacer(minLength: 0)
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color.black.opacity(0.18))
-        .overlay(alignment: .leading) { Rectangle().fill(FS.line).frame(width: 1) }
+    @EnvironmentObject private var backend:ReplaysBackend
+    @EnvironmentObject private var store:PrototypeStore
+    @State private var hovered:String?
+    var body:some View {
+        let games = backend.recentConstructed
+        VStack(alignment:.leading,spacing:4) {
+            HStack {
+                Text("最近3次回放").font(FSFont.ui(16,weight:.semibold))
+                Spacer()
+                Toggle("使用职业图标",isOn:$backend.useClassIcons).toggleStyle(FirestoneSwitch(tint:FS.text))
+            }.padding(.bottom,8)
+            if games.isEmpty { Text("暂无构筑回放").foregroundStyle(FS.textDim) }
+            ForEach(games) { record in
+                Button {
+                    backend.watch(record)
+                    store.select(section:.replays)
+                } label: {
+                    HStack(spacing:0) {
+                        Rectangle().fill(record.outcome.color).frame(width:3)
+                        ReplayMatchup(record:record,useClassIcons:backend.useClassIcons,compact:true)
+                    }.frame(height:43).contentShape(Rectangle())
+                      .background(LinearGradient(colors:[record.outcome.color.opacity(0.22),.clear],startPoint:.leading,endPoint:.trailing))
+                      .background(Color.white.opacity(hovered == record.id ? 0.075 : 0))
+                }.buttonStyle(.plain).onHover { hovered = $0 ? record.id : nil }
+                 .help("查看回放 · "+record.dateGroup+" · "+record.rankText)
+            }
+            Spacer(minLength:0)
+        }.padding(12).font(FSFont.ui(13)).foregroundStyle(FS.text)
+         .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading)
+         .background(Color(hex:0x40253E).opacity(0.65))
     }
 }

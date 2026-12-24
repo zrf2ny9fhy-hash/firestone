@@ -8,10 +8,10 @@ struct ArenaTierListView: View {
             HStack(spacing: 8) {
                 FSFilterMenu(selection: $backend.arenaType, options: backend.arenaOptions, width: 150)
                 FSFilterMenu(selection: $backend.patchFilter, options: backend.patchOptions, width: 130)
-                Toggle("Use class icons", isOn: $backend.useClassIcons)
+                Toggle("使用职业图标", isOn: $backend.useClassIcons)
                     .toggleStyle(.switch).controlSize(.mini).font(FSFont.ui(13)).foregroundStyle(FS.text)
                 Spacer()
-                Text("Last updated just now · Total games \(backend.totalGames.formatted())")
+                Text("本机对局 · \(backend.totalGames.formatted())")
                     .font(FSFont.ui(12)).foregroundStyle(Color(hex: 0xce73b4))
             }.zIndex(100)
             if backend.isLoading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
@@ -25,13 +25,14 @@ struct ArenaTierListView: View {
         FSPageScroll {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 0) {
-                    Text("Name").frame(width: 330, alignment: .leading)
-                    Text("Winrate").frame(width: 120, alignment: .leading)
-                    Text("Wins profile").frame(width: 430, alignment: .leading)
-                    Text("How to play").frame(maxWidth: .infinity, alignment: .leading)
+                    Text("职业").frame(width: 330, alignment: .leading)
+                    Text("胜率").frame(width: 120, alignment: .leading)
+                    Text("胜场分布").frame(width: 430, alignment: .leading)
+                    Text("玩法").frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .font(FSFont.ui(14)).foregroundStyle(FS.text).padding(.horizontal, 16).frame(height: 30)
 
+                if backend.tiers.isEmpty { Text("暂无可用于评级的本机对局。").foregroundStyle(FS.textDim).padding() }
                 ForEach(backend.tiers, id: \.name) { group in
                     Text(group.name).font(FSFont.ui(20, weight: .medium)).foregroundStyle(FS.accent).padding(.top, 8).padding(.bottom, 2)
                     ForEach(group.rows) { row in tierRow(row) }
@@ -54,7 +55,7 @@ struct ArenaTierListView: View {
                 }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(row.heroClass).font(FSFont.ui(17, weight: .medium)).foregroundStyle(FS.accent)
-                    Text("\(row.games.formatted()) games").font(FSFont.ui(12)).foregroundStyle(FS.textDim)
+                    Text("\(row.games.formatted()) 场").font(FSFont.ui(12)).foregroundStyle(FS.textDim)
                 }
             }.frame(width: 330, alignment: .leading)
             Text(row.winrateLabel).font(FSFont.ui(17)).monospacedDigit().foregroundStyle(FS.textBright)

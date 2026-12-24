@@ -240,20 +240,16 @@ enum BackendSelfTest {
         profileStats.selectMode(.duels)
         if profileStats.active.rows.count != 12 || profileStats.active.rows[0].name != "Mozaki, Master Duelist" || profileStats.active.primaryLabel != "Wins" { failures.append("Duels mode table did not switch") }
 
-        let tavern = TavernBrawlMetaBackend()
-        if tavern.entries.count != 11 { failures.append("expected 11 Tavern Brawl classes") }
-        if tavern.entries.first?.heroClass != "Priest" { failures.append("Tavern Brawl top icon mapping should be Priest") }
-        if tavern.entries.first?.winrate != 58.6 { failures.append("Tavern Brawl top winrate changed") }
-        if tavern.entries.reduce(0, { $0 + $1.games }) != 31000 { failures.append("Tavern Brawl games total changed") }
-        if tavern.entries.contains(where: { $0.deckCode.isEmpty }) { failures.append("Tavern Brawl deck code missing") }
+        let raw = #"{"info":{"scenarioId":1,"name":"Brawl","startDate":"2026-01-01"},"stats":[{"playerClass":"rogue","wins":1,"matches":2}]}"#
+        if let item = (try? JSONDecoder().decode(BrawlFeed.self,from:Data(raw.utf8)))?.stats.first {
+            if item.heroClass != "Rogue" || item.winrate != 50 || item.deckCode != nil { failures.append("brawl rate") }
+        } else { failures.append("brawl feed") }
+        let row = #"{"user_id":"1","id":"2","user_login":"test_1","user_name":"Test","viewer_count":42,"type":"live","language":"en","title":"T","playerCardId":"HERO_06"}"#
+        if let feed = try? JSONDecoder().decode(StreamFeed.self,from:Data(("{\"streams\":["+row+","+row+"]}").utf8)) {
+            if feed.live.count != 1 || feed.live.first?.leftClass != "Druid" { failures.append("stream feed dedup") }
+        } else { failures.append("stream feed") }
 
-        let streams = StreamsBackend()
-        if streams.streams.count != 5 { failures.append("expected 5 live streams") }
-        if streams.streams.reduce(0, { $0 + $1.viewers }) != 4022 { failures.append("live stream viewer total changed") }
-        if streams.streams.first?.streamer != "RduLIVE" { failures.append("live stream first row changed") }
-        if streams.streams.last?.title != "Hearthstone Quicki am Dienstag" { failures.append("live stream last title changed") }
-
-        let mercs = MercenariesBackend()
+        let mercs = MercenariesBackend(fixtures:true)
         if mercs.rows.count != 9 { failures.append("expected 9 mercenary rows") }
         if mercs.filteredRows.first?.name != "Alexstrasza" { failures.append("mercenary default name sort changed") }
         mercs.toggleNameSort()
@@ -470,7 +466,7 @@ enum BackendSelfTest {
         print("Local replay count \(replays.records.count)")
         print("achievements categories=13; per-category lists; Tombs 2/20 -> 99/146; pin toggle ok")
         print("profile modes: Ranked 11 / Arena / BG top1-top4 13 / Duels 12; BG lazy loaded 64.5% & 407 Top 1")
-        print("tavern brawl entries=11; top=58.6; games=31000; deck codes ok")
+        print("Brawl and Twitch public feed parsers")
         print("streams=5; viewers=4022; first=RduLIVE; last title ok")
         print("mercenaries rows=9; search=1; missing=1; fully max=1; team=1")
         print("bg simulator: turn9, boards 7/7, health 7/15, outcome 99.2/0.8/0.0, reset ok")

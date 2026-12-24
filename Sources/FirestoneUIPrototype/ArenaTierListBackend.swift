@@ -16,8 +16,8 @@ struct ArenaTierClassRow: Identifiable, Hashable {
 
 @MainActor
 final class ArenaTierListBackend: ObservableObject {
-    @Published var arenaType = "Underground Arena"
-    @Published var patchFilter = "Patch 37.2.2"
+    @Published var arenaType = "Underground Arena" { didSet { if subscription != nil { rebuild() } } }
+    @Published var patchFilter = "Patch 37.2.2" { didSet { if subscription != nil { rebuild() } } }
     @Published var useClassIcons = true
     @Published var isLoading = false
     @Published private(set) var rows: [ArenaTierClassRow] = []
@@ -31,11 +31,11 @@ final class ArenaTierListBackend: ObservableObject {
     init(fixtures: Bool = false) {
         if fixtures { rows = MockArenaTierData.rows; totalGames = 553255; return }
         rebuild()
-        subscription = ArenaStore.shared.$book.sink { [weak self] _ in self?.rebuild() }
+        subscription = ArenaStore.shared.$book.sink { [weak self] book in self?.rebuild(book) }
     }
 
-    func rebuild() {
-        let book = ArenaStore.shared.book
+    func rebuild(_ snapshot:DraftBook? = nil) {
+        let book = snapshot ?? ArenaStore.shared.book
         let now = Date()
         let chosen = book.runs.filter { r in
             let modeOK = arenaType == "All Arena" || (arenaType == "Underground Arena" ? r.mode == "Underground" : r.mode == arenaType)
@@ -58,6 +58,7 @@ final class ArenaTierListBackend: ObservableObject {
             return ArenaTierClassRow(id: c, heroClass: c, winrate: gs.isEmpty ? 0 : Double(wins) / Double(gs.count) * 100,
                                      games: gs.count, tier: "Tier C", winsProfile: profile)
         }
+        base.removeAll { $0.games == 0 }
         let order = base.enumerated().sorted { ($0.element.winrate, $0.element.heroClass) > ($1.element.winrate, $1.element.heroClass) }
         var map = [String: String]()
         for (i, item) in order.enumerated() {

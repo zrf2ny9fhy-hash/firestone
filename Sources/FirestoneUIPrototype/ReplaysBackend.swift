@@ -47,7 +47,9 @@ final class ReplaysBackend: ObservableObject {
     @Published var gameMode = "All game modes"
     @Published var heroQuery = ""
     @Published var opponentQuery = ""
-    @Published var useClassIcons = false
+    @Published var useClassIcons = UserDefaults.standard.bool(forKey:"replays.useClassIcons") {
+        didSet { UserDefaults.standard.set(useClassIcons,forKey:"replays.useClassIcons") }
+    }
     @Published var selectedReplayID = "r1"
     @Published var showingDetail = false
     @Published var isLoading = false
@@ -66,7 +68,7 @@ final class ReplaysBackend: ObservableObject {
     }
 
     private func rebuild(local:[LocalGame],book:DraftBook,completed:[BGGame]) {
-        var out = local.map(\.record)
+        var out = (local + LocalHistory.shared.brawls).map(\.record)
         out += book.runs.filter { !$0.games.isEmpty }.map { run in
             var timeline = [ReplayTimelinePoint(id: 0, turn: "0", text: "Arena · \(run.heroClass) · \(run.wins)-\(run.losses)")]
             for (i, g) in run.games.enumerated() {
@@ -97,7 +99,11 @@ final class ReplaysBackend: ObservableObject {
         records = out
     }
 
-    var filteredRecords: [ReplayRecord] {
+    var recentConstructed: [ReplayRecord] {
+        Array(visibleRecords { !$0.isBattlegrounds && $0.gameMode != "Arena" && $0.gameMode != "Brawl" }.prefix(3))
+    }
+
+    private func visibleRecords(matching included:(ReplayRecord) -> Bool) -> [ReplayRecord] {
         let prefs = SettingsCenterBackend.shared
         let period = prefs.choices["replaysLoadPeriod"] ?? ""
         let days = ["最近7天内":7,"最近30天内":30,"最近100天内":100][period]
@@ -106,11 +112,17 @@ final class ReplaysBackend: ObservableObject {
         let bots = prefs.flag("replaysHideGamesVsAi",false) ? Set(LocalHistory.shared.games.filter { ["GT_VS_AI","GT_PRACTICE"].contains($0.type) }.map(\.id)) : []
         return records.filter { record in
             (cutoff == nil || record.playedAt >= cutoff!) && !bots.contains(record.id) &&
+            included(record)
+        }.sorted { $0.playedAt > $1.playedAt }
+    }
+
+    var filteredRecords: [ReplayRecord] {
+        visibleRecords { record in
             (region == "All regions" || record.region == region)
                 && (gameMode == "All game modes" || record.gameMode == gameMode)
                 && (heroQuery.isEmpty || record.playerClass.localizedCaseInsensitiveContains(heroQuery))
                 && (opponentQuery.isEmpty || record.opponent.localizedCaseInsensitiveContains(opponentQuery) || record.opponentClass.localizedCaseInsensitiveContains(opponentQuery))
-        }.sorted { $0.playedAt > $1.playedAt }
+        }
     }
 
     var dateGroups: [(date: String, records: [ReplayRecord])] {
@@ -160,7 +172,7 @@ extension ReplayRecord {
 extension LocalGame {
     var record:ReplayRecord {
         let time = duration.map { String(format:"%d:%02d",$0/60,$0%60) } ?? "—"
-        let mode = type == "GT_RANKED" ? deck.format : type == "GT_CASUAL" ? "Casual" : "Friendly"
+        let mode = deck.format == "Brawl" ? "Brawl" : type == "GT_RANKED" ? deck.format : type == "GT_CASUAL" ? "Casual" : "Friendly"
         var timeline = [ReplayTimelinePoint(id:0,turn:"0",text:deck.deckName+" · "+deck.format+" · "+progression)]
         for event in events {
             timeline.append(.init(id:timeline.count,turn:String(event.turn),

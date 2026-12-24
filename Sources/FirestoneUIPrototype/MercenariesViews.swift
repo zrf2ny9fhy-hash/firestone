@@ -8,10 +8,12 @@ struct MercenariesProgressionView: View {
             HStack(spacing: 8) {
                 FSFilterMenu(selection: $backend.upgradeFilter, options: backend.upgradeOptions, width: 160)
                 FSFilterMenu(selection: $backend.ownershipFilter, options: backend.ownershipOptions, width: 170)
+                Button("导入佣兵 JSON") { ProgressFile.choose { backend.update($0) } }
+                Text(backend.issue).foregroundStyle(FS.loss)
                 Spacer()
                 HStack(spacing: 5) {
                     Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(FS.accent)
-                    TextField("Search mercenary...", text: $backend.searchText).textFieldStyle(.plain).font(FSFont.ui(13)).foregroundStyle(FS.textBright)
+                    TextField("搜索佣兵…", text: $backend.searchText).textFieldStyle(.plain).font(FSFont.ui(13)).foregroundStyle(FS.textBright)
                 }
                 .padding(.horizontal, 10).frame(width: 260, height: 30)
                 .background(Color.white.opacity(0.08))
@@ -22,29 +24,29 @@ struct MercenariesProgressionView: View {
             else { progressionTable }
         }
         .padding(.horizontal, 24).padding(.top, 2)
-        .task { await backend.loadIfNeeded() }
+
     }
 
     private var progressionTable: some View {
         FSPageScroll {
             VStack(spacing: 2) {
                 HStack(spacing: 0) {
-                    Text("Lvl").frame(width: 38, alignment: .leading)
-                    Text("Role").frame(width: 66, alignment: .leading)
-                    FSSortHeader(title: "Name", ascending: backend.nameAscending, fontSize: 13) { backend.toggleNameSort() }
+                    Text("等级").frame(width: 38, alignment: .leading)
+                    Text("身份").frame(width: 66, alignment: .leading)
+                    FSSortHeader(title: "名称", ascending: backend.nameAscending, fontSize: 13) { backend.toggleNameSort() }
                         .frame(width: 180, alignment: .leading)
-                    Text("XP").frame(width: 105, alignment: .leading)
-                    Text("Coins\nLeft").frame(width: 58, alignment: .trailing)
-                    Text("Coins\nNeeded").frame(width: 69, alignment: .trailing)
-                    Text("Coins To\nFarm").frame(width: 70, alignment: .trailing)
-                    Text("Completed\nTasks").frame(width: 84, alignment: .center)
-                    Text("Abilities").frame(width: 140, alignment: .center)
-                    Text("Equipments").frame(maxWidth: .infinity, alignment: .center)
+                    Text("经验").frame(width: 105, alignment: .leading)
+                    Text("剩余硬币").frame(width: 58, alignment: .trailing)
+                    Text("升级所需").frame(width: 69, alignment: .trailing)
+                    Text("还需获取").frame(width: 70, alignment: .trailing)
+                    Text("已完成任务").frame(width: 84, alignment: .center)
+                    Text("技能").frame(width: 140, alignment: .center)
+                    Text("装备").frame(maxWidth: .infinity, alignment: .center)
                 }
                 .font(FSFont.ui(12)).foregroundStyle(FS.textDim).frame(height: 38).padding(.horizontal, 14)
 
                 ForEach(backend.filteredRows) { row in mercenaryRow(row) }
-                if backend.filteredRows.isEmpty { Text("No mercenaries match these filters.").foregroundStyle(FS.textDim).padding(.top, 60) }
+                if backend.filteredRows.isEmpty { Text(backend.rows.isEmpty ? "尚未接入个人佣兵进度，请导入本机记录。" : "没有符合筛选条件的佣兵。").foregroundStyle(FS.textDim).padding(.top, 60) }
             }.padding(.bottom, 20)
         }
     }
@@ -128,7 +130,7 @@ struct MercenariesTeamsView: View {
             }
         }
         .padding(.horizontal, 24).padding(.top, 2)
-        .task { await backend.loadIfNeeded() }
+
     }
 
     private func teamCard(_ team: MercenaryTeam) -> some View {

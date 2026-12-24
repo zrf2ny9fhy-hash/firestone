@@ -322,6 +322,11 @@ struct FirestoneUIPrototypeApp: App {
                 .frame(minWidth: 980, minHeight: 680)
                 .preferredColorScheme(.dark)
                 .task {
+                    if CommandLine.arguments.contains("--mode-check") {
+                        await referenceLibrary.loadIfNeeded()
+                        await SettingsCheck.visitModes(store)
+                        return
+                    }
                     // A diagnostic run must never start background uploads or prompt for Keychain.
                     guard !SettingsWindow.isDiagnostic else { return }
                     await referenceLibrary.loadIfNeeded()
@@ -353,7 +358,7 @@ struct FirestoneUIPrototypeApp: App {
                     .keyboardShortcut("[", modifiers: .command)
                     .disabled(store.backStack.isEmpty)
                 Divider()
-                ForEach(AppSection.allCases) { section in
+                ForEach(AppSection.rail + [.general]) { section in
                     Button(section.title) { store.select(section: section) }
                 }
             }

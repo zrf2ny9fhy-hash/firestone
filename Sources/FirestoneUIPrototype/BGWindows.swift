@@ -22,9 +22,9 @@ struct BGAPMView: View {
       let hud =
         frame.showingCombat
         ? frame.game.rounds.last(where: { $0.id == frame.visibleTurn })?.hud : nil
-      row("ACTIONS THIS TURN", String(hud?.actions ?? frame.actions))
-      row("PEAK APM", bgNum(hud?.peakApm ?? frame.peakApm, 1))
-      row("AVERAGE APM", bgNum(hud?.avgApm ?? frame.avgApm, 1))
+      row("本回合操作数", String(hud?.actions ?? frame.actions))
+      row("峰值 APM", bgNum(hud?.peakApm ?? frame.peakApm, 1))
+      row("平均 APM", bgNum(hud?.avgApm ?? frame.avgApm, 1))
     }.padding(5).background(BGInk.glass.opacity(0.84), in: RoundedRectangle(cornerRadius: 6))
   }
   private func row(_ name: String, _ value: String) -> some View {
@@ -46,9 +46,39 @@ struct BGAPMView: View {
   private var area = CGRect.zero
   private var heroPanel = BGHeroPanelState()
   private var currentStage = ""
+  private var counterFolded = false
+  private var menuUntil = Date.distantPast
   private var ocr: Task<Void, Never>?
   private var lastOCR = Date.distantPast
   private var shortcut: Any?
+  private var liveKey:UInt16?
+  private func poolScrollView(_ view:NSView) -> NSScrollView? {
+    if let scroll = view as? NSScrollView { return scroll }
+    for child in view.subviews { if let scroll = poolScrollView(child) { return scroll } }
+    return nil
+  }
+  private func handleShortcut(_ event:NSEvent) {
+    if event.type == .keyUp {
+      if liveKey == event.keyCode { liveKey = nil }
+      return
+    }
+    guard !visible.isEmpty, store.live?.game.ended == false,
+          NSWorkspace.shared.frontmostApplication?.bundleURL?.lastPathComponent.lowercased() == "hearthstone.app" else { return }
+    if event.type == .scrollWheel {
+      guard let modifier = SettingsShortcut.poolModifier, event.modifierFlags.contains(modifier),
+            let panel = windows[2], panel.isVisible, let view = panel.contentView,
+            let scroll = poolScrollView(view), let doc = scroll.documentView else { return }
+      let clip = scroll.contentView
+      let delta = event.scrollingDeltaY == 0 ? event.scrollingDeltaX : event.scrollingDeltaY
+      let target = clip.bounds.origin.y - delta * (event.hasPreciseScrollingDeltas ? 1 : 20)
+      clip.scroll(to:CGPoint(x:0,y:max(0,min(target,doc.frame.height-clip.bounds.height))))
+      scroll.reflectScrolledClipView(clip)
+    } else if SettingsShortcut.matches(event,"bgShortcut") {
+      heroPanel.toggle()
+    } else if SettingsShortcut.matches(event,"liveShortcut") {
+      liveKey = event.keyCode
+    }
+  }
   private var previousHover: Int?
   private var curveActive = false
   private let store: BGStore
@@ -94,6 +124,7 @@ struct BGAPMView: View {
   func update(_ rect: CGRect?, scene: String, library: ReferenceLibraryBackend, locked: Bool) {
     visible.removeAll()
     defer {
+      if visible.isEmpty || store.live?.game.ended != false { liveKey = nil }
       for (id, p) in windows where !visible.contains(id) && p.isVisible { p.orderOut(nil) }
     }
     guard let rect else { ratingScanner.reset(); return }
@@ -113,8 +144,7 @@ struct BGAPMView: View {
     let prefs = UserDefaults.standard
     let settings = SettingsCenterBackend.shared
     func enabled(_ key: String) -> Bool { prefs.object(forKey: key) as? Bool ?? true }
-    let stage = frame.map { $0.game.ended
-      ? ($0.game.conceded == true && $0.game.placement == nil ? "lobby" : "result")
+    let stage = frame.map { $0.game.ended ? "result"
       : ($0.turn == 0 ? "pick" : "play") } ?? "lobby"
     ratingScanner.update(stage:stage,gameID:frame?.game.id,title:title,area:rect,store:store)
     guard store.overlays && settings.flag("bgsUseOverlay") else { return }
@@ -124,6 +154,7 @@ struct BGAPMView: View {
       currentStage = stage
       closed = false
       resultClosed = false
+      menuUntil = .distantPast
       heroPanel.enter(gameID:last, picking:stage == "pick",
                       autoOpen:heroSettings.heroBinding("bgHeroSelectWindow").wrappedValue)
       previousHover = nil
@@ -140,10 +171,10 @@ struct BGAPMView: View {
       let count = settings.flag("sessionWidgetShowMatches") ? min(5,games.count,Int(settings.amount("sessionWidgetNumberOfMatchesToShow",5))) : 0
       let height = (CGFloat(settings.flag("sessionWidgetShowGroup") ? 285 : 69) + CGFloat(count) * 33) * scale
       let origin: (CGFloat, CGFloat) =
-        stage == "play" ? (0, 0.288) : stage == "result" ? (0.058, 0.295) : (0.74, 0.01)
+        (min(0.058,max(0,(w/2-h*0.68-162*scale)/w)),0.294)
       let r = box(origin.0, origin.1, 162 * scale, min(h * 0.65, height))
       show(
-        1, stage + ".recap", r, locked,
+        1, "play.recap", r, locked,
         BGRecap(
           store: store,
           close: { [weak self] in
@@ -155,7 +186,12 @@ struct BGAPMView: View {
     guard let frame else { return }
     let game = frame.game
     if game.ended {
-      if !resultClosed && settings.flag("bgsShowEndGameNotif") {
+      if stage == "result", game.hasResult, settings.flag("bgsForceShowPostMatchStats2",false), autoShownID != game.id {
+        autoShownID = game.id
+        store.focusGame = game.id
+        showResult(game,library:library)
+      }
+      if !resultClosed && settings.flag("bgsShowEndGameNotif",false) {
         let r = box(0.846, 0.941, 242 * scale, 50 * scale)
         show(
           7, "result.prompt", r, locked,
@@ -170,22 +206,38 @@ struct BGAPMView: View {
       return
     }
     if shortcut == nil {
-      shortcut = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
-        guard MainActor.assumeIsolated({ SettingsShortcut.matches(event,"bgShortcut") }) else {
-          return
-        }
-        Task { @MainActor in
-          guard let self, LiveOverlay.gameRect() != nil, self.store.live?.game.ended == false else {
-            return
-          }
-          self.heroPanel.toggle()
-        }
+      shortcut = NSEvent.addGlobalMonitorForEvents(matching:[.keyDown,.keyUp,.scrollWheel]) { [weak self] event in
+        MainActor.assumeIsolated { self?.handleShortcut(event) }
       }
     }
+    if liveKey != nil {
+      let width = min(w*0.55,540*scale)
+      let height = width*0.47
+      show(66,"live.stats",CGRect(x:area.midX-width/2,y:area.midY-height/2,width:width,height:height),true,
+        VStack(spacing:6) {
+          Text("实时信息 · 第 " + String(frame.visibleTurn) + " 回合").foregroundStyle(BGInk.gold)
+          BGSeries(values:game.rounds.map { Double($0.strength) },label:"战力").frame(height:120)
+          BGLineup(units:frame.board)
+        }.padding(12).frame(width:540,height:254).background(BGInk.base.opacity(0.96))
+          .environmentObject(library).hudWidth(540))
+    }
+    reconnect.observe(frame,enabled:enabled("bgReconnect") && !OverlayPosition.shared.editing && scene == "GAMEPLAY")
     if enabled("bgReconnect") {
       show(
         3, "reconnect", box(0.006, 0.009, max(92, 88 * scale), max(23, 24 * scale)), false,
         BGReconnectButton(action: reconnect, gameID: game.id))
+      if let anchor = windows[3]?.frame, !OverlayPosition.shared.editing {
+        let cursor = NSEvent.mouseLocation
+        if anchor.contains(cursor) || (windows[71]?.isVisible == true && windows[71]?.frame.contains(cursor) == true) {
+          menuUntil = Date().addingTimeInterval(0.38)
+        }
+        if Date() < menuUntil {
+          let height = 52*scale
+          let r = CGRect(x:anchor.minX,y:anchor.minY-height+1,width:173*scale,height:height)
+          show(71,"reconnect.options",r,false,BGReconnectOptions().hudWidth(173))
+          windows[71]?.orderFrontRegardless()
+        }
+      }
     }
     if enabled("bgShowOdds"), settings.flag("bgsEnableSimulation"),
        !(frame.showingCombat && settings.flag("bgsShowSimResultsOnlyOnRecruit",false)),
@@ -198,35 +250,73 @@ struct BGAPMView: View {
       show(
         4, "odds", r, locked, BGOddsView(odds: valid ? store.odds : BGForecast()).hudWidth(312),
         move: true)
+      if !locked, !OverlayPosition.shared.editing, settings.flag("overlayShowTooltipsOnHover"),
+         let anchor = windows[4]?.frame, anchor.contains(NSEvent.mouseLocation) {
+        let odds = valid ? store.odds : BGForecast()
+        let summary = BGOddsView(odds:odds)
+        let tip = CGRect(x:anchor.midX-width/2,y:anchor.minY-88*scale,width:width,height:86*scale)
+        show(70,"odds.detail",tip,true,
+          VStack(spacing:4) {
+            Text(odds.count == 0 ? "等待双方阵容" : "\(odds.engine) · \(odds.count) 次有效推演").foregroundStyle(BGInk.gold)
+            Text("对手死亡 " + summary.enemyLethal + "     我方死亡 " + summary.ownLethal)
+            Text("胜 / 平 / 负    \(odds.wins) / \(odds.ties) / \(odds.losses)")
+            Text("伤害为胜负各自的均值和范围，死亡概率按全部推演计算。").font(FSFont.ui(9))
+          }.font(FSFont.ui(11)).foregroundStyle(BGInk.light).frame(width:312,height:86)
+            .background(BGInk.base.opacity(0.96)).hudWidth(312))
+      }
     }
     let tier = game.players.first { $0.id == game.me }?.tier ?? 1
     if enabled("bgShowPool") {
-      let height = frame.turn == 0 ? 116 * scale : h * 0.78
-      let r = box(
-        frame.turn == 0 ? 0.901 : 0.857, frame.turn == 0 ? 0.02 : 0.05, 214 * scale, height)
+      let px = min(w-214*scale, max(w*0.73,w*0.5+h*0.44))
+      let compact = frame.turn == 0
+      let hovering = windows[2]?.frame.contains(NSEvent.mouseLocation) == true
+      let height = compact && !hovering ? 100 * scale : h*0.78
+      let r = box(px/w, compact ? 0.109 : 0.11, 214 * scale, height)
       show(
         2, stage + ".pool", r, locked,
-        BGPool(store: store, turn: frame.visibleTurn, races: game.tribes, currentTier: tier)
+        BGPool(store: store, browsing:hovering, turn: frame.visibleTurn, races: game.tribes, currentTier: tier)
           .environmentObject(library).id(game.id).hudWidth(214))
     }
     if frame.turn == 0 { readTribes(game) }
+    if enabled("bgShowTribes") && !game.tribes.isEmpty {
+      let single = settings.flag("bgsTribesOverlaySingleRow",false)
+      let width = (single ? 230 : 146)*scale
+      let height = (single ? 54 : 94)*scale
+      let right = enabled("bgShowPool") ? (windows[2]?.frame.minX ?? area.maxX) : area.maxX
+      let x = min(area.midX+h*0.317,right-width-5)
+      let r = CGRect(x:x,y:area.maxY-h*(frame.turn == 0 ? 0.214 : 0.31)-height/2,width:width,height:height)
+      show(6,"tribes",r,true,BGTribeCluster(tribes:game.tribes,single:single).hudWidth(single ? 230 : 146))
+    }
     if frame.turn > 0 {
+      if settings.flag("bgsShowOverlayButton",false), !game.offers.isEmpty, heroPanel.mode != .expanded {
+        show(67,"play.details",box(0.006,0.056,105*scale,24*scale),locked,
+          Button { [weak self] in self?.heroPanel.toggle() } label: {
+            Text("战棋窗口").foregroundStyle(BGInk.gold).frame(maxWidth:.infinity,maxHeight:.infinity)
+              .background(BGInk.base).contentShape(Rectangle())
+          }.buttonStyle(.plain).hudWidth(105))
+      }
+      if settings.flag("bgsShowLastOpponentIconInOverlay",false),
+         let rival = game.rounds.last(where:{ $0.id < frame.visibleTurn })?.rival,
+         let rank = game.players.first(where: { $0.id == rival })?.rank, (1...8).contains(rank) {
+        let r = CGRect(x:area.midX-h*0.55,y:area.maxY-h*(0.185+CGFloat(rank-1)*0.09)-12*scale,width:24*scale,height:24*scale)
+        show(68,"previous.rival",r,true,
+          Image(systemName:"arrowtriangle.left.fill").foregroundStyle(BGInk.gold).shadow(color:.black,radius:2))
+      }
       if settings.flag("bgsActionCountEnabled") { show(
         5, "apm", box(0.038, 0.066, 142 * scale, 104 * scale), locked,
         BGAPMView(frame: frame).hudWidth(142), move: true) }
-      if enabled("bgShowTribes") && !game.tribes.isEmpty {
-        let single = settings.flag("bgsTribesOverlaySingleRow",false)
-        let r = CGRect(
-          x: area.midX + h * 0.317, y: area.maxY - h * 0.19 - 94 * scale, width: (single ? 230 : 146) * scale,
-          height: (single ? 54 : 94) * scale)
-        show(6, "tribes", r, true, BGTribeCluster(tribes: game.tribes,single:single).hudWidth(single ? 230 : 146))
-      }
       let cursor = NSEvent.mouseLocation
       let x = (cursor.x - area.midX) / h
       let y = (area.maxY - cursor.y) / h
       if !OverlayPosition.shared.editing {
         previousHover = settings.flag("bgsEnableOpponentBoardMouseOver") ? BGHover.rank(x: x, y: y) : nil
         curveActive = !frame.showingCombat && BGHover.curve(x: x, y: y)
+      }
+      if previousHover == nil, !frame.showingCombat, settings.flag("bgsShowNextOpponentRecapSeparately",false),
+         frame.opponent > 0, let next = game.players.first(where:{ $0.id == frame.opponent && $0.id != game.me }) {
+        let width:CGFloat = game.rounds.contains(where:{ $0.rival == next.id }) ? 470 : 390
+        show(69,"next.rival",box(0.13,0.012,width*scale,78*scale),true,
+             BGOpponentStrip(game:game,player:next,turn:frame.turn).environmentObject(library).hudWidth(width))
       }
       if let rank = previousHover, let target = game.players.first(where: { $0.rank == rank }) {
         let seen = game.rounds.contains { $0.rival == target.id }
@@ -245,7 +335,7 @@ struct BGAPMView: View {
         show(
           9, "curve", r, true,
           BGCurveTooltip(
-            name: guide.heroId == "*" ? "All heroes · Local" : library.bgName(game.hero),
+            name: guide.heroId == "*" ? "全部英雄 · 本机" : library.bgName(game.hero),
             guide: guide, turn: frame.visibleTurn
           ).hudWidth(350))
       }
@@ -271,49 +361,54 @@ struct BGAPMView: View {
             Image(systemName: "bookmark.fill").foregroundStyle(BGInk.gold))
         }
       }
-      let keys = frame.counters.keys.filter { key in
-        if key.contains("BLOOD_GEM") { return settings.flag("playerBgsBloodGemCounter") }
-        if key.contains("GOLD") { return settings.flag("playerBgsGoldDeltaCounter") }
-        return true
-      }.sorted()
-      if !keys.isEmpty {
-        let r = CGRect(
-          x: area.midX - h * 0.40 - 80, y: area.minY + h * 0.32, width: 160,
-          height: CGFloat(keys.count) * 21)
-        show(
-          10, "counters", r, true,
-          VStack(spacing: 1) {
-            ForEach(keys, id: \.self) { key in
-              Text(
-                key.replacingOccurrences(of: "_", with: " ") + "  "
-                  + String(frame.counters[key] ?? 0)
-              )
-              .frame(height: 20).font(FSFont.ui(10)).lineLimit(1).minimumScaleFactor(0.6)
-            }
-          }.foregroundStyle(BGInk.light).background(BGInk.base.opacity(0.86)))
+      let values = frame.showingCombat
+        ? frame.game.rounds.last(where: { $0.id == frame.visibleTurn })?.hud?.counters ?? frame.counters
+        : frame.counters
+      let counters = BGCounterItem.rows(values,settings:settings)
+      if !counters.isEmpty {
+        let width = 103*scale
+        let height = CGFloat(counterFolded ? 24 : 26+min(5,counters.count)*27)*scale
+        let right = enabled("bgShowPool") ? windows[2]?.frame.minX ?? area.maxX : area.maxX
+        let r = CGRect(x:right-width-5,y:area.maxY-0.084*h-height,width:width,height:height)
+        show(10,"counters",r,locked,
+          BGCounterWidget(rows:counters,folded:counterFolded) { [weak self] in self?.counterFolded.toggle() }
+            .hudWidth(103))
       }
     }
     if stage == "pick", !game.offers.isEmpty, heroPanel.mode != .expanded {
       let tiers = heroSettings.heroBinding("bgsShowHeroSelectionTiers").wrappedValue
-      if tiers && heroPanel.mode == .minimized {
+      if heroPanel.mode == .minimized {
         let stats = game.duos ? [] : store.external.heroes ?? []
-        let scale = BGHeroScale(stats)
+        let grading = BGHeroScale(stats)
         let history = store.complete.filter { $0.duos == game.duos }
         for (slot,id) in game.offers.prefix(4).enumerated() {
           let value = BGHeroRecommendation.resolve(id:id,stat:stats.first { $0.id == id },
-            scale:scale,history:history,tribes:game.tribes)
+            scale:grading,history:history,tribes:game.tribes)
           let r = BGOfferLayout.frame(in:area,slot:slot,count:min(4,game.offers.count),
                                       percent:heroSettings.heroScale)
-          show(60+slot,"pick.offer.\(slot)",r,true,
-               BGHeroRecommendationView(value:value).hudWidth(168))
+          if heroSettings.flag("bgsShowHeroSelectionAchievements") {
+            show(60+slot,"pick.offer.\(slot)",r,true,
+                 BGHeroMedals(places:value.places,duo:game.duos).hudWidth(110))
+          }
+          if tiers {
+            let header = BGOfferLayout.header(in:area,slot:slot,count:min(4,game.offers.count),percent:heroSettings.heroScale)
+            show(80+slot,"pick.header.\(slot)",header,locked,
+              BGHeroRecommendationView(value:value) { [weak self] in self?.heroPanel.mode = .expanded }.hudWidth(168))
+            if !locked, !OverlayPosition.shared.editing, let anchor = windows[80+slot]?.frame,
+                anchor.contains(NSEvent.mouseLocation), settings.flag("overlayShowTooltipsOnHover") {
+              let dist = stats.first { $0.id == id }?.distribution ?? (1...8).map { rank in Double(value.places.filter { $0 == rank }.count) }
+              let tip = CGRect(x:anchor.midX-132*scale,y:anchor.minY-206*scale,width:265*scale,height:206*scale)
+              show(85,"pick.hover",tip,true,BGHeroHover(name:library.bgName(id),value:value,distribution:dist).hudWidth(265))
+            }
+          }
         }
       }
-      show(65,"pick.details",box(0.006,0.054,max(92,105*scale),max(23,24*scale)),locked,
+      if !tiers || heroPanel.mode == .dismissed { show(65,"pick.details",box(0.006,0.054,max(92,105*scale),max(23,24*scale)),locked,
            Button { [weak self] in self?.heroPanel.mode = .expanded } label: {
-             Text("英雄详情  ⌥ " + SettingsShortcut.key("bgShortcut")).font(FSFont.ui(11,weight:.semibold))
+             Text("英雄详情  " + SettingsShortcut.display("bgShortcut")).font(FSFont.ui(11,weight:.semibold))
                .foregroundStyle(BGInk.gold).frame(maxWidth:.infinity,maxHeight:.infinity)
                .background(BGInk.base.opacity(0.94)).contentShape(Rectangle())
-           }.buttonStyle(.plain))
+           }.buttonStyle(.plain)) }
     }
     if heroPanel.mode == .expanded && !game.offers.isEmpty {
       let width = min(w,h * 1.55,min(w * 0.708, h * 1.35) * settings.factor("bgsHeroSelectionOverlayScale"))
@@ -336,6 +431,7 @@ struct BGAPMView: View {
       if windows[11]?.moving == false { windows[11]?.orderFrontRegardless() }
     }
   }
+  private var autoShownID:String?
   private var resultWindow: NSWindow?
   private func showResult(_ game: BGGame, library: ReferenceLibraryBackend) {
     let win =
@@ -345,7 +441,7 @@ struct BGAPMView: View {
         styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
     win.isReleasedWhenClosed = false
     win.contentView = NSHostingView(
-      rootView: BGMonitor(store: store).environmentObject(library).preferredColorScheme(.dark))
+      rootView: BGMonitor(store:store,initialPage:"Post-match stats").environmentObject(library).preferredColorScheme(.dark))
     win.title = "Firestone · Battlegrounds"
     win.center()
     resultWindow = win

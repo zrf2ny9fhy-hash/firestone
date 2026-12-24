@@ -58,6 +58,17 @@ enum BGCheck {
     try checkRating(root:root.appendingPathComponent("rating"))
     try checkSettlement(root:root.appendingPathComponent("settlement"))
     try await checkConcession(root:root.appendingPathComponent("concession"))
+    let library = ReferenceLibraryBackend()
+    await library.loadIfNeeded(preferCachedUpdate:false)
+    for (id,price) in [("BG37_Giant_300",1),("BG37_Giant_302",2)] {
+      guard let m = library.minions.first(where:{ $0.id == id }) else { throw CocoaError(.fileReadCorruptFile) }
+      precondition(m.matchesShop(tier:1,price:price) && !m.matchesShop(tier:m.tier,price:nil))
+      precondition(!m.matchesShop(tier:m.tier,price:3-price))
+    }
+    let rows = BGCounterItem.rows(["NUM_TRIPLES":1,"PLAYER_TRIPLES":1,"TAVERN_CASTS":4,
+                                   "NUM_SPELLS_PLAYED_THIS_GAME":0],settings:SettingsCenterBackend.shared)
+    precondition(rows.count == 2 && rows.contains { $0.name == "酒馆法术" && $0.value == "4" })
+    print("PASS timewarped shop prices vs tavern tiers and counter deduplication")
     let cards = BGTavernCard.bundled
     precondition(cards["BG21_HERO_020"]?.name == "厨师曲奇")
     precondition(cards.compactMap { $1.spell($0) }.count >= 80)
@@ -93,6 +104,8 @@ enum BGCheck {
         let center = area.midX + (CGFloat(slot)-CGFloat(count-1)/2)*area.height*0.315
         for scale in [50.0,100,150] {
           let r = BGOfferLayout.frame(in:area,slot:slot,count:count,percent:scale)
+          let hdr = BGOfferLayout.header(in:area,slot:slot,count:count,percent:scale)
+          precondition(area.contains(hdr) && abs(hdr.midX-center) < 0.01 && hdr.minY > r.maxY)
           precondition(abs(r.midX-center)<0.01 && r.maxY < area.maxY-area.height*0.72)
         }
       }
@@ -283,6 +296,20 @@ enum BGCheck {
     precondition(restarted.complete.first?.change == nil)
     restarted.lobbyScore(2345,now:now.addingTimeInterval(14))
     precondition(BGStore(root:root).complete.first?.change == 0)
+    var stale = BGGame(id:"stale",start:now.addingTimeInterval(2),mode:g.mode,me:2,hero:"B",placement:1,before:3800,ended:true,conceded:true,finalPlaceConfirmed:true)
+    let lossCard = BGRatingVision.parse([Word(text:"第八名",x:0,y:0.62,h:0.04),
+      Word(text:"等级",x:0,y:0.69,h:0.03),Word(text:"3709−91",x:0.05,y:0.74,h:0.04),
+      Word(text:"+9",x:0,y:0.88,h:0.05)],result:true)
+    precondition(lossCard == BGRatingReading(score:3709,delta:-91,place:8))
+    book.update(LiveSnapshot(scene:"GAMEPLAY",battleground:BGFrame(game:stale)))
+    book.settle(lossCard!,gameID:stale.id)
+    book.update(LiveSnapshot(scene:"GAMEPLAY",battleground:BGFrame(game:stale)))
+    let read = BGStore(root:root).results.first
+    precondition(read?.placement == 8 && read?.change == -91 && read?.ratingAfter == 3709)
+    stale.manualPlace = true
+    book.record(stale)
+    book.settle(lossCard!,gameID:stale.id)
+    precondition(book.results.first?.placement == 1)
     print("PASS Chinese placement, signed MMR, zero, restart and duplicate settlement")
   }
 
@@ -298,6 +325,20 @@ enum BGCheck {
     precondition(book.live?.game.before == 2557)
     book.markReconnect(gameID:g.id,round:5)
     var resumed = BGGame(id:"second",start:now.addingTimeInterval(5),mode:g.mode,me:2,hero:"A",seed:9876)
+    var missingSeed = resumed
+    missingSeed.seed = nil
+    var roster = g
+    roster.players = [3,4,5].map { BGPlayer(id:$0,hero:"hero-\($0)",health:30,rank:1,tier:2) }
+    missingSeed.players = roster.players
+    precondition(missingSeed.resumes(roster))
+    missingSeed.players[0].hero = "different"
+    precondition(!missingSeed.resumes(roster))
+    missingSeed.seed = 4321
+    missingSeed.players = roster.players
+    precondition(!missingSeed.resumes(roster))
+    resumed.lastTurn = 2
+    book.update(LiveSnapshot(scene:"GAMEPLAY",battleground:BGFrame(game:resumed,turn:2,segmentID:"second",animationTurn:2)))
+    precondition(book.live?.visibleTurn == 5 && book.games.count == 1)
     resumed.lastTurn = 6
     book.update(LiveSnapshot(scene:"GAMEPLAY",battleground:BGFrame(game:resumed,turn:6)))
     precondition(book.games.count == 1 && book.live?.game.id == "first" && book.live?.game.rounds.count == 1)

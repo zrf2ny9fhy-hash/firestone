@@ -30,8 +30,8 @@ enum ArenaStatsSort: String {
 
 @MainActor
 final class ArenaStatsBackend: ObservableObject {
-    @Published var arenaType = "Underground Arena"
-    @Published var patchFilter = "Patch 37.2.2"
+    @Published var arenaType = "Underground Arena" { didSet { if subscription != nil { rebuild() } } }
+    @Published var patchFilter = "Patch 37.2.2" { didSet { if subscription != nil { rebuild() } } }
     @Published var useClassIcons = true
     @Published var showAsPercent = false
     @Published var sort: ArenaStatsSort = .heroClass
@@ -53,11 +53,11 @@ final class ArenaStatsBackend: ObservableObject {
             return
         }
         rebuild()
-        subscription = ArenaStore.shared.$book.sink { [weak self] _ in self?.rebuild() }
+        subscription = ArenaStore.shared.$book.sink { [weak self] book in self?.rebuild(book) }
     }
 
-    func rebuild() {
-        let book = ArenaStore.shared.book
+    func rebuild(_ snapshot:DraftBook? = nil) {
+        let book = snapshot ?? ArenaStore.shared.book
         let now = Date()
         let iso = ISO8601DateFormatter()
         let chosen = book.runs.filter { r in

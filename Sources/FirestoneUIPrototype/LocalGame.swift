@@ -146,6 +146,7 @@ extension TrackerStatDatabase {
     func persist(_ game:LocalGame) -> Bool {
         let key = sqlString(game.id)
         if !rows("SELECT 1 FROM constructed_games WHERE game_key=\(key)").isEmpty { return true }
+        if game.deck.format == "Brawl" { return storeGame(game,resultID:nil) }
         guard let won = game.won else { return storeGame(game,resultID:nil) }
         if !rows("SELECT 1 FROM live_receipts WHERE game_key=\(key)").isEmpty {
             // v0.2 stored the receipt separately. Link only an unambiguous result.
@@ -165,11 +166,14 @@ extension TrackerStatDatabase {
 final class LocalHistory: ObservableObject {
     static let shared = LocalHistory()
     @Published private(set) var games = [LocalGame]()
+    @Published private(set) var brawls = [LocalGame]()
     @Published private(set) var selection: LobbySample?
     private init() { reload() }
     func reload() {
         let db = TrackerStatDatabase.shared
-        games = db.history()
+        let all = db.history()
+        brawls = all.filter { $0.deck.format == "Brawl" }
+        games = all.filter { $0.deck.format != "Brawl" }
         selection = db.lastSample
         NotificationCenter.default.post(name:.myDecksDidChange,object:nil)
     }

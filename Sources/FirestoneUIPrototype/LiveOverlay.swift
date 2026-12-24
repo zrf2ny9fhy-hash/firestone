@@ -375,7 +375,7 @@ final class LiveOverlay: ObservableObject {
         }.sorted { ($0.cost,$0.id) < ($1.cost,$1.id) }
         let hero = refClassLabel(m.classes[m.me ?? 0] ?? "Unknown")
         return DeckSummary(id:"live-"+(deck?.code ?? "unassigned-"+hero),deckName:deck?.name ?? "Unassigned · "+hero,archetype:"",heroClass:hero,
-            format:m.format.isEmpty ? (before?.format ?? deck?.format ?? "Unknown") : m.format,
+            format:m.isBrawl ? "Brawl" : m.format.isEmpty ? (before?.format ?? deck?.format ?? "Unknown") : m.format,
             rank:m.type == "GT_RANKED" ? before?.rank ?? "Unknown" : "Unranked",
             totalGames:0,totalWins:0,daysAgo:0,usedLabel:"Live",cards:cards,replays:[],stars:before?.stars)
     }
@@ -445,9 +445,16 @@ final class LiveOverlay: ObservableObject {
             if detailSlot == slot { detail?.orderOut(nil); detailSlot = nil }
             return
         }
-        let tokens = Array((Self.related[ref.id] ?? TrackerArt.relatedTokens[ref.name]
-                            ?? TrackerArt.relatedTokens[ref.nameEN ?? ""] ?? []).prefix(SettingsCenterBackend.shared.flag("overlayShowRelatedCards") ? 2 : 0))
-        let size = LiveCardPreview.size(related:tokens.count)
+        let prefs = SettingsCenterBackend.shared
+        let related = Self.related[ref.id] ?? TrackerArt.relatedTokens[ref.name] ?? TrackerArt.relatedTokens[ref.nameEN ?? ""] ?? []
+        let limit = Int(prefs.amount("cardTooltipNumberOfRelatedCards",100))
+        let count = prefs.flag("overlayShowRelatedCards") ? related.count : 0
+        let zoom = prefs.factor("cardTooltipScale")
+        let fit = (lastArea?.width ?? 1512)*0.70 / (zoom*prefs.factor("globalWidgetScale"))
+        let capacity = max(0,Int((fit-272)/164))
+        let tokens = count <= min(limit,capacity) ? Array(related.prefix(count)) : []
+        let base = LiveCardPreview.size(related:tokens.count)
+        let size = CGSize(width:base.width*zoom,height:base.height*zoom)
         let frame = host.frame
         let rect = CGRect(x:slot == 0 ? frame.minX-size.width-5 : frame.maxX+5,
                           y:frame.maxY-mid-size.height/2,width:size.width,height:size.height).integral
@@ -464,7 +471,7 @@ final class LiveOverlay: ObservableObject {
             detail = window
         }
         window.place("detail.\(slot)",base:rect,in:lastArea ?? rect,pass:true)
-        (window.contentView as? LiveCardPreview)?.update(primary:ref.id,tokens:tokens)
+        (window.contentView as? LiveCardPreview)?.update(primary:ref.id,tokens:tokens,overflow:tokens.isEmpty ? count : 0)
         if !window.isVisible { window.orderFrontRegardless() }
         detailSlot = slot
     }
@@ -636,7 +643,7 @@ final class LiveOverlay: ObservableObject {
         if let area {
             lastArea = area
             let phaseKey = "\(state.scene)|\(state.match.phase.rawValue)"
-            if phaseKey != lastFitPhaseKey { lastFitPhaseKey = phaseKey; phaseFitPending = true }
+            if phaseKey != lastFitPhaseKey { detail?.orderOut(nil); detailSlot = nil; lastFitPhaseKey = phaseKey; phaseFitPending = true }
             if state.scene == "TOURNAMENT" {
                 let code = selected?.code ?? ""
                 if code != lastLobbyDeckCode {
@@ -649,8 +656,10 @@ final class LiveOverlay: ObservableObject {
             }
         }
         let opening = state.scene == "GAMEPLAY" && state.match.constructed && state.match.phase == .mulligan
-        let extras: Set<Int> = opening ? [8,9,30] : []
-        let current = Set(0...7).union(widgets.keys).union(extras)
+        let playing = state.scene == "GAMEPLAY" && state.match.constructed && state.match.phase == .battle
+        let extras: Set<Int> = opening ? [8,9,30] : (playing && (widgets.isEmpty || prefs.flag("useGroupedCounters",false)) ? [30] : [])
+        let grouped = prefs.flag("useGroupedCounters",false) && !widgets.isEmpty
+        let current = Set(0...7).union(grouped ? (playing ? [] : [31]) : Array(widgets.keys)).union(extras)
         for (key,panel) in panels where !current.contains(key) && panel.isVisible { panel.orderOut(nil) }
         var lobbyFitChanged = false
         for slot in current.sorted() {
@@ -660,7 +669,7 @@ final class LiveOverlay: ObservableObject {
             let gates = [0:state.scene == "TOURNAMENT" ? "constructedShowOocTracker" : "",
                          1:battle ? "opponentTracker" : (state.match.isArena ? "arenaShowMulliganDeckOverview" : "decktrackerShowMulliganDeckOverview"),
                          2:"showTurnTimer",9:"showTurnTimer",4:"opponentAttackCounter",5:"playerAttackCounter",6:"secretsHelper"]
-            guard !(state.match.phase == .ended && prefs.flag("decktrackerCloseOnGameEnd",false)),
+            guard !(state.scene == "GAMEPLAY" && state.match.phase == .ended && prefs.flag("decktrackerCloseOnGameEnd")),
                   allowed, prefs.flag(gates[slot] ?? ""), slot != 7 || !effects.player.isEmpty || !effects.opponent.isEmpty,
                   slot != 6 || hasSecrets, let area, !state.phase.isEmpty, !hidden.contains(slot),
                   slot == 0 || battle || extras.contains(slot) || (slot == 1 && mulligan)
@@ -668,11 +677,15 @@ final class LiveOverlay: ObservableObject {
                 panels[slot]?.orderOut(nil)
                 continue
             }
-            let w = min(250,max(175,area.width*0.18))
+            let w = playing ? min(247,max(158,area.width*0.124)) : min(250,max(175,area.width*0.18))
             let defaultH = min(790,area.height*0.79)
             let h = resolvedTrackerHeight(slot: slot, area: area)
             // Top stays put when the bottom grip resizes the column.
             var rect = CGRect(x:slot == 0 ? area.maxX-w-8 : area.minX+8, y:area.midY+defaultH/2-h, width:w,height:h)
+            if playing && slot < 2 {
+                rect.origin.x = slot == 0 ? area.maxX-w : area.minX
+                rect.origin.y = area.maxY-gameTitleHeight-area.height*(slot == 0 ? 0.04 : 0.067)-h
+            }
             if slot == 1 && !battle { rect.size.width = min(330,area.width*0.28) }
             let guide = (slot == 0 && state.scene == "TOURNAMENT") ||
                 (slot == 1 && mulligan && !state.match.isArena)
@@ -695,6 +708,10 @@ final class LiveOverlay: ObservableObject {
                 let x = battle ? area.minX + area.width * 0.7335 - width / 2 : area.midX - width / 2
                 let y = battle ? area.minY + area.height * 0.0914 : area.maxY - height - 32
                 rect = CGRect(x:x,y:y,width:width,height:height)
+                if playing {
+                    let width = min(235,max(138,area.width*0.098))
+                    rect = CGRect(x:area.maxX-w-width-5,y:area.midY-width*0.47,width:width,height:width*0.47)
+                }
             }
             if slot == 3 {
                 rect = area
@@ -713,6 +730,9 @@ final class LiveOverlay: ObservableObject {
             if slot == 6 { rect = CGRect(x:area.minX+w+15-18,y:area.maxY-470,width:227+36,height:420) }
             // Default battle layout: Counters panel sits to the left of the hero.
             if slot == 7 { rect = CGRect(x:area.minX + area.width * 0.176 - 135, y:area.minY + area.height * 0.127,width:270,height:170) }
+            if slot == 31 {
+                rect = CGRect(x:area.minX+w+12,y:area.midY-CGFloat(widgets.count)*11,width:184,height:CGFloat(widgets.count)*22+8)
+            }
             if (10..<30).contains(slot) {
                 let i = slot % 10
                 let x = CGFloat(i%4)*66
@@ -723,7 +743,7 @@ final class LiveOverlay: ObservableObject {
             if extras.contains(slot) {
                 let title:CGFloat = NSScreen.screens.contains { area.contains($0.frame.insetBy(dx:1,dy:1)) } ? 0 : 28
                 let metrics:(CGFloat,CGFloat,CGFloat,CGFloat) = slot == 8 ? (0,0.053,0.095,0.27)
-                    : slot == 9 ? (0.853,0.51,0.073,0.64) : (0.661,0.10,0.092,0.52)
+                    : slot == 9 ? (0.853,0.51,0.073,0.64) : (0.642,0.10,0.099,playing ? 0.82 : 0.62)
                 let width = metrics.2 * area.width, height = width * metrics.3
                 rect = CGRect(x:area.minX+metrics.0*area.width,y:area.maxY-title-metrics.1*(area.height-title)-height,width:width,height:height)
             }
@@ -795,6 +815,7 @@ final class LiveOverlay: ObservableObject {
                 opacity = prefs.factor("turnTimerWidgetOpacity")
             } else if slot == 4 || slot == 5 { scale = prefs.factor(slot == 4 ? "countersScaleOpponentOther" : "countersScaleOther")
             } else if slot == 6 { scale = prefs.factor("secretsHelperScale") }
+            else if slot == 31 || slot == 30 { scale = prefs.factor("groupedCountersScale") }
             else if (10..<30).contains(slot) { scale = prefs.factor("countersWidgetsScale") * prefs.factor(slot < 20 ? "countersScale" : "countersScaleOpponent") }
             window.place(key,base:rect.zoomed(scale,in:area),in:area,pass:locked || slot == 3)
             window.alphaValue *= opacity
@@ -881,7 +902,7 @@ final class LiveOverlay: ObservableObject {
               panels[2]?.isVisible != true else { return false }
         state.match.phase = .battle
         present(bounds,library:library)
-        guard panels.values.filter(\.isVisible).count == 6, panels[3]?.ignoresMouseEvents == true,
+        guard panels.values.filter(\.isVisible).count == 7, panels[30]?.isVisible == true, panels[3]?.ignoresMouseEvents == true,
               panels[0]?.ignoresMouseEvents == false else { return false }
         guard (panels[1]?.contentView as? TrackerWindowContainer)?.grip is TrackerResizeGripView else { return false }
         state.match.format = "Standard"
@@ -890,20 +911,22 @@ final class LiveOverlay: ObservableObject {
         state.match.counters[1] = ["CORPSES":3]
         refreshWidgets()
         present(bounds,library:library)
-        guard panels[6]?.isVisible == true,panels[10]?.isVisible == true else { return false }
+        guard panels[6]?.isVisible == true,(panels[10]?.isVisible == true || panels[30]?.isVisible == true) else { return false }
         state.match.entities[27]?.zone = "GRAVEYARD"
         state.match.counters = [:]
         refreshWidgets()
         present(bounds,library:library)
-        guard panels[6]?.isVisible == false,panels[10]?.isVisible == false else { return false }
+        guard panels[6]?.isVisible == false,panels[10]?.isVisible != true else { return false }
         locked = true
         present(bounds,library:library)
         guard panels.values.filter(\.isVisible).allSatisfy(\.ignoresMouseEvents) else { return false }
         state.match.phase = .ended
         present(bounds,library:library)
-        // The result screen keeps only the own-column overview (slot0) visible.
+        guard panels[0]?.isVisible == !SettingsCenterBackend.shared.flag("decktrackerCloseOnGameEnd"),
+              panels.filter({ $0.key != 0 }).allSatisfy({ !$0.value.isVisible }) else { return false }
+        state.scene = "TOURNAMENT"
+        present(bounds,library:library)
         return panels[0]?.isVisible == true
-            && panels.filter { $0.key != 0 }.allSatisfy { !$0.value.isVisible }
     }
 
     /// Self-test for the arena mulligan left pick-rate panel (slot1) content-fit height.
@@ -947,7 +970,7 @@ private struct LiveMulliganKeptStats: View {
     var body: some View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
-                Text("留牌率").font(FSFont.ui(10)).foregroundStyle(TrackerColors.blue)
+                Text("保留率").font(FSFont.ui(10)).foregroundStyle(TrackerColors.blue)
                 Text(rate.map { String(format: "%.1f%%", $0.kept) } ?? "–")
                     .font(FSFont.ui(12, weight: .semibold)).monospacedDigit()
                     .foregroundStyle(rate.map { mulliganKeptRateColor($0.kept) } ?? TrackerColors.blue)
@@ -995,6 +1018,7 @@ final class TrackerWindowContainer: NSView {
 }
 
 struct LiveWidget: View {
+    @ObservedObject private var publicOpening = FirestoneMulliganBackend.shared
     @ObservedObject var model: LiveOverlay
     let slot: Int
     @EnvironmentObject private var library: ReferenceLibraryBackend
@@ -1011,7 +1035,21 @@ struct LiveWidget: View {
     private var player: Int? { match.me.map { own ? $0 : 3-$0 } }
     var body: some View {
         Group {
-            if let item = model.widgets[slot] {
+            if slot == 31 {
+                VStack(spacing:0) {
+                    ForEach(model.widgets.keys.sorted(),id:\.self) { key in
+                        if let item = model.widgets[key] {
+                            HStack {
+                                Text(key < 20 ? "我方" : "对方").foregroundStyle(key < 20 ? FS.win : FS.loss)
+                                Text(item.label).lineLimit(1).minimumScaleFactor(0.7)
+                                Spacer()
+                                Text(item.value).monospacedDigit().foregroundStyle(FS.accent)
+                            }.frame(height:22).help(item.tooltip ?? item.label)
+                        }
+                    }
+                }.font(FSFont.ui(12)).foregroundStyle(FS.textBright).padding(4)
+                    .background(FS.background.opacity(0.91)).hudWidth(184).simultaneousGesture(drag)
+            } else if let item = model.widgets[slot] {
                 TrackerKnownCounterWidget(useWindowDrag:true,counter:item,isPlayer:slot<20).hudWidth(60)
                     .simultaneousGesture(drag)
             } else if slot == 8, let player {
@@ -1045,6 +1083,7 @@ struct LiveWidget: View {
             else if (slot == 0 && lobby) || (slot == 1 && match.phase == .mulligan && !match.isArena) {
                 OpeningGuide(model:model,lobby:lobby).simultaneousGesture(drag)
             }
+            else if slot == 2 && match.constructed { center.hudWidth(235) }
             else if slot == 2 || (slot == 1 && match.phase == .mulligan) { center }
             else if slot == 0 && match.phase == .mulligan && !match.isArena {
                 column.hudWidth(247)
@@ -1427,7 +1466,8 @@ struct LiveWidget: View {
                                     ArenaMetricPanel(metrics:ArenaStore.shared.provider.metrics(card,run:run),stage:.pick)
                                         .frame(width:boxWidth,height:39)
                                 } else {
-                                    LiveMulliganKeptStats(rate: model.rates[card], width: boxWidth)
+                                    let useAPI = model.openingScope == OpeningScope() && publicOpening.applies(to:model.selected)
+                                    LiveMulliganKeptStats(rate:useAPI ? publicOpening.rates[card] : model.rates[card],width:boxWidth)
                                 }
                             }.hudMarker("opening.\(n).\(i)",x:left+(CGFloat(i)+0.5)*col,y:centerY,in:geo.size)
                         }
@@ -1473,7 +1513,33 @@ final class LiveCardPreview:NSView {
         CGSize(width:272 + 164*related,height:408)
     }
 
-    func update(primary:String,tokens:[String],load:Bool = true) {
+    private var summary:NSTextField?
+    override func layout() {
+        super.layout()
+        guard !ids.isEmpty else { return }
+        let base = Self.size(related:ids.count-1)
+        let factor = min(bounds.width/base.width,bounds.height/base.height)
+        for (i,image) in images.prefix(ids.count).enumerated() {
+            let main = i == ids.count-1
+            let size = main ? CGSize(width:264,height:400) : CGSize(width:158,height:240)
+            image.frame = CGRect(x:CGFloat(4+164*i)*factor,y:(404-size.height)*factor,
+                                 width:size.width*factor,height:size.height*factor)
+        }
+        summary?.frame = CGRect(x:0,y:0,width:bounds.width,height:22)
+    }
+
+    func update(primary:String,tokens:[String],load:Bool = true,overflow:Int = 0) {
+        if overflow > 0 {
+            let label = summary ?? NSTextField(labelWithString:"")
+            label.stringValue = "共 \(overflow) 张相关卡牌"
+            label.alignment = .center
+            label.backgroundColor = .black.withAlphaComponent(0.85)
+            label.drawsBackground = true
+            label.textColor = .white
+            addSubview(label,positioned:.above,relativeTo:nil)
+            summary = label
+        } else { summary?.removeFromSuperview(); summary = nil }
+        needsLayout = true
         let next = tokens + [primary]
         guard next != ids else { return }
         for task in pending { task.cancel() }
@@ -1494,9 +1560,7 @@ final class LiveCardPreview:NSView {
         for (i,image) in images.enumerated() {
             image.isHidden = i >= next.count
             guard !image.isHidden else { image.image = nil; continue }
-            let main = i == tokens.count
-            let size = main ? CGSize(width:264,height:400) : CGSize(width:158,height:240)
-            image.frame = CGRect(x:4+164*i,y:404-Int(size.height),width:Int(size.width),height:Int(size.height))
+
             let id = next[i]
             image.image = HearthstoneCardImageCache.shared.cached(cardID:id,size:"512x")
             guard load, image.image == nil else { continue }

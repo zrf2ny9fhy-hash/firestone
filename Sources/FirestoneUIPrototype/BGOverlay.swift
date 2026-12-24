@@ -17,6 +17,16 @@ struct BGHeroSelectionWindow: View {
   @State private var expanded: String?
   @State private var settings = false
   @State private var zoom = false
+  @State private var hovered: String?
+  private let titles = ["Hero selection":"选择英雄","Opponent":"对手","Live stats":"实时数据","Battles":"战斗"]
+  private func portrait(_ id:String,width:CGFloat) -> some View {
+    BGPortrait(hero:id,width:width,hp:lib.heroes.first { $0.id == id }?.health ?? 0)
+      .onHover { inside in
+        if inside && SettingsCenterBackend.shared.flag("overlayShowTooltipsOnHover") { hovered = id }
+        else if hovered == id { hovered = nil }
+      }
+      .onDisappear { if hovered == id { hovered = nil } }
+  }
   private var stats: [BGImport.Stat] {
     (game.duos ? [] : store.external.heroes ?? []).filter { row in
       if ratingOnly, (store.external.heroes ?? []).contains(where:{ $0.rating != nil }), let score = game.before, (row.rating.map { abs(score-$0) <= 1000 } != true) { return false }
@@ -54,7 +64,7 @@ struct BGHeroSelectionWindow: View {
           Text("Firestone").font(.system(size:18,weight:.bold,design:.serif))
         }.foregroundStyle(BGInk.gold)
         ForEach(["Hero selection","Opponent","Live stats","Battles"],id:\.self) { label in
-          Button(label) { page = label }.font(FSFont.ui(14,weight:.semibold))
+          Button(titles[label] ?? label) { page = label }.font(FSFont.ui(14,weight:.semibold))
             .foregroundStyle(page == label ? BGInk.gold : BGInk.muted)
             .frame(height:36).overlay(alignment:.bottom) {
               if page == label { Rectangle().fill(BGInk.gold).frame(height:1) }
@@ -63,12 +73,14 @@ struct BGHeroSelectionWindow: View {
         Spacer()
         Button(action:minimize) {
           HStack(spacing:5) {
-            Text("Show/Hide")
-            Text("⌥").frame(width:24,height:16).border(BGInk.light)
-            Text("+")
-            Text(SettingsShortcut.key("bgShortcut")).frame(width:24,height:16).border(BGInk.light)
+            Text("显示/隐藏")
+            let keys = SettingsShortcut.parts(SettingsShortcut.key("bgShortcut"))
+            ForEach(keys.indices,id:\.self) { n in
+              if n > 0 { Text("+") }
+              Text(keys[n] == "Alt" ? "⌥" : keys[n]).padding(.horizontal,3).frame(minWidth:24,minHeight:16).border(BGInk.light)
+            }
           }
-        }.help("最小化到各英雄下方 · ⌥\(SettingsShortcut.key("bgShortcut"))")
+        }.help("最小化到各英雄下方 " + SettingsShortcut.display("bgShortcut"))
         Button { settings.toggle() } label: { Image(systemName:"gearshape.fill") }
           .popover(isPresented:$settings) { BGSettings(store:store).padding(10) }
         Button(action:minimize) {
@@ -78,18 +90,18 @@ struct BGHeroSelectionWindow: View {
           Button { zoom.toggle() } label: { Image(systemName:zoom ? "rectangle.compress.vertical" : "square") }
             .help(zoom ? "显示英雄评级榜" : "放大候选英雄")
         }
-        Button(action:close) { Image(systemName:"xmark").frame(width:20,height:26).contentShape(Rectangle()) }.help("关闭本局推荐 · 按 ⌥\(SettingsShortcut.key("bgShortcut")) 恢复")
+        Button(action:close) { Image(systemName:"xmark").frame(width:20,height:26).contentShape(Rectangle()) }.help("关闭本局推荐 " + SettingsShortcut.display("bgShortcut"))
       }.padding(.horizontal,14).frame(height:38)
       HStack(spacing:16) {
-        Text(page).font(FSFont.ui(17,weight:.semibold)).foregroundStyle(BGInk.gold)
+        Text(titles[page] ?? page).font(FSFont.ui(17,weight:.semibold)).foregroundStyle(BGInk.gold)
         Spacer()
         if page == "Hero selection" {
-          Toggle("Rating filter",isOn:$ratingOnly).toggleStyle(.switch).controlSize(.small)
+          Toggle("分数筛选",isOn:$ratingOnly).toggleStyle(.switch).controlSize(.small)
             .disabled(game.before == nil || !(store.external.heroes ?? []).contains { $0.rating != nil })
-            .help("Only heroes with comparable ratings (±1000) when scores are available")
-          Toggle("Tribes filter",isOn:$tribesOnly).toggleStyle(.switch).controlSize(.small)
+            .help("仅显示相近分数段的英雄样本（±1000）")
+          Toggle("种族筛选",isOn:$tribesOnly).toggleStyle(.switch).controlSize(.small)
             .disabled(game.tribes.isEmpty).help("筛选与当前种族匹配或有正向名次影响的英雄")
-          if !zoom { Text("Heroes tier list (\(sampleCount) matches)  ⓘ").frame(width:344,alignment:.leading)
+          if !zoom { Text("英雄评级榜（\(sampleCount) 场）  ⓘ").frame(width:344,alignment:.leading)
             .help("优先使用导入评级，缺失时按全部英雄的平均名次和标准差计算 S 至 E。无可比数据时显示短横线。") }
         }
       }.padding(.horizontal,10).frame(height:32)
@@ -110,26 +122,26 @@ struct BGHeroSelectionWindow: View {
               BGOpponentStrip(game:game,player:player,turn:store.live?.turn ?? 0)
             }
           } else if page == "Live stats" {
-            BGSeries(values:game.rounds.map { Double($0.strength) },label:"Warband stats").frame(height:260)
+            BGSeries(values:game.rounds.map { Double($0.strength) },label:"阵容战力").frame(height:260)
             BGLineup(units:store.live?.board ?? game.last)
           } else {
             ForEach(game.rounds.reversed()) { r in
               HStack {
-                Text("Turn \(r.id)")
+                Text("第 \(r.id) 回合")
                 BGLineup(units:r.mine,size:35)
                 VStack {
                   Text(bgDelta(r.damage))
                   if let odds = r.forecast {
-                    Text("Win " + odds.percent(odds.wins) + " · " + String(odds.count))
+                    Text("胜率 " + odds.percent(odds.wins) + " · " + String(odds.count))
                       .font(FSFont.ui(9)).help(odds.engine)
                   }
                 }
                 BGLineup(units:r.theirs,size:35)
-                Button("Simulate") { BGSimulatorWindow.open(r,me:game.me,lib:lib) }
+                Button("推演") { BGSimulatorWindow.open(r,me:game.me,lib:lib) }
               }
             }
           }
-          if game.rounds.isEmpty && page != "Opponent" { Text("Waiting for the first battle") }
+          if game.rounds.isEmpty && page != "Opponent" { Text("等待首场战斗") }
         }.frame(maxWidth:.infinity,maxHeight:.infinity)
       }
       if let version = Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String {
@@ -137,6 +149,13 @@ struct BGHeroSelectionWindow: View {
       } else { Color.clear.frame(height:13) }
     }.buttonStyle(.plain).font(FSFont.ui(12)).foregroundStyle(Color(hex:0xE4BDD4))
       .background(RadialGradient(colors:[Color(hex:0x4A153B),Color(hex:0x210219)],center:.center,startRadius:0,endRadius:420).opacity(0.985))
+      .overlay {
+        if let id = hovered, page == "Hero selection" {
+          let value = BGHeroRecommendation.resolve(id:id,stat:stat(id),scale:scale,
+            history:store.complete.filter { $0.duos == game.duos },tribes:game.tribes)
+          BGHeroHover(name:lib.bgName(id),value:value,distribution:distribution(id)).allowsHitTesting(false)
+        }
+      }
   }
 
   private func heroCard(_ id: String) -> some View {
@@ -155,12 +174,12 @@ struct BGHeroSelectionWindow: View {
           Text(pick.grade).font(FSFont.ui(12)).foregroundStyle(tint).frame(width:18,height:18)
             .overlay(Circle().stroke(tint,lineWidth:1))
         }.padding(.horizontal,5)
-      BGPortrait(hero:id,width:102,hp:lib.heroes.first { $0.id == id }?.health ?? 0)
+      portrait(id,width:102)
       if SettingsCenterBackend.shared.heroBinding("bgsShowHeroSelectionAchievements").wrappedValue {
         BGHeroMedals(places:places,duo:game.duos)
       }
       VStack(spacing:5) {
-        Text("Finishes").foregroundStyle(BGInk.gold).padding(.top,3)
+        Text("名次分布").foregroundStyle(BGInk.gold).padding(.top,3)
           .help((pick.imported ? store.statsLabel : "本机战绩") + " · 样本 " + (pick.matches.map(BGTable.comma) ?? "–"))
         rule
         HStack(alignment:.bottom,spacing:10) {
@@ -174,21 +193,21 @@ struct BGHeroSelectionWindow: View {
         }.frame(maxWidth:.infinity,minHeight:54,alignment:.bottom).padding(.vertical,6)
           .background(Color.white.opacity(0.045)).padding(.vertical,6)
         HStack(spacing:4) {
-          Text("Average position")
+          Text("平均位次")
           Text(bgNum(pick.average)).bold().foregroundStyle(.white)
           Text(pick.impact.map { String(format:"(%+.2f)",$0) } ?? "(–)")
             .font(FSFont.ui(10)).foregroundStyle(BGInk.gold).help("本局种族影响")
         }.lineLimit(1).minimumScaleFactor(0.75)
         HStack(spacing:4) {
-          Text("Pick rate")
+          Text("选取率")
           Text(pick.pick.map { bgNum($0,1)+"%" } ?? "–").bold().foregroundStyle(.white)
         }
         HStack(spacing:4) {
-          Text("Matches played").help("本机已获名次的场次")
+          Text("本机对局").help("本机已获名次的场次")
           Text(String(places.count)).bold().foregroundStyle(BGInk.gold)
         }
         if SettingsCenterBackend.shared.flag("bgsShowHeroTipsOverlay") {
-        Text("Strategies").foregroundStyle(BGInk.gold).padding(.top,15)
+        Text("策略").foregroundStyle(BGInk.gold).padding(.top,15)
         rule
         if !strategy.isEmpty {
           Button(expanded == id ? strategy : "Click to see recommended strategies") {
@@ -198,7 +217,7 @@ struct BGHeroSelectionWindow: View {
           Text("暂无策略数据").foregroundStyle(BGInk.light.opacity(0.7))
         }
         }
-        Text("Recommended curves").foregroundStyle(BGInk.gold).padding(.top,16)
+        Text("推荐升级曲线").foregroundStyle(BGInk.gold).padding(.top,16)
         rule
         curveBlock(id)
       }.padding(.horizontal,18)
@@ -238,14 +257,13 @@ struct BGHeroSelectionWindow: View {
     let grading = scale
     let grouped = Dictionary(grouping:list) { grading.grade($0) }
     return VStack {
-      if list.isEmpty { Text("No hero statistics") }
+      if list.isEmpty { Text("暂无英雄数据") }
       ForEach(grouped.keys.sorted { ($0 == "S" ? "" : $0) < ($1 == "S" ? "" : $1) },id:\.self) { key in
         HStack(alignment:.top) {
           Text(key).font(FSFont.ui(18)).foregroundStyle(BGHeroScale.color(key)).frame(width:26).padding(.top,14)
           LazyVGrid(columns:Array(repeating:GridItem(.fixed(57),spacing:8),count:4),alignment:.leading,spacing:6) {
             ForEach(grouped[key] ?? []) { row in
-              BGPortrait(hero:row.id,width:48,hp:lib.heroes.first { $0.id == row.id }?.health ?? 0)
-                .help(lib.bgName(row.id)+" · "+bgNum(row.average))
+              portrait(row.id,width:48)
             }
           }
         }
@@ -265,8 +283,10 @@ enum BGTribeVision {
     let text = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined()
       .lowercased()
     let names = ["野兽", "恶魔", "龙", "元素", "机械", "鱼人", "纳迦", "海盗", "野猪人", "亡灵", "畸变怪"]
-    return zip(names, BGStore.tribes).compactMap {
-      text.contains($0) || text.contains($1.lowercased()) ? $1 : nil
+    let matches: [(String,String.Index)] = zip(names,BGStore.tribes).compactMap { cn, en in
+      guard let range = text.range(of:cn) ?? text.range(of:en.lowercased()) else { return nil }
+      return (en,range.lowerBound)
     }
+    return matches.sorted { $0.1 < $1.1 }.map { $0.0 }
   }
 }

@@ -267,7 +267,12 @@ struct BGImport: Codable {
   func settle(_ sample:BGRatingReading,gameID:String) {
     guard var game = games.first(where:{ $0.id == gameID && $0.ended }),
           gameID == live?.game.id || (lastScene == "BACON" && pendingSettlement == gameID) else { return }
-    if game.placement == nil, let p = sample.place,(1...8).contains(p) { game.placement = p }
+    // A stable, centered result card supersedes a live leaderboard snapshot.
+    if game.manualPlace != true, let p = sample.place, (1...(game.duos ? 4 : 8)).contains(p) {
+      game.placement = p
+      game.resultScreenPlace = true
+      game.finalPlaceConfirmed = true
+    }
     if game.before == nil, let after = game.after, sample.score == after, let change = sample.delta,
        (-600...600).contains(change), (0...30000).contains(after-change) {
       game.before = after-change
@@ -403,6 +408,11 @@ struct BGImport: Codable {
     if let old = games.first(where: { $0.id == g.id }) {
       if old.ended && !g.ended { return old }
       g.reconnectRound = old.reconnectRound ?? g.reconnectRound
+      if let turn = old.lastTurn { g.lastTurn = max(turn,g.lastTurn ?? 0) }
+      if g.players.isEmpty { g.players = old.players }
+      if g.hero.isEmpty { g.hero = old.hero }
+      if g.offers.isEmpty { g.offers = old.offers }
+      if g.seed == nil || g.seed == 0 { g.seed = old.seed }
       for i in g.rounds.indices {
         let r = g.rounds[i]
         guard let previous = old.rounds.first(where: { $0.id == r.id && $0.rival == r.rival }) else { continue }
@@ -419,9 +429,10 @@ struct BGImport: Codable {
       if let ids = old.segments, ids.count > (g.segments?.count ?? 0) { g.segments = ids }
       g.region = old.region
       if g.tribes.isEmpty { g.tribes = old.tribes }
-      if old.ended && old.placement != nil && (old.manualPlace == true || g.finalPlaceConfirmed != true) {
+      if old.ended && old.placement != nil && (old.manualPlace == true || old.resultScreenPlace == true || g.finalPlaceConfirmed != true) {
         g.placement = old.placement
         g.manualPlace = old.manualPlace
+        g.resultScreenPlace = old.resultScreenPlace
         g.finalPlaceConfirmed = old.finalPlaceConfirmed
       }
     }
@@ -512,7 +523,20 @@ struct BGImport: Codable {
         frame.game.before = score
       }
     }
+    // Client animation may replay a low turn while the new snapshot is loading.
+    if let last = live, last.game.id == frame.game.id {
+      if let turn = frame.animationTurn, turn < last.visibleTurn { frame.animationTurn = nil }
+      frame.turn = max(frame.turn,last.visibleTurn)
+      if frame.segmentID != last.segmentID && frame.turn < last.turn { frame.animationTurn = nil }
+    }
+    if let turn = frame.animationTurn {
+      let minimum = max(frame.game.reconnectRound ?? 0,(frame.game.lastTurn ?? 0)-1)
+      if turn < minimum { frame.animationTurn = nil }
+    }
     frame.turn = max(frame.turn,frame.game.lastTurn ?? 0)
+    if let saved = frame.game.spellsByTurn, !saved.isEmpty {
+      frame.counters["TAVERN_CASTS"] = saved.values.reduce(0) { $0+$1.count }
+    }
     let g = frame.game
     if frame != live { live = frame; record(g) }
     else if !recentKey.isEmpty || g.ended || g.rounds.isEmpty { return }

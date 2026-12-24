@@ -160,6 +160,17 @@ enum LiveChecks {
         model.state.match.phase = .mulligan
         model.openingScope.rank = "Diamond"
         precondition(model.openingGames == 2 && model.rates["A"]?.kept == 50 && model.rates["A"]?.impact == 100)
+        var brawl = m
+        brawl.type = "GT_TAVERNBRAWL"
+        brawl.phase = .ended
+        precondition(brawl.resolved)
+        let summary = model.summary(brawl,deck,session:session,sample:before)
+        let extra = LocalGame(.init(key:game.id+"-brawl",match:brawl,deck:deck),deck:summary)
+        precondition(db.persist(extra) && db.persist(extra))
+        LocalHistory.shared.reload()
+        precondition(LocalHistory.shared.games.count == 2 && LocalHistory.shared.brawls.count == 1)
+        precondition(replay.records.filter { $0.gameMode == "Brawl" }.count == 1 && replay.recentConstructed.count == 2)
+        print("PASS: brawl storage and replay isolation")
         print("PASS: SQLite to lobby, filtered mulligan and localized matchups")
         print("PASS: Standard + Wild 0-3 stars, lobby, midnight, duplicate, format conflict, post-game, SQLite, deck filters, coin, chart and replay")
     }
@@ -564,7 +575,7 @@ enum LiveChecks {
         print("PASS: arena mulligan left pick-rate panel content height (20N+24) / right full height")
         var ended = LiveSnapshot()
         ended.scene = "GAMEPLAY"; ended.match.type = "GT_RANKED"; ended.match.phase = .ended
-        precondition(ended.phase == "Result", "ended matches must keep a phase so the result overview stays visible")
+        precondition(ended.phase == "Result", "ended matches must retain a result phase for settlement")
         precondition(LadderReading(format:"Standard",rank:"Diamond 5",stars:1).localized == "标准 · 钻石 5 · 1★")
         print("PASS: nonactivating panel lifecycle and mouse passthrough")
     }

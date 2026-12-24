@@ -1348,7 +1348,7 @@ struct TrackerTimerPanel: View {
         VStack(spacing: 4) {
             HStack(spacing: 8) {
                 HStack(spacing: 4) {
-                    Text("Turn \(timer.roundNumber)").font(FSFont.ui(13, weight: .semibold)).foregroundStyle(TrackerColors.blue)
+                    Text("第\(timer.roundNumber)回合").font(FSFont.ui(13, weight: .semibold)).foregroundStyle(TrackerColors.blue)
                 }
                 Spacer(minLength: 0)
                 Text(timer.turnTime).font(FSFont.ui(13, weight: .semibold)).monospacedDigit().foregroundStyle(.white)

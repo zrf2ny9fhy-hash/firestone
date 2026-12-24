@@ -2,7 +2,6 @@ import AppKit
 import CoreGraphics
 import Darwin
 import SwiftUI
-import Vision
 
 // Only the existing sockets of the foreground game. No interface, firewall,
 // process suspension or persistent network configuration is involved.
@@ -71,6 +70,42 @@ struct BGReturnGate {
   }
 }
 
+// Arm only on a new combat transition observed in the same live game.
+// Never cascade on repeated snapshots, app launch during combat or a late board.
+struct BGReconnectPolicy {
+  private var id = ""
+  private var turn = 0
+  private var armed = false
+  private var combat = false
+  private var attempted = 0
+
+  mutating func mark(_ frame:BGFrame) {
+    attempted = max(attempted,frame.visibleTurn)
+    armed = false
+  }
+
+  mutating func advance(_ frame:BGFrame, enabled:Bool, start:Bool, waitForBoard:Bool) -> Bool {
+    let round = frame.visibleTurn
+    if frame.game.id != id {
+      id = frame.game.id
+      combat = frame.showingCombat
+      attempted = 0
+      turn = round
+      armed = false
+    }
+    defer { combat = frame.showingCombat; turn = round }
+    guard enabled, start, !frame.game.ended, frame.showingCombat, round > attempted,
+          frame.game.me > 0, frame.game.mode.hasPrefix("GT_BATTLEGROUNDS"),
+          !frame.segmentID.isEmpty else { armed = false; return false }
+    if !combat { armed = true }
+    else if turn != round { armed = false }
+    guard armed else { return false }
+    if waitForBoard && !frame.game.rounds.contains(where: { $0.id == round && $0.rival > 0 && !$0.theirs.isEmpty }) { return false }
+    mark(frame)
+    return true
+  }
+}
+
 @MainActor
 final class BGReconnect: ObservableObject {
   @Published private(set) var label = "单击重新连接"
@@ -80,7 +115,16 @@ final class BGReconnect: ObservableObject {
     get { UserDefaults.standard.object(forKey:"bgReconnectAfter") as? Date ?? .distantPast }
     set { UserDefaults.standard.set(newValue,forKey:"bgReconnectAfter") }
   }
+  private var policy = BGReconnectPolicy()
   private var failedGame: String?
+  func observe(_ frame:BGFrame, enabled:Bool) {
+    let settings = SettingsCenterBackend.shared
+    let ready = enabled && !busy && failedGame != frame.game.id && retryAfter <= Date()
+    if policy.advance(frame, enabled:ready, start:settings.flag("bgAutoReconnect",false),
+                       waitForBoard:settings.flag("bgReconnectAfterBoard",false)) {
+      click(gameID:frame.game.id)
+    }
+  }
   private var message: Task<Void, Never>?
 
   static func eligible(_ frame:BGFrame?, gameID:String) -> Bool {
@@ -104,6 +148,7 @@ final class BGReconnect: ObservableObject {
       feedback("未确认战棋对局"); return
     }
     guard current.segmentID != blockedSegment else { feedback("等待新的对局快照"); return }
+    policy.mark(current)
     busy = true
     message = Task { [weak self] in
       await self?.disconnect(current,round:current.visibleTurn)
@@ -121,6 +166,7 @@ final class BGReconnect: ObservableObject {
       UserDefaults.standard.object(forKey:"bgReconnect") as? Bool != false,
       let raw = snapshot.battleground, !raw.segmentID.isEmpty,
       raw.game.id == id || raw.game.resumes(frame.game),
+      raw.segmentID == frame.segmentID,
       Self.eligible(raw,gameID:raw.game.id),
       let app = NSWorkspace.shared.frontmostApplication, !app.isTerminated, app.processIdentifier == pid,
       app.bundleIdentifier == "unity.Blizzard Entertainment.Hearthstone",
@@ -137,17 +183,13 @@ final class BGReconnect: ObservableObject {
       tail.offset = (attr?[.size] as? NSNumber)?.uint64Value ?? 0
       tail.inode = (attr?[.systemFileNumber] as? NSNumber)?.uint64Value
       var login = BGLoginState()
-      let requireLogin = tail.offset > 0
       try BGSocketReset.disconnect(app.processIdentifier)
       blockedSegment = frame.segmentID
-      var started = Date()
+      let started = Date()
       retryAfter = started.addingTimeInterval(30)
       BGStore.shared.markReconnect(gameID:id,round:round)
       label = "等待回到酒馆"
       var gate = BGReturnGate(baseline:baseline)
-      var activeApp = app
-      var activePID = pid
-      var restarted = false
       for tick in 0..<320 {
         try await Task.sleep(nanoseconds:500_000_000)
         let state = LiveOverlay.shared.state
@@ -157,41 +199,22 @@ final class BGReconnect: ObservableObject {
         if BGStore.shared.live?.game.ended == true || scene == "BACON" {
           feedback("对局已结束"); return
         }
-        // Logs may claim GAMEPLAY (scene=GAMEPLAY) while the client is still stuck
-        // on its reconnect dialog, so OCR prompt detection must run even when connected.
-        let prompt = !restarted && tick >= 8 && tick % 8 == 0
-          ? await Self.restartPromptVisible() : false
-        if !restarted && (activeApp.isTerminated || login.failed || scene == "FATAL_ERROR" || scene == "LOGIN" || prompt) {
-          restarted = true
-          label = "正在重启炉石"
-          guard let newApp = await Self.relaunchAfterDisconnect(activeApp) else {
-            failedGame = id
-            blockedSegment = nil
-            feedback("重启炉石失败")
-            return
-          }
-          activeApp = newApp
-          activePID = newApp.processIdentifier
-          started = Date()
-          gate = BGReturnGate(baseline: 1)
-          label = "已重启 · 等待回到酒馆"
-          continue
-        }
-        if restarted && activeApp.isTerminated {
+        // A normal reconnect dialog is not a request to restart the client.
+        // Never send system-wide keystrokes or terminate a running game.
+        if app.isTerminated || login.failed || scene == "FATAL_ERROR" {
           failedGame = id
-          blockedSegment = nil
-          feedback("重连失败，请检查游戏")
+          feedback("登录中断，请检查炉石")
           return
         }
         if connected && tick % 4 == 0 {
-          let observed = await Task.detached { BGSocketReset.connectionCount(activePID) }.value
+          let observed = await Task.detached { BGSocketReset.connectionCount(pid) }.value
           gate.connections = observed ?? 0
         }
         let elapsed = Date().timeIntervalSince(started)
         // Login.log may not contain a new "logged in" line after a socket reset while
         // the game is already back at the table. Only an explicit in-progress/failed
         // state should block the confirmation gate.
-        let signedIn = restarted || (login.ready ?? true)
+        let signedIn = login.ready ?? true
         if gate.advance(confirmed:connected && signedIn, elapsed:elapsed) {
           blockedSegment = nil
           failedGame = nil
@@ -200,7 +223,7 @@ final class BGReconnect: ObservableObject {
           busy = false
           return
         }
-        if !connected { label = restarted ? "已重启 · 等待回到酒馆" : "等待回到酒馆" }
+        if !connected { label = "等待回到酒馆" }
         else if !signedIn { label = "已回桌 · 等待战网" }
         else if gate.connections < gate.required { label = "已回桌 · 等待联网" }
         else if elapsed < 30 { label = "已回桌 · " + String(Int(ceil(30-elapsed))) + "s" }
@@ -212,44 +235,6 @@ final class BGReconnect: ObservableObject {
     } catch BGSocketReset.Failure.denied(let code) {
       feedback("断开失败 \(code)")
     } catch { feedback("系统不支持") }
-  }
-
-  private static func restartPromptVisible() async -> Bool {
-    guard let cg = await DeckSelectOCR.captureWindow() else { return false }
-    return await Task.detached { () -> Bool in
-      let request = VNRecognizeTextRequest()
-      request.recognitionLevel = .fast
-      request.recognitionLanguages = ["zh-Hans", "en-US"]
-      request.usesLanguageCorrection = false
-      try? VNImageRequestHandler(cgImage: cg, options: [:]).perform([request])
-      let text = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
-      let lower = text.lowercased()
-      return text.contains("重新启动") || text.contains("重新連線") || text.contains("正在重新连接")
-        || text.contains("退出游戏") || lower.contains("restart") || lower.contains("reconnecting")
-    }.value
-  }
-
-  private static func relaunchAfterDisconnect(_ app: NSRunningApplication) async -> NSRunningApplication? {
-    // The socket reset leaves Hearthstone on its "游戏进度已保存！请重新启动" dialog.
-    // Press its default 确定 button, then relaunch the game and keep the reconnect gate alive.
-    for down in [true, false] {
-      CGEvent(keyboardEventSource: nil, virtualKey: 36, keyDown: down)?.post(tap: .cghidEventTap)
-      try? await Task.sleep(nanoseconds: 30_000_000)
-    }
-    try? await Task.sleep(nanoseconds: 400_000_000)
-    if !app.isTerminated { app.terminate() }
-    for _ in 0..<20 {
-      if app.isTerminated { break }
-      try? await Task.sleep(nanoseconds: 250_000_000)
-    }
-    if !app.isTerminated {
-      app.forceTerminate()
-      try? await Task.sleep(nanoseconds: 500_000_000)
-    }
-    guard let url = app.bundleURL else { return nil }
-    let config = NSWorkspace.OpenConfiguration()
-    config.activates = true
-    return try? await NSWorkspace.shared.openApplication(at: url, configuration: config)
   }
 
   private func feedback(_ text:String) {
@@ -281,5 +266,21 @@ struct BGReconnectButton: View {
     }.buttonStyle(.plain).disabled(action.busy)
       .onHover { hover = $0 }
       .help("断开炉石进程全部现有网络连接，由游戏尝试重连。回桌稳定且距上一次至少 30 秒后可再点，仍可能掉线。")
+  }
+}
+
+struct BGReconnectOptions: View {
+  @ObservedObject private var settings = SettingsCenterBackend.shared
+  var body: some View {
+    VStack(alignment:.leading,spacing:5) {
+      option("战斗开始时自动重连","bgAutoReconnect")
+      option("获取对手的阵容后自动重连","bgReconnectAfterBoard")
+        .disabled(!settings.flag("bgAutoReconnect",false))
+    }.toggleStyle(.checkbox).controlSize(.mini).font(FSFont.ui(10)).foregroundStyle(BGInk.light)
+      .padding(7).frame(width:173,alignment:.leading).background(BGInk.glass.opacity(0.98))
+      .help("默认关闭。自动重连可能导致掉线，勾选第二项时需先看到对方随从。两项同时开启也只触发一次。")
+  }
+  private func option(_ label:String,_ key:String) -> some View {
+    Toggle(label,isOn:Binding(get:{settings.flag(key,false)},set:{settings.setFlag(key,$0)}))
   }
 }

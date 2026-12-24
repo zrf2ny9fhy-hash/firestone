@@ -8,10 +8,10 @@ struct ArenaStatsView: View {
             HStack(spacing: 8) {
                 FSFilterMenu(selection: $backend.arenaType, options: backend.arenaOptions, width: 150)
                 FSFilterMenu(selection: $backend.patchFilter, options: backend.patchOptions, width: 130)
-                Toggle("Use class icons", isOn: $backend.useClassIcons)
+                Toggle("使用职业图标", isOn: $backend.useClassIcons)
                     .toggleStyle(.switch).controlSize(.mini).font(FSFont.ui(13)).foregroundStyle(FS.text)
                 Spacer()
-                Toggle("Show as %", isOn: $backend.showAsPercent)
+                Toggle("按占比显示轮次和场次", isOn: $backend.showAsPercent)
                     .toggleStyle(.switch).tint(Color(hex: 0x841063)).controlSize(.small)
                     .font(FSFont.ui(12)).foregroundStyle(FS.textDim)
             }.zIndex(100)
@@ -20,12 +20,12 @@ struct ArenaStatsView: View {
                 FSPageScroll {
                     VStack(alignment: .leading, spacing: 14) {
                         HStack(spacing: 8) {
-                            statCard("Leaderboard avg.", backend.leaderboardAverage.map { String(format: "%.2f", $0) } ?? "–", width: 120)
-                            statCard("Gold rewards", "0 / –", width: 130)
-                            statCard("Dust rewards", "0 / –", width: 130)
-                            statCard("Pack rewards", "0 / –", width: 130)
-                            statCard("Ticket rewards", "0 / –", width: 130)
-                            statCard("Match time", "–", width: 130)
+                            statCard("排行榜平均胜场", backend.leaderboardAverage.map { String(format: "%.2f", $0) } ?? "–", width: 120)
+                            statCard("金币奖励", "–", width: 130)
+                            statCard("奥术之尘奖励", "–", width: 130)
+                            statCard("卡牌包奖励", "–", width: 130)
+                            statCard("门票奖励", "–", width: 130)
+                            statCard("对局时长", "–", width: 130)
                         }
                         statsTable
                     }.padding(.bottom, 20)
@@ -49,19 +49,24 @@ struct ArenaStatsView: View {
     private var statsTable: some View {
         VStack(spacing: 2) {
             HStack(spacing: 0) {
-                rowLabel("Class", .heroClass, width: 175)
-                rowLabel("Runs", .runs, width: 60)
-                rowLabel("Wins per run", .winsPerRun, width: 105)
-                rowLabel("Games played", .gamesPlayed, width: 100)
-                rowLabel("Winrate", .winrate, width: 80)
-                rowLabel("Winrate first", .winrateFirst, width: 105)
-                rowLabel("Winrate coin", .winrateCoin, width: 100)
-                rowLabel("Time played", .timePlayed, width: 150)
+                rowLabel("职业", .heroClass, width: 175)
+                rowLabel("轮次", .runs, width: 60)
+                rowLabel("场均胜场", .winsPerRun, width: 105)
+                rowLabel("场次", .gamesPlayed, width: 100)
+                rowLabel("胜率", .winrate, width: 80)
+                rowLabel("先手胜率", .winrateFirst, width: 105)
+                rowLabel("后手胜率", .winrateCoin, width: 100)
+                rowLabel("游戏时长", .timePlayed, width: 150)
             }
             .padding(.vertical, 8)
 
             ForEach(backend.sortedRows) { row in statsRow(row) }
         }
+    }
+
+    private func count(_ n:Int,_ total:Int) -> String {
+        guard backend.showAsPercent else { return String(n) }
+        return total > 0 ? String(format:"%.1f%%",100*Double(n)/Double(total)) : "–"
     }
 
     private func statsRow(_ row: ArenaClassStats) -> some View {
@@ -75,9 +80,9 @@ struct ArenaStatsView: View {
                 }
                 Text(row.heroClass).font(FSFont.ui(14, weight: .medium)).foregroundStyle(FS.textBright).lineLimit(1)
             }.frame(width: 175, alignment: .leading)
-            Text("\(row.runs)").frame(width: 60, alignment: .trailing)
-            Text(row.winsPerRunLabel).foregroundStyle(FS.win).frame(width: 105, alignment: .trailing)
-            Text("\(row.gamesPlayed)").frame(width: 100, alignment: .trailing)
+            Text(count(row.runs,backend.total.runs)).frame(width: 60, alignment: .trailing)
+            Text(row.runs == 0 ? "–" : row.winsPerRunLabel).foregroundStyle(FS.win).frame(width: 105, alignment: .trailing)
+            Text(count(row.gamesPlayed,backend.total.gamesPlayed)).frame(width: 100, alignment: .trailing)
             Text(row.winrateLabel).foregroundStyle(FS.win).frame(width: 80, alignment: .trailing)
             Text(row.firstLabel).foregroundStyle(FS.win).frame(width: 105, alignment: .trailing)
             Text(row.coinLabel).foregroundStyle(FS.win).frame(width: 100, alignment: .trailing)

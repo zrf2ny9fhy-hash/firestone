@@ -62,6 +62,16 @@ struct BGPower {
     guard active else { return nil }
     var copy = data
     copy.game.players = players()
+    // Snapshot tags can precede GameType, especially after a reconnect.
+    for id in [playerID,heroes[data.game.me] ?? 0] where id > 0 {
+      guard let object = objects[id] else { continue }
+      for (key,value) in object.tags where BGCounterItem.label(key) != nil {
+        copy.counters[key] = value
+      }
+    }
+    if let casts = copy.game.spellsByTurn, !casts.isEmpty {
+      copy.counters["TAVERN_CASTS"] = casts.values.reduce(0) { $0+$1.count }
+    }
     copy.board = board(data.game.me)
     if !data.combat { copy.shop = board(dummy) }
     return copy
@@ -155,8 +165,9 @@ struct BGPower {
       mine:board(data.game.me).map(enriched),theirs:board(dummy).map(enriched),
       players:seats,cap:data.cap,friendlyEffects:friendly,enemyEffects:enemy,anomalies:anomalies))
     let index = data.game.rounds.count - 1
+    let counts = frame?.counters ?? data.counters
     data.game.rounds[index].hud = BGRoundHUD(actions:data.actions,peakApm:data.peakApm,
-                                               avgApm:data.avgApm,counters:data.counters)
+                                               avgApm:data.avgApm,counters:counts)
   }
   private mutating func closeCombat() {
     if data.combat, let i = data.game.rounds.indices.last, data.game.rounds[i].id == data.turn,
@@ -373,9 +384,7 @@ struct BGPower {
       id == playerID
       || (obj.kind == "HERO" && obj.seat == data.game.me && obj.owner == data.game.me)
     if mine && tag == "NEXT_OPPONENT_PLAYER_ID" && n > 0 { data.opponent = n }
-    if mine
-      && (tag.contains("BLOOD_GEM") || tag.contains("GOLD_NEXT_TURN") || tag.contains("EXTRA_GOLD")
-        || tag.contains("TRIPLES"))
+    if mine && BGCounterItem.label(tag) != nil
     {
       data.counters[tag] = n
     }
@@ -454,7 +463,7 @@ struct BGPower {
   private mutating func finish(_ line: String) {
     closeCombat()
     let place = players().first { $0.id == data.game.me }?.rank ?? 0
-    if (1...8).contains(place) {
+    if !conceding && (1...8).contains(place) {
       data.game.placement = place
       data.game.finalPlaceConfirmed = true
     }

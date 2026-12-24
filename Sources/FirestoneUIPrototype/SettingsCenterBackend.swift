@@ -79,7 +79,7 @@ struct SettingsItemDef: Codable, Identifiable {
   @Published var readIDs = Set(UserDefaults.standard.stringArray(forKey:"readSettings.017") ?? []) {
     didSet { UserDefaults.standard.set(Array(readIDs),forKey:"readSettings.017") }
   }
-  static let newIDs:Set<String> = ["onLaunch","aiTranslations","editShortcuts","login","bgReconnect","bgsSimulatorNumberOfSims","btn30","btn31","btn09","arenaShowCardSelectionOverlay","sessionWidgetNumberOfMatchesToShow"]
+  static let newIDs:Set<String> = ["onLaunch","editShortcuts","bgReconnect","arenaShowCardSelectionOverlay","notificationsScale","bgsShowOverlayButton","bgsForceShowPostMatchStats2","useGroupedCounters"]
   var unread:Set<String> { Self.newIDs.intersection(pages.flatMap(\.sections).flatMap(\.items).map(\.id)).subtracting(readIDs) }
   func clearFilters() { search = ""; onlyNew = false }
   func markRead(_ id:String) {
@@ -92,6 +92,7 @@ struct SettingsItemDef: Codable, Identifiable {
   @Published var notice = ""
   @Published var dictionary = [String:String]()
   @Published var translating = false
+  @Published var translationFailed = false
   private var languageTask:Task<Void,Never>?
   var language:String { choices["locale"] ?? "简体中文" }
   func tr(_ value:String) -> String {
@@ -103,8 +104,10 @@ struct SettingsItemDef: Codable, Identifiable {
   }
   func translate() {
     languageTask?.cancel()
+    if notice.hasSuffix("项译文已加载") || translationFailed { notice = "" }
     dictionary = [:]
     translating = false
+    translationFailed = false
     let language = self.language
     let ai = flag("aiTranslations",false)
     guard let code = SettingsText.codes[language], code != "zhCN" || ai else { return }
@@ -117,6 +120,7 @@ struct SettingsItemDef: Codable, Identifiable {
         notice = language + " · " + String(values.count) + " 项译文已加载"
       } catch {
         guard !Task.isCancelled else { return }
+        translationFailed = true
         notice = "语言包暂时不可用，保留中文。可点「重试」。"
       }
       translating = false
@@ -281,7 +285,7 @@ struct SettingsItemDef: Codable, Identifiable {
     for id in Self.mirrors.keys { if let value = file.bools?[id] { b[id] = value } }
     for (id,key) in SettingsShortcut.defaults {
       let v = file.choices?[id] ?? key
-      guard SettingsShortcut.keys.contains(v), !SettingsShortcut.defaults.keys.contains(where: { c[$0] == v }) else { throw CocoaError(.fileReadCorruptFile) }
+      guard SettingsShortcut.valid(v,for:id), v.isEmpty || !SettingsShortcut.defaults.keys.contains(where: { c[$0] == v }) else { throw CocoaError(.fileReadCorruptFile) }
       c[id] = v
     }
     guard !b.isEmpty || !n.isEmpty || file.choices?.keys.contains(where: { c[$0] != nil }) == true else { throw CocoaError(.fileReadCorruptFile) }

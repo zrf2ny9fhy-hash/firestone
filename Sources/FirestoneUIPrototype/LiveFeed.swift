@@ -170,5 +170,5 @@ struct FinishedMatch {
 }
 
 extension LiveMatch {
-    var resolved: Bool { constructed && phase == .ended && me != nil && (outcome != nil || tied) }
+    var resolved: Bool { (constructed || isBrawl) && phase == .ended && me != nil && (outcome != nil || tied) }
 }

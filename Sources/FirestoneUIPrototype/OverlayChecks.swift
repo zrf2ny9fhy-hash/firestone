@@ -162,6 +162,24 @@ enum OverlayChecks {
     frame.turn = 3
     precondition(BGReconnect.resumed(frame,id:key,segment:original,round:2))
     print("PASS hero selection, combat, recruit, segment confirmation and non-BG guards")
+    var policy = BGReconnectPolicy()
+    func testAuto(_ waiting:Bool) -> Bool {
+      policy.advance(frame,enabled:true,start:true,waitForBoard:waiting)
+    }
+    precondition(!testAuto(true))
+    frame.combat = true
+    precondition(!testAuto(true))
+    let unit = BGUnit(id:55,card:"test",attack:1,health:1)
+    frame.game.rounds.append(BGRound(id:3,rival:4,mine:[],theirs:[unit],players:[],cap:0))
+    precondition(testAuto(true) && !testAuto(true))
+    frame.segmentID += "-new"
+    precondition(!testAuto(false))
+    frame.combat = false
+    frame.turn = 4
+    precondition(!testAuto(false))
+    frame.combat = true
+    precondition(testAuto(false) && !testAuto(false))
+    print("PASS one automatic trigger per combat with optional opponent snapshot")
     var gate = BGReturnGate(baseline:3)
     var login = BGLoginState()
     login.consume("Beginning processing login challenges")

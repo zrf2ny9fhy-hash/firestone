@@ -210,6 +210,7 @@ struct LiveMatch {
     private var focus: Int?
     private var localCandidates = Set<Int>()
     private var masked = Set<Int>()
+    var isBrawl:Bool { type.hasPrefix("GT_TAVERNBRAWL") || type == "GT_TAVERN_BRAWL" }
     var constructed: Bool { ["GT_RANKED","GT_CASUAL","GT_FRIENDLY"].contains(type) }
 
     private func number(_ s: String, _ key: String) -> Int? {

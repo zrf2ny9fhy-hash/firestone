@@ -46,14 +46,6 @@ enum SettingsText {
 }
 
 @MainActor enum SettingsShortcut {
-  static let defaults = ["mainShortcut":"C","bgShortcut":"B","hudShortcut":"H"]
-  static let keys = ["B","C","D","F","G","H","J","K","L","M","P","R","T","U","V","W","X","Y","Z"]
-  static let codes:[String:UInt16] = ["B":11,"C":8,"D":2,"F":3,"G":5,"H":4,"J":38,"K":40,"L":37,
-    "M":46,"P":35,"R":15,"T":17,"U":32,"V":9,"W":13,"X":7,"Y":16,"Z":6]
-  static func key(_ id:String) -> String { SettingsCenterBackend.shared.choices[id] ?? defaults[id] ?? "" }
-  static func matches(_ event:NSEvent,_ id:String) -> Bool {
-    !event.isARepeat && event.modifierFlags.intersection([.option,.control,.command,.shift]) == .option && event.keyCode == codes[key(id)]
-  }
   static func toggleMain() {
     if let w = NSApp.windows.first(where: { $0.title == "Firestone" && !($0 is NSPanel) }) {
       if w.isVisible && !w.isMiniaturized && NSApp.isActive { w.miniaturize(nil) }
@@ -71,7 +63,7 @@ enum SettingsText {
     }
     local = NSEvent.addLocalMonitorForEvents(matching:.keyDown) { e in
       let consumed:Bool = MainActor.assumeIsolated {
-        if NSApp.keyWindow?.firstResponder is NSTextView { return false }
+        if recording || NSApp.keyWindow?.firstResponder is NSTextView { return false }
         if matches(e,"mainShortcut") { toggleMain(); return true }
         if matches(e,"hudShortcut") { LiveOverlay.shared.enabled.toggle(); return true }
         if matches(e,"bgShortcut"), BGStore.shared.live?.game.ended == false {
@@ -94,7 +86,7 @@ extension SettingsCenterBackend {
   ]
   static let integrated:Set<String> = Set("""
     arenaSessionWidgetShowGroup arenaSessionWidgetShowMatches arenaSessionWidgetNumberOfMatchesToShow
-    bgsEnableSimulationSampleInOverlay bgsShowEndGameNotif playerBgsBloodGemCounter playerBgsGoldDeltaCounter
+    bgAutoReconnect bgReconnectAfterBoard bgsEnableSimulationSampleInOverlay bgsShowEndGameNotif playerBgsBloodGemCounter playerBgsGoldDeltaCounter
     bgsTribesOverlaySingleRow bgsMinionListShowSpellsAtBottom bgsEnableMinionListMouseOver bgsUseNewTiersHeaderStyle
     decktrackerOpponentHandScale dectrackerShowOpponentTurnDraw decktrackerCloseOnGameEnd arenaShowMulliganDeckOverview
     arenaShowMulliganCardImpact overlayShowUnknownCards decktrackerNoDeckMode overlayShowBoardCardsSeparateZone
@@ -103,7 +95,9 @@ extension SettingsCenterBackend {
     overlayDarkenUsedCards opponentOverlayDarkenUsedCards decktrackerShowMinionPlayOrderOnBoard
     decktrackerMinionPlayOrderOpacity decktrackerMinionPlayOrderScale countersWidgetsScale helpTooltipScale
     playerAttackCounter opponentAttackCounter playerMulticasterCounter opponentMulticasterCounter playerSpellCounter opponentSpellCounter playerHolySpellsCounter opponentHolySpellsCounter playerDragonsPlayedCounter opponentDragonsPlayedCounter playerCardsDrawnThisTurnCounter opponentCardsDrawnThisTurnCounter playerCardsPlayedThisTurnCounter playerDeadMinionsThisTurnCounter playerHeroPowerUsedCounter playerDragonsInHandCounter playerSecretsPlayedCounter playerComboCardsPlayedCounter playerMenagerieCounter countersScaleOther countersScaleOpponentOther
+    bgsForceShowPostMatchStats2 bgsShowLastOpponentIconInOverlay bgsShowOverlayButton bgsShowNextOpponentRecapSeparately
     bgsUseOverlay aiTranslations onLaunch showSessionRecapOnExit locale notificationsPosition setAllNotifications replaysLoadPeriod replaysHideGamesVsAi
+    notificationsScale cardTooltipScale cardTooltipNumberOfRelatedCards useGroupedCounters groupedCountersScale
     globalWidgetOpacity globalWidgetScale lockWidgetPositions decktrackerScale overlayWidthInPx
     overlayOpacityInPercent opponentOverlayScale opponentOverlayWidthInPx opponentOverlayOpacityInPercent
     opponentTracker overlayShowTooltipsOnHover overlayShowRelatedCards overlayShowTitleBar overlayShowControlBar
@@ -155,9 +149,9 @@ extension SettingsCenterBackend {
     }
   }
   func chooseShortcut(_ id:String, _ value:String) {
-    guard SettingsShortcut.keys.contains(value) else { return }
+    guard SettingsShortcut.valid(value,for:id) else { return }
     let old = SettingsShortcut.key(id)
-    if let other = SettingsShortcut.defaults.keys.first(where:{ $0 != id && SettingsShortcut.key($0) == value }) { choices[other] = old }
+    if !value.isEmpty, let other = SettingsShortcut.defaults.keys.first(where:{ $0 != id && SettingsShortcut.key($0) == value }) { choices[other] = SettingsShortcut.valid(old,for:other) ? old : "" }
     choices[id] = value
     save()
   }

@@ -128,9 +128,9 @@ struct BGOddsView: View {
   var odds: BGForecast
   var body: some View {
     HStack(spacing: 5) {
-      value("Win", odds.percent(odds.wins), TrackerColors.win)
-      value("Tie", odds.percent(odds.ties), FS.textBright)
-      value("Loss", odds.percent(odds.losses), TrackerColors.loss)
+      value("胜", odds.percent(odds.wins), TrackerColors.win)
+      value("平", odds.percent(odds.ties), FS.textBright)
+      value("负", odds.percent(odds.losses), TrackerColors.loss)
       Divider()
       if odds.count > 0 && SettingsCenterBackend.shared.flag("bgsEnableSimulationSampleInOverlay") {
         VStack(spacing:2) {
@@ -181,17 +181,17 @@ struct BGRecap: View {
     let deltas = games.compactMap(\.change)
     VStack(spacing:0) {
       HStack(spacing:8) {
-        Text("Session Recap").foregroundStyle(BGInk.light)
+        Text("战绩记录").foregroundStyle(BGInk.light)
         Spacer(minLength:0)
         Button { settings.toggle() } label: { Image(systemName:"gearshape.fill") }
           .popover(isPresented:$settings) { BGSettings(store:store).padding() }
         Button { start = start > 0 ? 0 : Date().timeIntervalSince1970 } label: {
           Image(systemName:"arrow.clockwise")
-        }.help("Reset session / Show all")
+        }.help("重置统计起点或显示全部")
         Button(action:close) { Image(systemName:"xmark") }
       }.frame(height:22)
       HStack(spacing:5) {
-        Text("\(games.count) games")
+        Text("\(games.count) 场对局")
         Spacer()
         if let rating = store.currentRating {
           Image(systemName:"crown.fill").foregroundStyle(BGInk.muted)
@@ -208,7 +208,7 @@ struct BGRecap: View {
       ForEach(1...8,id:\.self) { place in
         let group = games.filter { $0.placement == place }
         HStack(spacing:3) {
-          Text(["1st","2nd","3rd","4th","5th","6th","7th","8th"][place-1]).frame(width:26,alignment:.leading)
+          Text(String(place)).frame(width:26,alignment:.leading)
           Text(String(group.count)).foregroundStyle(BGInk.gold).frame(width:22)
           ForEach(group.prefix(3)) { g in
             BGPortrait(hero:g.hero,width:21).onHover { hover = $0 ? g.id : nil }.help(lib.bgName(g.hero))
@@ -226,7 +226,7 @@ struct BGRecap: View {
           BGPortrait(hero:g.hero,width:20)
           Text(lib.bgName(g.hero)).lineLimit(1)
           Spacer(minLength:0)
-          Text(g.placementLabel).foregroundStyle(BGInk.light)
+          Text(g.placement.map { "#"+String($0) } ?? g.placementLabel).foregroundStyle(BGInk.light)
           Text(bgDelta(g.change)).foregroundStyle((g.change ?? 0) < 0 ? TrackerColors.loss : TrackerColors.win)
         }.frame(height:30).onHover { hover = $0 ? g.id : nil }
       }
@@ -243,7 +243,7 @@ struct BGRecap: View {
             HStack(spacing:10) {
               Text(game.placementLabel).foregroundStyle(BGInk.gold)
               Text((game.ratingBefore.map(String.init) ?? "–") + " → " + (game.ratingAfter.map(String.init) ?? "–"))
-              Text(bgDelta(game.change)+" Rating").foregroundStyle((game.change ?? 0) < 0 ? TrackerColors.loss : TrackerColors.win)
+              Text(bgDelta(game.change)+" 分").foregroundStyle((game.change ?? 0) < 0 ? TrackerColors.loss : TrackerColors.win)
             }.font(FSFont.ui(12,weight:.semibold)).foregroundStyle(BGInk.light)
             BGLineup(units:game.last)
           }.padding(12).background(FS.rail)

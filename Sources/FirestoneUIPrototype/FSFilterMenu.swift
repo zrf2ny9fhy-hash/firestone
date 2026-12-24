@@ -17,6 +17,23 @@ struct FSFilterMenu: View {
     @StateObject private var coordinator = FSFilterMenuCoordinator.shared
     private var isOpen: Bool { coordinator.openMenuID == menuID }
 
+    private func modeLabel(_ raw:String) -> String {
+        let names = [
+            "All":"全部","Standard":"标准","Wild":"狂野","All upgrades":"全部练度","Missing upgrades":"未满练度","Fully upgraded":"满练度",
+            "Owned and missing":"已拥有和缺失的","Owned only":"已拥有","Missing only":"缺失",
+            "All Arena":"全部竞技模式","Underground Arena":"地下竞技场","Arena":"竞技场","Arena Legacy":"旧版竞技场",
+            "Patch 37.2.2":"补丁 37.2.2","All regions":"所有地区","All time":"全部时间","Current season":"本赛季",
+            "Past 3 days":"最近 3 天","Past 7 days":"最近 7 天","Past 30 days":"最近 30 天",
+            "All classes":"所有职业","All card types":"所有卡牌类型","All card classes":"所有卡牌职业",
+            "Only neutral":"仅中立","Exclude neutral":"排除中立","11+ wins":"11 胜以上","12+ wins":"12 胜以上",
+            "Battlegrounds":"酒馆战棋","Battlegrounds Duos":"双打战棋","All ranks":"全部分段",
+            "Minions":"随从","Spells":"法术","All turns":"所有回合","Group per day":"按天汇总","Show each match":"显示每局",
+            "Death Knight":"死亡骑士","Demon Hunter":"恶魔猎手","Druid":"德鲁伊","Hunter":"猎人","Mage":"法师","Paladin":"圣骑士",
+            "Priest":"牧师","Rogue":"潜行者","Shaman":"萨满祭司","Warlock":"术士","Warrior":"战士","Neutral":"中立",
+            "Minion":"随从","Spell":"法术","Weapon":"武器","Legendary":"传说","Rare":"稀有","Epic":"史诗","Common":"普通"
+        ]
+        return names[raw] ?? raw
+    }
     private let textColor = Color(hex: 0xdfb3d3)
     private let borderColor = Color(hex: 0x841063)
     private let menuBackground = Color(hex: 0x1e0116)
@@ -29,7 +46,7 @@ struct FSFilterMenu: View {
                 if let icon = iconProvider?(selection) {
                     Image(nsImage: icon).resizable().interpolation(.high).scaledToFit().frame(width: 20, height: 20)
                 }
-                Text(selection)
+                Text(modeLabel(selection))
                     .font(FSFont.ui(13))
                     .foregroundStyle(textColor)
                     .lineLimit(1)
@@ -62,7 +79,7 @@ struct FSFilterMenu: View {
                                         if let icon = iconProvider?(option) {
                                             Image(nsImage: icon).resizable().interpolation(.high).scaledToFit().frame(width: 18, height: 18)
                                         }
-                                        Text(option)
+                                        Text(modeLabel(option))
                                             .font(FSFont.ui(13))
                                             .foregroundStyle(textColor)
                                             .lineLimit(1).minimumScaleFactor(0.72)

@@ -19,7 +19,7 @@ struct RefLibrary: Codable {
     var tokens: [RefCard]? = nil
     let heroes: [RefHero]
     let trinkets: [RefTrinket]
-    let minions: [RefMinion]
+    var minions: [RefMinion]
     var tavernSpells: [TavernSpell]? = nil
     var bgOfficial: [String:BGTavernCard]? = nil
 }
@@ -76,6 +76,8 @@ struct RefMinion: Codable, Identifiable, Hashable {
     let races: [String]?
     let isBaconPool: Bool
     let mechanics: [String]?
+    var timewarpedCost: Int? = nil
+    var timewarped: Bool { mechanics?.contains("BACON_TIMEWARPED") == true }
 }
 
 func refPlainText(_ value: String?) -> String {
@@ -108,6 +110,20 @@ final class ReferenceLibraryBackend: ObservableObject {
     private(set) var bgSpells = [TavernSpell]()
 
     private func install(_ library: RefLibrary) {
+        var library = library
+        // Older cached reference libraries only kept prices on the token cards.
+        if library.minions.contains(where: { $0.timewarped && $0.timewarpedCost == nil }) {
+            var prices = [String:Int]()
+            if library.tokens == nil, let url = Self.locateLibrary(), let data = try? Data(contentsOf:url),
+               let bundled = try? JSONDecoder().decode(RefLibrary.self,from:data) {
+                for token in bundled.tokens ?? [] { prices[token.id] = token.cost }
+            }
+            for token in library.tokens ?? [] { prices[token.id] = token.cost }
+            for i in library.minions.indices where library.minions[i].timewarped {
+                let m = library.minions[i]
+                library.minions[i].timewarpedCost = m.timewarpedCost ?? prices[m.id]
+            }
+        }
         let fresh = library.bgOfficial ?? [:]
         bgOfficial = BGTavernCard.bundled.merging(fresh) { _, new in new }
         var index = [String:String]()

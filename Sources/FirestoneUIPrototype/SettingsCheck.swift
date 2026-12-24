@@ -1,13 +1,36 @@
 import SwiftUI
 
 @MainActor enum SettingsCheck {
+  static var mounted:[String:CGSize] = [:]
+  static func visitModes(_ store:PrototypeStore) async {
+    for section in AppSection.rail {
+      store.select(section:section)
+      for tab in section.tabs {
+        store.selectTab(tab)
+        let key = section.id + "/" + tab.id
+        for _ in 0..<20 {
+          try? await Task.sleep(for:.milliseconds(100))
+          if mounted[key] != nil { break }
+        }
+        guard let size = mounted[key], size.width > 0, size.height > 0, store.activeTabID == tab.id else {
+          print("FAILED mount \(key)")
+          exit(1)
+        }
+        print("PASS mount \(key)")
+        fflush(stdout)
+      }
+    }
+    print("PASS mounted \(mounted.count) pages")
+    exit(0)
+  }
+
   static func run() async throws {
     let prefs = SettingsCenterBackend.shared
     let items = prefs.pages.flatMap(\.sections).flatMap(\.items)
     func verify(_ value:Bool,_ name:String) throws {
       if !value { throw NSError(domain:name,code:1) }
     }
-    try verify(prefs.pages.count == 40 && prefs.groups.count == 12,"catalog")
+    try verify(prefs.pages.count == 41 && prefs.groups.count == 13,"catalog")
     try verify(items.filter { $0.kind == "button" }.count == 15,"actions")
     try verify(!items.contains { $0.label.contains("{{") },"placeholders")
     try verify(items.first { $0.id == "bgsSimulatorNumberOfSims" }?.max == 49999,"simulation")
@@ -19,6 +42,48 @@ import SwiftUI
     try verify(Set(newRows.map(\.id)) == prefs.unread,"new items")
     prefs.clearFilters()
     try verify(SettingsCenterBackend.key("bgsFullToggle") == "bgHUD","aliases")
+    try verify(prefs.page("global-reconnect")?.sections.first?.items.first?.id == "bgReconnect","reconnect route")
+    try verify(SettingsShortcut.valid("Ctrl+Shift+G",for:"bgShortcut") &&
+      !SettingsShortcut.valid("Shift+G",for:"bgShortcut") && !SettingsShortcut.valid("Tab",for:"mainShortcut"),"safe shortcuts")
+    let history = ReplaysBackend()
+    func sample(_ id:Int,_ mode:String) -> ReplayRecord {
+      ReplayRecord(id:String(id),dateGroup:"",outcome:.win,gameMode:mode,region:"Local",
+                   playerClass:"Mage",opponentClass:"Hunter",opponent:"",duration:"",rankText:"",
+                   placement:nil,timeline:[],playedAt:Date().addingTimeInterval(Double(id)))
+    }
+    history.records = [sample(3,"Wild"),sample(4,"Battlegrounds"),sample(2,"Friendly"),
+                       sample(0,"Standard"),sample(6,"Brawl"),sample(5,"Arena"),sample(1,"Casual")]
+    history.opponentQuery = "no matches"
+    let recent = history.recentConstructed
+    try verify(history.filteredRecords.isEmpty && recent.map(\.id) == ["3","2","1"],"independent recent games")
+    history.watch(recent[1])
+    try verify(history.showingDetail && history.selectedReplay.id == "2","recent replay selection")
+    print("PASS recent replays, routing and shortcut validation")
+    let valid = #"[{"id":"a","name":"One","count":2}]"#
+    let invalid = #"[{"id":"a","name":"One","count":2},{"id":"a","name":"Two","count":1}]"#
+    for payload in [valid,invalid] {
+      let result = try? ProgressFile.read(Data(payload.utf8),as:ProgressItem.self) { _ in true }
+      try verify((result != nil) == (payload == valid),"progress import")
+    }
+    let rail = AppSection.rail
+    try verify(rail.map(\.tabs.count) == [7,8,5,3,1,1,2,5,1,1,1,1,1] &&
+      Set(rail).count == 13 && rail.allSatisfy { Set($0.tabs.map(\.id)).count == $0.tabs.count },"main routes")
+    var damage = DamagePlan()
+    damage.attacks = [4,6,7,2,8,0,0]
+    damage.direct = 5
+    damage.blocked = 2
+    try verify(damage.remaining == 0,"damage bound")
+    if CommandLine.arguments.contains("--feeds-check") {
+      let b = TavernBrawlMetaBackend(), s = StreamsBackend()
+      await b.loadIfNeeded()
+      await s.loadIfNeeded()
+      print("Public data: \(b.entries.count) classes, \(b.details?.stats.count ?? 0) decks, \(s.streams.count) streams")
+      try verify(b.entries.contains { stat in
+        guard let code = stat.deckCode else { return false }
+        return LiveDeck.decode(code,name:"") != nil
+      } || b.entries.allSatisfy { $0.deckCode == nil },"brawl deck decoding")
+      try verify(b.error == nil && !b.entries.isEmpty && b.details != nil && s.error == nil,"feeds")
+    }
     let before = try prefs.exportPreferences()
     for bad in [#"{}"#,#"{"numbers":{"bgsSimulatorNumberOfSims":99999}}"#,#"{"choices":{"locale":"xyz"}}"#] {
       do { try prefs.restore(Data(bad.utf8)); throw NSError(domain:"bad import accepted",code:1) }
@@ -36,6 +101,10 @@ import SwiftUI
       try verify(!prefs.flag("bgHUD"),"HUD toggle")
       prefs.chooseShortcut("mainShortcut","B")
       try verify(SettingsShortcut.key("bgShortcut") == "C","shortcut swap")
+      prefs.chooseShortcut("bgShortcut","")
+      prefs.chooseShortcut("hudShortcut","")
+      prefs.chooseShortcut("mainShortcut","Ctrl+Shift+G")
+      prefs.chooseShortcut("poolShortcut","Ctrl")
       prefs.setFlag("bgsShowSimResultsOnlyOnRecruit",true)
       prefs.setFlag("bgsHideSimResultsOnRecruit",true)
       try verify(!prefs.flag("bgsShowSimResultsOnlyOnRecruit"),"exclusive")
@@ -44,6 +113,8 @@ import SwiftUI
       prefs.resetAll()
       try prefs.restore(roundtrip)
       try verify(!prefs.flag("bgHUD") && prefs.amount("bgsSimulatorNumberOfSims") == 12345,"roundtrip")
+      try verify(SettingsShortcut.key("bgShortcut").isEmpty && SettingsShortcut.key("hudShortcut").isEmpty &&
+                 SettingsShortcut.key("mainShortcut") == "Ctrl+Shift+G" && SettingsShortcut.poolModifier == .control,"cleared shortcut restore")
       print("PASS advanced, defaults, shortcuts and export round trip")
     }
     if CommandLine.arguments.contains("--translations-check") {

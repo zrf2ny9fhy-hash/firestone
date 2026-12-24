@@ -47,6 +47,12 @@ struct ShellView: View {
                     TopTabs()
                     Rectangle().fill(FS.line).frame(height: 1)
                     mainPageBody
+                        .background(GeometryReader { geo in
+                            if CommandLine.arguments.contains("--mode-check") {
+                                let route = store.section.id + "/" + store.activeTabID
+                                Color.clear.onAppear { SettingsCheck.mounted[route] = geo.size }.id(route)
+                            }
+                        })
                         .scrollIndicators(store.section == .battlegrounds ? .hidden : .automatic)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                         .padding(.top, 8)
@@ -59,6 +65,7 @@ struct ShellView: View {
                     .padding(.horizontal, 16).padding(.vertical, 10)
                     .background(FS.surfaceRaised, in: Capsule())
                     .overlay(Capsule().stroke(FS.accent.opacity(0.5), lineWidth: 1))
+                    .scaleEffect(prefs.factor("notificationsScale"),anchor:toastCorner == .topLeading || toastCorner == .bottomLeading ? .leading : .trailing)
                     .padding(22)
                     .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:toastCorner)
                     .allowsHitTesting(false)
@@ -91,8 +98,8 @@ struct ShellView: View {
     @ViewBuilder private var mainPageBody: some View {
         if store.section == .constructed && ["decks", "stats", "ranking"].contains(store.activeTabID) {
             ZStack(alignment: .trailing) {
-                pageBody.frame(maxWidth: .infinity, maxHeight: .infinity).padding(.trailing, 450)
-                ConstructedReplaySidebar().frame(width: 450).frame(maxHeight: .infinity)
+                pageBody.frame(maxWidth: .infinity, maxHeight: .infinity).padding(.trailing, 420)
+                ConstructedReplaySidebar().frame(width: 420).frame(maxHeight: .infinity)
             }
         } else {
             pageBody
@@ -130,24 +137,17 @@ struct ShellView: View {
             ArenaHighWinsView()
         } else if store.section == .replays && store.activeTabID == "list" {
             ReplaysListView()
-        } else if store.section == .achievements && store.activeTabID == "categories" {
-            AchievementsCategoriesView()
-        } else if store.section == .achievements && store.activeTabID == "list" {
-            AchievementsListView()
-        } else if store.section == .tavernBrawl && store.activeTabID == "meta" {
+        } else if store.section == .achievements {
+            AccountProgressView(section:"achievements",title:"成就")
+        } else if store.section == .tavernBrawl {
             TavernBrawlMetaView()
+        } else if store.section == .mercenaries {
+            MercenariesProgressionView()
         } else if store.section == .streams && store.activeTabID == "live-streams" {
             LiveStreamsView()
-        } else if store.section == .collection && store.activeTabID == "cards" {
-            CollectionCardsView()
-        } else if store.section == .collection && store.activeTabID == "card-backs" {
-            CollectionCardBacksView()
-        } else if store.section == .collection && store.activeTabID == "coins" {
-            CollectionCoinsView()
-        } else if store.section == .collection && store.activeTabID == "portraits" {
-            CollectionPortraitsView()
-        } else if store.section == .collection && store.activeTabID == "packs" {
-            CollectionPacksView()
+        } else if store.section == .collection {
+            AccountProgressView(section:store.activeTabID,title:store.tabs.first { $0.id == store.activeTabID }?.title ?? "收藏")
+                .id(store.activeTabID)
         } else if store.section == .arena && store.activeTabID == "card-library" {
             ReferenceCardLibraryView()
         } else if store.section == .battlegrounds && store.activeTabID == "hero-library" {
@@ -163,11 +163,18 @@ struct ShellView: View {
         } else if store.section == .communities && store.activeTabID == "manage" {
             CommunitiesManageView()
         } else if store.section == .premium && store.activeTabID == "duels" {
-            PremiumDuelsView()
+            VStack(spacing:16) {
+                Text("高级会员").font(FSFont.ui(21)).foregroundStyle(FS.accent)
+                Text("此版本尚未接入原版会员购买和权益验证。").foregroundStyle(FS.text)
+            }.frame(maxWidth:.infinity,maxHeight:.infinity)
         } else if store.section == .login && store.activeTabID == "account" {
-            LoginAccountView()
+            VStack(spacing:16) {
+                Text("账号与数据").font(FSFont.ui(21)).foregroundStyle(FS.accent)
+                Text("当前使用本机战绩和独立的 Cloudflare 同步。尚未接入原版账号登录。").foregroundStyle(FS.text)
+                Button("管理云端战绩") { CloudHistory.shared.show(library) }
+            }.frame(maxWidth:.infinity,maxHeight:.infinity)
         } else if store.section == .live && store.activeTabID == "overview" {
-            LiveOverviewView()
+            MatchSimulationView()
         } else if store.section == .general {
             SettingsMockView()
         } else {
@@ -181,23 +188,28 @@ private struct NavigationRail: View {
     @State private var hovered: AppSection?
 
     var body: some View {
-        VStack(spacing: 0) {
-            FSIcon(name: "firestone_logo_no_text", size: 42)
-                .frame(width: 48, height: 48)
-                .padding(.top, 14)
-                .accessibilityLabel("Firestone")
+        GeometryReader { size in
+            ScrollView(.vertical,showsIndicators:false) {
+                VStack(spacing: 0) {
+                    FSIcon(name: "firestone_logo_no_text", size: 42)
+                        .frame(width: 48, height: 48)
+                        .padding(.top, 14)
+                        .accessibilityLabel("Firestone")
 
-            Rectangle().fill(FS.line).frame(width: 32, height: 1).padding(.vertical, 10)
+                    Rectangle().fill(FS.line).frame(width: 32, height: 1).padding(.vertical, 10)
 
-            ForEach(Array(AppSection.rail.enumerated()), id: \.element.id) { index, section in
-                if section == .profile { Spacer(minLength: 0) }
-                railButton(section)
-                if [3, 6, 7, 8].contains(index) {
-                    Rectangle().fill(FS.line).frame(width: 46, height: 1).padding(.vertical, 5)
+                    ForEach(Array(AppSection.rail.enumerated()), id: \.element.id) { index, section in
+                        if section == .premium { Spacer(minLength: 0) }
+                        railButton(section)
+                        if [4, 7, 10, 11].contains(index) {
+                            Rectangle().fill(FS.line).frame(width: 46, height: 1).padding(.vertical, 5)
+                        }
+                    }
                 }
+                .frame(minHeight:size.size.height)
             }
         }
-        .frame(width: 84)
+        .frame(width: 68)
         .background(FS.rail)
         .overlay(alignment: .trailing) { Rectangle().fill(FS.line).frame(width: 1) }
     }
@@ -209,14 +221,14 @@ private struct NavigationRail: View {
         } label: {
             ZStack {
                 if selected {
-                    RoundedRectangle(cornerRadius: 10)
-                        .fill(FS.surfaceRaised)
-                        .overlay(alignment: .leading) {
-                            Rectangle().fill(FS.accent).frame(width: 2, height: 28)
+                    Rectangle()
+                        .fill(FS.surfaceRaised.opacity(0.62))
+                        .overlay(alignment: .trailing) {
+                            Rectangle().fill(FS.accent).frame(width: 2, height: 50)
                         }
                 }
                 if let asset = section.iconAsset {
-                    FSIcon(name: asset, size: 36)
+                    FSIcon(name: asset, size: 30)
                         .opacity(selected ? 1.0 : (hovered == section ? 0.95 : 0.72))
                 } else if let symbol = section.symbol {
                     Image(systemName: symbol)
@@ -225,7 +237,7 @@ private struct NavigationRail: View {
                         .opacity(selected ? 1 : 0.76)
                 }
             }
-            .frame(width: 54, height: 56)
+            .frame(width: 68, height: 48)
             .contentShape(Rectangle())
         }
         .buttonStyle(RailButtonStyle())
@@ -243,6 +255,7 @@ private struct RailButtonStyle: ButtonStyle {
 
 private struct TopTabs: View {
     @EnvironmentObject private var store: PrototypeStore
+    @ObservedObject private var prefs = SettingsCenterBackend.shared
     @State private var sharePicker: NSSharingServicePicker?
 
     private func presentShare() {
@@ -262,7 +275,7 @@ private struct TopTabs: View {
         HStack(alignment: .bottom, spacing: 12) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .bottom, spacing: 24) {
-                    ForEach(store.tabs) { tab in
+                    ForEach(store.section == .replays ? [] : store.tabs) { tab in
                         let selected = tab.id == store.activeTabID
                         Button { store.selectTab(tab) } label: {
                             VStack(spacing: 7) {
@@ -293,7 +306,8 @@ private struct TopTabs: View {
         .padding(.bottom, 10)
         .overlay(alignment: .topTrailing) {
             HStack(spacing: 7) {
-                Text("显示/隐藏  ⌥" + SettingsShortcut.key("mainShortcut"))
+                Text("显示/隐藏  " + SettingsShortcut.display("mainShortcut"))
+                    .id(prefs.choices["mainShortcut"])
                     .font(FSFont.ui(13)).foregroundStyle(FS.tabInactive)
                     .padding(.trailing, 14)
                     .help("显示/隐藏主窗口")

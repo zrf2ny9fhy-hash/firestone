@@ -28,8 +28,8 @@ struct ArenaRunsView: View {
             menu($backend.arenaType, backend.arenaOptions, 150)
             menu($backend.patchFilter, backend.patchOptions, 130)
             menu($backend.classFilter, backend.classOptions, 135)
-            Toggle("Use class icons", isOn: $backend.useClassIcons)
-                .toggleStyle(.switch).controlSize(.mini).font(FSFont.ui(13)).foregroundStyle(FS.text)
+            Toggle("使用职业图标", isOn: $backend.useClassIcons)
+                .toggleStyle(FirestoneSwitch(tint:FS.text)).font(FSFont.ui(13)).foregroundStyle(FS.text)
             Spacer()
             if let error = arena.error { Text(error).foregroundStyle(FS.loss).font(FSFont.ui(12)) }
         }
@@ -41,27 +41,27 @@ struct ArenaRunsView: View {
             ZStack {
                 Image(systemName: "key.fill").font(.system(size: 72)).foregroundStyle(FS.accent.opacity(0.85))
             }.frame(width: 140, height: 140)
-            Text("Nothing here yet").font(FSFont.ui(16, weight: .semibold)).foregroundStyle(FS.textBright)
-            Text("Start playing Arena to receive information").font(FSFont.ui(12)).foregroundStyle(FS.textDim)
+            Text("暂无轮次").font(FSFont.ui(16, weight: .semibold)).foregroundStyle(FS.textBright)
+            Text("开始竞技模式后，这里会显示本机轮次。").font(FSFont.ui(12)).foregroundStyle(FS.textDim)
             Spacer(minLength: 0)
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var statsOverview: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Stats overview").font(FSFont.ui(16, weight: .medium)).foregroundStyle(FS.textBright)
+            Text("统计概览").font(FSFont.ui(16, weight: .medium)).foregroundStyle(FS.textBright)
             if !backend.filteredRuns.isEmpty {
                 let rs = backend.filteredRuns
                 let w = rs.reduce(0) { $0 + $1.wins }, l = rs.reduce(0) { $0 + $1.losses }
-                Text("\(rs.count) runs").font(FSFont.ui(13)).foregroundStyle(FS.text)
-                Text("Winrate \(w + l == 0 ? "–" : String(format: "%.1f%%", Double(w) / Double(w + l) * 100))").font(FSFont.ui(13)).foregroundStyle(FS.textDim)
+                Text("\(rs.count) 轮").font(FSFont.ui(13)).foregroundStyle(FS.text)
+                Text("胜率 \(w + l == 0 ? "–" : String(format: "%.1f%%", Double(w) / Double(w + l) * 100))").font(FSFont.ui(13)).foregroundStyle(FS.textDim)
             }
             Spacer(minLength: 0)
             if arena.stats.season == nil {
-                Button("Start local season") { confirmSeason = true }
+                Button("开始本机新赛季") { confirmSeason = true }
                     .buttonStyle(.plain).font(FSFont.ui(12)).foregroundStyle(FS.accent)
                     .confirmationDialog("Start a new local Arena season? All previous runs will remain available.", isPresented: $confirmSeason) {
-                        Button("Start season") { arena.beginSeason() }
+                        Button("开始新赛季") { arena.beginSeason() }
                     }
             }
         }
@@ -80,7 +80,7 @@ struct ArenaRunsView: View {
                             if backend.expandedIDs.contains(run.id) {
                                 ForEach(run.matches) { match in matchRow(run: run, match: match) }
                                 if run.matches.isEmpty {
-                                    Text("No matches yet.").font(FSFont.ui(12)).foregroundStyle(FS.textDim)
+                                    Text("暂无对局。").font(FSFont.ui(12)).foregroundStyle(FS.textDim)
                                         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.vertical, 10)
                                 }
                                 if !run.rewards.isEmpty {
@@ -93,7 +93,7 @@ struct ArenaRunsView: View {
                         .overlay(RoundedRectangle(cornerRadius: 3).stroke(backend.expandedIDs.contains(run.id) ? FS.accent.opacity(0.8) : FS.line.opacity(0.4), lineWidth: 1))
                     }
                 }
-                if backend.filteredRuns.isEmpty { Text("No runs match these filters.").foregroundStyle(FS.textDim).padding(.top, 60) }
+                if backend.filteredRuns.isEmpty { Text("暂无符合条件的本机轮次。").foregroundStyle(FS.textDim).padding(.top, 60) }
             }.padding(.bottom, 20)
         }
     }

@@ -142,7 +142,7 @@ extension SettingsCenterView {
         LiveOverlay.shared.hidden = []
         backend.notice = "浮窗已恢复默认位置"
       case "login": cloud.show(referenceLibrary)
-      case "editShortcuts": shortcuts = true
+      case "editShortcuts": backend.selectedPage = "manual-shortcuts"
       case "sendFeedback": NSWorkspace.shared.open(URL(string:"https://github.com/zrf2ny9fhy-hash/firestone/issues/new")!)
       case "refreshMods":
         let dir = ReferenceLibraryCache.directoryURL.appendingPathComponent("Mods")

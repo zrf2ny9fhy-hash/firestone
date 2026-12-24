@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 struct LiveStreamsView: View {
     @EnvironmentObject private var backend: StreamsBackend
@@ -7,11 +8,10 @@ struct LiveStreamsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("Live streams").font(FSFont.ui(22, weight: .medium)).foregroundStyle(FS.accent)
+                if let error = backend.error { Text(error).foregroundStyle(FS.loss) }
+                else if !backend.isLoading && backend.streams.isEmpty { Text("暂无直播").foregroundStyle(FS.textDim) }
                 Spacer()
-                Button { store.flash("Live streams shows mock viewer counts in this UI prototype") } label: {
-                    Image(systemName: "questionmark.circle").font(.system(size: 18)).foregroundStyle(FS.text)
-                }.buttonStyle(.plain).help("About live streams")
+                Button("刷新") { Task { await backend.loadIfNeeded() } }.disabled(backend.isLoading)
             }.padding(.bottom, 8)
             if backend.isLoading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
             else {
@@ -29,7 +29,7 @@ struct LiveStreamsView: View {
     }
 
     private func streamRow(_ stream: LiveStreamRow, alternate: Bool) -> some View {
-        Button { store.flash("Opening Twitch streams is not wired in this UI-only prototype") } label: {
+        Button { if let url = stream.link { NSWorkspace.shared.open(url) } } label: {
             HStack(spacing: 0) {
                 ZStack {
                     Image(systemName: "seal.fill").font(.system(size: 42)).foregroundStyle(LinearGradient(colors: [FS.accent, Color(hex: 0x8b4e20)], startPoint: .topLeading, endPoint: .bottomTrailing))
@@ -37,12 +37,12 @@ struct LiveStreamsView: View {
                 }.frame(width: 72)
                 Text(stream.flag).font(FSFont.ui(19)).frame(width: 34)
                 Text(stream.streamer).font(FSFont.ui(15, weight: .medium)).foregroundStyle(FS.textBright).lineLimit(1).frame(width: 160, alignment: .leading)
-                Text(verbatim: "\(stream.viewers)\nviewers").font(FSFont.ui(13)).monospacedDigit().multilineTextAlignment(.center).foregroundStyle(FS.text).frame(width: 86)
+                Text(verbatim: "\(stream.viewers)\n观众").font(FSFont.ui(13)).monospacedDigit().multilineTextAlignment(.center).foregroundStyle(FS.text).frame(width: 86)
                 Rectangle().fill(FS.line).frame(width: 1, height: 32).padding(.trailing, 14)
                 HStack(spacing: 8) {
-                    classIcon(stream.leftClass)
+                    if !stream.leftClass.isEmpty { classIcon(stream.leftClass) }
                     if let right = stream.rightClass {
-                        Text("VS").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
+                        Text("对阵").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
                         classIcon(right)
                     }
                 }.frame(width: 122, alignment: .leading)
@@ -56,12 +56,14 @@ struct LiveStreamsView: View {
         }.buttonStyle(.plain)
     }
 
-    private func classIcon(_ heroClass: String) -> some View {
+    @ViewBuilder private func classIcon(_ heroClass: String) -> some View {
+        if let image = ClassCrestStore.image(heroClass) { Image(nsImage:image).resizable().scaledToFit().frame(width:30,height:30) } else {
         Circle().fill(classColor(heroClass)).frame(width: 30, height: 30)
             .overlay(Text(String(heroClass.prefix(1))).font(FSFont.ui(12, weight: .bold)).foregroundStyle(FS.background))
             .overlay(Circle().stroke(FS.accent.opacity(0.75), lineWidth: 1))
     }
 
+    }
     private func classColor(_ heroClass: String) -> Color {
         switch heroClass {
         case "Mage": return Color(hex: 0x4c92d6)

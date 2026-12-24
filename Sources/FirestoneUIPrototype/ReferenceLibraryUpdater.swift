@@ -332,7 +332,8 @@ enum ReferencePoolBuilder {
             minions.append(RefMinion(id: c.id, name: zh?.name ?? c.name ?? c.id, text: zh?.text ?? c.text ?? "",
                                      tier: c.techLevel ?? 1, attack: c.attack ?? 0, health: c.health ?? 1,
                                      races: c.races ?? [], isBaconPool: c.isBaconPool ?? false,
-                                     mechanics: c.mechanics ?? []))
+                                     mechanics: c.mechanics ?? [],
+                                     timewarpedCost: c.mechanics?.contains("BACON_TIMEWARPED") == true ? c.cost : nil))
         }
         guard !cards.isEmpty else { throw ReferencePoolBuildError.emptyPool("cards") }
         guard !heroes.isEmpty else { throw ReferencePoolBuildError.emptyPool("heroes") }

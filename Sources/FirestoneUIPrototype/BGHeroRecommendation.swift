@@ -83,8 +83,13 @@ enum BGOfferLayout {
     let spacing = min(h * 0.315,area.width / CGFloat(max(1,count)))
     let mid = area.midX + (CGFloat(slot) - CGFloat(count-1)/2) * spacing
     let width = min(spacing * 0.92, h * 0.182 * min(1.5,max(0.5,percent/100)))
-    let height = width * 56 / 168
-    return CGRect(x:mid-width/2,y:area.maxY-h*0.726-height,width:width,height:height)
+    let height = width * 28 / 168
+    return CGRect(x:mid-width*55/168,y:area.maxY-h*0.758-height/2,width:width*110/168,height:height)
+  }
+  static func header(in area:CGRect, slot:Int, count:Int, percent:Double) -> CGRect {
+    let medals = frame(in:area,slot:slot,count:count,percent:percent)
+    let width = medals.width*168/110
+    return CGRect(x:medals.midX-width/2,y:area.maxY-area.height*0.325,width:width,height:width*36/168)
   }
 }
 
@@ -132,27 +137,59 @@ struct BGHeroMedals: View {
 
 struct BGHeroRecommendationView: View {
   let value: BGHeroRecommendation
-  private let rim = LinearGradient(colors:[Color(hex:0xFFE6AC),Color(hex:0x9F6347),Color(hex:0xFFCF79)],
-                                   startPoint:.top,endPoint:.bottom)
+  let restore: () -> Void
   var body: some View {
-    HStack(spacing:4) {
-      metric("评级",value.grade,color:BGHeroScale.color(value.grade),large:true)
-      metric("均排名",bgNum(value.average),color:BGInk.gold)
-      metric("选取率",value.pick.map { bgNum($0,1)+"%" } ?? "–",color:BGInk.gold)
-    }.frame(width:168,height:56)
+    HStack(spacing:0) {
+      metric("等级",value.grade,BGHeroScale.color(value.grade))
+      Divider()
+      metric("位次",bgNum(value.average),BGInk.gold)
+      Divider()
+      metric("选取率",value.pick.map { bgNum($0,1)+"%" } ?? "–",BGInk.gold)
+      Divider()
+      Button(action:restore) {
+        Image(systemName:"questionmark.circle").frame(width:25,height:34).contentShape(Rectangle())
+      }.buttonStyle(.plain).help("展开英雄详情")
+    }.font(FSFont.ui(9)).foregroundStyle(BGInk.light).frame(width:168,height:36)
+      .background(BGInk.glass.opacity(0.97),in:RoundedRectangle(cornerRadius:9))
   }
+  private func metric(_ label:String,_ text:String,_ color:Color) -> some View {
+    VStack(spacing:1) {
+      Text(label)
+      Text(text).font(FSFont.ui(10,weight:.semibold)).monospacedDigit().foregroundStyle(color)
+    }.frame(maxWidth:.infinity).accessibilityElement(children:.combine)
+  }
+}
 
-  private func metric(_ label:String,_ text:String,color:Color,large:Bool=false) -> some View {
-    VStack(spacing:0) {
-      Text(label).font(FSFont.ui(10,weight:.medium)).foregroundStyle(Color(hex:0xF0D1E9))
-      Text(text).font(FSFont.ui(large ? 19 : 13,weight:.bold)).monospacedDigit().foregroundStyle(color)
-        .lineLimit(1).minimumScaleFactor(0.7).frame(width:42,height:18)
-    }.frame(width:51,height:51)
-      .background(RadialGradient(colors:[Color(hex:0x62204B),Color(hex:0x26051F),Color(hex:0x15041A)],
-                                 center:.top,startRadius:0,endRadius:54),in:Circle())
-      .overlay(Circle().strokeBorder(rim,lineWidth:1.5))
-      .overlay(Circle().strokeBorder(color.opacity(large ? 0.8 : 0.34),lineWidth:1).padding(3))
-      .shadow(color:Color.black.opacity(0.70),radius:1.5,y:1)
-      .accessibilityElement(children:.combine)
+struct BGHeroHover: View {
+  let name:String
+  let value:BGHeroRecommendation
+  let distribution:[Double]
+  var body: some View {
+    VStack(alignment:.leading,spacing:9) {
+      HStack {
+        Text(name).font(FSFont.ui(13,weight:.bold)).foregroundStyle(BGInk.gold)
+        Spacer()
+        Text(value.grade).foregroundStyle(BGHeroScale.color(value.grade))
+      }
+      HStack {
+        Text("平均位次 "+bgNum(value.average))
+        Spacer()
+        Text("选取率 "+(value.pick.map { bgNum($0,1)+"%" } ?? "–"))
+      }
+      if distribution.count == 8 && distribution.reduce(0,+) > 0 {
+        let total = distribution.reduce(0,+)
+        let values = distribution.map { $0*100/total }
+        BGDistribution(values:values).frame(maxWidth:.infinity).padding(5).background(.white.opacity(0.06))
+        HStack {
+          Text("吃鸡率 "+bgNum(values[0],1)+"%")
+          Spacer()
+          Text("前四率 "+bgNum(values.prefix(4).reduce(0,+),1)+"%")
+        }
+      } else { Text("暂无名次分布") }
+      Text((value.imported ? "统计源" : "本地") + " · " + (value.matches.map(BGTable.comma) ?? "–") + " 场")
+        .foregroundStyle(BGInk.light)
+      if let impact = value.impact { Text(String(format:"当前种族影响  %+.2f",impact)) }
+    }.font(FSFont.ui(11)).foregroundStyle(.white).padding(12).frame(width:265)
+      .background(BGInk.glass).overlay(Rectangle().stroke(BGInk.muted))
   }
 }

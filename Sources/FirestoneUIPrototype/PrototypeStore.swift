@@ -26,7 +26,7 @@ final class PrototypeStore: ObservableObject {
         for section in AppSection.allCases { tabs[section] = section.preferredTab }
         if let index = args.firstIndex(of: "--tab"), args.indices.contains(index + 1) {
             let wanted = args[index + 1]
-            if AppSection.allCases.contains(where: { $0.tabs.contains(where: { $0.id == wanted }) }) {
+            if start.tabs.contains(where: { $0.id == wanted }) {
                 tabs[start] = wanted
             }
         }

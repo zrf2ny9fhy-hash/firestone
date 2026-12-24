@@ -5,6 +5,7 @@ struct OpeningScope: Equatable {
   var opponent = ""
   var time = "All time"
   var first: Bool?
+  var personalOnly = false
 
   func sample(_ games: [LocalGame], id: String) -> [LocalGame] {
     games.filter {
@@ -38,16 +39,16 @@ struct OpeningScope: Equatable {
 enum OpeningLayout {
   static func frame(in area: CGRect, lobby: Bool, count: Int, title: CGFloat) -> CGRect {
     let h = area.height - title
-    let scale = min(1.6, max(0.68, min(area.width * 0.145 / 240, h / 848)))
+    let scale = min(1.6, max(0.68, min(area.width * 0.166 / 240, h / 720)))
     let w = 240 * scale
     let height = min(
       h * (lobby ? 0.89 : 0.80),
       (CGFloat(max(1, count)) * 19.4 + (lobby ? 330 : 142)) * scale)
-    let x = lobby ? area.maxX - area.width * 0.052 - w : area.minX + area.width * 0.076
+    let x = lobby ? area.maxX - area.width * 0.057 - w : area.minX + area.width * 0.086
     let y =
       lobby
       ? area.maxY - title - h * 0.054 - height
-      : area.maxY - title - min(h * 0.24, h - height) - height
+      : area.maxY - title - min(h * 0.286, h - height) - height
     return CGRect(x: x, y: y, width: w, height: height)
   }
 }
@@ -57,8 +58,8 @@ enum OpeningLayout {
 struct OpeningGuide: View {
   @ObservedObject var model: LiveOverlay
   @ObservedObject private var official = OfficialCardCatalog.shared
-  @StateObject private var firestone = FirestoneMulliganBackend()
-  private var fsActive: Bool { firestone.games > 0 && model.openingScope == OpeningScope() }
+  @ObservedObject private var firestone = FirestoneMulliganBackend.shared
+  private var fsActive: Bool { firestone.applies(to:deck) && model.openingScope == OpeningScope() }
   private var fsClassSlug: String {
     guard let deck else { return "" }
     var counts = [String: Int]()
@@ -77,7 +78,8 @@ struct OpeningGuide: View {
   private var ids: [String] {
     func metric(_ id: String) -> Double? {
       if sort == 1 { return model.catalog[id]?.cost.map(Double.init) }
-      return sort == 0 ? model.rates[id]?.kept : model.rates[id]?.impact
+      let rate = fsActive ? firestone.rates[id] : model.rates[id]
+      return sort == 0 ? rate?.kept : rate?.impact
     }
     let ids = deck.map { Array($0.cards.keys) } ?? Array(Set(model.state.match.opening.values))
     return ids.sorted {
@@ -108,7 +110,7 @@ struct OpeningGuide: View {
               sort = index
             } label: {
               HStack(spacing: 2) {
-                Text(["留牌率%", "卡牌", "换牌胜率影响"][index])
+                Text(["保留率%", "卡牌", "影响"][index])
                 Image(
                   systemName: sort == index
                     ? (ascending ? "arrowtriangle.up.fill" : "arrowtriangle.down.fill")
@@ -128,12 +130,12 @@ struct OpeningGuide: View {
         }
         if lobby {
           VStack(spacing: 9) {
-            Text("牌组统计").font(FSFont.ui(12, weight: .semibold)).foregroundStyle(TrackerColors.gold)
-            totals("同卡表全球统计数据", games: model.exactMeta?.games, rate: model.exactMeta?.winrateLabel)
+            Text("套牌数据").font(FSFont.ui(12, weight: .semibold)).foregroundStyle(TrackerColors.gold)
+            totals("全球套牌列表统计", games: model.exactMeta?.games, rate: model.exactMeta?.winrateLabel)
               .help("仅当环境快照与当前完整牌表一致时显示")
             let personal = model.previewTotals
             totals(
-              "个人对战统计", games: personal?.games,
+              "你的统计数据", games: personal?.games,
               rate: (personal?.games ?? 0) > 0 ? personal?.winRateLabel : nil)
           }.frame(height: 171)
         }
@@ -144,14 +146,14 @@ struct OpeningGuide: View {
         .scaleEffect(scale, anchor: .topLeading)
     }
     .task(id: firestoneTaskKey) {
-      guard let deck, OpeningScope() == model.openingScope else { return }
+      guard let deck else { return }
       await firestone.load(format: deck.format, classSlug: fsClassSlug, deckCards: deck.cards)
     }
   }
 
   private var header: some View {
     VStack(spacing: 5) {
-      Text(lobby ? "牌组起手换牌指南" : "起手换牌").font(FSFont.ui(12, weight: .semibold)).foregroundStyle(
+      Text("卡牌起手调度总览").font(FSFont.ui(12, weight: .semibold)).foregroundStyle(
         TrackerColors.gold)
       if lobby {
         Menu {
@@ -173,7 +175,7 @@ struct OpeningGuide: View {
       filters
       let format = model.ladder?.format ?? deck?.format ?? model.state.match.format
       if fsActive {
-        Text("\(LadderReading(format:format,rank:nil).localized) · Firestone \(firestone.games) 场").font(
+        Text("\(LadderReading(format:format,rank:nil).localized) · 社区 · \(firestone.archetype) · \(firestone.games) 场").font(
           FSFont.ui(9))
       } else {
         Text("\(LadderReading(format:format,rank:nil).localized) · \(model.openingGames) 场对战").font(
@@ -190,7 +192,7 @@ struct OpeningGuide: View {
             Button(rankName(rank)) { model.openingScope.rank = rank }
           }
         } label: {
-          Text(rankName(model.openingScope.rank)).underline()
+          Text(fsActive ? "传说" : rankName(model.openingScope.rank)).underline()
         }
         Text("·")
         Menu {
@@ -206,18 +208,24 @@ struct OpeningGuide: View {
             Button(period(t)) { model.openingScope.time = t }
           }
         } label: {
-          Text(period(model.openingScope.time)).underline()
+          Text(fsActive ? "最近补丁" : period(model.openingScope.time)).underline()
         }
       }
       HStack(spacing: 5) {
         Menu {
-          Button("所有先后攻") { model.openingScope.first = nil }
+          Button("先后手") { model.openingScope.first = nil }
           Button("先攻") { model.openingScope.first = true }
           Button("后攻") { model.openingScope.first = false }
         } label: {
-          Text(model.openingScope.first.map { $0 ? "先攻" : "后攻" } ?? "所有先后攻").underline()
+          Text(model.openingScope.first.map { $0 ? "先攻" : "后攻" } ?? "先后手").underline()
         }
-        Text(fsActive ? "·  Firestone 样本 ⓘ" : "·  个人样本 ⓘ").help("留牌率为起手出现时保留的比例。影响为 Firestone 的大数据留牌影响（百分点）。缺样本时显示横线。")
+        Menu {
+          Button("社区 · 传说 · 最近补丁") { model.openingScope = OpeningScope() }
+          Button("仅使用本机对局") { model.openingScope.personalOnly = true }
+        } label: {
+          Text(fsActive ? "社区" : "本机对局").underline()
+        }.help(fsActive ? "按套牌类型匹配。影响为换牌后在手胜率相对该类型平均胜率的变化。" :
+          "使用本机样本。筛选职业、时间、段位或先后手时仅统计本机战绩。选择社区可重置筛选。")
       }
     }.menuStyle(.borderlessButton).menuIndicator(.hidden).controlSize(.mini).fixedSize().font(
       FSFont.ui(9.5))
@@ -231,7 +239,7 @@ struct OpeningGuide: View {
   }
 
   private func row(_ id: String) -> some View {
-    let rate = (fsActive ? firestone.rates[id] : nil) ?? model.rates[id]
+    let rate = fsActive ? firestone.rates[id] : model.rates[id]
     let card = model.catalog[id]
     let cardName = official.name(id) ?? card?.name ?? id
     let cardCost = card?.cost ?? official.cost(id) ?? 0
@@ -251,6 +259,13 @@ struct OpeningGuide: View {
           width: 59)
     }.font(FSFont.ui(10, weight: .semibold)).monospacedDigit()
       .background(inHand ? TrackerColors.blue.opacity(0.24) : .clear)
+      .overlay {
+        GeometryReader { geo in
+          Color.clear.contentShape(Rectangle()).onHover { inside in
+            model.showDetail(slot:lobby ? 0 : 1,mid:geo.frame(in:.global).midY,ref:inside ? card : nil)
+          }
+        }
+      }
       .help("\(cardName) ×\(deck?.cards[id] ?? 1) · \(rate?.games ?? 0) 次起手")
   }
   private func totals(_ title: String, games: Int?, rate: String?) -> some View {
@@ -258,7 +273,7 @@ struct OpeningGuide: View {
       Text(title).font(FSFont.ui(11, weight: .semibold)).foregroundStyle(TrackerColors.gold)
       HStack(spacing: 26) {
         VStack(spacing: 2) {
-          Text("总对战场数")
+          Text("总对局数")
           Text(games.map(String.init) ?? "–")
         }
         VStack(spacing: 2) {
@@ -281,14 +296,14 @@ struct OpeningExtras: View {
       if timer {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
           let seconds = max(0, Int(ctx.date.timeIntervalSince(match.started)))
-          Text("Mulligan    " + String(format: "%02d:%02d", seconds / 60, seconds % 60))
+          Text("起手换牌    " + String(format: "%02d:%02d", seconds / 60, seconds % 60))
             .monospacedDigit()
         }
       } else {
         Button {
           collapsed.toggle()
         } label: {
-          Text("Counters").frame(maxWidth: .infinity).overlay(alignment: .trailing) {
+          Text("计数器").frame(maxWidth: .infinity).overlay(alignment: .trailing) {
             Image(systemName: collapsed ? "chevron.up" : "chevron.down")
           }
         }.buttonStyle(.plain)
@@ -298,10 +313,10 @@ struct OpeningExtras: View {
           ForEach([me, 3 - me], id: \.self) { seat in
             VStack(spacing: 5) {
               if timer {
-                Text(match.displayNames[seat] ?? (seat == me ? "You" : "Opponent"))
+                Text(SettingsCenterBackend.shared.flag("global-streamer::useStreamerMode",false) ? (seat == me ? "玩家" : "对手") : match.displayNames[seat] ?? (seat == me ? "玩家" : "对手"))
                 Text("–").padding(.top, 12)
               } else {
-                Text(seat == me ? "You" : "Opponent").foregroundStyle(
+                Text(seat == me ? "玩家" : "对手").foregroundStyle(
                   seat == me ? TrackerColors.win : TrackerColors.loss)
                 ScrollView(showsIndicators: false) {
                   ForEach(model.counterItems(seat)) { counter in
@@ -314,7 +329,7 @@ struct OpeningExtras: View {
         }
       }
     }.font(FSFont.ui(15)).lineLimit(1).padding(6).frame(
-      maxWidth: .infinity, maxHeight: .infinity, alignment: .top
+      maxWidth: .infinity, maxHeight: collapsed ? 32 : .infinity, alignment: .top
     )
     .background(TrackerColors.panel.opacity(0.94), in: RoundedRectangle(cornerRadius: 7))
   }

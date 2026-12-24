@@ -189,7 +189,7 @@ private struct MetaDeckDetailView: View {
                     Text(row.archetype).font(FSFont.ui(25, weight: .semibold)).foregroundStyle(FS.accent)
                     Spacer()
                 }
-                HStack(spacing: 8) { miniFilter("Last patch"); miniFilter("Top 2000 legend"); miniFilter("All dusts"); Spacer() }
+                Text("环境套牌 · "+row.detail.format).foregroundStyle(FS.textDim)
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 14) {
                         classView(row.heroClass, size: 70)
@@ -200,9 +200,19 @@ private struct MetaDeckDetailView: View {
                         }
                         Spacer()
                         VStack(alignment:.leading, spacing: 8) {
-                            Button("Copy to Hearthstone") { store.flash("Meta decklist copy is mock — Firestone API snapshot") }
-                                .buttonStyle(.plain).foregroundStyle(FS.accent)
-                            Button("View online") { store.flash("View online is a mock action") }.buttonStyle(.plain).foregroundStyle(FS.accent)
+                            if let code = row.deckCode, LiveDeck.decode(code,name:"") != nil {
+                                Button("复制套牌码") { copy(code) }
+                            }
+                            if !row.detail.coreCards.isEmpty {
+                                Button("复制核心卡表") {
+                                    copy(row.detail.coreCards.map { "\($0.count)× \($0.name)" }.joined(separator:"\n"))
+                                }
+                            }
+                            if let code = row.deckCode, LiveDeck.decode(code,name:"") != nil,
+                               let encoded = code.addingPercentEncoding(withAllowedCharacters:.alphanumerics),
+                               let url = URL(string:"https://hearthstone.blizzard.com/zh-cn/deckbuilder?deckcode="+encoded) {
+                                Link("在炉石官网查看",destination:url)
+                            }
                         }.font(FSFont.ui(13))
                     }
                 }
@@ -290,6 +300,12 @@ private struct MetaDeckDetailView: View {
                 Circle().fill(FS.surfaceRaised).frame(width: size, height: size)
             }
         }
+    }
+
+    private func copy(_ text:String) {
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        store.flash(pb.setString(text,forType:.string) ? "已复制到剪贴板" : "复制失败")
     }
 
     private func miniFilter(_ label: String) -> some View {

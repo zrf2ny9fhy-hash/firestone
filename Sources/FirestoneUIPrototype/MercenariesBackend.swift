@@ -1,7 +1,7 @@
 import Foundation
 import SwiftUI
 
-struct MercenaryProgressionRow: Identifiable, Hashable {
+struct MercenaryProgressionRow: Identifiable, Hashable, Codable {
     let id: String
     let name: String
     let level: Int
@@ -44,8 +44,24 @@ final class MercenariesBackend: ObservableObject {
     let upgradeOptions = ["All upgrades", "Missing upgrades", "Fully upgraded"]
     let ownershipOptions = ["Owned and missing", "Owned only", "Missing only"]
     let teamRegionOptions = ["All regions", "Americas", "Europe", "Asia", "China"]
-    let rows: [MercenaryProgressionRow] = MockMercenariesData.rows
-    let teams: [MercenaryTeam] = MockMercenariesData.teams
+    @Published private(set) var rows = [MercenaryProgressionRow]()
+    @Published private(set) var issue = ""
+    let teams:[MercenaryTeam]
+    init(fixtures:Bool = false) {
+        teams = fixtures ? MockMercenariesData.teams : []
+        if fixtures { rows = MockMercenariesData.rows }
+        else { update() }
+    }
+    func update(_ url:URL? = nil) {
+        do {
+            rows = try ProgressFile.load("mercenaries",from:url,as:MercenaryProgressionRow.self) {
+                !$0.name.isEmpty && $0.abilityProgress.count == $0.abilityLevels.count &&
+                $0.abilityProgress.count <= 3 && $0.equipmentLevels.count <= 3 &&
+                $0.tasksDone >= 0 && $0.tasksTotal >= $0.tasksDone && $0.level >= 0
+            }
+            issue = ""
+        } catch { issue = "无法读取佣兵进度，请核对 JSON 文件。原记录已保留。" }
+    }
 
     var filteredRows: [MercenaryProgressionRow] {
         let needle = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -67,12 +83,7 @@ final class MercenariesBackend: ObservableObject {
         nameAscending.toggle()
     }
 
-    func loadIfNeeded() async {
-        guard !isLoading else { return }
-        isLoading = true
-        try? await Task.sleep(nanoseconds: 80_000_000)
-        isLoading = false
-    }
+
 }
 
 enum MockMercenariesData {

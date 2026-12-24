@@ -16,6 +16,7 @@ enum AppSection: String, CaseIterable, Identifiable {
     case constructed
     case battlegrounds
     case arena
+    case mercenaries
     case tavernBrawl = "tavern-brawl"
     case replays
     case achievements
@@ -31,26 +32,27 @@ enum AppSection: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 
     static let rail: [AppSection] = [
-        .constructed, .battlegrounds, .arena, .tavernBrawl,
-        .replays, .achievements, .collection, .profile,
+        .constructed, .battlegrounds, .arena, .tavernBrawl, .mercenaries,
+        .replays, .achievements, .collection, .profile, .streams, .live,
         .premium, .login
     ]
 
     var title: String {
         switch self {
-        case .constructed: "Constructed"
-        case .battlegrounds: "Battlegrounds"
-        case .arena: "Arena"
-        case .tavernBrawl: "Tavern Brawl"
-        case .replays: "Replays"
-        case .achievements: "Achievements"
-        case .collection: "Collection"
-        case .profile: "Profile"
+        case .constructed: "构筑"
+        case .battlegrounds: "酒馆战棋"
+        case .arena: "竞技模式"
+        case .mercenaries: "佣兵战纪"
+        case .tavernBrawl: "乱斗模式"
+        case .replays: "回放"
+        case .achievements: "成就"
+        case .collection: "我的收藏"
+        case .profile: "个人资料"
         case .communities: "Communities"
-        case .streams: "Streams"
-        case .live: "Live"
-        case .premium: "Premium"
-        case .login: "Account"
+        case .streams: "直播"
+        case .live: "局面推演"
+        case .premium: "高级会员"
+        case .login: "账号"
         case .general: "Settings"
         }
     }
@@ -60,6 +62,7 @@ enum AppSection: String, CaseIterable, Identifiable {
         case .constructed: "decktracker"
         case .battlegrounds: "battlegrounds"
         case .arena: "arena"
+        case .mercenaries: "mercenaries"
         case .tavernBrawl: "tavern_brawl"
         case .replays: "replays"
         case .achievements: "achievements"
@@ -76,7 +79,7 @@ enum AppSection: String, CaseIterable, Identifiable {
 
     var symbol: String? {
         switch self {
-        case .live: "dot.radiowaves.left.and.right"
+        case .live: "figure.fencing"
         case .login: "person.crop.circle.fill"
         default: nil
         }
@@ -95,30 +98,32 @@ enum AppSection: String, CaseIterable, Identifiable {
              PageTab(id: "personal-rating", title: "等级"), PageTab(id: "perfect-games", title: "精彩对局"),
              PageTab(id: "leaderboard", title: "排行榜"), PageTab(id: "simulator", title: "模拟器")]
         case .arena:
-            [PageTab(id: "arena-runs", title: "My Runs"), PageTab(id: "arena-stats", title: "My Stats"),
-             PageTab(id: "class-tier-list", title: "Class Tier List"), PageTab(id: "card-stats", title: "Cards"),
-             PageTab(id: "arena-high-wins-runs", title: "High-win runs")]
+            [PageTab(id: "arena-runs", title: "我的轮次"), PageTab(id: "arena-stats", title: "个人数据"),
+             PageTab(id: "class-tier-list", title: "职业评级表"), PageTab(id: "card-stats", title: "卡牌"),
+             PageTab(id: "arena-high-wins-runs", title: "高胜轮次")]
+        case .mercenaries:
+            [PageTab(id:"progression",title:"养成进度")]
         case .tavernBrawl:
-            [PageTab(id: "meta", title: "Meta")]
+            [PageTab(id:"overview",title:"概览"),PageTab(id:"meta",title:"环境"),PageTab(id:"personal",title:"个人套牌")]
         case .replays:
-            [PageTab(id: "list", title: "Replays")]
+            [PageTab(id: "list", title: "回放")]
         case .achievements:
-            [PageTab(id: "categories", title: "Categories"), PageTab(id: "list", title: "Achievements")]
+            [PageTab(id: "categories", title: "类别"), PageTab(id: "list", title: "成就")]
         case .collection:
-            [PageTab(id: "cards", title: "Cards"), PageTab(id: "card-backs", title: "Card Backs"),
-             PageTab(id: "portraits", title: "Portraits"), PageTab(id: "coins", title: "Coins"), PageTab(id: "packs", title: "Packs")]
+            [PageTab(id: "cards", title: "卡牌"), PageTab(id: "card-backs", title: "卡背图案"),
+             PageTab(id: "portraits", title: "英雄"), PageTab(id: "coins", title: "幸运币"), PageTab(id: "packs", title: "卡牌包")]
         case .profile:
-            [PageTab(id: "match-stats", title: "Match stats")]
+            [PageTab(id: "match-stats", title: "对战数据")]
         case .communities:
             [PageTab(id: "my-communities", title: "My communities"), PageTab(id: "manage", title: "Manage")]
         case .streams:
-            [PageTab(id: "live-streams", title: "Live streams")]
+            [PageTab(id: "live-streams", title: "直播")]
         case .live:
-            [PageTab(id: "overview", title: "Live")]
+            [PageTab(id: "overview", title: "局面推演")]
         case .premium:
-            [PageTab(id: "duels", title: "Duels Premium")]
+            [PageTab(id: "duels", title: "高级会员")]
         case .login:
-            [PageTab(id: "account", title: "Account")]
+            [PageTab(id: "account", title: "账号")]
         case .general:
             [PageTab(id: "general", title: "General")]
         }
