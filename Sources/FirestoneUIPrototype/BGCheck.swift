@@ -34,6 +34,19 @@ enum BGCheck {
     precondition(restored.merge(sample).rounds.first?.forecast == result)
     precondition(restored.games.count == 1)
     print("PASS SQLite forecast persisted and preserved on log replay")
+    var priorSpells = sample
+    priorSpells.spellsByTurn = [1:["BG28_168","BG28_168"]]
+    var continued = sample
+    continued.rounds[0].id = 2
+    continued.rounds[0].hud = BGRoundHUD(actions:0,peakApm:0,avgApm:0,counters:[:])
+    continued.rounds[0].friendlyEffects = BGSideEffects()
+    continued.spellsByTurn = [2:["BG28_168"],3:["BG28_168"]]
+    continued.appendTo(priorSpells)
+    continued.appendTo(priorSpells)
+    precondition(continued.rounds.last?.hud?.counters["TAVERN_CASTS"] == 3)
+    precondition(continued.rounds.last?.friendlyEffects?.counters["TavernSpellsCastThisGame"] == 3)
+    precondition(continued.rounds.first == round)
+    print("PASS reconnect preserves tavern spells through each combat only")
     var first = sample
     first.tribes = ["Demons", "Mechs"]
     let single = BGTribeImpact.best(imported: nil, samples: [first, sample])

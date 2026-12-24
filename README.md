@@ -1,5 +1,7 @@
 # Firestone for macOS
 
+v0.9.20 fixes [Battlegrounds Tavern spell counts](docs/112-TAVERN-SPELLS.md) in the overlay and combat simulator, including resumed games. The optional regression script checks the deathrattle of Ucha the Mighty with the installed combat engine.
+
 v0.9.19 aligns [rank badges, replay controls and match counters](docs/110-UI-COUNTERS.md) across the client and overlays. The [settings report](docs/111-SETTINGS-COVERAGE.md) lists 341 wired controls, 6 notes and 106 save-only options.
 
 v0.9.18 updates [Constructed and Battlegrounds overlays, reconnect handling, match results and mode data](docs/109-MODE-AUDIT.md). Automatic reconnect is off by default and can interrupt the game connection. This release also adds [inline keyboard shortcuts, widget controls and recent Constructed replays](docs/108-SETTINGS-REPLAYS.md). The settings catalog identifies 258 preferences that are saved for compatibility only.

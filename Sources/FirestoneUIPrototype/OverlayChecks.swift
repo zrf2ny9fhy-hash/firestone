@@ -137,6 +137,39 @@ enum OverlayChecks {
     precondition(TavernCounters.special("Beetle",power.frame?.counters ?? [:]) == "+3/+4")
     event("TAG_CHANGE Entity=113 tag=ZONE value=REMOVEDFROMGAME")
     precondition(TavernCounters.special("Beetle",power.frame?.counters ?? [:]) == nil)
+    var spellPower = power
+    func spellEvent(_ s: String, playback: Bool = false) {
+      let source = playback ? "PowerTaskList" : "GameState"
+      spellPower.consume("D 10:02:03.0000000 \(source).DebugPrintPower() - "+s, session:dir)
+    }
+    func cast(_ id:Int, _ card:String, kind:String = "SPELL", owner:Int = 2) {
+      spellEvent("FULL_ENTITY - Creating ID=\(id) CardID=\(card)")
+      spellEvent("tag=CARDTYPE value=\(kind)")
+      spellEvent("tag=CONTROLLER value=\(owner)")
+      spellEvent("BLOCK_START BlockType=PLAY Entity=\(id) Target=[name=hero id=101 zone=HAND]")
+      spellEvent("BLOCK_END")
+    }
+    cast(114,"BG28_168")
+    spellEvent("BLOCK_START BlockType=PLAY Entity=114 Target=0")
+    spellEvent("BLOCK_END")
+    cast(115,"BG28_168")
+    cast(116,"TB_BaconShop_Triples_01")
+    cast(117,"BG28_168",owner:3)
+    cast(118,"UnknownSpell",kind:"BATTLEGROUND_SPELL")
+    spellEvent("BLOCK_START BlockType=PLAY Entity=116 Target=0",playback:true)
+    precondition(spellPower.frame?.game.spellsByTurn?[2] == ["BG28_168","BG28_168","UnknownSpell"])
+    precondition(spellPower.frame?.counters["TAVERN_CASTS"] == 3)
+    spellEvent("Player EntityID=3")
+    spellEvent("tag=PLAYER_ID value=3")
+    spellEvent("tag=BACON_DUMMY_PLAYER value=1")
+    spellEvent("TAG_CHANGE Entity=GameEntity tag=BACON_IN_COMBAT_PHASE value=1")
+    spellEvent("BLOCK_START BlockType=ATTACK Entity=114 Target=0")
+    let snapshot = spellPower.frame?.game.rounds.last
+    precondition(snapshot?.friendlyEffects?.counters["TavernSpellsCastThisGame"] == 3)
+    precondition(snapshot?.hud?.counters["TAVERN_CASTS"] == 3)
+    spellEvent("TAG_CHANGE Entity=2 tag=TAVERN_SPELLS_PLAYED_THIS_GAME value=9")
+    precondition(spellPower.frame?.counters["TAVERN_CASTS"] == 9)
+    print("PASS tavern spell identity, ownership, HUD and simulation counts")
     event("TAG_CHANGE Entity=GameEntity tag=BACON_IN_COMBAT_PHASE value=1")
     event("TAG_CHANGE Entity=GameEntity tag=BACON_IN_COMBAT_PHASE value=1", playback: true)
     event("TAG_CHANGE Entity=GameEntity tag=STEP value=MAIN_END")

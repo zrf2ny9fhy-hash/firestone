@@ -168,6 +168,18 @@ struct BGGame: Codable, Equatable, Identifiable {
           return false
         }
       }
+      // A separate log segment only knows its own plays. Reconcile each new
+      // snapshot through that round, leaving an explicit game tag authoritative.
+      for i in rounds.indices where rounds[i].hud?.counters["TAVERN_SPELLS_PLAYED_THIS_GAME"] == nil {
+        let turn = rounds[i].id
+        let seen = (spellsByTurn ?? [:]).reduce(0) { $0 + ($1.key <= turn ? $1.value.count : 0) }
+        guard seen > 0 else { continue }
+        rounds[i].hud?.counters["TAVERN_CASTS"] = seen
+        if let effects = rounds[i].friendlyEffects, effects.counters["TavernSpellsCastThisGame"] != seen {
+          rounds[i].friendlyEffects?.counters["TavernSpellsCastThisGame"] = seen
+          rounds[i].forecast = nil
+        }
+      }
     }
     let ids = Set(rounds.map(\.id))
     rounds = (old.rounds.filter { !ids.contains($0.id) } + rounds).sorted { $0.id < $1.id }

@@ -534,7 +534,8 @@ struct BGImport: Codable {
       if turn < minimum { frame.animationTurn = nil }
     }
     frame.turn = max(frame.turn,frame.game.lastTurn ?? 0)
-    if let saved = frame.game.spellsByTurn, !saved.isEmpty {
+    if frame.counters["TAVERN_SPELLS_PLAYED_THIS_GAME"] == nil,
+       let saved = frame.game.spellsByTurn, !saved.isEmpty {
       frame.counters["TAVERN_CASTS"] = saved.values.reduce(0) { $0+$1.count }
     }
     let g = frame.game

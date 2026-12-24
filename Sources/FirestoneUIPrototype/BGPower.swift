@@ -137,6 +137,7 @@ struct BGPower {
       copy.enchantments = attached[unit.id]
       return copy
     }
+    let counts = frame?.counters ?? data.counters
     func effects(owner:Int,seat:Int) -> BGSideEffects {
       var side = BGSideEffects()
       let hero = activeCards.last { _,e in e.kind == "HERO" && e.zone == "PLAY" && e.owner == owner && e.seat == seat }
@@ -146,6 +147,7 @@ struct BGPower {
       side.enchantments = sources.flatMap { attached[$0] ?? [] }
       let globals = ["BACON_BLOODGEMBUFFATKVALUE":"BloodGemAttackBonus",
                      "BACON_BLOODGEMBUFFHEALTHVALUE":"BloodGemHealthBonus",
+                     "TAVERN_SPELLS_PLAYED_THIS_GAME":"TavernSpellsCastThisGame",
                      "NUM_SPELLS_PLAYED_THIS_GAME":"SpellsCastThisGame",
                      "NUM_CARDS_PLAYED_THIS_TURN":"CardsPlayedThisTurn"]
       for source in sources {
@@ -153,7 +155,7 @@ struct BGPower {
           if let value = objects[source]?.tags[tag] { side.counters[name] = value }
         }
       }
-      if owner == data.game.me { side.counters["TavernSpellsCastThisGame"] = ownCasts.count }
+      if owner == data.game.me { side.counters["TavernSpellsCastThisGame"] = counts["TAVERN_CASTS"] ?? 0 }
       for (id,e) in activeCards where e.owner == owner {
         if e.zone == "HAND" {
           // Only our own hand. Opposing shop and hidden entities are not hand data.
@@ -195,7 +197,6 @@ struct BGPower {
       mine:board(data.game.me).map(enriched),theirs:board(dummy).map(enriched),
       players:seats,cap:data.cap,friendlyEffects:friendly,enemyEffects:enemy,anomalies:anomalies))
     let index = data.game.rounds.count - 1
-    let counts = frame?.counters ?? data.counters
     data.game.rounds[index].hud = BGRoundHUD(actions:data.actions,peakApm:data.peakApm,
                                                avgApm:data.avgApm,counters:counts)
   }
@@ -281,7 +282,7 @@ struct BGPower {
     if s.hasPrefix("BLOCK_START") {
       if s.contains("BlockType=ATTACK") { capture() }
       if active, !data.combat, data.turn > 0, s.hasPrefix("BLOCK_START BlockType=PLAY "),
-         let source = Int(field(" id=")) ?? Int(field("Entity=")),
+         let source = Int(field("Entity=")) ?? Int(field(" id=")),
          let e = objects[source], e.owner == data.game.me {
         let target = s.range(of:" Target=").flatMap { range -> String? in
           let part = s[range.upperBound...]
@@ -289,12 +290,13 @@ struct BGPower {
           return Int(part[start...].prefix(while: \.isNumber)).flatMap { objects[$0]?.card }
         }
         turnCounts.record(e.card,kind:e.kind,target:target)
-      }
-      if s.contains("BlockType=PLAY"),let source = Int(field(" id=")) ?? Int(field("Entity=")),
-         let e = objects[source],e.owner == data.game.me,e.kind == "BATTLEGROUND_SPELL",
-         ownCasts.insert(source).inserted, !e.card.isEmpty, data.turn > 0 {
-        if data.game.spellsByTurn == nil { data.game.spellsByTurn = [:] }
-        data.game.spellsByTurn?[data.turn,default:[]].append(e.card)
+        // At PLAY the client can report SPELL even for a purchased tavern spell.
+        let tavernSpell = e.kind == "BATTLEGROUND_SPELL" ||
+          (e.kind == "SPELL" && BGTavernCard.bundled[e.card]?.kind == 42)
+        if tavernSpell, !e.card.isEmpty, ownCasts.insert(source).inserted {
+          if data.game.spellsByTurn == nil { data.game.spellsByTurn = [:] }
+          data.game.spellsByTurn?[data.turn,default:[]].append(e.card)
+        }
       }
       blockDepth += 1
       focus = 0
