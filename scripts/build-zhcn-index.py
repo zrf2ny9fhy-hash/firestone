@@ -27,3 +27,15 @@ for row in primary:
     rows.append(json.dumps(card, ensure_ascii=False, separators=(",", ":")))
 target = Path(__file__).resolve().parents[1] / "Sources/FirestoneUIPrototype/Resources/OfficialAllCardsZhCN.json"
 target.write_text("[\n" + ",\n".join(rows) + "\n]\n", encoding="utf-8")
+
+# The full zhCN reference tags both versions as buddies. Only list the base card.
+# HearthstoneJSON additionally exposes explicit trinket-to-tribe associations.
+relations = {
+    "buddies": sorted(row["id"] for row in primary
+                      if "BACON_BUDDY" in row.get("mechanics", []) and row.get("battlegroundsPremiumDbfId") in dbfs),
+    "tribes": {key: row["battlegroundsAssociatedRaces"] for key, row in fallback.items()
+               if row.get("type") == "BATTLEGROUND_TRINKET" and row.get("battlegroundsAssociatedRaces")},
+    "duos": sorted(key for key, row in fallback.items() if row.get("isBattlegroundsDuosExclusive")),
+}
+assert relations["buddies"] and relations["tribes"]
+target.with_name("TavernRelations.json").write_text(json.dumps(relations, sort_keys=True, indent=2) + "\n", encoding="utf-8")

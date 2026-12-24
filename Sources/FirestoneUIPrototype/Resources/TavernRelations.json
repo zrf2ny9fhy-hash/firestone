@@ -1,0 +1,1101 @@
+{
+  "buddies": [
+    "BG20_HERO_100_Buddy",
+    "BG20_HERO_101_Buddy",
+    "BG20_HERO_102_Buddy",
+    "BG20_HERO_103_Buddy",
+    "BG20_HERO_201_Buddy",
+    "BG20_HERO_202_Buddy",
+    "BG20_HERO_242_Buddy",
+    "BG20_HERO_280_Buddy",
+    "BG20_HERO_282_Buddy",
+    "BG20_HERO_283_Buddy",
+    "BG20_HERO_301_Buddy",
+    "BG21_HERO_000_Buddy",
+    "BG21_HERO_010_Buddy",
+    "BG21_HERO_020_Buddy",
+    "BG21_HERO_030_Buddy",
+    "BG22_HERO_000_Buddy",
+    "BG22_HERO_001_Buddy",
+    "BG22_HERO_002_Buddy",
+    "BG22_HERO_003_Buddy",
+    "BG22_HERO_004_Buddy",
+    "BG22_HERO_007_Buddy",
+    "BG22_HERO_200_Buddy",
+    "BG22_HERO_201_Buddy",
+    "BG22_HERO_305_Buddy",
+    "BG23_HERO_201_Buddy",
+    "BG23_HERO_303_Buddy",
+    "BG23_HERO_304_Buddy",
+    "BG23_HERO_305_Buddy",
+    "BG23_HERO_306_Buddy",
+    "BG24_HERO_100_Buddy",
+    "BG24_HERO_204_Buddy",
+    "BG25_HERO_100_Buddy",
+    "BG25_HERO_103_Buddy",
+    "BG25_HERO_105_Buddy",
+    "BG26_HERO_101_Buddy",
+    "BG26_HERO_102_Buddy",
+    "BG26_HERO_104_Buddy",
+    "BG27_HERO_801_Buddy",
+    "BG28_HERO_400_Buddy",
+    "BG28_HERO_800_Buddy",
+    "BG28_HERO_801_Buddy",
+    "BG30_HERO_304_Buddy",
+    "BG31_HERO_003_Buddy",
+    "BG31_HERO_005_Buddy",
+    "BG31_HERO_006_Buddy",
+    "BG31_HERO_801_Buddy",
+    "BG31_HERO_802_Buddy",
+    "BG31_HERO_811_Buddy",
+    "BG32_HERO_001_Buddy",
+    "BG32_HERO_002_Buddy",
+    "BG33_HERO_000_Buddy",
+    "BGDUO_HERO_100_Buddy",
+    "BGDUO_HERO_101_Buddy",
+    "BGDUO_HERO_104_Buddy",
+    "BGDUO_HERO_222_Buddy",
+    "BGDUO_HERO_223_Buddy",
+    "TB_BaconShop_HERO_01_Buddy",
+    "TB_BaconShop_HERO_02_Buddy",
+    "TB_BaconShop_HERO_08_Buddy",
+    "TB_BaconShop_HERO_10_Buddy",
+    "TB_BaconShop_HERO_11_Buddy",
+    "TB_BaconShop_HERO_12_Buddy",
+    "TB_BaconShop_HERO_14_Buddy",
+    "TB_BaconShop_HERO_15_Buddy",
+    "TB_BaconShop_HERO_16_Buddy",
+    "TB_BaconShop_HERO_17_Buddy",
+    "TB_BaconShop_HERO_18_Buddy",
+    "TB_BaconShop_HERO_21_Buddy",
+    "TB_BaconShop_HERO_22_Buddy",
+    "TB_BaconShop_HERO_23_Buddy",
+    "TB_BaconShop_HERO_25_Buddy",
+    "TB_BaconShop_HERO_27_Buddy",
+    "TB_BaconShop_HERO_28_Buddy",
+    "TB_BaconShop_HERO_29_Buddy",
+    "TB_BaconShop_HERO_33_Buddy",
+    "TB_BaconShop_HERO_34_Buddy",
+    "TB_BaconShop_HERO_35_Buddy",
+    "TB_BaconShop_HERO_36_Buddy",
+    "TB_BaconShop_HERO_37_Buddy",
+    "TB_BaconShop_HERO_38_Buddy",
+    "TB_BaconShop_HERO_39_Buddy",
+    "TB_BaconShop_HERO_40_Buddy",
+    "TB_BaconShop_HERO_41_Buddy",
+    "TB_BaconShop_HERO_42_Buddy",
+    "TB_BaconShop_HERO_43_Buddy",
+    "TB_BaconShop_HERO_45_Buddy",
+    "TB_BaconShop_HERO_49_Buddy",
+    "TB_BaconShop_HERO_50_Buddy",
+    "TB_BaconShop_HERO_52_Buddy",
+    "TB_BaconShop_HERO_53_Buddy",
+    "TB_BaconShop_HERO_55_Buddy",
+    "TB_BaconShop_HERO_56_Buddy",
+    "TB_BaconShop_HERO_57_Buddy",
+    "TB_BaconShop_HERO_58_Buddy",
+    "TB_BaconShop_HERO_59_Buddy",
+    "TB_BaconShop_HERO_60_Buddy",
+    "TB_BaconShop_HERO_62_Buddy",
+    "TB_BaconShop_HERO_64_Buddy",
+    "TB_BaconShop_HERO_67_Buddy",
+    "TB_BaconShop_HERO_68_Buddy",
+    "TB_BaconShop_HERO_702_Buddy",
+    "TB_BaconShop_HERO_70_Buddy",
+    "TB_BaconShop_HERO_71_Buddy",
+    "TB_BaconShop_HERO_72_Buddy",
+    "TB_BaconShop_HERO_74_Buddy",
+    "TB_BaconShop_HERO_75_Buddy",
+    "TB_BaconShop_HERO_76_Buddy",
+    "TB_BaconShop_HERO_78_Buddy",
+    "TB_BaconShop_HERO_90_Buddy",
+    "TB_BaconShop_HERO_91_Buddy",
+    "TB_BaconShop_HERO_92_Buddy",
+    "TB_BaconShop_HERO_93_Buddy",
+    "TB_BaconShop_HERO_94_Buddy",
+    "TB_BaconShop_HERO_95_Buddy"
+  ],
+  "duos": [
+    "BG31_242",
+    "BG31_243",
+    "BG31_244",
+    "BGDUO31_201",
+    "BGDUO31_202",
+    "BGDUO31_203",
+    "BGDUO31_205",
+    "BGDUO31_206",
+    "BGDUO31_207",
+    "BGDUO31_208",
+    "BGDUO31_209",
+    "BGDUO31_210",
+    "BGDUO31_211",
+    "BGDUO31_212",
+    "BGDUO33_140",
+    "BGDUO33_150",
+    "BGDUO_100",
+    "BGDUO_104",
+    "BGDUO_105",
+    "BGDUO_107",
+    "BGDUO_108",
+    "BGDUO_109",
+    "BGDUO_110",
+    "BGDUO_111",
+    "BGDUO_112",
+    "BGDUO_113",
+    "BGDUO_114",
+    "BGDUO_115",
+    "BGDUO_117",
+    "BGDUO_118",
+    "BGDUO_119",
+    "BGDUO_120",
+    "BGDUO_121",
+    "BGDUO_122",
+    "BGDUO_123",
+    "BGDUO_124",
+    "BGDUO_125",
+    "BGDUO_700",
+    "BGDUO_701",
+    "BGDUO_Anomaly_003",
+    "BGDUO_Anomaly_003t",
+    "BGDUO_Anomaly_005",
+    "BGDUO_Anomaly_006",
+    "BGDUO_Anomaly_007",
+    "BGDUO_Anomaly_007t",
+    "BGDUO_HERO_100",
+    "BGDUO_HERO_101",
+    "BGDUO_HERO_104",
+    "BGDUO_HERO_222",
+    "BGDUO_HERO_223",
+    "BGDUO_MagicItem_001",
+    "BGDUO_MagicItem_002",
+    "BGDUO_MagicItem_003",
+    "BGDUO_MagicItem_004",
+    "BGDUO_MagicItem_005",
+    "BGDUO_MagicItem_006",
+    "BGDUO_MagicItem_007",
+    "BGDUO_MagicItem_008",
+    "BGDUO_MagicItem_009",
+    "BGDUO_MagicItem_010",
+    "BGDUO_MagicItem_010t"
+  ],
+  "tribes": {
+    "BG30_MagicItem_301": [
+      "UNDEAD"
+    ],
+    "BG30_MagicItem_303": [
+      "MECHANICAL"
+    ],
+    "BG30_MagicItem_310": [
+      "BEAST"
+    ],
+    "BG30_MagicItem_402": [
+      "QUILBOAR"
+    ],
+    "BG30_MagicItem_406": [
+      "UNDEAD"
+    ],
+    "BG30_MagicItem_407": [
+      "PIRATE"
+    ],
+    "BG30_MagicItem_410": [
+      "QUILBOAR"
+    ],
+    "BG30_MagicItem_410t2": [
+      "QUILBOAR"
+    ],
+    "BG30_MagicItem_411": [
+      "QUILBOAR"
+    ],
+    "BG30_MagicItem_414": [
+      "PIRATE"
+    ],
+    "BG30_MagicItem_414t": [
+      "PIRATE"
+    ],
+    "BG30_MagicItem_418": [
+      "DRAGON",
+      "MURLOC"
+    ],
+    "BG30_MagicItem_422": [
+      "NAGA"
+    ],
+    "BG30_MagicItem_422t": [
+      "NAGA"
+    ],
+    "BG30_MagicItem_427": [
+      "BEAST"
+    ],
+    "BG30_MagicItem_427t": [
+      "BEAST"
+    ],
+    "BG30_MagicItem_429": [
+      "DEMON",
+      "ELEMENTAL"
+    ],
+    "BG30_MagicItem_431": [
+      "ELEMENTAL"
+    ],
+    "BG30_MagicItem_432": [
+      "MURLOC"
+    ],
+    "BG30_MagicItem_432t": [
+      "MURLOC"
+    ],
+    "BG30_MagicItem_433": [
+      "DRAGON"
+    ],
+    "BG30_MagicItem_433t": [
+      "DRAGON"
+    ],
+    "BG30_MagicItem_437": [
+      "UNDEAD"
+    ],
+    "BG30_MagicItem_438t": [
+      "UNDEAD"
+    ],
+    "BG30_MagicItem_439": [
+      "PIRATE"
+    ],
+    "BG30_MagicItem_440": [
+      "MECHANICAL"
+    ],
+    "BG30_MagicItem_441": [
+      "MURLOC"
+    ],
+    "BG30_MagicItem_442": [
+      "QUILBOAR"
+    ],
+    "BG30_MagicItem_540": [
+      "BEAST"
+    ],
+    "BG30_MagicItem_541": [
+      "DEMON"
+    ],
+    "BG30_MagicItem_542": [
+      "DRAGON"
+    ],
+    "BG30_MagicItem_544": [
+      "ELEMENTAL"
+    ],
+    "BG30_MagicItem_544t": [
+      "ELEMENTAL"
+    ],
+    "BG30_MagicItem_545": [
+      "MECHANICAL"
+    ],
+    "BG30_MagicItem_546": [
+      "QUILBOAR"
+    ],
+    "BG30_MagicItem_547": [
+      "UNDEAD"
+    ],
+    "BG30_MagicItem_547t": [
+      "UNDEAD"
+    ],
+    "BG30_MagicItem_548": [
+      "NAGA"
+    ],
+    "BG30_MagicItem_555": [
+      "ELEMENTAL"
+    ],
+    "BG30_MagicItem_700": [
+      "BEAST",
+      "UNDEAD"
+    ],
+    "BG30_MagicItem_701": [
+      "DEMON"
+    ],
+    "BG30_MagicItem_702": [
+      "MURLOC"
+    ],
+    "BG30_MagicItem_709": [
+      "MECHANICAL"
+    ],
+    "BG30_MagicItem_709t": [
+      "MECHANICAL"
+    ],
+    "BG30_MagicItem_710": [
+      "MURLOC"
+    ],
+    "BG30_MagicItem_711": [
+      "NAGA"
+    ],
+    "BG30_MagicItem_713": [
+      "UNDEAD"
+    ],
+    "BG30_MagicItem_714": [
+      "NAGA"
+    ],
+    "BG30_MagicItem_777": [
+      "BEAST"
+    ],
+    "BG30_MagicItem_803": [
+      "MECHANICAL"
+    ],
+    "BG30_MagicItem_821": [
+      "BEAST",
+      "UNDEAD"
+    ],
+    "BG30_MagicItem_821t2": [
+      "BEAST",
+      "MECHANICAL",
+      "UNDEAD"
+    ],
+    "BG30_MagicItem_822": [
+      "MURLOC",
+      "UNDEAD"
+    ],
+    "BG30_MagicItem_822t2": [
+      "MURLOC",
+      "UNDEAD"
+    ],
+    "BG30_MagicItem_825": [
+      "DRAGON"
+    ],
+    "BG30_MagicItem_828": [
+      "NAGA"
+    ],
+    "BG30_MagicItem_841": [
+      "DEMON"
+    ],
+    "BG30_MagicItem_843t": [
+      "BEAST",
+      "UNDEAD"
+    ],
+    "BG30_MagicItem_864": [
+      "BEAST"
+    ],
+    "BG30_MagicItem_868": [
+      "DEMON"
+    ],
+    "BG30_MagicItem_869": [
+      "DEMON",
+      "ELEMENTAL"
+    ],
+    "BG30_MagicItem_879": [
+      "DEMON"
+    ],
+    "BG30_MagicItem_879t": [
+      "DEMON"
+    ],
+    "BG30_MagicItem_880": [
+      "BEAST",
+      "UNDEAD"
+    ],
+    "BG30_MagicItem_880t": [
+      "BEAST",
+      "UNDEAD"
+    ],
+    "BG30_MagicItem_886": [
+      "UNDEAD"
+    ],
+    "BG30_MagicItem_900": [
+      "DRAGON"
+    ],
+    "BG30_MagicItem_900t": [
+      "DRAGON"
+    ],
+    "BG30_MagicItem_902": [
+      "DRAGON"
+    ],
+    "BG30_MagicItem_910": [
+      "MECHANICAL"
+    ],
+    "BG30_MagicItem_914": [
+      "MURLOC"
+    ],
+    "BG30_MagicItem_914t": [
+      "MURLOC"
+    ],
+    "BG30_MagicItem_916": [
+      "DRAGON",
+      "MURLOC"
+    ],
+    "BG30_MagicItem_917": [
+      "NAGA"
+    ],
+    "BG30_MagicItem_918": [
+      "DRAGON"
+    ],
+    "BG30_MagicItem_919": [
+      "NAGA"
+    ],
+    "BG30_MagicItem_920": [
+      "NAGA"
+    ],
+    "BG30_MagicItem_921": [
+      "PIRATE"
+    ],
+    "BG30_MagicItem_923": [
+      "PIRATE"
+    ],
+    "BG30_MagicItem_924": [
+      "PIRATE"
+    ],
+    "BG30_MagicItem_924t": [
+      "PIRATE"
+    ],
+    "BG30_MagicItem_925": [
+      "PIRATE",
+      "UNDEAD"
+    ],
+    "BG30_MagicItem_931": [
+      "BEAST"
+    ],
+    "BG30_MagicItem_942": [
+      "DEMON",
+      "MECHANICAL"
+    ],
+    "BG30_MagicItem_943": [
+      "QUILBOAR"
+    ],
+    "BG30_MagicItem_951": [
+      "ELEMENTAL"
+    ],
+    "BG30_MagicItem_952": [
+      "ELEMENTAL"
+    ],
+    "BG30_MagicItem_962": [
+      "DRAGON"
+    ],
+    "BG30_MagicItem_970": [
+      "DRAGON"
+    ],
+    "BG30_MagicItem_970t": [
+      "DRAGON"
+    ],
+    "BG30_MagicItem_978": [
+      "MECHANICAL"
+    ],
+    "BG30_MagicItem_979": [
+      "ELEMENTAL"
+    ],
+    "BG30_MagicItem_982": [
+      "DRAGON",
+      "MURLOC",
+      "PIRATE",
+      "ELEMENTAL"
+    ],
+    "BG30_MagicItem_984": [
+      "MECHANICAL"
+    ],
+    "BG30_MagicItem_984t": [
+      "MECHANICAL"
+    ],
+    "BG30_MagicItem_987": [
+      "PIRATE"
+    ],
+    "BG30_MagicItem_988": [
+      "QUILBOAR"
+    ],
+    "BG30_MagicItem_988t": [
+      "QUILBOAR"
+    ],
+    "BG30_MagicItem_989": [
+      "UNDEAD"
+    ],
+    "BG30_MagicItem_989t": [
+      "UNDEAD"
+    ],
+    "BG30_MagicItem_991": [
+      "DEMON"
+    ],
+    "BG30_MagicItem_992": [
+      "DEMON",
+      "ELEMENTAL"
+    ],
+    "BG30_MagicItem_992t": [
+      "DEMON",
+      "ELEMENTAL"
+    ],
+    "BG30_MagicItem_995": [
+      "DRAGON"
+    ],
+    "BG30_MagicItem_999": [
+      "NAGA"
+    ],
+    "BG32_MagicItem_111": [
+      "MURLOC"
+    ],
+    "BG32_MagicItem_170": [
+      "MECHANICAL"
+    ],
+    "BG32_MagicItem_171": [
+      "MECHANICAL"
+    ],
+    "BG32_MagicItem_172": [
+      "MECHANICAL"
+    ],
+    "BG32_MagicItem_179": [
+      "MECHANICAL",
+      "ELEMENTAL"
+    ],
+    "BG32_MagicItem_200": [
+      "BEAST"
+    ],
+    "BG32_MagicItem_204": [
+      "UNDEAD"
+    ],
+    "BG32_MagicItem_205": [
+      "UNDEAD"
+    ],
+    "BG32_MagicItem_230": [
+      "PIRATE"
+    ],
+    "BG32_MagicItem_231": [
+      "PIRATE"
+    ],
+    "BG32_MagicItem_231t": [
+      "PIRATE"
+    ],
+    "BG32_MagicItem_232": [
+      "PIRATE"
+    ],
+    "BG32_MagicItem_270t": [
+      "UNDEAD"
+    ],
+    "BG32_MagicItem_274": [
+      "QUILBOAR"
+    ],
+    "BG32_MagicItem_276": [
+      "UNDEAD"
+    ],
+    "BG32_MagicItem_278": [
+      "MECHANICAL"
+    ],
+    "BG32_MagicItem_279": [
+      "QUILBOAR"
+    ],
+    "BG32_MagicItem_282": [
+      "MECHANICAL"
+    ],
+    "BG32_MagicItem_283": [
+      "MECHANICAL"
+    ],
+    "BG32_MagicItem_284": [
+      "QUILBOAR"
+    ],
+    "BG32_MagicItem_300": [
+      "UNDEAD"
+    ],
+    "BG32_MagicItem_301": [
+      "MURLOC"
+    ],
+    "BG32_MagicItem_306": [
+      "BEAST"
+    ],
+    "BG32_MagicItem_350": [
+      "PIRATE"
+    ],
+    "BG32_MagicItem_360": [
+      "UNDEAD"
+    ],
+    "BG32_MagicItem_363": [
+      "DRAGON"
+    ],
+    "BG32_MagicItem_364": [
+      "DRAGON"
+    ],
+    "BG32_MagicItem_365": [
+      "DRAGON"
+    ],
+    "BG32_MagicItem_415": [
+      "DRAGON",
+      "MURLOC"
+    ],
+    "BG32_MagicItem_416": [
+      "DRAGON"
+    ],
+    "BG32_MagicItem_417": [
+      "DRAGON"
+    ],
+    "BG32_MagicItem_419": [
+      "DRAGON"
+    ],
+    "BG32_MagicItem_801t": [
+      "PIRATE",
+      "NAGA"
+    ],
+    "BG32_MagicItem_802": [
+      "ELEMENTAL"
+    ],
+    "BG32_MagicItem_802t": [
+      "ELEMENTAL"
+    ],
+    "BG32_MagicItem_803": [
+      "BEAST"
+    ],
+    "BG32_MagicItem_806": [
+      "MECHANICAL"
+    ],
+    "BG32_MagicItem_808": [
+      "QUILBOAR"
+    ],
+    "BG32_MagicItem_808t": [
+      "QUILBOAR"
+    ],
+    "BG32_MagicItem_809": [
+      "QUILBOAR"
+    ],
+    "BG32_MagicItem_820": [
+      "DEMON"
+    ],
+    "BG32_MagicItem_821": [
+      "DEMON"
+    ],
+    "BG32_MagicItem_822": [
+      "DEMON"
+    ],
+    "BG32_MagicItem_823": [
+      "DEMON"
+    ],
+    "BG32_MagicItem_824": [
+      "DEMON"
+    ],
+    "BG32_MagicItem_830": [
+      "DEMON",
+      "ELEMENTAL"
+    ],
+    "BG32_MagicItem_831": [
+      "ELEMENTAL"
+    ],
+    "BG32_MagicItem_832": [
+      "ELEMENTAL"
+    ],
+    "BG32_MagicItem_832t": [
+      "ELEMENTAL"
+    ],
+    "BG32_MagicItem_860": [
+      "BEAST"
+    ],
+    "BG32_MagicItem_860t": [
+      "BEAST"
+    ],
+    "BG32_MagicItem_862": [
+      "BEAST",
+      "UNDEAD"
+    ],
+    "BG32_MagicItem_864": [
+      "BEAST",
+      "UNDEAD"
+    ],
+    "BG32_MagicItem_864t": [
+      "BEAST",
+      "UNDEAD"
+    ],
+    "BG32_MagicItem_887": [
+      "DEMON"
+    ],
+    "BG32_MagicItem_888": [
+      "ELEMENTAL"
+    ],
+    "BG32_MagicItem_890": [
+      "MURLOC"
+    ],
+    "BG32_MagicItem_891": [
+      "MURLOC"
+    ],
+    "BG32_MagicItem_892": [
+      "MURLOC"
+    ],
+    "BG32_MagicItem_893": [
+      "MURLOC"
+    ],
+    "BG32_MagicItem_894": [
+      "MURLOC"
+    ],
+    "BG32_MagicItem_902": [
+      "DEMON"
+    ],
+    "BG32_MagicItem_904": [
+      "QUILBOAR"
+    ],
+    "BG32_MagicItem_906": [
+      "MECHANICAL"
+    ],
+    "BG32_MagicItem_907": [
+      "DEMON"
+    ],
+    "BG32_MagicItem_920": [
+      "NAGA"
+    ],
+    "BG32_MagicItem_922": [
+      "NAGA"
+    ],
+    "BG32_MagicItem_925": [
+      "MURLOC"
+    ],
+    "BG32_MagicItem_926": [
+      "MURLOC"
+    ],
+    "BG32_MagicItem_930": [
+      "NAGA"
+    ],
+    "BG32_MagicItem_931": [
+      "NAGA"
+    ],
+    "BG32_MagicItem_932": [
+      "NAGA"
+    ],
+    "BG32_MagicItem_933": [
+      "NAGA"
+    ],
+    "BG32_MagicItem_934": [
+      "NAGA"
+    ],
+    "BG32_MagicItem_950": [
+      "PIRATE"
+    ],
+    "BG32_MagicItem_951": [
+      "PIRATE"
+    ],
+    "BG32_MagicItem_953": [
+      "PIRATE"
+    ],
+    "BG32_MagicItem_954": [
+      "PIRATE"
+    ],
+    "BG32_MagicItem_957": [
+      "PIRATE"
+    ],
+    "BG32_MagicItem_960": [
+      "MURLOC"
+    ],
+    "BG32_MagicItem_998": [
+      "ELEMENTAL"
+    ],
+    "BG35_MagicItem_150": [
+      "DEMON"
+    ],
+    "BG35_MagicItem_151": [
+      "DEMON"
+    ],
+    "BG35_MagicItem_151t": [
+      "DEMON"
+    ],
+    "BG35_MagicItem_152": [
+      "DEMON"
+    ],
+    "BG35_MagicItem_154": [
+      "DEMON"
+    ],
+    "BG35_MagicItem_155": [
+      "DEMON"
+    ],
+    "BG35_MagicItem_156": [
+      "DEMON",
+      "ELEMENTAL"
+    ],
+    "BG35_MagicItem_300": [
+      "MECHANICAL"
+    ],
+    "BG35_MagicItem_300t": [
+      "MECHANICAL"
+    ],
+    "BG35_MagicItem_301": [
+      "MECHANICAL"
+    ],
+    "BG35_MagicItem_302": [
+      "MECHANICAL"
+    ],
+    "BG35_MagicItem_303": [
+      "MURLOC"
+    ],
+    "BG35_MagicItem_305": [
+      "MURLOC"
+    ],
+    "BG35_MagicItem_306": [
+      "UNDEAD"
+    ],
+    "BG35_MagicItem_309": [
+      "MURLOC"
+    ],
+    "BG35_MagicItem_310": [
+      "UNDEAD"
+    ],
+    "BG35_MagicItem_430": [
+      "QUILBOAR"
+    ],
+    "BG35_MagicItem_431t": [
+      "QUILBOAR"
+    ],
+    "BG35_MagicItem_432": [
+      "QUILBOAR"
+    ],
+    "BG35_MagicItem_433": [
+      "QUILBOAR"
+    ],
+    "BG35_MagicItem_434": [
+      "QUILBOAR"
+    ],
+    "BG35_MagicItem_435": [
+      "QUILBOAR"
+    ],
+    "BG35_MagicItem_700": [
+      "BEAST"
+    ],
+    "BG35_MagicItem_701": [
+      "BEAST"
+    ],
+    "BG35_MagicItem_702": [
+      "BEAST"
+    ],
+    "BG35_MagicItem_710": [
+      "PIRATE"
+    ],
+    "BG35_MagicItem_711": [
+      "PIRATE"
+    ],
+    "BG35_MagicItem_712": [
+      "PIRATE"
+    ],
+    "BG35_MagicItem_713": [
+      "PIRATE"
+    ],
+    "BG35_MagicItem_714": [
+      "PIRATE"
+    ],
+    "BG35_MagicItem_731": [
+      "UNDEAD"
+    ],
+    "BG35_MagicItem_732": [
+      "UNDEAD"
+    ],
+    "BG35_MagicItem_733": [
+      "UNDEAD"
+    ],
+    "BG35_MagicItem_740": [
+      "MECHANICAL"
+    ],
+    "BG35_MagicItem_741": [
+      "MECHANICAL"
+    ],
+    "BG35_MagicItem_742": [
+      "MECHANICAL"
+    ],
+    "BG35_MagicItem_743": [
+      "MECHANICAL"
+    ],
+    "BG35_MagicItem_750": [
+      "MURLOC"
+    ],
+    "BG35_MagicItem_752": [
+      "MURLOC"
+    ],
+    "BG35_MagicItem_753": [
+      "MURLOC"
+    ],
+    "BG35_MagicItem_754": [
+      "MURLOC"
+    ],
+    "BG35_MagicItem_755": [
+      "DRAGON",
+      "MURLOC"
+    ],
+    "BG35_MagicItem_834": [
+      "BEAST"
+    ],
+    "BG35_MagicItem_840": [
+      "DRAGON"
+    ],
+    "BG35_MagicItem_840t": [
+      "DRAGON"
+    ],
+    "BG35_MagicItem_842": [
+      "DRAGON"
+    ],
+    "BG35_MagicItem_848t": [
+      "DRAGON"
+    ],
+    "BG35_MagicItem_849": [
+      "DRAGON"
+    ],
+    "BG35_MagicItem_850": [
+      "ELEMENTAL"
+    ],
+    "BG35_MagicItem_850t": [
+      "ELEMENTAL"
+    ],
+    "BG35_MagicItem_851": [
+      "ELEMENTAL"
+    ],
+    "BG35_MagicItem_852": [
+      "DEMON",
+      "ELEMENTAL"
+    ],
+    "BG35_MagicItem_861": [
+      "ELEMENTAL"
+    ],
+    "BG35_MagicItem_862": [
+      "ELEMENTAL"
+    ],
+    "BG35_MagicItem_863": [
+      "ELEMENTAL"
+    ],
+    "BG35_MagicItem_870": [
+      "BEAST"
+    ],
+    "BG35_MagicItem_871": [
+      "BEAST"
+    ],
+    "BG35_MagicItem_872": [
+      "BEAST"
+    ],
+    "BG35_MagicItem_890": [
+      "PIRATE"
+    ],
+    "BG35_MagicItem_920": [
+      "NAGA"
+    ],
+    "BG35_MagicItem_921": [
+      "NAGA"
+    ],
+    "BG35_MagicItem_922": [
+      "NAGA"
+    ],
+    "BG35_MagicItem_923": [
+      "NAGA"
+    ],
+    "BG35_MagicItem_924": [
+      "NAGA"
+    ],
+    "BG35_MagicItem_925": [
+      "NAGA"
+    ],
+    "BG36_MagicItem_200": [
+      "BEAST"
+    ],
+    "BG36_MagicItem_201": [
+      "BEAST"
+    ],
+    "BG36_MagicItem_202": [
+      "DRAGON",
+      "MURLOC"
+    ],
+    "BG36_MagicItem_203": [
+      "DRAGON"
+    ],
+    "BG36_MagicItem_204": [
+      "UNDEAD"
+    ],
+    "BG36_MagicItem_205": [
+      "UNDEAD"
+    ],
+    "BG36_MagicItem_212": [
+      "BEAST"
+    ],
+    "BG36_MagicItem_213": [
+      "BEAST"
+    ],
+    "BG36_MagicItem_214": [
+      "DRAGON",
+      "QUILBOAR"
+    ],
+    "BG36_MagicItem_215": [
+      "DRAGON"
+    ],
+    "BG36_MagicItem_216": [
+      "UNDEAD"
+    ],
+    "BG36_MagicItem_217": [
+      "UNDEAD"
+    ],
+    "BG36_MagicItem_300": [
+      "ELEMENTAL"
+    ],
+    "BG36_MagicItem_301": [
+      "PIRATE"
+    ],
+    "BG36_MagicItem_302": [
+      "PIRATE"
+    ],
+    "BG36_MagicItem_302t": [
+      "PIRATE"
+    ],
+    "BG36_MagicItem_303": [
+      "QUILBOAR"
+    ],
+    "BG36_MagicItem_303t": [
+      "QUILBOAR"
+    ],
+    "BG36_MagicItem_305": [
+      "NAGA"
+    ],
+    "BG36_MagicItem_308": [
+      "QUILBOAR"
+    ],
+    "BG36_MagicItem_361": [
+      "NAGA"
+    ],
+    "BG36_MagicItem_362": [
+      "NAGA"
+    ],
+    "BG36_MagicItem_363": [
+      "PIRATE"
+    ],
+    "BG36_MagicItem_380": [
+      "ELEMENTAL"
+    ],
+    "BG36_MagicItem_390": [
+      "ELEMENTAL"
+    ],
+    "BG36_MagicItem_407": [
+      "DRAGON"
+    ],
+    "BG36_MagicItem_408": [
+      "PIRATE"
+    ],
+    "BG36_MagicItem_409": [
+      "QUILBOAR"
+    ],
+    "BG36_MagicItem_410": [
+      "UNDEAD"
+    ],
+    "BG36_MagicItem_423": [
+      "MECHANICAL"
+    ],
+    "BG36_MagicItem_423t": [
+      "MECHANICAL"
+    ],
+    "BG36_MagicItem_424": [
+      "PIRATE"
+    ],
+    "BG36_MagicItem_450": [
+      "BEAST"
+    ],
+    "BG36_MagicItem_800": [
+      "DEMON"
+    ],
+    "BG36_MagicItem_801": [
+      "DEMON"
+    ],
+    "BG36_MagicItem_810": [
+      "MECHANICAL"
+    ],
+    "BG36_MagicItem_810t": [
+      "MECHANICAL"
+    ],
+    "BG36_MagicItem_812": [
+      "MECHANICAL"
+    ],
+    "BG36_MagicItem_820": [
+      "MURLOC"
+    ],
+    "BG36_MagicItem_830": [
+      "DEMON"
+    ],
+    "BG36_MagicItem_831": [
+      "DEMON",
+      "QUILBOAR"
+    ],
+    "BG36_MagicItem_840": [
+      "MECHANICAL"
+    ],
+    "BG36_MagicItem_841": [
+      "MECHANICAL"
+    ],
+    "BG36_MagicItem_850": [
+      "MURLOC"
+    ]
+  }
+}

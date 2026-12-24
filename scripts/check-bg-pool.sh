@@ -32,6 +32,19 @@ import SwiftUI
     defer { OverlayPosition.shared.reset(key) }
     let lib = ReferenceLibraryBackend()
     await lib.loadIfNeeded()
+    let rules = TavernRelations.shared
+    let buddies = lib.minions.filter { rules.buddies.contains($0.id) }
+    precondition(!buddies.isEmpty && buddies.allSatisfy { !$0.id.hasSuffix("_G") && !$0.isBaconPool })
+    let links = rules.tribes.filter { lib.bgOfficial[$0.key]?.kind == 44 }
+    precondition(!links.isEmpty)
+    for (id,races) in links {
+      for tribe in BGStore.tribes {
+        let expected = races.map(BGStore.tribe).contains(tribe)
+        precondition(rules.matchesTribe(id,tribe:tribe,isDuos:true) == expected)
+        precondition(rules.matchesTribe(id,tribe:tribe,isDuos:false) == (expected && !rules.duos.contains(id)))
+      }
+    }
+    print("PASS",buddies.count,"base buddies and",links.count,"linked trinkets, solos and duos")
     let area = CGRect(x:-3000,y:100,width:1280,height:850)
     let base = CGRect(x:-2100,y:200,width:214,height:650)
     let p = OverlayPanel(contentRect:base,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)

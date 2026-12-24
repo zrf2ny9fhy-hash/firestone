@@ -26,7 +26,7 @@
 | 通用 （battlegrounds-global） | 8 | 0 | 0 |
 | 浮窗 （battlegrounds-overlay） | 32 | 0 | 5 |
 | 对战胜率 （battlegrounds-battle-odds） | 9 | 0 | 1 |
-| 随从列表 （battlegrounds-minions-list） | 18 | 0 | 2 |
+| 随从列表 （battlegrounds-minions-list） | 20 | 0 | 0 |
 | 随从类型 （battlegrounds-tribes） | 6 | 0 | 0 |
 | 战绩记录小组件 （battlegrounds-session-widget） | 6 | 0 | 1 |
 | 排行榜 （battlegrounds-leaderboard） | 3 | 0 | 0 |
@@ -66,7 +66,7 @@
 | 提交错误 | 发送反馈 / 报告错误 | `sendFeedback` |
 | 模组 | 刷新 | `refreshMods` |
 
-## 仅保存的选项（73）
+## 仅保存的选项（71）
 
 | 页面 | 控件 | 标识 |
 | --- | --- | --- |
@@ -112,8 +112,6 @@
 | 浮窗 | 显示任务统计数据 | `bgsShowQuestStatsOverlay` |
 | 浮窗 | 小组件尺寸 | `bgsQuestsOverlayScale` |
 | 对战胜率 | 使用云端战斗模拟器 | `bgsUseRemoteSimulator` |
-| 随从列表 | 显示伙伴 | `bgsShowBuddies` |
-| 随从列表 | 包括随从类型专属饰品 | `bgsIncludeTrinketsInTribeGroups` |
 | 战绩记录小组件 | 当好友列表展开时隐藏 | `hideCurrentSessionWidgetWhenFriendsListIsOpen` |
 | 通用 | 当好友列表展开时隐藏 | `arena-general::hideMulliganWhenFriendsListIsOpen` |
 | 通用 | 发现时的卡牌数据 | `arenaShowCardStatDuringDiscovers` |
@@ -150,7 +148,7 @@
 
 | 源文件 | Button | Menu | Picker | Toggle | Slider | TextField |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| [AccountProgress](../Sources/FirestoneUIPrototype/AccountProgress.swift) | 7 | 0 | 0 | 0 | 0 | 1 |
+| [AccountProgress](../Sources/FirestoneUIPrototype/AccountProgress.swift) | 7 | 0 | 0 | 1 | 0 | 1 |
 | [AchievementsViews](../Sources/FirestoneUIPrototype/AchievementsViews.swift) | 4 | 0 | 0 | 0 | 0 | 0 |
 | [ArenaCardStatsViews](../Sources/FirestoneUIPrototype/ArenaCardStatsViews.swift) | 5 | 0 | 0 | 3 | 0 | 2 |
 | [ArenaDraftViews](../Sources/FirestoneUIPrototype/ArenaDraftViews.swift) | 3 | 0 | 0 | 0 | 0 | 0 |
@@ -182,6 +180,7 @@
 | [CollectionCardsViews](../Sources/FirestoneUIPrototype/CollectionCardsViews.swift) | 5 | 0 | 0 | 0 | 0 | 2 |
 | [CollectionExtrasViews](../Sources/FirestoneUIPrototype/CollectionExtrasViews.swift) | 1 | 0 | 0 | 0 | 0 | 0 |
 | [CollectionExtrasViews2](../Sources/FirestoneUIPrototype/CollectionExtrasViews2.swift) | 4 | 0 | 0 | 1 | 0 | 0 |
+| [CollectionGallery](../Sources/FirestoneUIPrototype/CollectionGallery.swift) | 3 | 0 | 0 | 0 | 0 | 0 |
 | [CollectionSummary](../Sources/FirestoneUIPrototype/CollectionSummary.swift) | 0 | 0 | 0 | 1 | 0 | 0 |
 | [ConstructedCardLibraryView](../Sources/FirestoneUIPrototype/ConstructedCardLibraryView.swift) | 8 | 0 | 0 | 0 | 0 | 1 |
 | [ConstructedDeckbuilderViews](../Sources/FirestoneUIPrototype/ConstructedDeckbuilderViews.swift) | 10 | 0 | 0 | 0 | 0 | 2 |
@@ -203,6 +202,7 @@
 | [MercenariesViews](../Sources/FirestoneUIPrototype/MercenariesViews.swift) | 1 | 0 | 0 | 0 | 0 | 1 |
 | [MetaArtStores](../Sources/FirestoneUIPrototype/MetaArtStores.swift) | 1 | 0 | 0 | 0 | 0 | 0 |
 | [OpeningGuide](../Sources/FirestoneUIPrototype/OpeningGuide.swift) | 13 | 6 | 0 | 0 | 0 | 0 |
+| [PackHistory](../Sources/FirestoneUIPrototype/PackHistory.swift) | 4 | 0 | 0 | 1 | 0 | 0 |
 | [ReferenceLibraryViews](../Sources/FirestoneUIPrototype/ReferenceLibraryViews.swift) | 3 | 0 | 0 | 0 | 0 | 4 |
 | [ReplaysViews](../Sources/FirestoneUIPrototype/ReplaysViews.swift) | 15 | 0 | 0 | 1 | 0 | 1 |
 | [ResidualViews](../Sources/FirestoneUIPrototype/ResidualViews.swift) | 8 | 0 | 0 | 2 | 0 | 1 |

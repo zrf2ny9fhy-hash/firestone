@@ -10,6 +10,9 @@ struct ProgressItem:Codable, Identifiable {
     let total:Int?
     let golden:Int?
     let detail:String?
+    var boosterId:Int?
+    var history:[PackOpening]?
+    var catchUp:Bool?
 }
 
 enum ProgressFile {
@@ -56,6 +59,8 @@ struct AccountProgressView:View {
     @State private var rarity = "全部稀有度"
     @State private var heroClass = "全部职业"
     @State private var type = "全部类型"
+    private var gallery:Bool { ["portraits","card-backs","coins"].contains(section) }
+    @State private var showRecords = false
     private var achievements:Bool { section == "achievements" }
     private var categories:Bool { achievements && store.activeTabID == "categories" }
     private var counts:[String:ProgressItem] { Dictionary(uniqueKeysWithValues:rows.map { ($0.id,$0) }) }
@@ -64,6 +69,7 @@ struct AccountProgressView:View {
             rows = try ProgressFile.load(section,from:file,as:ProgressItem.self) { item in
                 !item.name.isEmpty && (0...1000000).contains(item.count) && (0...1000000).contains(item.golden ?? 0)
                 && (item.count...1000000).contains(item.total ?? item.count) && (!achievements || (item.total ?? 0) > 0)
+                && (section != "packs" || PackOpening.valid(item))
             }
             error = ""
             if file != nil { query = ""; group = "全部"; status = "全部状态" }
@@ -78,7 +84,9 @@ struct AccountProgressView:View {
                         Text(library.cards.first(where:{ $0.set == set })?.setName ?? set).foregroundStyle(FS.accent)
                     }
                     FSFilterMenu(selection:$format,options:["全部","标准","狂野"],width:105)
-                } else if !categories {
+                } else if gallery && !rows.isEmpty {
+                    Toggle("仅导入记录",isOn:$showRecords).toggleStyle(.switch).controlSize(.mini)
+                } else if !categories && !gallery {
                     FSFilterMenu(selection:$group,options:["全部"]+Set(rows.map { $0.group ?? "其他" }).sorted())
                 }
                 if section != "packs" {
@@ -94,6 +102,12 @@ struct AccountProgressView:View {
             }.zIndex(5)
             if !error.isEmpty { Text(error).foregroundStyle(FS.loss) }
             if section == "cards" { cards }
+            else if section == "packs" {
+                PackHistoryView(rows:rows,group:group,query:query)
+            }
+            else if gallery && (!showRecords || rows.isEmpty) {
+                CollectionGallery(section:section,progress:counts,status:status,query:query)
+            }
             else if rows.isEmpty {
                 VStack(spacing:14) {
                     Image(systemName:achievements ? "rosette" : "square.stack").font(.system(size:44)).foregroundStyle(FS.accent)

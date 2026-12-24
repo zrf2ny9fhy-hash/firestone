@@ -83,6 +83,24 @@ private extension View {
   }
 }
 
+struct TavernRelations: Decodable {
+  let buddies:Set<String>
+  let tribes:[String:[String]]
+  let duos:Set<String>
+
+  static let shared:TavernRelations = {
+    for root in FSResources.roots {
+      if let data = try? Data(contentsOf:root.appendingPathComponent("TavernRelations.json")),
+         let result = try? JSONDecoder().decode(Self.self,from:data) { return result }
+    }
+    return Self(buddies:[],tribes:[:],duos:[])
+  }()
+
+  func matchesTribe(_ id:String, tribe:String, isDuos:Bool) -> Bool {
+    (isDuos || !duos.contains(id)) && (tribes[id] ?? []).contains { BGStore.tribe($0) == tribe }
+  }
+}
+
 struct BGPool: View {
   static let designWidth: CGFloat = 214
   static let headerHeight: CGFloat = 19
@@ -102,7 +120,7 @@ struct BGPool: View {
   @State private var tribe = ""
   @ObservedObject private var prefs = SettingsCenterBackend.shared
   @State private var chosen = 0
-  private var modes:[Int] { [0] + (prefs.flag("bgsShowMechanicsTiers") ? [1] : []) + (prefs.flag("bgsMinionsListShowCompositions") ? [2] : []) + (showTrinkets ? [3] : []) }
+  private var modes:[Int] { [0] + (prefs.flag("bgsShowMechanicsTiers") ? [1] : []) + (prefs.flag("bgsMinionsListShowCompositions") ? [2] : []) + (showTrinkets ? [3] : []) + (prefs.flag("bgsShowBuddies",false) ? [4] : []) }
   private var mode:Int { modes.contains(chosen) ? chosen : 0 }
   private var topTier:Int { prefs.flag("bgsShowTierSeven") ? 7 : 6 }
   @State private var expanded = ""
@@ -168,7 +186,7 @@ struct BGPool: View {
             Button {
               chosen = i
             } label: {
-              Text(["随从", "分类", "流派", "饰品"][i]).font(FSFont.ui(10))
+              Text(["随从", "分类", "流派", "饰品", "伙伴"][i]).font(FSFont.ui(10))
                 .frame(maxWidth: .infinity).frame(height: 21)
                 .foregroundStyle(i == mode ? BGInk.light : BGInk.muted)
                 .background(i == mode ? BGInk.plum : Color.clear)
@@ -190,8 +208,10 @@ struct BGPool: View {
       if turn > 0 || browsing {
         ScrollView(showsIndicators: true) {
           LazyVStack(spacing: 0) {
-            if mode == 3 {
-              trinkets
+            if mode == 4 {
+              buddyRows
+            } else if mode == 3 {
+              trinketRows("")
             } else if mode == 2 {
               comps
             } else {
@@ -210,6 +230,9 @@ struct BGPool: View {
                 }
               }
               if mode == 0 && prefs.flag("bgsMinionListShowSpellsAtBottom") { spellRows }
+              if mode == 0 && showTrinkets && !tribe.isEmpty && price == nil && prefs.flag("bgsIncludeTrinketsInTribeGroups") {
+                trinketRows(tribe)
+              }
             }
           }
         }.poolRegion().background(Color(hex: 0x1B0112).opacity(0.94))
@@ -219,10 +242,30 @@ struct BGPool: View {
     }.coordinateSpace(name:"pool.content").onPreferenceChange(BGPoolLayout.self,perform:layoutChanged)
       .onChange(of:prefs.flag("bgsShowTribeTiers")) { if !$0 { tribe = "" } }.font(FSFont.ui(10)).foregroundStyle(Color(hex: 0xFFE2CD)).buttonStyle(.plain)
   }
-  @ViewBuilder private var trinkets:some View {
-    let items = lib.bgOfficial.filter { $0.value.kind == 44 && $0.value.allows(duos:store.live?.game.duos ?? false) }
+  @ViewBuilder private var buddyRows:some View {
+    let cards = lib.minions.filter {
+      TavernRelations.shared.buddies.contains($0.id) && lib.bgAllowed($0.id,duos:store.live?.game.duos ?? false)
+    }
+    let tiers = Dictionary(grouping:cards,by:\.tier)
+    Text("伙伴图鉴 · "+String(cards.count)).foregroundStyle(BGInk.gold).padding(6)
+    ForEach(tiers.keys.sorted(),id:\.self) { value in
+      let list = (tiers[value] ?? []).sorted { ($0.name,$0.id) < ($1.name,$1.id) }
+      section("伙伴 · \(value) 星",list.map(\.id))
+      ForEach(list) { item in
+        row(item.id,lib.bgName(item.id),(item.mechanics ?? []).filter { $0 != "BACON_BUDDY" },nil,lib.bgText(item.id,fallback:item.text))
+      }
+    }
+  }
+  @ViewBuilder private func trinketRows(_ selected:String) -> some View {
+    let duos = store.live?.game.duos ?? false
+    let items = lib.bgOfficial.filter { id,card in
+      card.kind == 44 && card.allows(duos:duos) && (duos || !TavernRelations.shared.duos.contains(id))
+        && (selected.isEmpty || (TavernRelations.shared.matchesTribe(id,tribe:selected,isDuos:duos) && matches(card.name,card.text)))
+    }
       .sorted { ($0.value.name,$0.key) < ($1.value.name,$1.key) }
-    Text("饰品图鉴 · "+String(items.count)).foregroundStyle(BGInk.gold).padding(6)
+    if selected.isEmpty || !items.isEmpty {
+      Text((selected.isEmpty ? "饰品图鉴 · " : "种族专属饰品 · ")+String(items.count)).foregroundStyle(BGInk.gold).padding(6)
+    }
     ForEach(items,id:\.key) { item in
       DisclosureGroup {
         Text(refPlainText(item.value.text)).fixedSize(horizontal:false,vertical:true)

@@ -150,6 +150,32 @@ import SwiftUI
     print("PASS arena phases, turn transitions, highlights, tracker groups, enchantments and board order")
   }
 
+  private static func verifyPackHistory(_ verify:(Bool,String)throws->Void) throws {
+    let payload = """
+    [
+      {"id":"a","name":"Alpha","group":"Main","count":3,"history":[
+        {"openedAt":10,"cards":[{"id":"c"},{"id":"r","golden":true}]},
+        {"openedAt":20,"cards":[{"id":"c"}]}]},
+      {"id":"b","name":"Beta","count":2,"history":[{"openedAt":30,"cards":[{"id":"unknown"}]}]},
+      {"id":"c","name":"Gamma","count":1,"catchUp":true,"history":[{"openedAt":40,"cards":[{"id":"r"}]}]},
+      {"id":"d","name":"Delta","count":6}
+    ]
+    """
+    let rows = try ProgressFile.read(Data(payload.utf8),as:ProgressItem.self,valid:PackOpening.valid)
+    let db = ["c":ArenaOfficialCard(id:"c",dbfId:1,name:"C",rarity:"COMMON"),
+              "r":ArenaOfficialCard(id:"r",dbfId:2,name:"R",rarity:"RARE")]
+    let all = PackSnapshot(rows,group:"全部",query:"",mainOnly:false,catalog:db)
+    try verify(all.total == 12 && all.events.map { $0.event.openedAt } == [40,30,20,10],"pack totals and history")
+    try verify(all.ranked.compactMap { $0.score } == [85,5],"best pack scoring and exclusions")
+    let filtered = PackSnapshot(rows,group:"全部",query:"ALPHA",mainOnly:true,catalog:db)
+    try verify(filtered.total == 3 && filtered.events.count == 2,"pack filters")
+    for bad in [payload.replacingOccurrences(of:#""count":3"#,with:#""count":1"#),
+                payload.replacingOccurrences(of:#""openedAt":10"#,with:#""openedAt":0"#)] {
+      try verify((try? ProgressFile.read(Data(bad.utf8),as:ProgressItem.self,valid:PackOpening.valid)) == nil,"reject corrupt pack history")
+    }
+    print("PASS pack history, ranking, filters and validation")
+  }
+
   static func run() async throws {
     let prefs = SettingsCenterBackend.shared
     let items = prefs.pages.flatMap(\.sections).flatMap(\.items)
@@ -229,6 +255,7 @@ import SwiftUI
       let result = try? ProgressFile.read(Data(payload.utf8),as:ProgressItem.self) { _ in true }
       try verify((result != nil) == (payload == valid),"progress import")
     }
+    try verifyPackHistory(verify)
     let rail = AppSection.rail
     try verify(rail.map(\.tabs.count) == [7,8,5,3,1,1,2,5,1,1,1,1,1] &&
       Set(rail).count == 13 && rail.allSatisfy { Set($0.tabs.map(\.id)).count == $0.tabs.count },"main routes")
