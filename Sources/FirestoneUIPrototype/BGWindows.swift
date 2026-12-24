@@ -42,7 +42,7 @@ struct BGAPMView: View {
 @MainActor final class BGOverlay {
   private var windows = [Int: OverlayPanel]()
   private var visible = Set<Int>()
-  private var poolHover: String?
+  private var poolLayout = BGPoolLayout()
   private var last = "", closed = false, resultClosed = false
   private var area = CGRect.zero
   private var heroPanel = BGHeroPanelState()
@@ -95,7 +95,9 @@ struct BGAPMView: View {
   ) {
     let settings = SettingsCenterBackend.shared
     let keys = [1:"sessionWidgetScale",2:"bgsMinionsListScale",4:"bgsSimulatorScale",5:"bgsActionCountScale",6:"bgsBannedTribeScale",72:"bgsBannedTribeScale",8:"bgsOpponentBoardScale"]
-    let rect = rect.zoomed(keys[id].map { settings.factor($0) } ?? 1,in:area)
+    var scaled = rect.zoomed(keys[id].map { settings.factor($0) } ?? 1,in:area)
+    if id == 2 { scaled.origin.y = rect.maxY - scaled.height }
+    let rect = scaled
     visible.insert(id)
     let p =
       windows[id]
@@ -118,7 +120,8 @@ struct BGAPMView: View {
       host.rootView = view
     }
     if id == 2 { p.acceptsTextEntry = settings.flag("bgsShowSingleTier",false) && !pass }
-    p.place("bg." + name, base: rect, in: area, pass: pass, freeMove: move)
+    p.place(name.isEmpty ? "" : "bg." + name, base: rect, in: area, pass: pass, freeMove: move,
+            dragHeaderRatio: id == 2 ? BGPool.dragHeaderRatio : 0)
     if id == 1 { p.alphaValue *= settings.factor("sessionWidgetOpacity") }
     if !p.isVisible { p.orderFrontRegardless() }
   }
@@ -126,7 +129,7 @@ struct BGAPMView: View {
   func update(_ rect: CGRect?, scene: String, library: ReferenceLibraryBackend, locked: Bool) {
     visible.removeAll()
     defer {
-      if !visible.contains(2) { poolHover = nil }
+      if !visible.contains(2) { poolLayout = BGPoolLayout() }
       if visible.isEmpty || store.live?.game.ended != false { liveKey = nil }
       for (id, p) in windows where !visible.contains(id) && p.isVisible { p.orderOut(nil) }
     }
@@ -270,28 +273,26 @@ struct BGAPMView: View {
     }
     let tier = game.players.first { $0.id == game.me }?.tier ?? 1
     if enabled("bgShowPool") {
-      let px = min(w-214*scale, max(w*0.73,w*0.5+h*0.44))
+      let px = min(w-BGPool.designWidth*scale, max(w*0.73,w*0.5+h*0.44))
       let compact = frame.turn == 0
       let hovering = windows[2]?.frame.contains(NSEvent.mouseLocation) == true
-      let height = compact && !hovering && windows[2]?.isKeyWindow != true ? (settings.flag("bgsShowSingleTier",false) ? 124 : 100) * scale : h*0.78
-      let r = box(px/w, compact ? 0.109 : 0.11, 214 * scale, height)
+      let compactHeight: CGFloat = settings.flag("bgsShowSingleTier",false) ? 124 : 100
+      let height = compact && !hovering && windows[2]?.isKeyWindow != true
+        ? (compactHeight + BGPool.headerHeight) * scale : h*0.78
+      let r = box(px/w, compact ? 0.109 : 0.11, BGPool.designWidth * scale, height)
       show(
         2, stage + ".pool", r, locked,
         BGPool(store: store, browsing:hovering || windows[2]?.isKeyWindow == true, turn: frame.visibleTurn, races: game.tribes, currentTier: tier,
-               hoverCard:{ [weak self] id, over in
-                 if over { self?.poolHover = id }
-                 else if self?.poolHover == id { self?.poolHover = nil }
-               })
-          .environmentObject(library).id(game.id).hudWidth(214))
-      if !hovering { poolHover = nil }
-      if hovering, !locked, !OverlayPosition.shared.editing, let id = poolHover, let anchor = windows[2]?.frame,
-         settings.flag("bgsEnableMinionListMouseOver"), settings.flag("bgsMinionListShowGoldenCard",false),
-         let card = library.minions.first(where:{ $0.id == id }), let entry = library.bgOfficial[id],
-         BGTavernCard.imageURL(entry.gold) != nil {
-        let size = min(1.0,h/600)
-        let x = anchor.minX - area.minX >= 456*size ? anchor.minX-456*size : anchor.maxX+4
-        let tip = CGRect(x:x,y:NSEvent.mouseLocation.y-148*size,width:452*size,height:296*size)
-        show(86,"pool.preview",tip,true,BGMinionDetailPair(card:card,official:entry).id(id).hudWidth(452))
+               layoutChanged:{ [weak self] in self?.poolLayout = $0 })
+          .environmentObject(library).id(game.id).hudWidth(BGPool.designWidth))
+      let mouse = NSEvent.mouseLocation
+      if !locked, !OverlayPosition.shared.editing, settings.flag("bgsEnableMinionListMouseOver"),
+         let panel = windows[2], !panel.moving,
+         let id = poolLayout.card(at:mouse,in:panel.frame) {
+        let detail = BGMinionDetailPair(id:id,library:library,showGolden:settings.flag("bgsMinionListShowGoldenCard",false))
+        let tip = poolLayout.previewFrame(width:detail.width, anchor:panel.frame, mouse:mouse, area:area,
+                                          zoom:settings.factor("globalWidgetScale"))
+        show(86,"",tip,true,detail.id(id).hudWidth(detail.width))
       }
     }
     if frame.turn == 0 { readTribes(game) }

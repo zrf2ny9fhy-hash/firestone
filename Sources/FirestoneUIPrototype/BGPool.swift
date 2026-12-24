@@ -40,7 +40,53 @@ enum BGShopHighlights {
   }
 }
 
+// The game owns focus. Resolve visible rows on every overlay tick, even
+// when a scroll moves a different card under a stationary pointer.
+struct BGPoolLayout: Equatable, PreferenceKey {
+  struct Row: Equatable {
+    let id: String
+    let rect: CGRect
+  }
+  var viewport: CGRect = .zero
+  var rows: [Row] = []
+  static let defaultValue = BGPoolLayout()
+  static func reduce(value: inout BGPoolLayout, nextValue: () -> BGPoolLayout) {
+    let next = nextValue()
+    if !next.viewport.isEmpty { value.viewport = next.viewport }
+    value.rows.append(contentsOf:next.rows)
+  }
+  @MainActor func previewFrame(width:CGFloat, anchor:CGRect, mouse:CGPoint, area:CGRect, zoom:CGFloat) -> CGRect {
+    let left = anchor.minX - area.minX - 4
+    let right = area.maxX - anchor.maxX - 4
+    let scale = min(zoom,area.height/296,max(1,max(left,right))/width)
+    let size = CGSize(width:width*scale,height:296*scale)
+    let x = left >= right ? anchor.minX-4-size.width : anchor.maxX+4
+    return OverlayPosition.clamp(CGRect(x:x,y:mouse.y-size.height/2,width:size.width,height:size.height),in:area)
+  }
+  func card(at mouse: CGPoint, in frame: CGRect) -> String? {
+    guard frame.width > 0, frame.contains(mouse) else { return nil }
+    let ratio = BGPool.designWidth / frame.width
+    let point = CGPoint(x:(mouse.x-frame.minX)*ratio,y:(frame.maxY-mouse.y)*ratio)
+    guard viewport.contains(point) else { return nil }
+    return rows.first { $0.rect.contains(point) }?.id
+  }
+}
+
+private extension View {
+  func poolRegion(_ id: String? = nil) -> some View {
+    background(GeometryReader { geo in
+      let rect = geo.frame(in:.named("pool.content"))
+      Color.clear.preference(key:BGPoolLayout.self, value:id.map {
+        BGPoolLayout(rows:[.init(id:$0,rect:rect)])
+      } ?? BGPoolLayout(viewport:rect))
+    })
+  }
+}
+
 struct BGPool: View {
+  static let designWidth: CGFloat = 214
+  static let headerHeight: CGFloat = 19
+  static let dragHeaderRatio = headerHeight / designWidth
   @ObservedObject var store: BGStore
   @EnvironmentObject var lib: ReferenceLibraryBackend
   @State private var query = ""
@@ -62,7 +108,7 @@ struct BGPool: View {
   var turn: Int
   var races: [String]
   var currentTier: Int
-  var hoverCard: (String,Bool) -> Void = { _,_ in }
+  var layoutChanged: (BGPoolLayout) -> Void = { _ in }
   private var showTrinkets: Bool { prefs.flag("bgsShowTrinkets",false) }
   private var tier: Int { min(topTier,selectedTier ?? max(1, currentTier)) }
   private var spells: [TavernSpell] {
@@ -99,11 +145,22 @@ struct BGPool: View {
     }
     return grouped
   }
+  private var dragHeader: some View {
+    let locked = prefs.flag("lockWidgetPositions",false)
+    let showTurn = turn > 0 && prefs.flag("bgsEnableTurnNumbertOverlay")
+    return HStack(spacing:5) {
+      Text(showTurn ? "第\(turn)回合" : "卡池").font(FSFont.ui(11,weight:.bold))
+      Spacer()
+      Image(systemName:locked ? "lock.fill" : "arrow.up.and.down.and.arrow.left.and.right")
+        .font(.system(size:10,weight:.semibold))
+        .foregroundStyle(locked ? BGInk.muted : BGInk.light)
+    }.padding(.horizontal,6).frame(height:Self.headerHeight)
+      .background(BGInk.base.opacity(0.85)).contentShape(Rectangle())
+      .help(locked ? "已锁定小组件位置，请在设置中解锁" : "拖动此栏移动卡池，双击恢复默认位置")
+  }
   var body: some View {
     VStack(spacing: 0) {
-      if turn > 0 && prefs.flag("bgsEnableTurnNumbertOverlay") { Text("第\(turn)回合").font(FSFont.ui(11, weight: .bold)).frame(
-        maxWidth: .infinity, alignment: .leading
-      ).frame(height: 19) }
+      dragHeader
       VStack(spacing: 5) {
         HStack(spacing: 0) {
           ForEach(modes, id: \.self) { i in
@@ -154,9 +211,10 @@ struct BGPool: View {
               if mode == 0 && prefs.flag("bgsMinionListShowSpellsAtBottom") { spellRows }
             }
           }
-        }.background(Color(hex: 0x1B0112).opacity(0.94))
+        }.poolRegion().background(Color(hex: 0x1B0112).opacity(0.94))
       }
-    }.onChange(of:prefs.flag("bgsShowTribeTiers")) { if !$0 { tribe = "" } }.font(FSFont.ui(10)).foregroundStyle(Color(hex: 0xFFE2CD)).buttonStyle(.plain)
+    }.coordinateSpace(name:"pool.content").onPreferenceChange(BGPoolLayout.self,perform:layoutChanged)
+      .onChange(of:prefs.flag("bgsShowTribeTiers")) { if !$0 { tribe = "" } }.font(FSFont.ui(10)).foregroundStyle(Color(hex: 0xFFE2CD)).buttonStyle(.plain)
   }
   @ViewBuilder private var trinkets:some View {
     let items = lib.bgOfficial.filter { $0.value.kind == 44 && $0.value.allows(duos:store.live?.game.duos ?? false) }
@@ -173,7 +231,7 @@ struct BGPool: View {
           Spacer(minLength:0)
           BGPoolArt(id:item.key,url:BGTavernCard.imageURL(item.value.art))
         }
-      }.font(FSFont.ui(9)).padding(.horizontal,4)
+      }.font(FSFont.ui(9)).padding(.horizontal,4).poolRegion(item.key)
     }
   }
   @ViewBuilder private var spellRows:some View {
@@ -289,9 +347,8 @@ struct BGPool: View {
           }
       }.padding(.leading, 6).frame(height: 19).contentShape(Rectangle())
     }.font(FSFont.ui(9))
-      .onHover { hoverCard(id,$0) }
-      .onDisappear { hoverCard(id,false) }
-      .help(prefs.flag("bgsEnableMinionListMouseOver") ? refPlainText(text) + "\n" + tags.joined(separator: " · ") : "")
+      .frame(maxWidth:.infinity).poolRegion(id)
+      .accessibilityHint(refPlainText(text))
   }
   @ViewBuilder private var comps: some View {
     ForEach(store.external.comps ?? []) { entry in

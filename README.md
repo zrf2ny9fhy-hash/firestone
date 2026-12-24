@@ -1,5 +1,7 @@
 # Firestone for macOS
 
+v0.9.25 adds a [draggable Battlegrounds pool and hover previews](docs/116-BG-POOL.md). Drag the title bar to move it and double-click to reset. Normal cards and spells no longer depend on the golden preview option.
+
 v0.9.24 uses the same gold portrait frame and health gem for empty and occupied Battlegrounds simulator slots, including teammates. If skin art is unavailable, the portrait uses the base hero artwork when available.
 
 v0.9.23 adds the [Battlegrounds simulator and interactive post-match charts](docs/115-BG-REPORT-AND-SIMULATOR.md), improves deck name contrast and blocks repeated disconnect attempts after login failure. The simulator uses the separately installed combat engine.

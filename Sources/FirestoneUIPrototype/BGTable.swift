@@ -185,16 +185,36 @@ struct BGMinionCircle: View {
 }
 
 struct BGMinionDetailPair: View {
-  let card: RefMinion
-  var official: BGTavernCard? = nil
+  let id: String
+  let card: RefMinion?
+  let official: BGTavernCard?
+  let goldenURL: URL?
+  var width: CGFloat { goldenURL == nil ? 224 : 452 }
+  init(card: RefMinion, official: BGTavernCard? = nil) {
+    self.init(id:card.id,card:card,official:official,showGolden:true)
+  }
+  @MainActor init(id:String, library:ReferenceLibraryBackend, showGolden:Bool) {
+    let card = library.minions.first { $0.id == id }
+    var entry = library.bgOfficial[id]
+    if entry == nil, let spell = library.bgSpells.first(where:{ $0.id == id }) {
+      entry = BGTavernCard(name:spell.name,text:spell.text,kind:42,tier:spell.tier,cost:spell.cost)
+    }
+    self.init(id:id,card:card,official:entry,showGolden:showGolden)
+  }
+  init(id: String, card: RefMinion?, official: BGTavernCard?, showGolden: Bool) {
+    self.id = id
+    self.card = card
+    let entry = official ?? BGTavernCard.bundled[id]
+    self.official = entry
+    goldenURL = showGolden && entry?.kind == 4 ? BGTavernCard.imageURL(entry?.gold) : nil
+  }
   var body: some View {
-    let entry = official ?? BGTavernCard.bundled[card.id]
     HStack(spacing: 4) {
-      if let url = BGTavernCard.imageURL(entry?.normal) {
+      if let url = BGTavernCard.imageURL(official?.normal) {
         face(url, golden:false)
       } else { fallback }
-      if let url = BGTavernCard.imageURL(entry?.gold) { face(url, golden:true) }
-    }.frame(width:452,height:296)
+      if let goldenURL { face(goldenURL, golden:true) }
+    }.frame(width:width,height:296)
   }
   private func face(_ url: URL, golden: Bool) -> some View {
     AsyncImage(url:url) { phase in
@@ -206,13 +226,18 @@ struct BGMinionDetailPair: View {
     }.frame(width:220,height:288).shadow(color:.black.opacity(0.6),radius:5)
   }
   private var fallback: some View {
-    VStack(spacing:10) {
-      BGPoolArt(id:card.id,url:BGTavernCard.imageURL(official?.art),width:186,height:82)
-      Text(card.name).font(FSFont.ui(16,weight:.semibold)).foregroundStyle(FS.accent)
-      Text(refPlainText(card.text)).font(FSFont.ui(12)).foregroundStyle(FS.textBright)
-        .multilineTextAlignment(.center)
-      Text("酒馆 " + String(card.tier) + " 星").foregroundStyle(FS.textDim)
-    }.padding(10).frame(width:220).background(FS.surfaceRaised,in:RoundedRectangle(cornerRadius:10))
+    let rules = refPlainText(official?.text)
+    return VStack(spacing:8) {
+      BGPoolArt(id:id,url:BGTavernCard.imageURL(official?.art),width:186,height:68)
+      Text(official?.name ?? card?.name ?? id).font(FSFont.ui(16,weight:.semibold)).foregroundStyle(FS.accent)
+      Text(rules.isEmpty ? refPlainText(card?.text) : rules).font(FSFont.ui(12)).foregroundStyle(FS.textBright)
+        .multilineTextAlignment(.center).minimumScaleFactor(0.8)
+      HStack(spacing:10) {
+        if let tier = official?.tier ?? card?.tier, tier > 0 { Text("酒馆 \(tier) 星") }
+        if let card { Text("\(card.attack) / \(card.health)") }
+        if let cost = card?.timewarpedCost ?? (card == nil ? official?.cost : nil) { Text("费用 \(cost)") }
+      }.font(FSFont.ui(12)).foregroundStyle(FS.textDim)
+    }.padding(10).frame(width:220).frame(maxHeight:288).background(FS.surfaceRaised,in:RoundedRectangle(cornerRadius:10))
   }
 }
 

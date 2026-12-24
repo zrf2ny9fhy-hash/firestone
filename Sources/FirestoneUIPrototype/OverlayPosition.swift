@@ -98,8 +98,17 @@ final class OverlayPanel: NSPanel {
   private var start: (mouse: CGPoint, frame: CGRect)?
   private var outlined = false
   private var freeMove = false
+  // Header and content scale with window width via hudWidth. Intercept only
+  // the header, so buttons and the scroll view still receive normal events.
+  private var dragHeaderRatio: CGFloat = 0
+  private func inDragHeader(_ event:NSEvent) -> Bool {
+    guard !pass, dragHeaderRatio > 0 else { return false }
+    let point = event.locationInWindow
+    return point.y >= frame.height - frame.width * dragHeaderRatio
+      && point.y <= frame.height && (0...frame.width).contains(point.x)
+  }
   var moving: Bool { start != nil }
-  func place(_ key: String, base: CGRect, in area: CGRect, pass: Bool, freeMove: Bool = false) {
+  func place(_ key: String, base: CGRect, in area: CGRect, pass: Bool, freeMove: Bool = false, dragHeaderRatio: CGFloat = 0) {
     if self.key != key || bounds != area {
       start = nil
       directStart = nil
@@ -107,9 +116,12 @@ final class OverlayPanel: NSPanel {
     self.key = key
     self.pass = pass
     self.freeMove = freeMove
+    self.dragHeaderRatio = dragHeaderRatio
     let prefs = SettingsCenterBackend.shared
     let zoom = key.isEmpty || base.size == area.size || key.hasPrefix("arena.") ? 1 : prefs.factor("globalWidgetScale")
-    let base = base.zoomed(zoom, in:area)
+    var scaled = base.zoomed(zoom, in:area)
+    if dragHeaderRatio > 0 { scaled.origin.y = base.maxY - scaled.height }
+    let base = scaled
     alphaValue = prefs.factor("globalWidgetOpacity")
     origin = base
     bounds = area
@@ -122,6 +134,7 @@ final class OverlayPanel: NSPanel {
   }
 
   func refreshInput() {
+    if moving && SettingsCenterBackend.shared.flag("lockWidgetPositions",false) { start = nil }
     let edit = OverlayPosition.shared.editing
     let ignore = pass && !edit && !moving
     if ignoresMouseEvents != ignore { ignoresMouseEvents = ignore }
@@ -136,17 +149,17 @@ final class OverlayPanel: NSPanel {
       switch event.type {
       case .leftMouseDown
       where event.modifierFlags.contains(.option) || OverlayPosition.shared.editing
-        || (freeMove && !pass):
+        || (freeMove && !pass) || inDragHeader(event):
         if event.clickCount == 2 {
           OverlayPosition.shared.reset(key)
           setFrame(OverlayPosition.clamp(origin, in: moveBounds), display: true)
         } else {
-          start = (NSEvent.mouseLocation, frame)
+          start = (convertPoint(toScreen:event.locationInWindow), frame)
         }
         return
       case .leftMouseDragged, .leftMouseUp:
         if let start {
-          let mouse = NSEvent.mouseLocation
+          let mouse = convertPoint(toScreen:event.locationInWindow)
           let f = OverlayPosition.clamp(
             start.frame.offsetBy(dx: mouse.x - start.mouse.x, dy: mouse.y - start.mouse.y),
             in: moveBounds)
