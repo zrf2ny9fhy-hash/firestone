@@ -101,14 +101,15 @@ final class OverlayPanel: NSPanel {
   // Header and content scale with window width via hudWidth. Intercept only
   // the header, so buttons and the scroll view still receive normal events.
   private var dragHeaderRatio: CGFloat = 0
+  private var dragTrailingRatio: CGFloat = 0
   private func inDragHeader(_ event:NSEvent) -> Bool {
     guard !pass, dragHeaderRatio > 0 else { return false }
     let point = event.locationInWindow
     return point.y >= frame.height - frame.width * dragHeaderRatio
-      && point.y <= frame.height && (0...frame.width).contains(point.x)
+      && point.y <= frame.height && point.x >= 0 && point.x < frame.width * (1 - dragTrailingRatio)
   }
   var moving: Bool { start != nil }
-  func place(_ key: String, base: CGRect, in area: CGRect, pass: Bool, freeMove: Bool = false, dragHeaderRatio: CGFloat = 0) {
+  func place(_ key: String, base: CGRect, in area: CGRect, pass: Bool, freeMove: Bool = false, dragHeaderRatio: CGFloat = 0, dragTrailingRatio: CGFloat = 0) {
     if self.key != key || bounds != area {
       start = nil
       directStart = nil
@@ -117,6 +118,7 @@ final class OverlayPanel: NSPanel {
     self.pass = pass
     self.freeMove = freeMove
     self.dragHeaderRatio = dragHeaderRatio
+    self.dragTrailingRatio = dragTrailingRatio
     let prefs = SettingsCenterBackend.shared
     let zoom = key.isEmpty || base.size == area.size || key.hasPrefix("arena.") ? 1 : prefs.factor("globalWidgetScale")
     var scaled = base.zoomed(zoom, in:area)

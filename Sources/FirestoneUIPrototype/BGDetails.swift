@@ -147,7 +147,7 @@ struct BGTribeCluster: View {
             .frame(width:width,height:2*radius)
             .clipShape(BGHex())
             .overlay(BGHex().stroke(BGInk.light,lineWidth:2.6))
-            .help(tribe)
+            .help(tribe + " · 拖动移动种族图标，双击复位")
           }
         }
       }

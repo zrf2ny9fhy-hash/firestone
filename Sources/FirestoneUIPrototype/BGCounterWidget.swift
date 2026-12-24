@@ -49,17 +49,23 @@ struct BGCounterItem: Identifiable {
 }
 
 struct BGCounterWidget: View {
+  static let dragHeaderRatio: CGFloat = 23 / 139
+  static let foldRatio: CGFloat = 25 / 139
   let rows:[BGCounterItem]
   let folded:Bool
   let toggle:()->Void
   var body:some View {
     VStack(spacing:1) {
-      Button(action:toggle) {
-        Text("计数器").foregroundStyle(BGInk.light).frame(maxWidth:.infinity).frame(height:22)
-          .overlay(alignment:.trailing) {
-            Image(systemName:folded ? "chevron.right" : "chevron.down").foregroundStyle(BGInk.muted).padding(.trailing,6)
-          }.contentShape(Rectangle())
-      }.buttonStyle(.plain)
+      HStack(spacing:0) {
+        Image(systemName:SettingsCenterBackend.shared.flag("lockWidgetPositions",false)
+              ? "lock.fill" : "arrow.up.and.down.and.arrow.left.and.right")
+          .font(.system(size:9)).foregroundStyle(BGInk.light).frame(width:24)
+        Text("计数器").foregroundStyle(BGInk.light).frame(maxWidth:.infinity)
+        Button(action:toggle) {
+          Image(systemName:folded ? "chevron.right" : "chevron.down")
+            .foregroundStyle(BGInk.light).frame(width:24,height:22).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityLabel(folded ? "展开计数器" : "收起计数器")
+      }.frame(height:22).help("拖动标题移动计数器，双击复位，点击右侧箭头折叠或展开")
       if !folded {
         ScrollView(showsIndicators:false) {
           VStack(spacing:1) {

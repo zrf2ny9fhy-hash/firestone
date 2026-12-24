@@ -121,7 +121,8 @@ struct BGAPMView: View {
     }
     if id == 2 { p.acceptsTextEntry = settings.flag("bgsShowSingleTier",false) && !pass }
     p.place(name.isEmpty ? "" : "bg." + name, base: rect, in: area, pass: pass, freeMove: move,
-            dragHeaderRatio: id == 2 ? BGPool.dragHeaderRatio : 0)
+            dragHeaderRatio: id == 2 ? BGPool.dragHeaderRatio : (id == 10 ? BGCounterWidget.dragHeaderRatio : 0),
+            dragTrailingRatio: id == 10 ? BGCounterWidget.foldRatio : 0)
     if id == 1 { p.alphaValue *= settings.factor("sessionWidgetOpacity") }
     if !p.isVisible { p.orderFrontRegardless() }
   }
@@ -272,8 +273,10 @@ struct BGAPMView: View {
       }
     }
     let tier = game.players.first { $0.id == game.me }?.tier ?? 1
+    // Anchor siblings to the game, never to another widget's dragged frame.
+    let px = min(w-BGPool.designWidth*scale, max(w*0.73,w*0.5+h*0.44))
+    let defaultPoolLeft = area.minX + px
     if enabled("bgShowPool") {
-      let px = min(w-BGPool.designWidth*scale, max(w*0.73,w*0.5+h*0.44))
       let compact = frame.turn == 0
       let hovering = windows[2]?.frame.contains(NSEvent.mouseLocation) == true
       let compactHeight: CGFloat = settings.flag("bgsShowSingleTier",false) ? 124 : 100
@@ -286,10 +289,15 @@ struct BGAPMView: View {
                layoutChanged:{ [weak self] in self?.poolLayout = $0 })
           .environmentObject(library).id(game.id).hudWidth(BGPool.designWidth))
       let mouse = NSEvent.mouseLocation
-      if !locked, !OverlayPosition.shared.editing, settings.flag("bgsEnableMinionListMouseOver"),
+      let previews = !locked && !OverlayPosition.shared.editing && settings.flag("bgsEnableMinionListMouseOver")
+      let golden = settings.flag("bgsMinionListShowGoldenCard",false)
+      if previews, windows[2]?.moving != true {
+        BGCardFaces.shared.warm(poolLayout,catalog:library.bgOfficial,golden:golden)
+      }
+      if previews,
          let panel = windows[2], !panel.moving,
          let id = poolLayout.card(at:mouse,in:panel.frame) {
-        let detail = BGMinionDetailPair(id:id,library:library,showGolden:settings.flag("bgsMinionListShowGoldenCard",false))
+        let detail = BGMinionDetailPair(id:id,library:library,showGolden:golden)
         let tip = poolLayout.previewFrame(width:detail.width, anchor:panel.frame, mouse:mouse, area:area,
                                           zoom:settings.factor("globalWidgetScale"))
         show(86,"",tip,true,detail.id(id).hudWidth(detail.width))
@@ -300,10 +308,9 @@ struct BGAPMView: View {
       let single = settings.flag("bgsTribesOverlaySingleRow",false)
       let width = (single ? 230 : 146)*scale
       let height = (single ? 54 : 94)*scale
-      let right = enabled("bgShowPool") ? (windows[2]?.frame.minX ?? area.maxX) : area.maxX
-      let x = min(area.midX+h*0.317,right-width-5)
+      let x = min(area.midX+h*0.317,defaultPoolLeft-width-5)
       let r = CGRect(x:x,y:area.maxY-h*(frame.turn == 0 ? 0.214 : 0.31)-height/2,width:width,height:height)
-      show(6,"tribes",r,true,BGTribeCluster(tribes:game.tribes,single:single).hudWidth(single ? 230 : 146))
+      show(6,"tribes",r,locked || settings.flag("lockWidgetPositions",false),BGTribeCluster(tribes:game.tribes,single:single).hudWidth(single ? 230 : 146), move:true)
     }
     if settings.flag("bgsShowBannedTribesOverlay",false), !BGBannedTribes.missing(game.tribes).isEmpty {
       let column = settings.flag("bgsBannedTribesShowVertically",false)
@@ -401,8 +408,7 @@ struct BGAPMView: View {
       if !counters.isEmpty {
         let width = 139*scale
         let height = CGFloat(counterFolded ? 24 : 26+min(5,counters.count)*27)*scale
-        let right = enabled("bgShowPool") ? windows[2]?.frame.minX ?? area.maxX : area.maxX
-        let r = CGRect(x:right-width-5,y:area.maxY-0.084*h-height,width:width,height:height)
+        let r = CGRect(x:defaultPoolLeft-width-5,y:area.maxY-0.084*h-height,width:width,height:height)
         show(10,"counters",r,locked,
           BGCounterWidget(rows:counters,folded:counterFolded) { [weak self] in self?.counterFolded.toggle() }
             .hudWidth(139))

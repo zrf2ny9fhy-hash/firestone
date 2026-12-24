@@ -60,7 +60,7 @@ import SwiftUI
           let mouse = CGPoint(x:frame.minX+x*scale,y:frame.maxY-row.rect.midY*scale)
           precondition(layout.card(at:mouse,in:frame) == row.id, "wrong hit at x=\(x)")
           let detail = BGMinionDetailPair(id:row.id,library:lib,showGolden:false)
-          precondition(detail.width == 224 && detail.goldenURL == nil && (detail.official != nil || detail.card != nil))
+          precondition(detail.width == 224 && detail.goldenURL == nil && detail.normalURL == BGTavernCard.imageURL(lib.bgOfficial[row.id]?.normal))
           let tip = layout.previewFrame(width:detail.width,anchor:frame,mouse:mouse,area:area,zoom:1)
           precondition(!tip.intersects(frame) && area.contains(tip))
         }
@@ -73,8 +73,8 @@ import SwiftUI
     let pair = BGMinionDetailPair(id:gold.key,library:lib,showGolden:true)
     precondition(pair.width == 452)
     let spell = BGMinionDetailPair(id:lib.bgSpells.first!.id,library:lib,showGolden:true)
-    precondition(spell.width == 224 && spell.official?.kind == 42)
-    print("PASS golden toggle and spell fallback")
+    precondition(spell.width == 224 && spell.goldenURL == nil)
+    print("PASS golden toggle and spell preview")
     func scroll(_ v:NSView) -> NSScrollView? {
       if let s = v as? NSScrollView { return s }
       return v.subviews.compactMap { scroll($0) }.first
@@ -113,6 +113,105 @@ import SwiftUI
       win.place("",base:rect,in:area,pass:true)
       win.orderBack(nil)
       precondition(win.ignoresMouseEvents && !win.isKeyWindow)
+      win.close()
+    }
+    func checkSiblings() async {
+      let counterBase = CGRect(x:-2370,y:735,width:139,height:53)
+      let tribeBase = CGRect(x:-2370,y:560,width:146,height:94)
+      let counter = OverlayPanel(contentRect:counterBase,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
+      let tribes = OverlayPanel(contentRect:tribeBase,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
+      var toggled = 0
+      let row = BGCounterItem(id:"spell",name:"酒馆法术",value:"2",icon:"scroll.fill")
+      counter.contentView = OverlayHost(rootView:BGCounterWidget(rows:[row],folded:false) { toggled += 1 }.hudWidth(139))
+      tribes.contentView = OverlayHost(rootView:BGTribeCluster(tribes:["Mechs","Murlocs","Beasts","Undead","Pirates"]).hudWidth(146))
+      let cKey = key + "-counter", tKey = key + "-tribes"
+      defer {
+        for k in [cKey,tKey] { OverlayPosition.shared.reset(k) }
+        counter.close()
+        tribes.close()
+      }
+      func placeAll() {
+        place(base)
+        counter.place(cKey,base:counterBase,in:area,pass:false,dragHeaderRatio:BGCounterWidget.dragHeaderRatio,dragTrailingRatio:BGCounterWidget.foldRatio)
+        tribes.place(tKey,base:tribeBase,in:area,pass:false,freeMove:true)
+      }
+      placeAll()
+      for win in [counter,tribes] {
+        win.isReleasedWhenClosed = false
+        win.orderBack(nil)
+      }
+      try? await Task.sleep(for:.milliseconds(160))
+      func perform(_ win:OverlayPanel, x:CGFloat, y:CGFloat, dx:CGFloat = 0, dy:CGFloat = 0, count:Int = 1) {
+        let a = CGPoint(x:win.frame.minX+x,y:win.frame.maxY-y)
+        let b = CGPoint(x:a.x+dx,y:a.y+dy)
+        func event(_ type:NSEvent.EventType, _ point:CGPoint) {
+          win.sendEvent(NSEvent.mouseEvent(with:type,location:win.convertPoint(fromScreen:point),modifierFlags:[],
+            timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:win.windowNumber,context:nil,
+            eventNumber:1,clickCount:count,pressure:1)!)
+        }
+        event(.leftMouseDown,a)
+        if dx != 0 || dy != 0 { precondition(win.moving); event(.leftMouseDragged,b) }
+        event(.leftMouseUp,b)
+        placeAll()
+      }
+      perform(counter,x:65,y:12,dx:-160,dy:20)
+      let movedC = counterBase.offsetBy(dx:-160,dy:20)
+      precondition(counter.frame == movedC && tribes.frame == tribeBase && p.frame == base && toggled == 0)
+      perform(tribes,x:70,y:36,dx:-230,dy:-45)
+      let movedT = tribeBase.offsetBy(dx:-230,dy:-45)
+      precondition(counter.frame == movedC && tribes.frame == movedT && p.frame == base)
+      perform(p,x:45,y:9,dx:-50,dy:5)
+      precondition(counter.frame == movedC && tribes.frame == movedT && p.frame == base.offsetBy(dx:-50,dy:5))
+      let saved = OverlayPosition(defaults:.standard)
+      for k in [key,cKey,tKey] { precondition(saved.snapshot[k] != nil) }
+      perform(counter,x:126,y:11)
+      try? await Task.sleep(for:.milliseconds(100))
+      precondition(toggled == 1 && counter.frame == movedC)
+      perform(tribes,x:75,y:28,count:2)
+      precondition(counter.frame == movedC && tribes.frame == tribeBase && p.frame != base)
+      perform(counter,x:56,y:8,count:2)
+      precondition(counter.frame == counterBase && tribes.frame == tribeBase && p.frame != base)
+      perform(p,x:60,y:8,count:2)
+      precondition(p.frame == base && toggled == 1)
+      print("PASS independent counters, tribes and pool, offsets, fold control and individual resets")
+    }
+    await checkSiblings()
+    if ProcessInfo.processInfo.environment["CHECK_BG_CDN"] == "1" {
+      let id = "BG28_300"
+      let tip = BGMinionDetailPair(id:id,library:lib,showGolden:false)
+      let rect = CGRect(x:-2590,y:400,width:224,height:296)
+      let win = OverlayPanel(contentRect:rect,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
+      win.isReleasedWhenClosed = false
+      let face = OverlayHost(rootView:tip.hudWidth(tip.width))
+      face.sizingOptions = []
+      win.isOpaque = false
+      win.backgroundColor = .clear
+      win.contentView = face
+      win.place("",base:rect,in:area,pass:true)
+      win.orderBack(nil)
+      func hasVisiblePixels() -> Bool {
+        face.layoutSubtreeIfNeeded()
+        let bitmap = face.bitmapImageRepForCachingDisplay(in:face.bounds)!
+        face.cacheDisplay(in:face.bounds,to:bitmap)
+        return stride(from:0,to:bitmap.pixelsWide,by:16).contains { x in
+          stride(from:0,to:bitmap.pixelsHigh,by:16).contains { y in (bitmap.colorAt(x:x,y:y)?.alphaComponent ?? 0) > 0.1 }
+        }
+      }
+      precondition(!hasVisiblePixels())
+      let url = tip.normalURL!
+      let layout = BGPoolLayout(viewport:rect,rows:[.init(id:id,rect:rect)])
+      BGCardFaces.shared.warm(layout,catalog:lib.bgOfficial,golden:false)
+      let image = await BGCardFaces.shared.load(url)
+      precondition(image != nil && image === BGCardFaces.shared.cached(url))
+      try? await Task.sleep(for:.milliseconds(200))
+      precondition(hasVisiblePixels())
+      face.rootView = BGMinionDetailPair(entry:nil,showGolden:false).hudWidth(224)
+      try? await Task.sleep(for:.milliseconds(80))
+      precondition(!hasVisiblePixels())
+      face.rootView = tip.hudWidth(tip.width)
+      try? await Task.sleep(for:.milliseconds(25))
+      precondition(hasVisiblePixels())
+      print("PASS first-frame transparency, official zhCN face, missing image and warm cache")
       win.close()
     }
     let start = CGPoint(x:p.frame.midX,y:p.frame.maxY-10)
