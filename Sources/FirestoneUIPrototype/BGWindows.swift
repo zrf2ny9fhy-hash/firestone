@@ -250,12 +250,13 @@ struct BGAPMView: View {
        let odds = store.overlayOdds(for:frame,
          onlyRecruit:settings.flag("bgsShowSimResultsOnlyOnRecruit",false),
          hideRecruit:settings.flag("bgsHideSimResultsOnRecruit",false)) {
+      let incomplete = game.duos && (game.rounds.last?.friendlyReserve == nil || game.rounds.last?.enemyReserve == nil)
       let width = 312 * scale
       let r = CGRect(
         x: area.midX + 0.015 * w - width / 2, y: area.maxY - 0.009 * h - 44 * scale, width: width,
         height: 44 * scale)
       show(
-        4, "odds", r, locked, BGOddsView(odds: odds).hudWidth(312),
+        4, "odds", r, locked, BGOddsView(odds: odds, partialTeam: incomplete).hudWidth(312),
         move: true)
       if !locked, !OverlayPosition.shared.editing, settings.flag("overlayShowTooltipsOnHover"),
          let anchor = windows[4]?.frame, anchor.contains(NSEvent.mouseLocation) {
@@ -485,12 +486,12 @@ struct BGAPMView: View {
     if stage == "pick", !game.offers.isEmpty, heroPanel.mode != .expanded {
       let tiers = heroSettings.heroBinding("bgsShowHeroSelectionTiers").wrappedValue
       if heroPanel.mode == .minimized {
-        let stats = game.duos ? [] : store.external.heroes ?? []
+        let stats = store.selectionStats(duo:game.duos)
         let grading = BGHeroScale(stats)
         let history = store.complete.filter { $0.duos == game.duos }
         for (slot,id) in game.offers.prefix(4).enumerated() {
           let value = BGHeroRecommendation.resolve(id:id,stat:stats.first { $0.id == id },
-            scale:grading,history:history,tribes:game.tribes)
+            scale:grading,history:history,tribes:game.tribes,dataSource:store.recommendationSource(duo:game.duos))
           let r = BGOfferLayout.frame(in:area,slot:slot,count:min(4,game.offers.count),
                                       percent:heroSettings.heroScale)
           if heroSettings.flag("bgsShowHeroSelectionAchievements") {
@@ -503,7 +504,7 @@ struct BGAPMView: View {
               BGHeroRecommendationView(value:value) { [weak self] in self?.heroPanel.mode = .expanded }.hudWidth(168))
             if !locked, !OverlayPosition.shared.editing, let anchor = windows[80+slot]?.frame,
                 anchor.contains(NSEvent.mouseLocation), settings.flag("overlayShowTooltipsOnHover") {
-              let dist = stats.first { $0.id == id }?.distribution ?? (1...8).map { rank in Double(value.places.filter { $0 == rank }.count) }
+              let dist = stats.first { $0.id == id }?.distribution ?? (value.dataSource == nil ? (1...8).map { rank in Double(value.places.filter { $0 == rank }.count) } : [])
               let tip = CGRect(x:anchor.midX-132*scale,y:anchor.minY-206*scale,width:265*scale,height:206*scale)
               show(85,"pick.hover",tip,true,BGHeroHover(name:library.bgName(id),value:value,distribution:dist).hudWidth(265))
             }

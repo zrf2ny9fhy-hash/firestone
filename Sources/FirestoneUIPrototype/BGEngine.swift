@@ -10,8 +10,9 @@ actor BGEngine {
     if let context { return context }
     let dir = ReferenceLibraryCache.directoryURL.appendingPathComponent("bg-engine")
     guard
-      let source = try? String(
+      let rawSource = try? String(
         contentsOf: dir.appendingPathComponent("engine.js"), encoding: .utf8),
+      let source = BGEngineCompatibility.source(rawSource),
       let cards = try? String(
         contentsOf: dir.appendingPathComponent("cards.json"), encoding: .utf8),
       let js = JSContext()
@@ -62,7 +63,8 @@ actor BGEngine {
     var player: [String: Any] = [
       "friendly": friendly, "entityId": seat + 100000, "cardId": hero?.hero ?? "",
       "hpLeft": hero?.health ?? 30, "tavernTier": hero?.tier ?? 1, "heroPowers": powers,
-      "questEntities": [], "questRewardEntities": effects.rewards.map(card),
+      "questEntities": [], "questRewards": effects.rewards.map { $0.card },
+      "questRewardEntities": effects.rewards.map(card),
       "hand": effects.hand.map(piece), "enchantments": effects.enchantments.map(enchant),
       "trinkets": effects.trinkets.map(card), "secrets": effects.secrets.map(card),
       "globalInfo": effects.counters,
@@ -90,10 +92,10 @@ actor BGEngine {
     let valid = tribes.compactMap { races[$0] }
     if valid.count >= 5 { state["validTribes"] = valid }
     var input: [String: Any] = [
-      "playerBoard": Self.side(round, seat: me, friendly: true),
+      "playerBoard": Self.side(round, seat: round.firstFriendly ?? me, friendly: true),
       "opponentBoard": Self.side(round, seat: round.rival, friendly: false), "gameState": state,
     ]
-    if let partners {
+    if let partners = partners ?? round.reserves {
       if let ally = partners.players.first(where: { $0.id != partners.rival }) {
         input["playerTeammateBoard"] = Self.side(partners,seat:ally.id,friendly:true)
       }
@@ -112,7 +114,7 @@ actor BGEngine {
         [
           "numberOfSimulations": n, "engine": "typescript", "includeOutcomeSamples": false,
           "intermediateResults": 0, "maxAcceptableDuration": 620, "skipInfoLogs": true,
-          "applyDamageCap": round.cap > 0, "applyIceBlock": true,
+          "explicitCap": round.cap, "applyDamageCap": round.cap > 0, "applyIceBlock": true,
         ] as [String: Any]
       js.exception = nil
       guard

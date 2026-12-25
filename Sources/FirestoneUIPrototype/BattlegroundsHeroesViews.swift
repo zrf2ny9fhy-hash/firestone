@@ -1,187 +1,108 @@
 import SwiftUI
 
-struct BattlegroundsHeroesView: View {
-    @EnvironmentObject private var backend: BattlegroundsHeroesBackend
-    @EnvironmentObject private var refLib: ReferenceLibraryBackend
-    @State private var selectedHero: BGHero?
-
-    var body: some View {
-        if let selectedHero {
-            BGHeroDetailView(hero: selectedHero) { self.selectedHero = nil }
-        } else {
-            heroesPage
-        }
+struct BGHeroLeaderboard:View {
+  let rows:[BGWorkspace.Row]
+  let source:String
+  let refresh:(()->Void)?
+  let select:(String)->Void
+  @State private var search = ""
+  @State private var sort = "排名"
+  @State private var ascending = true
+  @State private var hover:String?
+  private func field(_ row:BGWorkspace.Row) -> Double? {
+    switch sort {
+    case "选取率": return row.pickRate
+    case "净排名积分": return row.change.map(Double.init)
+    case "对战场数": return row.localCount.map(Double.init)
+    default: return row.avg
     }
-
-    private var heroesPage: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                menu($backend.rankFilter, backend.rankOptions, 130)
-                menu($backend.anomalyFilter, backend.anomalyOptions, 130)
-                menu($backend.tribeFilter, backend.tribeOptions, 125)
-                menu($backend.patchFilter, backend.patchOptions, 115)
-                menu($backend.tierFilter, backend.tierOptions, 110)
-                Spacer()
-                Toggle("True rank", isOn: $backend.trueRank).toggleStyle(.switch).tint(FS.accentDeep).controlSize(.small)
+  }
+  private func header(_ key:String,_ width:CGFloat) -> some View {
+    Button {
+      if key == sort { ascending.toggle() }
+      else { sort = key; ascending = key == "排名" }
+    } label: {
+      HStack(spacing:5) {
+        Text(key)
+        VStack(spacing:2) {
+          ForEach([true,false],id:\.self) { up in
+            Image(systemName:"triangle.fill").font(.system(size:6))
+              .rotationEffect(.degrees(up ? 0 : 180))
+              .foregroundStyle(sort == key && up == ascending ? BGInk.gold : BGInk.light)
+          }
+        }
+      }.frame(width:width,height:32)
+    }.buttonStyle(.plain)
+  }
+  var body:some View {
+    let data = rows.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) }
+      .sorted { lhs,rhs in
+        guard let a = field(lhs) else { return false }
+        guard let b = field(rhs) else { return true }
+        return ascending ? a < b : a > b
+      }
+    let maximum = rows.flatMap(\.tribes).map(\.improvement).max() ?? 0
+    VStack(spacing:8) {
+      HStack {
+        HStack {
+          Image(systemName:"magnifyingglass")
+          TextField("搜索英雄…",text:$search).textFieldStyle(.plain)
+        }.foregroundStyle(BGInk.light).padding(.horizontal,9).frame(width:209,height:32).border(BGInk.light.opacity(0.65))
+        Spacer()
+        Text(source).font(FSFont.ui(12)).foregroundStyle(BGInk.light)
+        if let refresh { Button(action:refresh) { Image(systemName:"arrow.clockwise") }.buttonStyle(.plain).help("更新此分段统计") }
+      }.padding(.vertical,12)
+      HStack(spacing:8) {
+        Text("英雄").frame(width:310)
+        header("排名",78)
+        header("选取率",86)
+        Text("排名分布").frame(maxWidth:.infinity)
+        Text("最强流派").frame(width:177)
+        header("净排名积分",110)
+        header("对战场数",96)
+      }.padding(.horizontal,10)
+      FSPageScroll {
+        LazyVStack(spacing:2) {
+          if data.isEmpty { Text("暂无符合条件的英雄").padding(30) }
+          ForEach(Array(data.enumerated()),id:\.element.id) { i,row in
+            if sort == "排名" && (i == 0 || data[i-1].tier != row.tier) {
+              Text(row.tier.count == 1 && row.tier != "–" ? row.tier + "级" : row.tier)
+                .font(FSFont.ui(15)).frame(maxWidth:.infinity,alignment:.leading)
+                .padding(.top,i == 0 ? 8 : 22).padding(.bottom,10)
             }
-.zIndex(100)
-            if backend.isLoading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
-            else { heroList }
-        }
-        .padding(.horizontal, 24).padding(.top, 2)
-        .task {
-            await backend.loadIfNeeded()
-            await refLib.loadIfNeeded()
-            if selectedHero == nil, let i = CommandLine.arguments.firstIndex(of: "--bg-hero-id"),
-               CommandLine.arguments.indices.contains(i + 1) {
-                selectedHero = backend.heroes.first { $0.id == CommandLine.arguments[i + 1] }
+            Button { select(row.id) } label: {
+              HStack(spacing:8) {
+                HStack(spacing:10) {
+                  BGPortrait(hero:row.id,width:39)
+                  VStack(alignment:.leading,spacing:2) {
+                    Text(row.name).font(FSFont.ui(16,weight:.medium)).foregroundStyle(BGInk.gold)
+                    Text((row.games.map(BGTable.comma) ?? "–") + " 场对局").font(FSFont.ui(12))
+                  }
+                  Spacer()
+                  if let power = powers[row.id] {
+                    CardArtView(cardID:power,height:37).frame(width:37,height:37).clipShape(Circle())
+                      .help(ZhCardIndex.shared.cards[power].map { $0.name + " " + refPlainText($0.text) } ?? "")
+                  }
+                }.frame(width:310)
+                Text(bgNum(row.avg)).frame(width:78)
+                Text(row.pickRate.map { bgNum($0,1)+"%" } ?? "–").frame(width:86)
+                BGDistribution(values:row.values).scaleEffect(0.82).frame(maxWidth:.infinity)
+                HStack(spacing:6) {
+                  ForEach(row.tribes) { stat in
+                    BGTribeBadge(tribe:stat.tribe,size:38,progress:stat.fraction(maximum:maximum),impact:stat.impactAveragePosition)
+                  }
+                }.frame(width:177)
+                Text(bgDelta(row.change)).frame(width:110)
+                Text(row.localCount.map(String.init) ?? "–").frame(width:96)
+              }.padding(.horizontal,10).frame(height:53).font(FSFont.ui(15))
+                .background(Color.white.opacity(hover == row.id ? 0.135 : 0.055)).contentShape(Rectangle())
+            }.buttonStyle(.plain).onHover { isOver in
+              if isOver { hover = row.id } else if hover == row.id { hover = nil }
             }
+          }
         }
-    }
-
-    private var heroList: some View {
-        FSPageScroll {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text("Hero").frame(width: 290, alignment: .leading)
-                    Text("Avg. Placement").frame(width: 120, alignment: .trailing)
-                    Text("Placement Distribution").frame(maxWidth: .infinity, alignment: .leading)
-                    Text("Best tribes").frame(width: 160, alignment: .leading)
-                }
-                .font(FSFont.ui(14)).foregroundStyle(FS.text).padding(.horizontal, 16).frame(height: 32)
-
-                ForEach(backend.tiers, id: \.name) { group in
-                    Text(group.name).font(FSFont.ui(20, weight: .medium)).foregroundStyle(FS.accent).padding(.top, 8).padding(.bottom, 2)
-                    ForEach(group.heroes) { hero in
-                        Button { selectedHero = hero } label: { heroRow(hero) }.buttonStyle(.plain)
-                    }
-                }
-                if backend.filteredHeroes.isEmpty {
-                    Text("No heroes match these filters.").foregroundStyle(FS.textDim).padding(.top, 60)
-                }
-            }.padding(.bottom, 20)
-        }
-    }
-
-    private func heroRow(_ hero: BGHero) -> some View {
-        let meta = refLib.hero(named: hero.name)
-        return HStack(spacing: 0) {
-            HStack(spacing: 10) {
-                BGHeroPortraitView(image: meta.flatMap { BGHeroArtStore.heroImage(heroID: $0.id) },
-                                   name: hero.name, health: meta?.health ?? 30, width: 58, height: 66)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(hero.name).font(FSFont.ui(17, weight: .semibold)).foregroundStyle(FS.accent)
-                    Text("\(hero.gamesLabel) games").font(FSFont.ui(12)).foregroundStyle(FS.textDim)
-                }
-            }.frame(width: 290, alignment: .leading)
-            VStack(alignment: .trailing, spacing: 1) {
-                Text(hero.avgLabel).font(FSFont.ui(17)).monospacedDigit().foregroundStyle(FS.textBright)
-                Text("—").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
-            }.frame(width: 120, alignment: .trailing)
-            placementBars(hero.distribution).frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: 4) {
-                ForEach(hero.bestTribes, id: \.self) { tribe in
-                    BGTribeBadge(tribe: tribe, size: 44)
-                }
-            }.frame(width: 160, alignment: .leading)
-        }
-        .padding(.horizontal, 16).frame(height: 78)
-        .background(FS.surface.opacity(0.32), in: RoundedRectangle(cornerRadius: 3))
-        .overlay(RoundedRectangle(cornerRadius: 3).stroke(FS.line.opacity(0.4), lineWidth: 1))
-    }
-
-    private func placementBars(_ distribution: [Double]) -> some View {
-        HStack(alignment: .bottom, spacing: 3) {
-            ForEach(Array(distribution.enumerated()), id: \.offset) { index, value in
-                VStack(spacing: 2) {
-                    RoundedRectangle(cornerRadius: 1).fill(Color(hex: 0xbc9ccf).opacity(0.85)).frame(width: 26, height: CGFloat(value) * 1.6)
-                    Text("\(index + 1)").font(FSFont.ui(8)).foregroundStyle(FS.textDim)
-                }
-            }
-        }.frame(height: 56, alignment: .bottom)
-    }
-
-    private func tribeColor(_ tribe: String) -> Color {
-        switch tribe {
-        case "Beasts": Color(hex: 0x789548)
-        case "Dragons": Color(hex: 0xbc5e3f)
-        case "Mechs": Color(hex: 0x6e8e9f)
-        case "Murlocs": Color(hex: 0x4f8f6b)
-        case "Undead": Color(hex: 0x6f6e8f)
-        case "Demons": Color(hex: 0x8a4b58)
-        case "Elementals": Color(hex: 0x3f86a3)
-        case "Naga": Color(hex: 0x3e7960)
-        case "Pirates": Color(hex: 0x8a6e43)
-        case "Quilboar": Color(hex: 0x8d6655)
-        default: FS.accent
-        }
-    }
-
-    private func menu(_ selection: Binding<String>, _ options: [String], _ width: CGFloat) -> some View {
-        FSFilterMenu(selection: selection, options: options, width: width)
-    }
-}
-
-private struct BGHeroDetailView: View {
-    let hero: BGHero
-    let onBack: () -> Void
-
-    var body: some View {
-        FSPageScroll {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 8) {
-                    Button(action: onBack) { Image(systemName: "chevron.left").font(.system(size: 21, weight: .semibold)).foregroundStyle(FS.accent) }.buttonStyle(.plain)
-                    Text(hero.name).font(FSFont.ui(25, weight: .semibold)).foregroundStyle(FS.accent)
-                    Spacer()
-                    Text("UI-only mock detail").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
-                }
-                HStack(spacing: 8) {
-                    chip("All ranks"); chip("All anomalies"); chip("All tribes"); chip("Past 30 days"); Spacer()
-                }
-                VStack(alignment: .leading, spacing: 14) {
-                    Text("General stats").font(FSFont.ui(22, weight: .medium)).foregroundStyle(FS.accent)
-                    HStack(spacing: 28) {
-                        generalMetric("Games played", "\(hero.gamesLabel)")
-                        generalMetric("Avg. position", hero.avgLabel)
-                        generalMetric("Top 1", String(format: "%.1f%%", hero.top1Rate))
-                        generalMetric("Top 4", String(format: "%.1f%%", hero.top4Rate))
-                        generalMetric("Avg. net MMR", "\(hero.netMmr >= 0 ? "+" : "")\(hero.netMmr)")
-                    }
-                }
-                .padding(20).frame(maxWidth: 900, alignment: .leading)
-                .background(FS.surface.opacity(0.45), in: RoundedRectangle(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).stroke(FS.accent.opacity(0.6), lineWidth: 1))
-
-                HStack(spacing: 24) {
-                    Text("Strategies").font(FSFont.ui(15)).foregroundStyle(FS.textDim)
-                    Text("Combat winrate").font(FSFont.ui(15, weight: .medium)).foregroundStyle(FS.accent)
-                    Text("Warband stats").font(FSFont.ui(15)).foregroundStyle(FS.textDim)
-                    Text("Last warbands").font(FSFont.ui(15)).foregroundStyle(FS.textDim)
-                }
-                Rectangle().fill(FS.line).frame(height: 1)
-                Text("Combat winrate by turn · UI-only mock chart")
-                    .font(FSFont.ui(15)).foregroundStyle(FS.textDim)
-                    .frame(maxWidth: .infinity, minHeight: 300)
-                    .background(FS.surface.opacity(0.25), in: RoundedRectangle(cornerRadius: 4))
-                Text("Placement distribution · \(hero.distribution.map { String(format: "%.0f", $0) }.joined(separator: " / "))")
-                    .font(FSFont.ui(15)).foregroundStyle(FS.textDim)
-                    .frame(maxWidth: .infinity, minHeight: 120)
-                    .background(FS.surface.opacity(0.25), in: RoundedRectangle(cornerRadius: 4))
-            }.padding(.horizontal, 24).padding(.top, 2).padding(.bottom, 30)
-        }
-    }
-
-    private func chip(_ label: String) -> some View {
-        HStack(spacing: 10) { Text(label).font(.system(size: 13)); Image(systemName: "triangle.fill").font(.system(size: 6)).rotationEffect(.degrees(180)).foregroundStyle(FS.accent) }
-            .foregroundStyle(FS.textBright).padding(.horizontal, 10).frame(height: 28)
-            .background(FS.surface.opacity(0.7), in: RoundedRectangle(cornerRadius: 3))
-            .overlay(RoundedRectangle(cornerRadius: 3).stroke(FS.lineStrong, lineWidth: 1))
-    }
-
-    private func generalMetric(_ label: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(label).font(FSFont.ui(12)).foregroundStyle(FS.textDim)
-            Text(value).font(FSFont.ui(21, weight: .semibold)).monospacedDigit().foregroundStyle(FS.accent)
-        }
-    }
+      }
+    }.task { powers = await BGProfilePowers.ids.value }
+  }
+  @State private var powers = [String:String]()
 }

@@ -29,22 +29,14 @@ struct ArenaRunsView: View {
             menu($backend.patchFilter, backend.patchOptions, 130)
             menu($backend.classFilter, backend.classOptions, 135)
             Toggle("使用职业图标", isOn: $backend.useClassIcons)
-                .toggleStyle(FirestoneSwitch(tint:FS.text)).font(FSFont.ui(13)).foregroundStyle(FS.text)
+                .toggleStyle(FirestoneSwitch(tint:BGInk.light)).font(FSFont.ui(13)).foregroundStyle(BGInk.light)
             Spacer()
             if let error = arena.error { Text(error).foregroundStyle(FS.loss).font(FSFont.ui(12)) }
         }
     }
 
     private var emptyState: some View {
-        VStack(spacing: 10) {
-            Spacer(minLength: 0)
-            ZStack {
-                Image(systemName: "key.fill").font(.system(size: 72)).foregroundStyle(FS.accent.opacity(0.85))
-            }.frame(width: 140, height: 140)
-            Text("暂无轮次").font(FSFont.ui(16, weight: .semibold)).foregroundStyle(FS.textBright)
-            Text("开始竞技模式后，这里会显示本机轮次。").font(FSFont.ui(12)).foregroundStyle(FS.textDim)
-            Spacer(minLength: 0)
-        }.frame(maxWidth: .infinity, maxHeight: .infinity)
+        ModeEmptyState(arena:true,subtitle:"快去玩一场竞技模式以开启记录")
     }
 
     private var statsOverview: some View {

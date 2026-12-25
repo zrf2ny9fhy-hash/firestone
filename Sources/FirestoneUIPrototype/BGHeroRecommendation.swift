@@ -37,9 +37,10 @@ struct BGHeroRecommendation {
   var places: [Int]
   var imported: Bool
   var matches: Int?
+  var dataSource:String?
 
   static func resolve(id:String, stat:BGImport.Stat?, scale:BGHeroScale,
-                      history:[BGGame], tribes:[String]) -> Self {
+                      history:[BGGame], tribes:[String], dataSource:String? = nil) -> Self {
     let places = history.filter { $0.hero == id }.compactMap(\.placement)
     let seen = history.filter { !$0.hero.isEmpty && $0.offers.contains(id) }
     let picks = seen.filter { $0.hero == id }.count
@@ -47,12 +48,12 @@ struct BGHeroRecommendation {
     if rate == nil, let total = stat?.totalOffered, total > 0, let picked = stat?.totalPicked {
       rate = 100 * Double(picked) / Double(total)
     }
-    if stat == nil && !seen.isEmpty { rate = 100 * Double(picks) / Double(seen.count) }
+    if dataSource == nil && stat == nil && !seen.isEmpty { rate = 100 * Double(picks) / Double(seen.count) }
     let effects = (stat?.tribeStats ?? []).filter { tribes.contains($0.tribe) }
       .compactMap(\.impactAveragePosition)
-    return Self(grade:scale.grade(stat), average:stat == nil ? bgAvg(places) : stat?.average, pick:rate,
+    return Self(grade:scale.grade(stat), average:stat == nil && dataSource == nil ? bgAvg(places) : stat?.average, pick:rate,
                 impact:effects.isEmpty ? nil : effects.reduce(0,+), places:places,
-                imported:stat != nil, matches:stat == nil ? places.count : stat?.games)
+                imported:stat != nil, matches:stat == nil && dataSource == nil ? places.count : stat?.games,dataSource:dataSource)
   }
 }
 
@@ -186,8 +187,8 @@ struct BGHeroHover: View {
           Text("前四率 "+bgNum(values.prefix(4).reduce(0,+),1)+"%")
         }
       } else { Text("暂无名次分布") }
-      Text((value.imported ? "统计源" : "本地") + " · " + (value.matches.map(BGTable.comma) ?? "–") + " 场")
-        .foregroundStyle(BGInk.light)
+      Text((value.dataSource ?? (value.imported ? "统计源" : "本地")) + " · " + (value.matches.map(BGTable.comma) ?? "–") + " 场")
+        .foregroundStyle(BGInk.light).font(FSFont.ui(10)).lineLimit(2).minimumScaleFactor(0.78)
       if let impact = value.impact { Text(String(format:"当前种族影响  %+.2f",impact)) }
     }.font(FSFont.ui(11)).foregroundStyle(.white).padding(12).frame(width:265)
       .background(BGInk.glass).overlay(Rectangle().stroke(BGInk.muted))

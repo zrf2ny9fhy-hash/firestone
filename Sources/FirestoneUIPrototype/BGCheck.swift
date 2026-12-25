@@ -32,6 +32,18 @@ enum BGCheck {
     precondition(BGMatchReport.turn(at:300,width:700,last:7,bars:false) == 3)
     precondition(BGMatchReport.turn(at:700,width:700,last:7,bars:true) == 7)
     precondition(BGMatchReport.turn(at:-1,width:700,last:7,bars:false) == nil)
+    var personalGame = sample
+    personalGame.id = "another"
+    personalGame.start = Date(timeIntervalSince1970:2)
+    personalGame.rounds[0].forecast = BGForecast(wins:1,losses:3)
+    personalGame.rounds[0].damage = 10
+    detail.rounds[2].forecast = BGForecast(wins:0,losses:5)
+    let samples = [sample,detail,personalGame]
+    precondition(BGHeroMetric.combat.personal(samples) == [1:12.5])
+    precondition(BGHeroMetric.board.personal(samples) == [1:24,3:24])
+    precondition(BGHeroMetric.replays(samples).first?.id == personalGame.id)
+    precondition(BGHeroMetric.replays([]).isEmpty)
+    print("PASS hero profile forecast averages, missing turns, duplicate rounds, replay order")
     let full = (1...7).map { BGUnit(id:$0,card:"BGS_031",attack:$0,health:1) }
     let options = BGSimulationSetup.candidates(full)
     precondition(options.count == 22 && Set(options.map { $0.map(\.id) }).count == 22)
@@ -543,6 +555,32 @@ enum BGCheck {
     await resumed.refreshStats(.init(source:.local))
     precondition(resumed.external.heroes == nil && resumed.complete.first?.placement == 2)
     print("PASS local results, custom stats, cache restart, invalid and offline responses")
+    let testStore = BGStore(root:root.appendingPathComponent("refresh"))
+    let noSample = BGHeroRecommendation.resolve(id:"a",stat:nil,scale:BGHeroScale([]),
+      history:store.complete,tribes:[],dataSource:testStore.recommendationSource(duo:false))
+    precondition(noSample.pick == nil && noSample.average == nil && noSample.matches == nil)
+    func sample(_ n:Int,_ seconds:Double) -> BGStatsFeed.Snapshot {
+      let stat = BGImport.Stat(id:"a",games:100,average:3.8,pickRate:Double(n),conservative:3.87)
+      return .init(config:.init(),fetched:Date(),updated:Date(timeIntervalSince1970:seconds),stats:BGImport(heroes:[stat]),cutoffs:[100:0])
+    }
+    await testStore.refreshHeroes(duo:false) { key in
+      precondition(key.url.absoluteString == BGStatsFeed.standard)
+      return sample(40,1)
+    }
+    await testStore.refreshHeroes(duo:true) { key in
+      precondition(key.url.path.contains("/duo/"))
+      return sample(20,1)
+    }
+    await testStore.refreshHeroes(duo:false) { _ in preconditionFailure("unexpired cache") }
+    await testStore.refreshHeroes(duo:false,age:0) { _ in sample(47,2) }
+    await testStore.refreshHeroes(duo:false,age:0) { _ in sample(12,1) }
+    precondition(testStore.selectionStats(duo:false).first?.pickRate == 47 && !testStore.heroIssue(duo:false).isEmpty)
+    await testStore.refreshHeroes(duo:false,age:0) { _ in throw URLError(.notConnectedToInternet) }
+    let saved = BGStore(root:root.appendingPathComponent("refresh"))
+    precondition(saved.selectionStats(duo:true).first?.pickRate == 20)
+    precondition(saved.selectionStats(duo:false).first?.average == 3.87 && saved.selectionStats(duo:false).first?.pickRate == 47)
+    precondition(saved.external.heroes?.first?.average == 3.8)
+    print("PASS latest patch, updated pick rate, older/outage rejection, solo/duo isolation, no local substitution")
     if online {
       let live = try await BGStatsFeed.fetch(.init())
       await resumed.refreshStats(.init()) { _ in live }
@@ -550,6 +588,10 @@ enum BGCheck {
       let rows = reopened.external.heroes ?? []
       precondition(!rows.isEmpty && rows.allSatisfy { $0.distribution?.count == 8 })
       precondition(reopened.complete.count == 1 && reopened.complete.first?.placement == 2)
+      let powers = await BGProfilePowers.ids.value
+      let covered = rows.filter { $0.combatByTurn?.isEmpty == false && $0.strengthByTurn?.isEmpty == false }
+      precondition(!covered.isEmpty)
+      print("PASS cached hero curves",covered.count,"mapped powers",rows.filter { powers[$0.id] != nil }.count)
       print("PASS live stats",reopened.statsLabel,rows.count,"heroes",rows.reduce(0) { $0 + ($1.games ?? 0) },"samples")
     }
   }

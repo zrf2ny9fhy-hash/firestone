@@ -73,6 +73,9 @@ struct BGRound: Codable, Equatable, Identifiable {
   var theirs: [BGUnit]
   var players: [BGPlayer]
   var cap: Int
+  var firstFriendly: Int?
+  var friendlyReserve: BGReserve?
+  var enemyReserve: BGReserve?
   var forecast: BGForecast?
   var hud: BGRoundHUD?
   var friendlyEffects: BGSideEffects?
@@ -177,7 +180,7 @@ struct BGGame: Codable, Equatable, Identifiable {
         let seen = (spellsByTurn ?? [:]).reduce(0) { $0 + ($1.key <= turn ? $1.value.count : 0) }
         guard seen > 0 else { continue }
         rounds[i].hud?.counters["TAVERN_CASTS"] = seen
-        if let effects = rounds[i].friendlyEffects, effects.counters["TavernSpellsCastThisGame"] != seen {
+        if (rounds[i].firstFriendly ?? me) == me, let effects = rounds[i].friendlyEffects, effects.counters["TavernSpellsCastThisGame"] != seen {
           rounds[i].friendlyEffects?.counters["TavernSpellsCastThisGame"] = seen
           rounds[i].forecast = nil
         }

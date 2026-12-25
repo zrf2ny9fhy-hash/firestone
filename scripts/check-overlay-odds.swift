@@ -53,6 +53,60 @@ import Foundation
 @MainActor enum LiveChecks {
   static func run(root: URL) async throws {
     var failures = [String]()
+    do {
+      var power = BGPower()
+      let dir = root.appendingPathComponent("Hearthstone_2026_12_25_10_00_00")
+      func send(_ s:String) {
+        power.consume("D 10:02:03.0000000 GameState.DebugPrintPower() - " + s,session:dir)
+      }
+      func unit(_ id:Int, _ controller:Int, _ size:Int) {
+        send("FULL_ENTITY - Creating ID=\(id) CardID=BG_CFM_315t")
+        for tag in ["CARDTYPE value=MINION","CONTROLLER value=\(controller)","ZONE value=PLAY",
+                    "ATK value=\(size)","HEALTH value=\(size)","ZONE_POSITION value=1"] {
+          send("tag=" + tag)
+        }
+      }
+      send("CREATE_GAME")
+      send("GameEntity EntityID=1")
+      send("Player EntityID=2")
+      send("tag=PLAYER_ID value=2")
+      send("tag=CARDTYPE value=PLAYER")
+      send("Player EntityID=9")
+      send("tag=PLAYER_ID value=9")
+      send("tag=BACON_DUMMY_PLAYER value=1")
+      power.consume("D 10:02:03.0000000 GameState.DebugPrintGame() - GameType=GT_BATTLEGROUNDS_DUO",session:dir)
+      send("TAG_CHANGE Entity=GameEntity tag=TURN value=11")
+      send("TAG_CHANGE Entity=GameEntity tag=BACON_IN_COMBAT_PHASE value=1")
+      send("TAG_CHANGE Entity=GameEntity tag=3533 value=1")
+      send("TAG_CHANGE Entity=2 tag=BACON_CURRENT_COMBAT_PLAYER_ID value=4")
+      send("TAG_CHANGE Entity=9 tag=2989 value=3")
+      unit(110,2,1)
+      unit(111,9,1)
+      send("TAG_CHANGE Entity=GameEntity tag=3533 value=0")
+      let duoHUD = OverlayProbe(root:root.appendingPathComponent("duos"))
+      guard let initial = power.frame, initial.game.rounds.first?.firstFriendly == 4,
+            initial.game.rounds.first?.rival == 3 else { throw ProbeError.snapshot }
+      let a = try await duoHUD.feed(initial,n:700)
+      send("TAG_CHANGE Entity=GameEntity tag=3533 value=1")
+      send("TAG_CHANGE Entity=110 tag=ZONE value=GRAVEYARD")
+      send("TAG_CHANGE Entity=111 tag=ZONE value=GRAVEYARD")
+      send("TAG_CHANGE Entity=2 tag=BACON_CURRENT_COMBAT_PLAYER_ID value=2")
+      send("TAG_CHANGE Entity=9 tag=2989 value=5")
+      unit(120,2,10)
+      unit(121,9,1)
+      send("TAG_CHANGE Entity=GameEntity tag=3533 value=0")
+      send("BLOCK_START BlockType=ATTACK Entity=120 Target=121")
+      guard let frame = power.frame, frame.game.rounds.count == 1, let r = frame.game.rounds.first,
+            r.firstFriendly == 4, r.mine.first?.id == 110, r.theirs.first?.id == 111,
+            r.friendlyReserve?.player.id == 2, r.enemyReserve?.player.id == 5,
+            r.reserves?.mine.first?.id == 120, r.reserves?.theirs.first?.id == 121,
+            BGSimulationSetup.replay(r,owner:2).valid,
+            try JSONDecoder().decode(BGRound.self,from:JSONEncoder().encode(r)) == r
+      else { throw ProbeError.snapshot }
+      let b = try await duoHUD.feed(frame,n:700)
+      print("duos two waves",a.ties,b.wins)
+      if a.ties != 700 || b.wins != 700 { failures.append("duos swap") }
+    }
     func snapshot(_ quest: Bool, id: String) throws -> BGFrame {
       var power = BGPower()
       let dir = root.appendingPathComponent("Hearthstone_2026_12_25_10_00_00")

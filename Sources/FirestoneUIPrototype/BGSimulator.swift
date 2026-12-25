@@ -74,7 +74,7 @@ struct BGSimulator: View {
     .task {
       if !initialized {
         initialized = true
-        if let seed,let owner { setup = BGSimulationSetup(me:owner,round:seed,tribes:seedTribes) }
+        if let seed,let owner { setup = BGSimulationSetup.replay(seed,owner:owner,tribes:seedTribes) }
       }
       await lib.loadIfNeeded()
       let file = ReferenceLibraryCache.directoryURL.appendingPathComponent("bg-engine/cards.json")
@@ -189,7 +189,7 @@ struct BGSimulator: View {
         .help((setup.round.anomalies ?? []).map {lib.bgName($0)}.joined(separator:"、"))
       Button("导入所选对局") {
         guard let game = store.selected,let r = game.rounds.last else { message = "暂无战斗记录";return }
-        replace(BGSimulationSetup(me:game.me,round:r,tribes:game.tribes),"已载入第\(r.id)回合")
+        replace(BGSimulationSetup.replay(r,owner:game.me,tribes:game.tribes),"已载入第\(r.id)回合")
       }
       Spacer()
       Button("导入") { paste() }
@@ -227,7 +227,7 @@ struct BGSimulator: View {
       let others = r.players.filter { $0.id != r.rival }
       let me = others.count == 1 ? others[0].id : store.games.first { $0.rounds.contains(r) }?.me
       guard let me else { message = "旧阵容缺少己方座位，请从原回放导入";return }
-      value = BGSimulationSetup(me:me,round:r)
+      value = BGSimulationSetup.replay(r,owner:me)
     }
     guard let value,value.valid else { message = "阵容格式或属性无效";return }
     replace(value,"已从剪贴板导入")

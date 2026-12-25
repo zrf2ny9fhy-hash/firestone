@@ -132,15 +132,16 @@ struct BGSeries: View {
 }
 struct BGOddsView: View {
   var odds: BGForecast
+  var partialTeam = false
   var body: some View {
     HStack(spacing: 5) {
       value("胜", odds.percent(odds.wins), TrackerColors.win)
       value("平", odds.percent(odds.ties), FS.textBright)
       value("负", odds.percent(odds.losses), TrackerColors.loss)
       Divider()
-      if odds.count > 0 && SettingsCenterBackend.shared.flag("bgsEnableSimulationSampleInOverlay") {
+      if partialTeam || (odds.count > 0 && SettingsCenterBackend.shared.flag("bgsEnableSimulationSampleInOverlay")) {
         VStack(spacing:2) {
-          Text(odds.engine.hasPrefix("Firestone") ? "模拟" : "基础估算").foregroundStyle(BGInk.light)
+          Text(partialTeam ? "部分阵容" : (odds.engine.hasPrefix("Firestone") ? "模拟" : "基础估算")).foregroundStyle(BGInk.light)
           Text(String(odds.count)).foregroundStyle(BGInk.gold)
         }.font(FSFont.ui(8)).frame(width:33)
       }

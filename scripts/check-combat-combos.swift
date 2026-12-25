@@ -113,6 +113,13 @@ import Foundation
         let n = probability == nil ? (runOverlay ? 700 : 64) : 4096
         let f: BGForecast
         if let probe {
+          if let partners {
+            battle.firstFriendly = 1
+            battle.friendlyReserve = BGReserve(
+              player: partners.players[0], board: partners.mine, effects: BGSideEffects())
+            battle.enemyReserve = BGReserve(
+              player: partners.players[1], board: partners.theirs, effects: BGSideEffects())
+          }
           f = try await probe.run(battle, duos: partners != nil, n: n)
         } else {
           f = await BGEngine.shared.run(
@@ -334,6 +341,53 @@ import Foundation
       try await check("magnetic Titus", [magnet(1), unit(baron)], [cat(3, 4)], 1, damage: 17)
       try await check("magnetic tombs", [magnet(1)], [cat(3, 4)], 1, damage: 12, reward: ritual)
       try await check("magnetic reborn", [magnet(1, reborn: true)], [cat(3, 4)], 1, damage: 10)
+      // A permanent aura must affect the intended race and must not leak to
+      // an unrelated race. All bodies trade deterministically.
+      for (id, race) in [
+        ("BG_CFM_315t", "beast"), ("BG_BOT_312t", "mech"), ("BG_ICC_026t", "undead"),
+        ("BG21_015", "dragon"),
+      ] {
+        try await check(
+          "Goldrinn \(race)", [unit("BGS_018"), unit(id, 1, 1)], [cat(6, 13)],
+          race == "beast" ? 1 : -1)
+        try await check(
+          "Goldrinn tombs \(race)", [unit("BGS_018"), unit(id, 1, 1)], [cat(6, 19)],
+          race == "beast" ? 1 : -1, reward: ritual)
+        try await check(
+          "Plaguerunner \(race)", [unit("BG34_690"), unit(id, 1, 1)], [cat(3, 10)],
+          race == "undead" ? 0 : -1)
+        try await check(
+          "Plaguerunner tombs \(race)", [unit("BG34_690"), unit(id, 1, 1)], [cat(3, 13)],
+          race == "undead" ? 0 : -1, reward: ritual)
+        var evoker = unit("BG32_822", 0, 1)
+        evoker.scripts = [1: 3, 2: 3]
+        try await check(
+          "Fire Forged \(race)", [unit(id, 1, 1), evoker], [cat(1, 4)], 1,
+          damage: race == "dragon" ? 14 : 12)
+      }
+      let deathwing = "TB_BaconShop_HERO_52"
+      try await check("Deathwing symmetric", [cat(1, 3)], [cat(1, 2)], 0, hero: deathwing)
+      try await check(
+        "Deathwing shield", [cat(1, 1, "s")], [cat(1, 3)], 1, damage: 7, hero: deathwing)
+      try await check("Deathwing venom", [cat(1, 1, "v")], [cat(0, 20)], 0, hero: deathwing)
+      try await check("Deathwing control", [cat(1, 3)], [cat(1, 2)], 1, damage: 7)
+      try await check(
+        "Tamsin lowest attack", [cat(1, 1), cat(2, 1)], [cat(1, 4)], 1, hero: "BG20_HERO_282")
+      try await check("Tamsin control", [cat(1, 1), cat(2, 1)], [cat(1, 4)], -1)
+      try await check(
+        "Illidan both edges", [cat(), cat()], [cat(2, 5)], 0, hero: "TB_BaconShop_HERO_08")
+      try await check(
+        "Illidan outside threshold", [cat(), cat()], [cat(2, 7)], -1, hero: "TB_BaconShop_HERO_08")
+      try await check(
+        "Alakir + Leeroy", [unit("BG23_318")], [cat(20, 6)], 1, damage: 11, hero: wind)
+      // Reborn restores base attack. A reborn Tabby deals one to the 6/2
+      // Leeroy after shield is gone. A reborn 4-attack body kills him.
+      try await check(
+        "Alakir + Leeroy reborn", [unit("BG23_318")], [cat(20, 6, "r")], 1, damage: 11, hero: wind)
+      try await check(
+        "Alakir + Leeroy lethal reborn", [unit("BG23_318")], [unit("BG36_308", 20, 6, "r")], 0,
+        hero: wind)
+
     }
 
     func hydra() -> [BGUnit] { [unit("BG_LOOT_078", 1, 1), cat(0), cat(0), cat(0)] }

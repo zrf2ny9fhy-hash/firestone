@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Read-only aggregate feeds. Personal games are never sent or accepted here.
 enum BGStatsFeed {
-  static let standard = "https://static.zerotoheroes.com/api/bgs/hero-stats/mmr-50/last-patch/overview-from-hourly.gz.json"
+  static let standard = "https://static.zerotoheroes.com/api/bgs/hero-stats/mmr-100/last-patch/overview-from-hourly.gz.json"
   static let limit = 8 * 1024 * 1024
   enum Source: String, Codable, CaseIterable {
     case firestone = "Firestone"
@@ -27,23 +27,33 @@ enum BGStatsFeed {
     let fetched: Date
     let updated: Date?
     var stats: BGImport
+    var cutoffs:[Int:Int]?
+    var cardFetched:Date?
     var label: String {
-      let title = config.source == .firestone ? "Firestone · mmr-50 · last-patch" : config.url?.host ?? "API"
+      let title = config.source == .firestone ? "Firestone · mmr-100 · last-patch" : config.url?.host ?? "API"
       return title + (updated == nil ? " · 获取于 " : " · 更新于 ") +
         (updated ?? fetched).formatted(date:.abbreviated,time:.shortened)
     }
   }
   private struct Response: Decodable {
     struct Rank: Decodable { let rank:Int; let percentage:Double }
-    struct Tribe: Decodable { let tribe:Int; let impactAveragePosition:Double? }
+    struct Tribe: Decodable { let tribe:Int; let impactAveragePosition:Double?; let dataPoints, dataPointsOnMissingTribe:Int? }
+    struct Turn: Decodable {
+      let turn:Int
+      let winrate, averageStats:Double?
+    }
     struct Hero: Decodable {
+      let combatWinrate, warbandStats:[Turn]?
       let heroCardId:String
       let dataPoints, totalOffered, totalPicked:Int
       let averagePosition:Double
+      let conservativePositionEstimate:Double?
       let placementDistribution:[Rank]
       let tribeStats:[Tribe]?
     }
     let lastUpdateDate:String
+    struct Cutoff:Decodable { let percentile, mmr:Int }
+    let mmrPercentiles:[Cutoff]?
     let heroStats:[Hero]
     let dataPoints:Int
   }
@@ -67,22 +77,37 @@ enum BGStatsFeed {
     decoder.dateDecodingStrategy = .iso8601
     var stats:BGImport
     var date:Date?
+    var cutoffs = [Int:Int]()
     if config.source == .firestone {
       let raw = try decoder.decode(Response.self,from:data)
+      for item in raw.mmrPercentiles ?? [] { cutoffs[item.percentile] = item.mmr }
       let iso = ISO8601DateFormatter()
       iso.formatOptions = [.withInternetDateTime,.withFractionalSeconds]
       date = iso.date(from:raw.lastUpdateDate) ?? ISO8601DateFormatter().date(from:raw.lastUpdateDate)
       guard date != nil, raw.dataPoints > 0 else { throw Failure.invalid }
       let rows = try raw.heroStats.map { row -> BGImport.Stat in
+        func points(_ entries:[Response.Turn]?, _ field: KeyPath<Response.Turn,Double?>, maxValue:Double) -> [Int:Double] {
+          var result = [Int:Double]()
+          for entry in entries ?? [] where (1...100).contains(entry.turn) {
+            guard let v = entry[keyPath:field], (0...maxValue).contains(v) else { continue }
+            result[entry.turn] = v
+          }
+          return result
+        }
         let ranks = row.placementDistribution.sorted { $0.rank < $1.rank }
         guard ranks.map(\.rank) == Array(1...8), (1...1_000_000_000).contains(row.dataPoints) else { throw Failure.invalid }
         let effects = row.tribeStats?.compactMap { entry -> BGTribeImpact? in
           guard let name = tribes[entry.tribe] else { return nil }
-          return BGTribeImpact(tribe:name,impactAveragePosition:entry.impactAveragePosition)
+          if let n = entry.dataPoints, let absent = entry.dataPointsOnMissingTribe,
+             n <= row.dataPoints / 20 || absent <= n / 20 { return nil }
+          return BGTribeImpact(tribe:name,impactAveragePosition:entry.impactAveragePosition,observations:entry.dataPoints)
         }
         return .init(id:row.heroCardId,games:row.dataPoints,average:row.averagePosition,
           distribution:ranks.map(\.percentage),tribeStats:effects,
-          totalOffered:row.totalOffered,totalPicked:row.totalPicked)
+          totalOffered:row.totalOffered,totalPicked:row.totalPicked,
+          conservative:row.conservativePositionEstimate,
+          combatByTurn:points(row.combatWinrate,\.winrate,maxValue:100),
+          strengthByTurn:points(row.warbandStats,\.averageStats,maxValue:1e12))
       }
       guard rows.reduce(0, { $0 + ($1.games ?? 0) }) == raw.dataPoints else { throw Failure.invalid }
       stats = BGImport(heroes:rows)
@@ -119,7 +144,7 @@ enum BGStatsFeed {
       }
       stats.heroes = heroes
     }
-    return Snapshot(config:config,fetched:now,updated:date,stats:stats)
+    return Snapshot(config:config,fetched:now,updated:date,stats:stats,cutoffs:cutoffs)
   }
 
   static func fetch(_ config:Config) async throws -> Snapshot {
@@ -127,10 +152,10 @@ enum BGStatsFeed {
     let options = URLSessionConfiguration.ephemeral
     options.httpShouldSetCookies = false
     options.urlCredentialStorage = nil
-    options.timeoutIntervalForResource = 30
+    options.timeoutIntervalForResource = 50
     let client = URLSession(configuration:options)
     defer { client.invalidateAndCancel() }
-    var request = URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:15)
+    var request = URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:35)
     request.setValue("application/json",forHTTPHeaderField:"Accept")
     let (stream,response) = try await client.bytes(for:request)
     guard let http = response as? HTTPURLResponse, http.statusCode == 200,
@@ -152,6 +177,7 @@ enum BGStatsFeed {
         do { for try await byte in stream { guard cd.count < limit else { ok = false; break }; cd.append(byte) } }
         catch { ok = false }
         if ok, let cards = try? JSONDecoder().decode(CardResponse.self, from:cd), !cards.cardStats.isEmpty {
+          snapshot.cardFetched = Date()
           snapshot.stats.cards = cards.cardStats.map { c in
             let impact = c.averagePlacement.flatMap { a in c.averagePlacementOther.map { $0 - a } }
             return BGImport.Stat(id:c.cardId, games:c.totalPlayed, average:c.averagePlacement, impact:impact)
@@ -178,7 +204,7 @@ struct BGStatsSettings: View {
         TextField("https://…",text:$draft.address).textFieldStyle(.roundedBorder)
         Text("使用公开 HTTPS 地址，按 BGImport 格式返回 JSON。请勿填写密钥。").font(.caption)
       } else if draft.source == .firestone {
-        Text("Firestone 单人英雄统计 · mmr-50 · last-patch · 每 6 小时检查").font(.caption)
+        Text("Firestone · 最新补丁 · 英雄榜与选将每 5 分钟检查，卡牌每 6 小时检查").font(.caption)
       }
       Divider()
       Text(store.statsLabel).font(.callout)

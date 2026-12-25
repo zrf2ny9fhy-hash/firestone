@@ -99,15 +99,6 @@ enum BackendSelfTest {
             if row.detail.coreCards.isEmpty && row.detail.addedCards.isEmpty { failures.append("live meta \(row.id) has no card list") }
         }
 
-        let bg = BattlegroundsHeroesBackend()
-        if bg.heroes.count != 12 { failures.append("expected 12 BG heroes, got \(bg.heroes.count)") }
-        if bg.tiers.reduce(0, { $0 + $1.heroes.count }) != 12 { failures.append("BG tier grouping dropped heroes") }
-        bg.tierFilter = "Tier A"
-        if bg.filteredHeroes.contains(where: { $0.tier != "Tier A" }) { failures.append("BG tier filter failed") }
-        bg.tierFilter = "All tiers"
-        bg.tribeFilter = "Beasts"
-        if bg.filteredHeroes.isEmpty || !bg.filteredHeroes.allSatisfy({ $0.bestTribes.contains("Beasts") }) { failures.append("BG tribe filter failed") }
-
         let quests = BattlegroundsQuestsBackend()
         if quests.quests.count != 10 { failures.append("expected 10 BG quests, got \(quests.quests.count)") }
         if quests.rewards.count != 8 { failures.append("expected 8 BG rewards") }
@@ -452,7 +443,6 @@ enum BackendSelfTest {
         print("Tested local matchup labels")
         print("Tested league and legend scales")
         print("deckbuilder initial=13; add/remove ok; search(Bone)=1; clear ok")
-        print("bg heroes=12; tier groups ok; Tier A filter ok; Beasts filter ok")
         print("bg quests=10; rewards=8; tiers ok; Murder search=2; Tier S first")
         print("bg personal heroes=10; totals=6006/1867; distributions=8")
         print("bg rating points=92; peak>=4500; 7-day filter=28")

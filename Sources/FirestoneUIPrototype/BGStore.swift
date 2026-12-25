@@ -74,6 +74,7 @@ final class BGDatabase {
 struct BGTribeImpact: Codable, Identifiable {
   let tribe: String
   let impactAveragePosition: Double?
+  var observations: Int?
   var id: String { tribe }
   var improvement: Double { max(0, -(impactAveragePosition ?? 0)) }
 
@@ -143,6 +144,9 @@ struct BGImport: Codable {
     var rank: Int?
     var addons: [String]?
     var difficulty, author, patch: String?
+    var conservative: Double?
+    var combatByTurn: [Int:Double]?
+    var strengthByTurn: [Int:Double]?
   }
   var heroes: [Stat]?, cards: [Stat]?, quests: [Stat]?, rewards: [Stat]?, comps: [Stat]?,
     leaderboard: [Stat]?
@@ -162,6 +166,54 @@ struct BGImport: Codable {
   @Published private(set) var fetchingStats = false
   private var imported = BGImport()
   private var snapshot: BGStatsFeed.Snapshot?
+  @Published private var duoSnapshot:BGStatsFeed.Snapshot?
+  @Published private var heroIssues = [Bool:String]()
+  private var heroRequests = Set<Bool>()
+  private var pickRefreshID:String?
+  func heroSnapshot(duo:Bool) -> BGStatsFeed.Snapshot? {
+    guard statsConfig.source == .firestone else { return nil }
+    return duo ? duoSnapshot : (snapshot?.config == statsConfig ? snapshot : nil)
+  }
+  func heroIssue(duo:Bool) -> String { heroIssues[duo] ?? "" }
+  func selectionStats(duo:Bool) -> [BGImport.Stat] {
+    guard statsConfig.source == .firestone else { return duo ? [] : external.heroes ?? [] }
+    return BGHeroScope.adjusted(heroSnapshot(duo:duo)?.stats.heroes ?? [],conservative:true,tribes:[])
+  }
+  func recommendationSource(duo:Bool) -> String? {
+    statsConfig.source == .firestone ? selectionLabel(duo:duo) : nil
+  }
+  func selectionLabel(duo:Bool) -> String {
+    guard statsConfig.source == .firestone else { return duo ? "双打 · 本机战绩" : statsLabel }
+    let date = heroSnapshot(duo:duo).map { ($0.updated ?? $0.fetched).formatted(date:.numeric,time:.shortened) }
+    return "Firestone · " + (duo ? "双打" : "单人") + " · 最新补丁 · 不限分段 · " +
+      (date ?? "暂无统计") + " " + heroIssue(duo:duo)
+  }
+  private var duoFile:URL { root.appendingPathComponent("bg-stats-duos.json") }
+
+  func refreshHeroes(duo:Bool, age:TimeInterval = 300,
+      fetch:(BGHeroScope) async throws -> BGStatsFeed.Snapshot = { try await $0.fetch() }) async {
+    guard statsConfig.source == .firestone, !heroRequests.contains(duo),
+          Date().timeIntervalSince(heroSnapshot(duo:duo)?.fetched ?? .distantPast) >= age else { return }
+    heroRequests.insert(duo)
+    defer { heroRequests.remove(duo) }
+    do {
+      var next = try await fetch(BGHeroScope(duo:duo,rank:"不限分段",time:"最新补丁"))
+      guard statsConfig.source == .firestone, !Task.isCancelled, next.config == statsConfig else { return }
+      if let prior = heroSnapshot(duo:duo) {
+        guard (next.updated ?? next.fetched) >= (prior.updated ?? prior.fetched) else { throw BGStatsFeed.Failure.older }
+        next.stats.cards = prior.stats.cards
+        next.cardFetched = prior.cardFetched
+      }
+      try JSONEncoder().encode(next).write(to:duo ? duoFile : cacheFile,options:.atomic)
+      if duo { duoSnapshot = next }
+      else { snapshot = next; useStats() }
+      heroIssues[duo] = nil
+    } catch {
+      if !Task.isCancelled {
+        heroIssues[duo] = heroSnapshot(duo:duo) == nil ? "获取失败" : "更新失败，显示缓存"
+      }
+    }
+  }
   private var scheduler: Task<Void,Never>?
   private var configFile: URL { root.appendingPathComponent("bg-stats-source.json") }
   private var cacheFile: URL { root.appendingPathComponent("bg-stats-cache.json") }
@@ -182,8 +234,8 @@ struct BGImport: Codable {
         }
         statsLabel = value.label
       } else {
-        external = imported
-        statsLabel = imported.heroes == nil ? "本机战绩" : "手动导入 · battlegrounds.json"
+        external = BGImport()
+        statsLabel = "暂无网络统计"
       }
     }
   }
@@ -192,11 +244,18 @@ struct BGImport: Codable {
     guard scheduler == nil else { return }
     scheduler = Task { [weak self] in
       while !Task.isCancelled {
-        if let self, self.statsConfig.url != nil,
-           self.snapshot?.config != self.statsConfig || Date().timeIntervalSince(self.snapshot?.fetched ?? .distantPast) >= 21600 {
-          await self.refreshStats(self.statsConfig)
+        if let self, self.statsConfig.source == .firestone {
+          for duo in [false,true] {
+            Task { await self.refreshHeroes(duo:duo) }
+          }
         }
-        do { try await Task.sleep(for:.seconds(1800)) } catch { return }
+        if let self, self.statsConfig.url != nil {
+          let date = self.statsConfig.source == .firestone ? self.snapshot?.cardFetched : self.snapshot?.fetched
+          if self.snapshot?.config != self.statsConfig || Date().timeIntervalSince(date ?? .distantPast) >= 21600 {
+            await self.refreshStats(self.statsConfig)
+          }
+        }
+        do { try await Task.sleep(for:.seconds(300)) } catch { return }
       }
     }
   }
@@ -211,16 +270,21 @@ struct BGImport: Codable {
       var choice = config
       if choice.source != .custom { choice.address = "" }
       if choice.source == .firestone || choice.source == .custom {
-        let value = try await fetch(choice)
+        var value = try await fetch(choice)
         guard prior == statsConfig, value.config == choice else { return }
         if snapshot?.config == choice, let last = snapshot?.updated, let next = value.updated, next < last {
           throw BGStatsFeed.Failure.older
+        }
+        if choice.source == .firestone, snapshot?.config == choice, value.stats.cards == nil {
+          value.stats.cards = snapshot?.stats.cards
+          value.cardFetched = snapshot?.cardFetched
         }
         try JSONEncoder().encode(value).write(to:cacheFile,options:.atomic)
         snapshot = value
       }
       try JSONEncoder().encode(choice).write(to:configFile,options:.atomic)
       statsConfig = choice
+      if choice.source == .firestone { heroIssues[false] = nil }
       statsError = ""
       useStats()
     } catch {
@@ -315,6 +379,34 @@ struct BGImport: Codable {
   private var db: BGDatabase?
   private var simulation: Task<Void, Never>?
   private var recentKey = ""
+  private struct CombatInput: Equatable {
+    let me: Int
+    let tribes: [String]
+    let rival: Int
+    let firstFriendly: Int?
+    let friendlyReserve, enemyReserve: BGReserve?
+    let mine, theirs: [BGUnit]
+    let friendly, enemy: BGSideEffects?
+    let players: [BGPlayer]
+    let cap: Int
+    let anomalies: [String]
+    init(_ g: BGGame, _ r: BGRound) {
+      me = g.me
+      tribes = g.tribes
+      rival = r.rival
+      firstFriendly = r.firstFriendly
+      friendlyReserve = r.friendlyReserve
+      enemyReserve = r.enemyReserve
+      mine = r.mine
+      theirs = r.theirs
+      friendly = r.friendlyEffects
+      enemy = r.enemyEffects
+      players = r.players.sorted { $0.id < $1.id }
+      cap = r.cap
+      anomalies = r.anomalies ?? []
+    }
+  }
+  private var recentInput: CombatInput?
   private var settlementVisibleID: String?
 
   // The server can end a game long before the client finishes combat playback.
@@ -340,6 +432,7 @@ struct BGImport: Codable {
   func resetSimulation() {
     simulation?.cancel()
     recentKey = ""
+    recentInput = nil
     odds = BGForecast()
   }
   func reloadHistory() throws {
@@ -386,6 +479,9 @@ struct BGImport: Codable {
       statsConfig = config
     }
     snapshot = try? decoder.decode(BGStatsFeed.Snapshot.self,from:Data(contentsOf:cacheFile))
+    // Older caches were fixed to the top 50%. Never relabel those rows as all ranks.
+    if snapshot?.config.source == .firestone && snapshot?.cutoffs == nil { snapshot = nil }
+    duoSnapshot = try? decoder.decode(BGStatsFeed.Snapshot.self,from:Data(contentsOf:duoFile))
     useStats()
   }
   func load(_ url: URL, copy: Bool = true) throws {
@@ -432,6 +528,7 @@ struct BGImport: Codable {
       g.appendTo(old)
     }
     if let old = games.first(where: { $0.id == g.id }) {
+      if g.tribes.isEmpty { g.tribes = old.tribes }
       if old.ended && !g.ended { return old }
       g.reconnectRound = old.reconnectRound ?? g.reconnectRound
       if let turn = old.lastTurn { g.lastTurn = max(turn,g.lastTurn ?? 0) }
@@ -442,10 +539,9 @@ struct BGImport: Codable {
       for i in g.rounds.indices {
         let r = g.rounds[i]
         guard let previous = old.rounds.first(where: { $0.id == r.id && $0.rival == r.rival }) else { continue }
-        if r.mine == previous.mine && r.theirs == previous.theirs &&
-           r.friendlyEffects == previous.friendlyEffects && r.enemyEffects == previous.enemyEffects {
+        if CombatInput(g,r) == CombatInput(old,previous) {
           g.rounds[i].forecast = previous.forecast ?? r.forecast
-        }
+        } else { g.rounds[i].forecast = nil }
         if r.hud == nil { g.rounds[i].hud = previous.hud }
       }
       g.before = old.before ?? g.before
@@ -454,7 +550,6 @@ struct BGImport: Codable {
       g.conceded = old.conceded ?? g.conceded
       if let ids = old.segments, ids.count > (g.segments?.count ?? 0) { g.segments = ids }
       g.region = old.region
-      if g.tribes.isEmpty { g.tribes = old.tribes }
       if old.ended && old.placement != nil && (old.manualPlace == true || old.resultScreenPlace == true || g.finalPlaceConfirmed != true) {
         g.placement = old.placement
         g.manualPlace = old.manualPlace
@@ -496,8 +591,7 @@ struct BGImport: Codable {
   func setLiveTribes(_ tribes:[String],gameID:String) {
     guard var frame = live, frame.game.id == gameID, !frame.game.ended else { return }
     frame.game.tribes = tribes
-    live = frame
-    record(frame.game)
+    update(LiveSnapshot(scene:"GAMEPLAY",battleground:frame))
   }
   func update(_ snapshot: LiveSnapshot) {
     let now = Date()
@@ -565,6 +659,10 @@ struct BGImport: Codable {
       frame.counters["TAVERN_CASTS"] = saved.values.reduce(0) { $0+$1.count }
     }
     let g = frame.game
+    if scheduler != nil, !g.ended, !g.offers.isEmpty, g.rounds.isEmpty, pickRefreshID != g.id {
+      pickRefreshID = g.id
+      Task { await self.refreshHeroes(duo:g.duos,age:0) }
+    }
     let tracking = live?.game.id == g.id
     if settlementVisibleID != nil && settlementVisibleID != g.id { settlementVisibleID = nil }
     if !tracking && !shopHighlights.isEmpty { shopHighlights.removeAll() }
@@ -579,7 +677,9 @@ struct BGImport: Codable {
       return
     }
     let key = g.id + "-" + String(r.id)
-    guard recentKey != key else { return }
+    let current = CombatInput(g,r)
+    guard recentKey != key || recentInput != current else { return }
+    recentInput = current
     recentKey = key
     combatAt = Date()
     simulation?.cancel()
@@ -591,7 +691,7 @@ struct BGImport: Codable {
     let count = Int(min(49999,max(700,settings.amount("bgsSimulatorNumberOfSims",49999))))
     let seconds = min(20,max(2,settings.amount("bgsSimulatorMaxDurationInMillis",12000)/1000))
     simulation = Task {
-      let result = await BGEngine.shared.run(r, me:g.me, tribes:g.tribes,trials:count,maxSeconds:seconds) { partial in
+      let result = await BGEngine.shared.run(r, me:g.me, tribes:g.tribes,trials:count,maxSeconds:seconds,partners:r.reserves,allowBasic:!g.duos) { partial in
         await self.publish(partial,key:key)
       }
       if !Task.isCancelled && self.recentKey == key {

@@ -46,6 +46,7 @@ struct ShellView: View {
     private var content: some View {
         ZStack(alignment: .bottom) {
             FS.background.ignoresSafeArea()
+            if store.section == .arena { ModeArtwork(arena:true) }
             HStack(spacing: 0) {
                 NavigationRail()
                 VStack(spacing: 0) {

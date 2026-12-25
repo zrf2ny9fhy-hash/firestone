@@ -1,75 +1,87 @@
-import Foundation
 import SwiftUI
 
-struct BGHero: Identifiable, Hashable {
-    let id: String
-    let name: String
-    let tier: String
-    let games: Int
-    let avgPlacement: Double
-    let distribution: [Double]
-    let bestTribes: [String]
-    let top1Rate: Double
-    let top4Rate: Double
-    let pickRate: Double
-    let netMmr: Int
+// The desktop leaderboard has its own population. Do not overwrite the
+// separate hero-selection / live-overlay feed when a user changes a filter.
+struct BGHeroScope: Equatable {
+  var duo:Bool
+  var percentile:Int
+  var period:String
 
-    var gamesLabel: String { games.formatted() }
-    var avgLabel: String { String(format: "%.2f", avgPlacement) }
+  init(duo:Bool, rank:String, time:String) {
+    self.duo = duo
+    percentile = Self.groups[rank] ?? 100
+    period = time == "Past 3 days" ? "past-three" : time == "Past 7 days" ? "past-seven" : "last-patch"
+  }
+  static let groups = ["不限分段":100,"前 50%":50,"前 25%":25,"前 10%":10,"前 1%":1]
+  var isLatest:Bool { percentile == 100 && period == "last-patch" }
+  var url:URL {
+    let mode = duo ? "duo/" : ""
+    return URL(string:"https://static.zerotoheroes.com/api/bgs/\(mode)hero-stats/mmr-\(percentile)/\(period)/overview-from-hourly.gz.json")!
+  }
+  var cache:URL {
+    let name = "hero-board-\(duo ? "duo" : "solo")-\(percentile)-\(period).json"
+    return ReferenceLibraryCache.directoryURL.appendingPathComponent(name)
+  }
+  func fetch() async throws -> BGStatsFeed.Snapshot {
+    let request = URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:35)
+    let session = URLSession(configuration:.ephemeral)
+    defer { session.invalidateAndCancel() }
+    let (data,response) = try await session.data(for:request)
+    guard (response as? HTTPURLResponse)?.statusCode == 200, response.url?.scheme == "https" else {
+      throw BGStatsFeed.Failure.unavailable
+    }
+    return try BGStatsFeed.decode(data,config:.init())
+  }
+  static func adjusted(_ rows:[BGImport.Stat], conservative:Bool, tribes:Set<String>) -> [BGImport.Stat] {
+    rows.compactMap { raw in
+      guard (raw.games ?? 0) >= 30 else { return nil }
+      var result = raw
+      if conservative { result.average = raw.conservative ?? raw.average }
+      if !tribes.isEmpty && tribes.count < BGStatsFeed.tribes.count {
+        let effects = (raw.tribeStats ?? []).filter { tribes.contains($0.tribe) }
+        guard !effects.isEmpty else { return nil }
+        result.tribeStats = effects
+        let modifier = effects.compactMap(\.impactAveragePosition).reduce(0,+)
+        result.average = result.average.map { $0 + modifier }
+        if let n = raw.games { result.games = min(n,effects.compactMap(\.observations).reduce(0,+)) }
+      }
+      return result
+    }
+  }
 }
 
-@MainActor
-final class BattlegroundsHeroesBackend: ObservableObject {
-    @Published var heroes: [BGHero] = MockBGHeroes.heroes
-    @Published var rankFilter = "Top 50% (6200+)"
-    @Published var anomalyFilter = "All anomalies"
-    @Published var tribeFilter = "All tribes"
-    @Published var patchFilter = "Last patch"
-    @Published var tierFilter = "All tiers"
-    @Published var trueRank = false
-    @Published var isLoading = false
-
-    let rankOptions = ["Top 50% (6200+)", "Top 20%", "Top 1%"]
-    let anomalyOptions = ["All anomalies", "No anomalies", "Anomalies active"]
-    let tribeOptions = ["All tribes", "Beasts", "Dragons", "Mechs", "Murlocs", "Undead", "Pirates", "Naga", "Demons", "Quilboar"]
-    let patchOptions = ["Last patch", "Patch 29.2", "Patch 29.0"]
-    let tierOptions = ["All tiers", "Tier A", "Tier B"]
-
-    var filteredHeroes: [BGHero] {
-        heroes.filter { hero in
-            (tierFilter == "All tiers" || hero.tier == tierFilter)
-                && (tribeFilter == "All tribes" || hero.bestTribes.contains(tribeFilter))
-        }
+@MainActor final class BattlegroundsHeroesBackend:ObservableObject {
+  @Published private(set) var scope:BGHeroScope?
+  @Published private(set) var data:BGStatsFeed.Snapshot?
+  @Published private(set) var issue = ""
+  @Published private(set) var loading = false
+  private var generation = 0
+  func load(_ key:BGHeroScope?, force:Bool = false) async {
+    generation += 1
+    let current = generation
+    issue = ""
+    loading = false
+    if data != nil && scope != key { data = nil }
+    scope = key
+    guard let key else { return }
+    if let bytes = try? Data(contentsOf:key.cache),
+       let cached = try? JSONDecoder().decode(BGStatsFeed.Snapshot.self,from:bytes) {
+      data = cached
+      if !force, Date().timeIntervalSince(cached.fetched) < 300 { return }
     }
-
-    var tiers: [(name: String, heroes: [BGHero])] {
-        ["Tier A", "Tier B"].compactMap { tier in
-            let rows = filteredHeroes.filter { $0.tier == tier }
-            return rows.isEmpty ? nil : (tier, rows)
-        }
+    loading = true
+    defer { if generation == current { loading = false } }
+    do {
+      let fresh = try await key.fetch()
+      try Task.checkCancellation()
+      guard current == generation else { return }
+      if let prior = data?.updated, let next = fresh.updated, next < prior { throw BGStatsFeed.Failure.older }
+      data = fresh
+      try JSONEncoder().encode(fresh).write(to:key.cache,options:.atomic)
+    } catch {
+      if current == generation && !Task.isCancelled {
+        issue = data == nil ? "未能获取此分段的统计" : "刷新失败，显示已缓存的数据"
+      }
     }
-
-    func loadIfNeeded() async {
-        guard !isLoading else { return }
-        isLoading = true
-        try? await Task.sleep(nanoseconds: 120_000_000)
-        isLoading = false
-    }
-}
-
-enum MockBGHeroes {
-    static let heroes: [BGHero] = [
-        .init(id: "queen-azshara", name: "Queen Azshara", tier: "Tier A", games: 2511, avgPlacement: 4.15, distribution: [19, 15, 13, 12, 11, 10, 10, 10], bestTribes: ["Naga", "Beasts", "Mechs"], top1Rate: 25.4, top4Rate: 63.1, pickRate: 18.2, netMmr: 36),
-        .init(id: "alexstrasza", name: "Alexstrasza", tier: "Tier A", games: 2284, avgPlacement: 4.20, distribution: [18, 14, 13, 12, 11, 11, 10, 11], bestTribes: ["Dragons", "Beasts", "Murlocs"], top1Rate: 23.6, top4Rate: 61.2, pickRate: 16.8, netMmr: 31),
-        .init(id: "ambassador-faelin", name: "Ambassador Faelin", tier: "Tier A", games: 4941, avgPlacement: 4.23, distribution: [17, 14, 13, 12, 11, 11, 11, 11], bestTribes: ["Murlocs", "Naga", "Mechs"], top1Rate: 22.8, top4Rate: 60.5, pickRate: 22.4, netMmr: 27),
-        .init(id: "patchwerk", name: "Patchwerk", tier: "Tier A", games: 3408, avgPlacement: 4.23, distribution: [17, 14, 13, 12, 11, 11, 11, 11], bestTribes: ["Undead", "Mechs", "Beasts"], top1Rate: 23.0, top4Rate: 60.0, pickRate: 14.1, netMmr: 26),
-        .init(id: "chenvaala", name: "Chenvaala", tier: "Tier A", games: 2907, avgPlacement: 4.23, distribution: [17, 14, 13, 12, 11, 11, 11, 11], bestTribes: ["Elementals", "Naga", "Mechs"], top1Rate: 22.5, top4Rate: 59.8, pickRate: 12.6, netMmr: 25),
-        .init(id: "shudderwock", name: "Shudderwock", tier: "Tier A", games: 8495, avgPlacement: 4.25, distribution: [17, 14, 13, 12, 11, 11, 11, 11], bestTribes: ["Murlocs", "Beasts", "Dragons"], top1Rate: 22.0, top4Rate: 59.3, pickRate: 27.8, netMmr: 24),
-        .init(id: "alakir", name: "Al'Akir", tier: "Tier A", games: 5187, avgPlacement: 4.25, distribution: [17, 14, 13, 12, 11, 11, 11, 11], bestTribes: ["Elementals", "Mechs", "Dragons"], top1Rate: 22.1, top4Rate: 59.0, pickRate: 19.0, netMmr: 23),
-        .init(id: "great-akazamzarak", name: "The Great Akazamzarak", tier: "Tier B", games: 3366, avgPlacement: 4.28, distribution: [16, 14, 13, 12, 12, 11, 11, 11], bestTribes: ["Mechs", "Undead", "Beasts"], top1Rate: 21.2, top4Rate: 58.1, pickRate: 15.5, netMmr: 20),
-        .init(id: "queen-wagtoggle", name: "Queen Wagtoggle", tier: "Tier B", games: 1912, avgPlacement: 4.28, distribution: [16, 14, 13, 12, 12, 11, 11, 11], bestTribes: ["Mechs", "Demons", "Naga"], top1Rate: 21.0, top4Rate: 57.8, pickRate: 11.2, netMmr: 19),
-        .init(id: "sire-denathrius", name: "Sire Denathrius", tier: "Tier B", games: 10, avgPlacement: 4.70, distribution: [14, 13, 12, 12, 12, 12, 12, 13], bestTribes: ["Undead", "Demons", "Dragons"], top1Rate: 30.0, top4Rate: 40.0, pickRate: 4.0, netMmr: 23),
-        .init(id: "guff-runetotem", name: "Guff Runetotem", tier: "Tier B", games: 2795, avgPlacement: 4.30, distribution: [16, 14, 13, 12, 12, 11, 11, 11], bestTribes: ["Beasts", "Murlocs", "Mechs"], top1Rate: 20.4, top4Rate: 57.2, pickRate: 13.1, netMmr: 18),
-        .init(id: "zephrys", name: "Zephrys, the Great", tier: "Tier B", games: 2388, avgPlacement: 4.32, distribution: [16, 14, 13, 12, 12, 11, 11, 11], bestTribes: ["Elementals", "Dragons", "Beasts"], top1Rate: 20.0, top4Rate: 56.7, pickRate: 12.0, netMmr: 17)
-    ]
+  }
 }

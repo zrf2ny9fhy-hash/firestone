@@ -75,6 +75,8 @@ struct BGPower {
 
   private var blockDepth = 0
   private var setupDepth: Int?
+  private var duoSetup = false
+  private var dummyEntity = 0
   private var turnCounts = TavernPlayCounts()
   private var ownCasts = Set<Int>()
   var finished: Bool { data.game.ended }
@@ -154,8 +156,26 @@ struct BGPower {
       .map { $0.value.unit($0.key) }
   }
   private mutating func capture() {
-    guard data.turn > 0, data.combat, data.game.rounds.last?.id != data.turn,
+    let duos = data.game.duos
+    let updating = data.game.rounds.last?.id == data.turn
+    guard data.turn > 0, data.combat, !duoSetup, (!updating || duos),
           data.game.me > 0, dummy > 0 else { return }
+    let me = data.game.me
+    func fighter(_ entity:Int,_ fallback:Int) -> Int {
+      guard duos, let player = objects[entity] else { return fallback }
+      let seat = player["BACON_CURRENT_COMBAT_PLAYER_ID"]
+      if seat > 0 { return seat }
+      if let hero = objects[player["HERO_ENTITY"]], hero.seat > 0 { return hero.seat }
+      return fallback
+    }
+    let prior = updating ? data.game.rounds.last : nil
+    let mine = fighter(playerID,prior?.firstFriendly ?? me)
+    let rival = fighter(dummyEntity,prior?.rival ?? data.opponent)
+    if updating, let previous = data.game.rounds.last {
+      let newFriend = previous.friendlyReserve == nil && mine != (previous.firstFriendly ?? me)
+      let newEnemy = previous.enemyReserve == nil && rival > 0 && rival != previous.rival
+      guard newFriend || newEnemy else { return }
+    }
     let activeCards = objects.filter { !$0.value.card.isEmpty && ["PLAY","HAND","SECRET"].contains($0.value.zone) }
       .sorted { $0.key < $1.key }
     var attached = [Int:[BGEffect]]()
@@ -172,7 +192,7 @@ struct BGPower {
       var side = BGSideEffects()
       let hero = activeCards.last { _,e in e.kind == "HERO" && e.zone == "PLAY" && e.owner == owner && e.seat == seat }
       let heroID = hero?.key ?? heroes[seat] ?? 0
-      let player = objects.first { $0.value.kind == "PLAYER" && $0.value.seat == owner }
+      let player = objects.first { $0.value.kind == "PLAYER" && $0.value.seat == owner && (owner != me || seat == me) }
       let sources = [heroID,player?.key ?? 0].filter { $0 > 0 }
       side.enchantments = sources.flatMap { attached[$0] ?? [] }
       let globals = ["BACON_BLOODGEMBUFFATKVALUE":"BloodGemAttackBonus",
@@ -185,11 +205,11 @@ struct BGPower {
           if let value = objects[source]?.tags[tag] { side.counters[name] = value }
         }
       }
-      if owner == data.game.me { side.counters["TavernSpellsCastThisGame"] = counts["TAVERN_CASTS"] ?? 0 }
+      if owner == me && seat == me { side.counters["TavernSpellsCastThisGame"] = counts["TAVERN_CASTS"] ?? 0 }
       for (id,e) in activeCards where e.owner == owner {
         if e.zone == "HAND" {
           // Only our own hand. Opposing shop and hidden entities are not hand data.
-          if owner == data.game.me && ["MINION","BATTLEGROUND_SPELL","SPELL"].contains(e.kind) {
+          if owner == me && seat == me && ["MINION","BATTLEGROUND_SPELL","SPELL"].contains(e.kind) {
             side.hand.append(enriched(e.unit(id)))
           }
           continue
@@ -208,24 +228,44 @@ struct BGPower {
       side.hand.sort { (objects[$0.id]?["ZONE_POSITION"] ?? 0) < (objects[$1.id]?["ZONE_POSITION"] ?? 0) }
       return side
     }
-    let friendly = effects(owner:data.game.me,seat:data.game.me)
-    let enemy = effects(owner:dummy,seat:data.opponent)
     var seats = players()
-    for i in seats.indices {
-      let seat = seats[i].id
-      if seat == data.game.me || seat == data.opponent {
-        let own = seat == data.game.me
-        if let power = (own ? friendly : enemy).powers.first { seats[i].power = power.card }
-        if let hero = activeCards.last(where:{ _,e in e.kind == "HERO" && e.seat == seat && e.zone == "PLAY" && e.owner == (own ? data.game.me : dummy) })?.value {
-          seats[i].tier = max(seats[i].tier,hero["PLAYER_TECH_LEVEL"])
-          seats[i].health = max(0,hero.hp)
-        }
+    func lineup(_ owner:Int, _ seat:Int) -> BGReserve {
+      let side = effects(owner:owner,seat:seat)
+      var player = seats.first { $0.id == seat } ?? BGPlayer(id:seat,hero:"",health:30,rank:0,tier:1)
+      if let power = side.powers.first { player.power = power.card }
+      if let hero = activeCards.last(where:{ _,e in
+        e.kind == "HERO" && e.seat == seat && e.zone == "PLAY" && e.owner == owner
+      })?.value {
+        player.hero = hero.base
+        player.tier = max(player.tier,hero["PLAYER_TECH_LEVEL"])
+        player.health = max(0,hero.hp)
       }
+      if let i = seats.firstIndex(where: { $0.id == seat }) { seats[i] = player }
+      else if duos && seat > 0 { seats.append(player) }
+      return BGReserve(player:player,board:board(owner).map(enriched),effects:side)
     }
+    if updating {
+      let index = data.game.rounds.count - 1
+      var r = data.game.rounds[index]
+      // A surviving first fighter stays on the board. Never substitute its
+      // damaged mid-fight state for the original start-of-combat snapshot.
+      if mine > 0, mine != (r.firstFriendly ?? me), r.friendlyReserve == nil {
+        r.friendlyReserve = lineup(me,mine)
+      }
+      if rival > 0, rival != r.rival, r.enemyReserve == nil {
+        r.enemyReserve = lineup(dummy,rival)
+      }
+      r.forecast = nil
+      data.game.rounds[index] = r
+      return
+    }
+    let friendly = lineup(me,mine)
+    let enemy = lineup(dummy,rival)
     let anomalies = activeAnomalies
-    data.game.rounds.append(BGRound(id:data.turn,rival:data.opponent,
-      mine:board(data.game.me).map(enriched),theirs:board(dummy).map(enriched),
-      players:seats,cap:data.cap,friendlyEffects:friendly,enemyEffects:enemy,anomalies:anomalies))
+    data.game.rounds.append(BGRound(id:data.turn,rival:rival,
+      mine:friendly.board,theirs:enemy.board,players:seats,cap:data.cap,
+      firstFriendly:duos ? mine : nil,friendlyEffects:friendly.effects,
+      enemyEffects:enemy.effects,anomalies:anomalies))
     let index = data.game.rounds.count - 1
     data.game.rounds[index].damageToMine = 0
     data.game.rounds[index].damageToTheirs = 0
@@ -239,6 +279,7 @@ struct BGPower {
       data.game.rounds[i].damage = 0
     }
     setupDepth = nil
+    duoSetup = false
     data.combat = false
   }
   mutating func consume(_ line: String, session: URL) {
@@ -406,7 +447,13 @@ struct BGPower {
     let initial = s.hasPrefix("tag=")
     if !initial { focus = 0 }
     guard initial || s.hasPrefix("TAG_CHANGE") || s.hasPrefix("HIDE_ENTITY") else { return }
-    let tag = field("tag=")
+    let rawTag = field("tag=")
+    let tag: String
+    switch rawTag {
+    case "2989": tag = "BACON_CURRENT_COMBAT_PLAYER_ID"
+    case "1522": tag = "BACON_IN_COMBAT_PHASE"
+    default: tag = rawTag
+    }
     let raw = field("value=")
     let n = Int(raw) ?? 0
     let ref = field("Entity=")
@@ -420,11 +467,12 @@ struct BGPower {
     case "ZONE": obj.zone = raw
     case "CARDTYPE": obj.kind = raw
     case "BACON_DUMMY_PLAYER":
-      if n == 1 { dummy = obj.seat }
+      if n == 1 { dummy = obj.seat; dummyEntity = id }
     default: obj.tags[tag] = n
     }
     objects[id] = obj
     if id == playerID && tag == "PLAYER_ID" { data.game.me = n }
+    if id == dummyEntity && tag == "PLAYER_ID" { dummy = n }
     guard active else { return }
     if data.combat && obj.kind == "HERO" && obj.owner == dummy && obj.zone == "PLAY"
       && tag == "BACON_COMBAT_PHASE_HERO" && n == 1 && blockDepth > 0 {
@@ -441,6 +489,11 @@ struct BGPower {
           turnCounts.nextTurn()
           activity = BGTurnActivity(start:actionDate(line))
         }
+      case "3533" where data.game.duos:
+        // Log edge 1 -> 0 ends setup for each wave, including a one-sided swap.
+        let completed = duoSetup && n == 0
+        duoSetup = n == 1
+        if completed { capture() }
       case "BACON_COMBAT_DAMAGE_CAP": data.cap = n
       case "BACON_COMBAT_DAMAGE_CAP_ENABLED": if n == 0 { data.cap = 0 }
       case "BACON_IN_COMBAT_PHASE":
@@ -502,7 +555,7 @@ struct BGPower {
       data.game.rounds[i].id == data.turn, obj.owner == dummy || obj.owner == data.game.me,
       obj["BACON_COMBAT_PHASE_HERO"] == 1 || mine
     {
-      let delta = (oldHP - obj.hp) * (mine ? -1 : 1)
+      let delta = (oldHP - obj.hp) * (obj.owner == data.game.me ? -1 : 1)
       let prior = data.game.rounds[i].damage ?? 0
       data.game.rounds[i].damage = prior + delta
     }

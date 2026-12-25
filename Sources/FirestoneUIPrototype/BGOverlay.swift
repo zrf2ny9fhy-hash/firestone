@@ -28,7 +28,7 @@ struct BGHeroSelectionWindow: View {
       .onDisappear { if hovered == id { hovered = nil } }
   }
   private var stats: [BGImport.Stat] {
-    (game.duos ? [] : store.external.heroes ?? []).filter { row in
+    (store.selectionStats(duo:game.duos)).filter { row in
       if ratingOnly, (store.external.heroes ?? []).contains(where:{ $0.rating != nil }), let score = game.before, (row.rating.map { abs(score-$0) <= 1000 } != true) { return false }
       if tribesOnly, !game.tribes.isEmpty {
         let names = row.tribes ?? (row.tribeStats ?? []).filter { $0.improvement > 0 }.map(\.tribe)
@@ -37,8 +37,8 @@ struct BGHeroSelectionWindow: View {
       return true
     }
   }
-  private var scale: BGHeroScale { BGHeroScale(game.duos ? [] : store.external.heroes ?? []) }
-  private func stat(_ id: String) -> BGImport.Stat? { game.duos ? nil : store.external.heroes?.first { $0.id == id } }
+  private var scale: BGHeroScale { BGHeroScale(store.selectionStats(duo:game.duos)) }
+  private func stat(_ id: String) -> BGImport.Stat? { store.selectionStats(duo:game.duos).first { $0.id == id } }
   private var sampleCount: String {
     let counts = stats.compactMap(\.games)
     return counts.isEmpty || counts.count != stats.count ? "–" : BGTable.comma(counts.reduce(0,+))
@@ -51,6 +51,7 @@ struct BGHeroSelectionWindow: View {
       guard let d = stat.distribution, d.count == 8, d.reduce(0,+) > 0 else { return [] }
       return d
     }
+    if store.statsConfig.source == .firestone { return [] }
     let places = localPlaces(id)
     if places.isEmpty { return [] }
     return (1...8).map { rank in 100.0 * Double(places.filter { $0 == rank }.count) / Double(places.count) }
@@ -145,14 +146,14 @@ struct BGHeroSelectionWindow: View {
         }.frame(maxWidth:.infinity,maxHeight:.infinity)
       }
       if let version = Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String {
-        Text("v" + version + "    ·    " + (game.duos ? "双打 · 本机战绩" : store.statsLabel) + (store.statsError.isEmpty ? "" : "    ·    更新失败，沿用已有数据")).font(FSFont.ui(9)).frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,7).frame(height:13)
+        Text("v" + version + "    ·    " + store.selectionLabel(duo:game.duos)).font(FSFont.ui(9)).frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,7).frame(height:13)
       } else { Color.clear.frame(height:13) }
     }.buttonStyle(.plain).font(FSFont.ui(12)).foregroundStyle(Color(hex:0xE4BDD4))
       .background(RadialGradient(colors:[Color(hex:0x4A153B),Color(hex:0x210219)],center:.center,startRadius:0,endRadius:420).opacity(0.985))
       .overlay {
         if let id = hovered, page == "Hero selection" {
           let value = BGHeroRecommendation.resolve(id:id,stat:stat(id),scale:scale,
-            history:store.complete.filter { $0.duos == game.duos },tribes:game.tribes)
+            history:store.complete.filter { $0.duos == game.duos },tribes:game.tribes,dataSource:store.recommendationSource(duo:game.duos))
           BGHeroHover(name:lib.bgName(id),value:value,distribution:distribution(id)).allowsHitTesting(false)
         }
       }
@@ -164,7 +165,7 @@ struct BGHeroSelectionWindow: View {
     let dist = distribution(id)
     let peak = max(dist.max() ?? 1, 1)
     let pick = BGHeroRecommendation.resolve(id:id,stat:s,scale:scale,
-      history:store.complete.filter { $0.duos == game.duos },tribes:game.tribes)
+      history:store.complete.filter { $0.duos == game.duos },tribes:game.tribes,dataSource:store.recommendationSource(duo:game.duos))
     let strategy = s?.strategy.map { refPlainText($0) } ?? strategyStore.tips[id] ?? ""
     let tint = BGHeroScale.color(pick.grade)
     return VStack(spacing:4) {
@@ -180,7 +181,7 @@ struct BGHeroSelectionWindow: View {
       }
       VStack(spacing:5) {
         Text("名次分布").foregroundStyle(BGInk.gold).padding(.top,3)
-          .help((pick.imported ? store.statsLabel : "本机战绩") + " · 样本 " + (pick.matches.map(BGTable.comma) ?? "–"))
+          .help((pick.dataSource ?? (pick.imported ? store.selectionLabel(duo:game.duos) : "本机战绩")) + " · 样本 " + (pick.matches.map(BGTable.comma) ?? "–"))
         rule
         HStack(alignment:.bottom,spacing:10) {
           if dist.isEmpty { Text("暂无名次样本").frame(height:54) }
