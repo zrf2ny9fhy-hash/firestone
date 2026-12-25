@@ -2,8 +2,22 @@ import Foundation
 
 @testable import FirestoneUIPrototype
 
-@main struct CombatChecks {
+@main @MainActor struct CombatChecks {
   static func main() async throws {
+    let runOverlay = CommandLine.arguments.contains("--overlay")
+    guard CommandLine.arguments.contains("--integration-check") else { throw Failure.invalid }
+    let root = ReferenceLibraryCache.directoryURL
+    guard root.lastPathComponent.hasPrefix("Firestone-check-") else { throw Failure.invalid }
+    defer { try? FileManager.default.removeItem(at: root) }
+    let engine = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(
+      "Library/Application Support/FirestoneUIPrototype/bg-engine")
+    try FileManager.default.createSymbolicLink(
+      at: root.appendingPathComponent("bg-engine"), withDestinationURL: engine)
+    if CommandLine.arguments.contains("--feed") {
+      try await LiveChecks.run(root: root)
+      return
+    }
+    let probe = runOverlay ? OverlayProbe(root: root) : nil
     let items = BGSimCard.read(
       ReferenceLibraryCache.directoryURL.appendingPathComponent("bg-engine/cards.json"))
     guard !items.isEmpty else { throw Failure.missingEngineData }
@@ -96,9 +110,14 @@ import Foundation
           partners?.mine = restored.partners?.theirs ?? []
           partners?.theirs = restored.partners?.mine ?? []
         }
-        let n = probability == nil ? 64 : 4096
-        let f = await BGEngine.shared.run(
-          battle, me: 1, trials: n, maxSeconds: 15, partners: partners, allowBasic: false)
+        let n = probability == nil ? (runOverlay ? 700 : 64) : 4096
+        let f: BGForecast
+        if let probe {
+          f = try await probe.run(battle, duos: partners != nil, n: n)
+        } else {
+          f = await BGEngine.shared.run(
+            battle, me: 1, trials: n, maxSeconds: 15, partners: partners, allowBasic: false)
+        }
         let wins = flip ? f.losses : f.wins
         let losses = flip ? f.wins : f.losses
         let kills = flip ? f.deaths : f.kills
@@ -127,6 +146,7 @@ import Foundation
           String(deaths), f.engine,
         ]
         print(row.joined(separator: "\t"))
+        fflush(stdout)
         trials += f.count
         count += 1
       }
@@ -261,6 +281,61 @@ import Foundation
     try await check(
       "hero shield plus reborn plus ice block", [unit(bones, nil, nil, "r")], [cat()], 1, damage: 0,
       hero: wind, secret: "TB_Bacon_Secrets_12", hp: 7)
+    if CommandLine.arguments.contains("--expanded") {
+      // A single shield provides one extra hit. For two 1-attack bodies this shifts
+      // the tie point by exactly one, independent of which side normally attacks first.
+      for a in 1...5 {
+        for b in 1...6 {
+          if !(a == 1 && b <= 2) {
+            try await check(
+              "charge matrix \(a)v\(b)", [cat(1, a)], [cat(1, b)], (a + 1 - b).signum(),
+              reward: "BG33_Reward_003")
+          }
+          try await check(
+            "shield control \(a)v\(b)", [cat(1, a, "s")], [cat(1, b)], (a + 1 - b).signum())
+        }
+      }
+      // The passive multiplier has no attack and enough health to survive until
+      // all tokens trade. Each 1/1 is one additional point of minion damage.
+      for hp in 2...8 {
+        try await check(
+          "Khadgar breakpoint \(hp)", [unit(bones), unit("BG_DAL_575", 0, 8)], [cat(1, hp)],
+          hp <= 5 ? 1 : -1, damage: hp <= 5 ? 14 - hp : nil)
+        try await check(
+          "gold Khadgar breakpoint \(hp)", [unit(bones), unit("TB_BaconUps_034", 0, 8)],
+          [cat(1, hp)], hp <= 7 ? 1 : -1, damage: hp <= 7 ? 16 - hp : nil)
+        try await check(
+          "Titus breakpoint \(hp)", [unit(bones), unit(baron, 0, 8)], [cat(1, hp)],
+          hp <= 5 ? 1 : -1, damage: hp <= 5 ? 16 - hp : nil)
+      }
+      for hp in [1, 5, 6, 7, 8, 10, 15, 16, 17] {
+        if hp != 7 && hp != 8 {
+          try await check(
+            "ice block hp \(hp)", [cat(2, 2)], [cat()], 1, damage: hp <= 7 ? 0 : 7,
+            secret: "TB_Bacon_Secrets_12", hp: hp)
+        }
+        if hp == 6 { continue }
+        try await check(
+          "capped hp \(hp)", [unit(bones), unit(baron)], [cat()], 1, damage: 5, cap: 5, alive: 8,
+          turn: 3, hp: hp, lethal: hp <= 5)
+        try await check(
+          "partial hp \(hp)", [unit(bones), unit(baron)], [cat()], 1, damage: 5, cap: 5, alive: 2,
+          turn: 3, hp: hp, lethal: hp <= 5)
+      }
+      func magnet(_ count: Int, reborn: Bool = false) -> BGUnit {
+        var bot = unit("BG_BOT_312t", 1 + 3 * count, 1 + 2 * count)
+        bot.enchantments = (0..<count).map { _ in effect("BG_BOT_312e") }
+        bot.reborn = reborn
+        return bot
+      }
+      try await check("microbot control", [magnet(0)], [cat()], 0)
+      try await check("magnetic deathrattle", [magnet(1)], [cat(3, 4)], 1, damage: 9)
+      try await check("double magnetic", [magnet(2)], [cat(5, 7)], 1, damage: 12)
+      try await check("magnetic Titus", [magnet(1), unit(baron)], [cat(3, 4)], 1, damage: 17)
+      try await check("magnetic tombs", [magnet(1)], [cat(3, 4)], 1, damage: 12, reward: ritual)
+      try await check("magnetic reborn", [magnet(1, reborn: true)], [cat(3, 4)], 1, damage: 10)
+    }
+
     func hydra() -> [BGUnit] { [unit("BG_LOOT_078", 1, 1), cat(0), cat(0), cat(0)] }
     try await check("cleave center", hydra(), [cat(), cat(1, 1, "t"), cat()], 1)
     try await check("cleave edge", hydra(), [cat(1, 1, "t"), cat(), cat()], -1)
