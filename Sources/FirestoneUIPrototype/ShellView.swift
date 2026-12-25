@@ -55,7 +55,8 @@ struct ShellView: View {
                         .background(GeometryReader { geo in
                             if CommandLine.arguments.contains("--mode-check") {
                                 let route = store.section.id + "/" + store.activeTabID
-                                Color.clear.onAppear { SettingsCheck.mounted[route] = geo.size }.id(route)
+                                Color.clear.onAppear { SettingsCheck.mounted[route] = geo.size }
+                                    .onChange(of:geo.size) { SettingsCheck.mounted[route] = $0 }.id(route)
                             }
                         })
                         .scrollIndicators(store.section == .battlegrounds ? .hidden : .automatic)

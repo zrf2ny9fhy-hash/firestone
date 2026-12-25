@@ -75,6 +75,7 @@ struct FirestoneDeckBadge<Content: View>: View {
 /// blurred gradient + crisp right image, 30px #303352 mana-cost chip, 13px #ffe3ba name,
 /// and double-border quantity / legendary-star badges. Hover mirrors `transform: scale(1.1)`.
 struct FirestoneDeckCardRow: View {
+    @ObservedObject private var settings = SettingsCenterBackend.shared
     let artID: String?
     let cost: Int
     let name: String
@@ -113,10 +114,12 @@ struct FirestoneDeckCardRow: View {
         ZStack(alignment: .leading) {
             Color(hex: 0x101530)
             if let artID {
-                DeckbuilderTileBanner(cardID: artID)
-                    .frame(maxWidth: .infinity).frame(height: height).clipped()
-                    .blur(radius: 8).brightness(-0.38).opacity(0.85)
-                    .mask(LinearGradient(colors: [.black, .black, .clear], startPoint: .leading, endPoint: .trailing))
+                if settings.flag("useNewCardTileStyle") {
+                    DeckbuilderTileBanner(cardID: artID)
+                        .frame(maxWidth: .infinity).frame(height: height).clipped()
+                        .blur(radius: 8).brightness(-0.38).opacity(0.85)
+                        .mask(LinearGradient(colors: [.black, .black, .clear], startPoint: .leading, endPoint: .trailing))
+                }
                 HStack(spacing: 0) {
                     Spacer()
                     DeckbuilderTileBanner(cardID: artID)

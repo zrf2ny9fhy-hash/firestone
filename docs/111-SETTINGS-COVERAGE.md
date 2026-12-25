@@ -13,8 +13,8 @@
 | 任务 （general-quests） | 0 | 0 | 8 |
 | 抽奖 （general-lottery） | 0 | 0 | 4 |
 | 小组件 （global-widgets） | 10 | 0 | 0 |
-| 外观 （general-appearance） | 1 | 0 | 1 |
-| 主播 （global-streamer） | 1 | 0 | 2 |
+| 外观 （general-appearance） | 2 | 0 | 0 |
+| 主播 （global-streamer） | 3 | 0 | 0 |
 | 全局选项 （decktracker-global） | 20 | 0 | 2 |
 | 浮窗 （decktracker-overlays） | 6 | 0 | 2 |
 | 启动选项 （decktracker-launch） | 6 | 0 | 0 |
@@ -66,7 +66,7 @@
 | 提交错误 | 发送反馈 / 报告错误 | `sendFeedback` |
 | 模组 | 刷新 | `refreshMods` |
 
-## 仅保存的选项（71）
+## 仅保存的选项（68）
 
 | 页面 | 控件 | 标识 |
 | --- | --- | --- |
@@ -88,9 +88,6 @@
 | 抽奖 | 设置浮窗 | `lotteryOverlay` |
 | 抽奖 | 抽奖小组件透明度 | `lotteryOpacity` |
 | 抽奖 | 抽奖小组件尺寸 | `lotteryScale` |
-| 外观 | 新版卡牌砖块 | `useNewCardTileStyle` |
-| 主播 | 显示完整的畸变浮窗 | `bgsShowAnomalyFullOverlay` |
-| 主播 | 全局小组件尺寸 | `bgsAnomalyFullOverlayScale` |
 | 全局选项 | 交易后重置位置 | `overlayResetDeckPositionAfterTrade2` |
 | 全局选项 | 显示卡牌数值变化 | `overlayShowStatsChange` |
 | 浮窗 | “发现”建议 | `overlayEnableDiscoverHelp` |

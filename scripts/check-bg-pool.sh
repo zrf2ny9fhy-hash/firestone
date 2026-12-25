@@ -69,7 +69,8 @@ import SwiftUI
       let visible = layout.rows.filter { layout.viewport.contains($0.rect) }
       precondition(visible.count > 5, "no visible rows")
       for row in visible {
-        for x in [10.0, 106, 180, 192] {
+        precondition(abs(row.rect.width-layout.viewport.width)<1,"card row narrower than header")
+        for x in [10.0, 106, 180, 192, BGPool.designWidth-1] {
           let mouse = CGPoint(x:frame.minX+x*scale,y:frame.maxY-row.rect.midY*scale)
           precondition(layout.card(at:mouse,in:frame) == row.id, "wrong hit at x=\(x)")
           let detail = BGMinionDetailPair(id:row.id,library:lib,showGolden:false)
@@ -88,11 +89,21 @@ import SwiftUI
     let spell = BGMinionDetailPair(id:lib.bgSpells.first!.id,library:lib,showGolden:true)
     precondition(spell.width == 224 && spell.goldenURL == nil)
     print("PASS golden toggle and spell preview")
+    let warped = ["BG34_Giant_001","BG34_PreMadeChamp_004","BG37_170"]
+    precondition(BGTavernCard.localizedFace("../unknown") == nil)
+    for id in warped {
+      let source = BGMinionDetailPair(entry:nil,showGolden:false,id:id)
+      precondition(source.normalURL?.host == "static.firestoneapp.com" &&
+                   source.normalURL?.path == "/cards/bgs/zhCN/256/" + id + ".png")
+    }
     func scroll(_ v:NSView) -> NSScrollView? {
       if let s = v as? NSScrollView { return s }
       return v.subviews.compactMap { scroll($0) }.first
     }
     if let sv = scroll(host), let doc = sv.documentView, doc.frame.height > sv.bounds.height {
+      sv.scrollerStyle = .legacy
+      try? await Task.sleep(for:.milliseconds(100))
+      precondition(abs(sv.bounds.width-sv.contentSize.width)<1,"reserved scroll gutter")
       let old = layout
       sv.contentView.scroll(to:CGPoint(x:0,y:min(114,doc.frame.height-sv.contentView.frame.height)))
       sv.reflectScrolledClipView(sv.contentView)
@@ -225,6 +236,12 @@ import SwiftUI
       try? await Task.sleep(for:.milliseconds(25))
       precondition(hasVisiblePixels())
       print("PASS first-frame transparency, official zhCN face, missing image and warm cache")
+      for id in warped {
+        let url = BGTavernCard.localizedFace(id)!
+        let face = await BGCardFaces.shared.load(url)
+        precondition(face != nil && face === BGCardFaces.shared.cached(url))
+      }
+      print("PASS zhCN full card fallback for timewarped minions")
       win.close()
     }
     let start = CGPoint(x:p.frame.midX,y:p.frame.maxY-10)

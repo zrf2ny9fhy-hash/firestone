@@ -190,21 +190,26 @@ struct BGMinionCircle: View {
 struct BGMinionDetailPair: View {
   let normalURL: URL?
   let goldenURL: URL?
+  let cardID:String
   var width: CGFloat { goldenURL == nil ? 224 : 452 }
   init(card: RefMinion, official: BGTavernCard? = nil) {
-    self.init(entry:official ?? BGTavernCard.bundled[card.id],showGolden:true)
+    self.init(entry:official ?? BGTavernCard.bundled[card.id],showGolden:true,id:card.id)
   }
   @MainActor init(id:String, library:ReferenceLibraryBackend, showGolden:Bool) {
-    self.init(entry:library.bgOfficial[id] ?? BGTavernCard.bundled[id],showGolden:showGolden)
+    self.init(entry:library.bgOfficial[id] ?? BGTavernCard.bundled[id],showGolden:showGolden,id:id)
   }
-  init(entry:BGTavernCard?, showGolden:Bool) {
-    normalURL = BGTavernCard.imageURL(entry?.normal)
-    goldenURL = showGolden && entry?.kind == 4 ? BGTavernCard.imageURL(entry?.gold) : nil
+  init(entry:BGTavernCard?, showGolden:Bool, id:String = "") {
+    cardID = id
+    let bundled = BGTavernCard.bundled[id]
+    normalURL = BGTavernCard.imageURL(entry?.normal) ?? BGTavernCard.imageURL(bundled?.normal)
+      ?? BGTavernCard.localizedFace(id)
+    goldenURL = showGolden && entry?.kind == 4
+      ? BGTavernCard.imageURL(entry?.gold) ?? BGTavernCard.imageURL(bundled?.gold) : nil
   }
   var body: some View {
     HStack(spacing: 4) {
-      if let normalURL { BGOfficialFace(url:normalURL) }
-      if let goldenURL { BGOfficialFace(url:goldenURL) }
+      if let normalURL { BGOfficialFace(url:normalURL,alternate:BGTavernCard.localizedFace(cardID)) }
+      if let goldenURL { BGOfficialFace(url:goldenURL,alternate:BGTavernCard.localizedFace(cardID,golden:true)) }
     }.frame(width:width,height:296)
   }
 }

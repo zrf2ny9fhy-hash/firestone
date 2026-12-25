@@ -132,6 +132,16 @@ enum OverlayChecks {
     power.consume(
       "D 10:02:03.0000000 GameState.DebugPrintGame() - GameType=GT_BATTLEGROUNDS", session: dir)
     precondition(power.frame?.game.offers == ["Hero1","Hero2"])
+    for id in [120,121] {
+      event("FULL_ENTITY - Creating ID=\(id) CardID=BG27_Anomaly_000")
+      event("tag=CARDTYPE value=BATTLEGROUND_ANOMALY")
+      event("tag=ZONE value=HAND")
+    }
+    precondition(power.frame?.anomalies == [])
+    for id in [120,121] { event("TAG_CHANGE Entity=\(id) tag=ZONE value=PLAY") }
+    precondition(power.frame?.anomalies == ["BG27_Anomaly_000"])
+    for id in [120,121] { event("TAG_CHANGE Entity=\(id) tag=ZONE value=REMOVEDFROMGAME") }
+    precondition(power.frame?.anomalies == [])
     event("CHANGE_ENTITY - Updating Entity=101 CardID=NewHero")
     precondition(power.frame?.game.offers == ["NewHero","Hero2"])
     event("TAG_CHANGE Entity=GameEntity tag=TURN value=4")
@@ -223,7 +233,15 @@ enum OverlayChecks {
     frame.combat = true
     precondition(testAuto(false) && !testAuto(false))
     print("PASS one automatic trigger per combat with optional opponent snapshot")
-    var gate = BGReturnGate(baseline:3)
+    var gate = BGReturnGate()
+    var resumed = frame
+    precondition(!gate.observe(resumed) && !gate.observe(resumed))
+    resumed.actions += 1
+    precondition(gate.observe(resumed))
+    resumed.segmentID += "-again"
+    precondition(!gate.observe(resumed))
+    resumed.turn += 1
+    precondition(gate.observe(resumed) && !gate.observe(nil))
     var login = BGLoginState()
     login.consume("Beginning processing login challenges")
     precondition(login.ready == false)

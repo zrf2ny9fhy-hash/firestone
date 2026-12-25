@@ -36,6 +36,13 @@ struct BGTavernCard: Codable {
     guard kind == 42, let tier, (1...7).contains(tier) else { return nil }
     return TavernSpell(id:id, name:name, tier:tier, cost:cost ?? 0, text:text)
   }
+  // Same locale and Battlegrounds renderer as the desktop card tooltip.
+  static func localizedFace(_ id:String, golden:Bool = false) -> URL? {
+    guard !id.isEmpty, id.utf8.count <= 128,
+          id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") }) else { return nil }
+    let suffix = golden ? "_golden" : ""
+    return URL(string:"https://static.firestoneapp.com/cards/bgs/zhCN/256/\(id)\(suffix).png")
+  }
   static func imageURL(_ path: String?) -> URL? {
     guard let path, let url = URL(string:path), url.scheme == "https",
           url.host == "hs.res.netease.com" else { return nil }
@@ -65,7 +72,8 @@ actor BGPoolBanners {
   func image(_ url: URL) async -> CGImage? {
     if let image = cache.object(forKey:url as NSURL) { return image }
     guard !empty.contains(url) else { return nil }
-    guard let (data,response) = try? await URLSession.shared.data(from:url),
+    let request = URLRequest(url:url,cachePolicy:.returnCacheDataElseLoad,timeoutInterval:5)
+    guard let (data,response) = try? await URLSession.shared.data(for:request),
       (response as? HTTPURLResponse)?.statusCode == 200,
       let source = CGImageSourceCreateWithData(data as CFData,nil),
       let original = CGImageSourceCreateImageAtIndex(source,0,nil) else { return nil }
@@ -93,24 +101,37 @@ struct BGPoolArt: View {
   let url: URL?
   var width: CGFloat = 48
   var height: CGFloat = 18
-  @State private var banner: CGImage?
+  @State private var loaded: (id:String, image:CGImage)?
+  @State private var alternate: (id:String, image:NSImage)?
   var body: some View {
     Group {
-      if let banner {
-        Image(decorative:banner,scale:1).resizable().interpolation(.high).scaledToFill()
-      } else {
+      if let loaded, loaded.id == id {
+        Image(decorative:loaded.image,scale:1).resizable().interpolation(.high).scaledToFill()
+      } else if let alternate, alternate.id == id {
         let side = max(width / 0.66, height)
-        CardArtView(cardID:id,height:side).frame(width:side, height:side)
+        Image(nsImage:alternate.image).resizable().interpolation(.high).scaledToFill()
+          .frame(width:side,height:side)
+      } else {
+        Color.clear
       }
     }
     .frame(width:width,height:height).clipped()
     .overlay(LinearGradient(colors:[BGInk.base.opacity(0.62),.clear,.clear],
                             startPoint:.leading,endPoint:.trailing))
-    .task(id:url) {
-      banner = nil
-      guard let url else { return }
-      let value = await BGPoolBanners.shared.image(url)
-      if !Task.isCancelled { banner = value }
+    .task(id:id + "|" + (url?.absoluteString ?? "")) {
+      let bannerURL = url ?? BGTavernCard.imageURL(BGTavernCard.bundled[id]?.art)
+      if let bannerURL, let image = await BGPoolBanners.shared.image(bannerURL) {
+        if !Task.isCancelled { loaded = (id,image) }
+        return
+      }
+      guard !Task.isCancelled else { return }
+      if let image = await ConstructedCardArtCache.shared.load(id) {
+        if !Task.isCancelled { alternate = (id,image) }
+      } else if !Task.isCancelled, let image = await DeckbuilderTileImageCache.shared.load(cardID:id),
+                let cg = image.cgImage(forProposedRect:nil,context:nil,hints:nil),
+                let art = BGPoolBanners.artwork(cg), !Task.isCancelled {
+        loaded = (id,art)
+      }
     }
     .accessibilityHidden(true)
   }

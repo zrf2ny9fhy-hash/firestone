@@ -8,11 +8,13 @@ struct ArenaOfficialCard: Codable {
     var rarity: String?
     var type: String?
     var text: String?
+    var health: Int?
     var relatedCardDbfIds: [Int]?
 
     func fillingGaps(_ fallback: Self?) -> Self {
         var result = self
         if name.isEmpty { result.name = fallback?.name ?? "" }
+        result.health = health ?? fallback?.health
         result.cost = cost ?? fallback?.cost
         result.rarity = (rarity ?? fallback?.rarity)?.uppercased()
         result.type = (type ?? fallback?.type)?.uppercased()
@@ -25,7 +27,7 @@ struct ArenaOfficialCard: Codable {
     func reference(_ base: RefCard?) -> RefCard {
         RefCard(id:id, name:name.isEmpty ? base?.name ?? id : name, nameEN:base?.nameEN,
                 set:base?.set ?? "", setName:base?.setName, type:base?.type ?? type ?? "",
-                cost:cost ?? base?.cost, attack:base?.attack, health:base?.health,
+                cost:cost ?? base?.cost, attack:base?.attack, health:health ?? base?.health,
                 text:text ?? base?.text, rarity:rarity ?? base?.rarity, classes:base?.classes,
                 spellSchool:base?.spellSchool, races:base?.races, mechanics:base?.mechanics,
                 runeCosts:base?.runeCosts, isStandard:base?.isStandard ?? false,

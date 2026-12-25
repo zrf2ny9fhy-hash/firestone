@@ -77,6 +77,14 @@ struct BGSimCard: Identifiable {
     for row in rows {
       if let n = row["dbfId"] as? Int, let id = row["id"] as? String { byNumber[n] = id }
     }
+    // Some cosmetic rows omit HERO_POWER. Resolve only known playable bases,
+    // independently of the order in which they occur in the card database.
+    var powers = [String:String]()
+    for row in rows where row["type"] as? String == "Hero" && row["battlegroundsHero"] as? Bool == true {
+      if let id = row["id"] as? String, let dbf = (row["tags"] as? [String:Any])?["HERO_POWER"] as? Int {
+        powers[id] = byNumber[dbf]
+      }
+    }
     var cards = [String:BGSimCard]()
     for row in rows {
       guard let id = row["id"] as? String, let kind = row["type"] as? String,
@@ -84,7 +92,10 @@ struct BGSimCard: Identifiable {
       let name = row["name"] as? String ?? id
       let text = refPlainText(row["text"] as? String)
       let health = row["health"] as? Int
-      let power = ((row["tags"] as? [String:Any])?["HERO_POWER"] as? Int).flatMap { byNumber[$0] }
+      var power = ((row["tags"] as? [String:Any])?["HERO_POWER"] as? Int).flatMap { byNumber[$0] }
+      if kind == "Hero", power == nil, let suffix = id.range(of:"_SKIN_") {
+        power = powers[String(id[..<suffix.lowerBound])]
+      }
       var unit:BGUnit?
       let normalSpell = kind == "Spell" && (row["mechanics"] as? [String])?.contains("SECRET") != true
       if kind == "Battleground_spell" || normalSpell { unit = BGUnit(id:0,card:id,attack:0,health:0) }
@@ -94,7 +105,6 @@ struct BGSimCard: Identifiable {
           isBaconPool:true,mechanics:row["mechanics"] as? [String])
         unit = BGUnit(m,id:0)
         unit?.golden = row["premium"] as? Bool == true
-        unit?.stealth = m.mechanics?.contains("STEALTH")
       }
       if kind == "Hero" && power == nil && row["battlegroundsHero"] as? Bool != true { continue }
       cards[id] = Self(id:id,kind:normalSpell ? "HandSpell" : kind,name:name,text:text,unit:unit,power:power,

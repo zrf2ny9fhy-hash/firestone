@@ -206,7 +206,7 @@ struct BGPool: View {
       }.padding(5).background(BGInk.base.opacity(0.94)).overlay(
         Rectangle().stroke(BGInk.gold.opacity(0.6)))
       if turn > 0 || browsing {
-        ScrollView(showsIndicators: true) {
+        ScrollView(.vertical, showsIndicators: false) {
           LazyVStack(spacing: 0) {
             if mode == 4 {
               buddyRows
@@ -235,7 +235,7 @@ struct BGPool: View {
               }
             }
           }
-        }.poolRegion().background(Color(hex: 0x1B0112).opacity(0.94))
+        }.scrollIndicators(.never, axes:.vertical).poolRegion().background(Color(hex: 0x1B0112).opacity(0.94))
       }
     }.task(id:mode == 2 && store.statsConfig.source == .firestone) {
       if mode == 2 && store.statsConfig.source == .firestone { await community.load(.strats) }
@@ -439,7 +439,9 @@ struct BGPool: View {
             if BGHeroArtStore.heroImage(heroID: game.hero) != nil {
               BGPortrait(hero: game.hero, width: 28)
             } else {
-              CardArtView(cardID: game.hero, height: 42).frame(width:28,height:32).clipShape(BGHeroArchShape())
+              FramedHeroArt(width:28,height:32,health:nil) {
+                CardArtView(cardID: game.hero,height:32)
+              }
             }
             Text(game.placement.map { "#\($0)" } ?? "–")
               .font(FSFont.ui(13, weight: .bold)).monospacedDigit()

@@ -1,5 +1,7 @@
 # Firestone for macOS
 
+v0.9.34 fixes [portrait masking and health, Battlegrounds pool hover and card loading](docs/125-HERO-PORTRAITS.md). It also improves combat simulation and reconnect status reporting.
+
 v0.9.33 adds [collection galleries, pack history, and Battlegrounds buddy and trinket filters](docs/124-COLLECTION-GALLERY.md). The Settings button is tested across all 13 sections.
 
 v0.9.32 restores [toolbar clicks and Settings, adds Arena class and deck data, Battlegrounds community views, and collection summaries](docs/123-CLIENT-AND-OVERLAY.md).

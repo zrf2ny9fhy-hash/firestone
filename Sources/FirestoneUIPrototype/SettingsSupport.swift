@@ -125,6 +125,7 @@ extension SettingsCenterBackend {
     bgsHideSimResultsOnRecruit bgsShowSimResultsOnlyOnRecruit bgsSimulatorScale bgsEnableTurnNumbertOverlay
     bgsMinionsListScale bgsShowTierSeven bgsMinionsListShowCompositions bgsShowTribeTiers bgsShowMechanicsTiers
     bgsGroupMinionsIntoTheirTribeGroup bgsShowTimewarped bgsEnableMinionAutoHighlight bgsBannedTribeScale
+    bgsShowAnomalyFullOverlay bgsAnomalyFullOverlayScale useNewCardTileStyle
     sessionWidgetShowGroup sessionWidgetShowMatches sessionWidgetNumberOfMatchesToShow sessionWidgetScale sessionWidgetOpacity
     arenaShowCurrentSessionWidget arenaSessionWidgetOpacity arenaSessionWidgetScale arenaShowOocTracker arenaOocTrackerScale
     arenaShowHeroSelectionOverlay arenaShowCardSelectionOverlay arena-general::arenaDraftOverlayScale

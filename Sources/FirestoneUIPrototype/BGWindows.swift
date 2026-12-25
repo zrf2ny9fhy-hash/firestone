@@ -43,6 +43,54 @@ struct BGAPMView: View {
   private var windows = [Int: OverlayPanel]()
   private var visible = Set<Int>()
   private var poolLayout = BGPoolLayout()
+  private var hoverTimer: Timer?
+  private var previewKey: String?
+  private var previewRect: CGRect?
+  private func hidePreview() {
+    previewKey = nil
+    previewRect = nil
+    visible.remove(86)
+    if windows[86]?.isVisible == true { windows[86]?.orderOut(nil) }
+  }
+
+  // Hover has its own clock. Reading game logs can stall for several frames.
+  private func watchPreview(_ library: ReferenceLibraryBackend) {
+    if hoverTimer == nil {
+      let timer = Timer(timeInterval:1.0/30, repeats:true) { [weak self, weak library] timer in
+        MainActor.assumeIsolated {
+          guard let self, let library else { timer.invalidate(); return }
+          self.preview(at:NSEvent.mouseLocation,library:library)
+        }
+      }
+      RunLoop.main.add(timer,forMode:.common)
+      hoverTimer = timer
+    }
+    preview(at:NSEvent.mouseLocation,library:library)
+  }
+
+  func preview(at mouse:CGPoint, library:ReferenceLibraryBackend) {
+    guard hoverTimer != nil, let panel = windows[2], panel.isVisible, !panel.moving,
+          !OverlayPosition.shared.editing,
+          let id = poolLayout.card(at:mouse,in:panel.frame) else { hidePreview(); return }
+    let settings = SettingsCenterBackend.shared
+    let golden = settings.flag("bgsMinionListShowGoldenCard",false)
+    let detail = BGMinionDetailPair(id:id,library:library,showGolden:golden)
+    let key = id + "|" + (detail.normalURL?.absoluteString ?? "") + "|" + (detail.goldenURL?.absoluteString ?? "")
+    let tip = poolLayout.previewFrame(width:detail.width,anchor:panel.frame,mouse:mouse,area:area,
+                                      zoom:settings.factor("globalWidgetScale"))
+    if previewKey == key, let p = windows[86], p.isVisible {
+      visible.insert(86)
+      if previewRect != tip {
+        p.place("",base:tip,in:area,pass:true)
+        previewRect = tip
+      }
+      return
+    }
+    previewKey = key
+    previewRect = tip
+    show(86,"",tip,true,detail.id(key).hudWidth(detail.width))
+    windows[86]?.orderFrontRegardless()
+  }
   private var last = "", closed = false, resultClosed = false
   private var area = CGRect.zero
   private var heroPanel = BGHeroPanelState()
@@ -87,14 +135,14 @@ struct BGAPMView: View {
   var reconnectPending: Bool { reconnect.busy }
   private let ratingScanner = BGRatingScanner()
   init(store: BGStore? = nil) { self.store = store ?? BGStore.shared }
-  deinit { if let shortcut { NSEvent.removeMonitor(shortcut) } }
+  deinit { hoverTimer?.invalidate(); if let shortcut { NSEvent.removeMonitor(shortcut) } }
 
   func togglePanel() { heroPanel.toggle() }
   private func show<V: View>(
-    _ id: Int, _ name: String, _ rect: CGRect, _ pass: Bool, _ view: V, move: Bool = false
+    _ id: Int, _ name: String, _ rect: CGRect, _ pass: Bool, _ view: V, move: Bool = false, avoiding: CGRect? = nil
   ) {
     let settings = SettingsCenterBackend.shared
-    let keys = [1:"sessionWidgetScale",2:"bgsMinionsListScale",4:"bgsSimulatorScale",5:"bgsActionCountScale",6:"bgsBannedTribeScale",72:"bgsBannedTribeScale",8:"bgsOpponentBoardScale"]
+    let keys = [1:"sessionWidgetScale",2:"bgsMinionsListScale",4:"bgsSimulatorScale",5:"bgsActionCountScale",6:"bgsBannedTribeScale",72:"bgsBannedTribeScale",8:"bgsOpponentBoardScale",87:"bgsAnomalyFullOverlayScale"]
     var scaled = rect.zoomed(keys[id].map { settings.factor($0) } ?? 1,in:area)
     if id == 2 { scaled.origin.y = rect.maxY - scaled.height }
     let rect = scaled
@@ -122,14 +170,20 @@ struct BGAPMView: View {
     if id == 2 { p.acceptsTextEntry = settings.flag("bgsShowSingleTier",false) && !pass }
     p.place(name.isEmpty ? "" : "bg." + name, base: rect, in: area, pass: pass, freeMove: move,
             dragHeaderRatio: id == 2 ? BGPool.dragHeaderRatio : (id == 10 ? BGCounterWidget.dragHeaderRatio : 0),
-            dragTrailingRatio: id == 10 ? BGCounterWidget.foldRatio : 0)
+            dragTrailingRatio: id == 10 ? BGCounterWidget.foldRatio : 0, avoiding:avoiding)
     if id == 1 { p.alphaValue *= settings.factor("sessionWidgetOpacity") }
     if !p.isVisible { p.orderFrontRegardless() }
   }
 
   func update(_ rect: CGRect?, scene: String, library: ReferenceLibraryBackend, locked: Bool) {
     visible.removeAll()
+    var watchingPool = false
     defer {
+      if !watchingPool {
+        hoverTimer?.invalidate()
+        hoverTimer = nil
+        hidePreview()
+      }
       if !visible.contains(2) { poolLayout = BGPoolLayout() }
       if visible.isEmpty || store.live?.game.ended != false { liveKey = nil }
       for (id, p) in windows where !visible.contains(id) && p.isVisible { p.orderOut(nil) }
@@ -237,6 +291,23 @@ struct BGAPMView: View {
       }
       return
     }
+    if scene == "GAMEPLAY", settings.flag("bgsShowAnomalyFullOverlay",false), !frame.anomalies.isEmpty {
+      let count = CGFloat(frame.anomalies.count)
+      let zoom = min(scale,w*0.46/(224*count))
+      let r = CGRect(x:area.midX+h*2/3,y:area.maxY-h/4-288*zoom,width:224*count*zoom,height:288*zoom)
+      show(87,"anomalies",r,locked || settings.flag("lockWidgetPositions",false),
+        HStack(spacing:0) {
+          ForEach(frame.anomalies,id:\.self) { id in
+            Group {
+              if let url = BGTavernCard.imageURL((library.bgOfficial[id] ?? BGTavernCard.bundled[id])?.normal) {
+                BGOfficialFace(url:url)
+              } else {
+                HearthstoneCardRender(cardID:id).id(id)
+              }
+            }.frame(width:224,height:288)
+          }
+        }.hudWidth(224*count),move:true)
+    }
     if shortcut == nil {
       shortcut = NSEvent.addGlobalMonitorForEvents(matching:[.keyDown,.keyUp,.scrollWheel]) { [weak self] event in
         MainActor.assumeIsolated { self?.handleShortcut(event) }
@@ -287,19 +358,13 @@ struct BGAPMView: View {
         BGPool(store: store, browsing:hovering || windows[2]?.isKeyWindow == true, turn: frame.visibleTurn, races: game.tribes, currentTier: tier,
                layoutChanged:{ [weak self] in self?.poolLayout = $0 })
           .environmentObject(library).id(game.id).hudWidth(BGPool.designWidth))
-      let mouse = NSEvent.mouseLocation
-      let previews = !locked && !OverlayPosition.shared.editing && settings.flag("bgsEnableMinionListMouseOver")
-      let golden = settings.flag("bgsMinionListShowGoldenCard",false)
-      if previews, windows[2]?.moving != true {
-        BGCardFaces.shared.warm(poolLayout,catalog:library.bgOfficial,golden:golden)
-      }
-      if previews,
-         let panel = windows[2], !panel.moving,
-         let id = poolLayout.card(at:mouse,in:panel.frame) {
-        let detail = BGMinionDetailPair(id:id,library:library,showGolden:golden)
-        let tip = poolLayout.previewFrame(width:detail.width, anchor:panel.frame, mouse:mouse, area:area,
-                                          zoom:settings.factor("globalWidgetScale"))
-        show(86,"",tip,true,detail.id(id).hudWidth(detail.width))
+      if !locked && settings.flag("bgsEnableMinionListMouseOver") {
+        watchingPool = true
+        watchPreview(library)
+        if !OverlayPosition.shared.editing, windows[2]?.moving != true {
+          BGCardFaces.shared.warm(poolLayout,catalog:library.bgOfficial,
+                                  golden:settings.flag("bgsMinionListShowGoldenCard",false))
+        }
       }
     }
     if frame.turn == 0 { readTribes(game) }
@@ -309,7 +374,11 @@ struct BGAPMView: View {
       let height = (single ? 54 : 94)*scale
       let x = min(area.midX+h*0.317,defaultPoolLeft-width-5)
       let r = CGRect(x:x,y:area.maxY-h*(frame.turn == 0 ? 0.214 : 0.31)-height/2,width:width,height:height)
-      show(6,"tribes",r,locked || settings.flag("lockWidgetPositions",false),BGTribeCluster(tribes:game.tribes,single:single).hudWidth(single ? 230 : 146), move:true)
+      let avoidPool = stage == "pick" && visible.contains(2) && !OverlayPosition.shared.editing &&
+        OverlayPosition.shared.snapshot["bg.tribes"] == nil && windows[2]?.moving != true
+      show(6,"tribes",r,locked || settings.flag("lockWidgetPositions",false),
+           BGTribeCluster(tribes:game.tribes,single:single).hudWidth(single ? 230 : 146),
+           move:true,avoiding:avoidPool ? windows[2]?.frame : nil)
     }
     if settings.flag("bgsShowBannedTribesOverlay",false), !BGBannedTribes.missing(game.tribes).isEmpty {
       let column = settings.flag("bgsBannedTribesShowVertically",false)

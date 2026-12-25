@@ -182,7 +182,11 @@ struct SettingsItemDef: Codable, Identifiable {
             c.pages[p].sections[s].items[i].help = "日志确认变形前后的卡牌后，在当前卡牌旁标出变形前的名称。"
           case "overlayShowDkRunes":
             c.pages[p].sections[s].items[i].help = "按所选套牌中每种符文的最高需求显示。空位表示未知。"
-          case "overlayGroupByZone", "opponentOverlayGroupByZone", "bgsMinionsListKeepInBounds":
+          case "bgsAnomalyFullOverlayScale":
+            c.pages[p].sections[s].items[i].label = "畸变浮窗尺寸"
+            c.pages[p].sections[s].items[i].help = "单独调整战棋畸变卡牌的显示大小。"
+            c.pages[p].sections[s].items[i].defaultNumber = 100
+          case "useNewCardTileStyle", "overlayGroupByZone", "opponentOverlayGroupByZone", "bgsMinionsListKeepInBounds":
             c.pages[p].sections[s].items[i].defaultBool = true
           default: break
           }

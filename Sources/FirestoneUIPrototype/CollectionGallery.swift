@@ -8,6 +8,7 @@ struct CosmeticEntry: Identifiable {
     let mode: String
     let back: Int?
     var dbfId: Int? = nil
+    var health: Int? = nil
 
     static func cardBacks(_ data:Data) throws -> [CosmeticEntry] {
         struct Back: Decodable { let id:Int; let name:String; let text:String? }
@@ -39,7 +40,8 @@ struct CosmeticEntry: Identifiable {
                     group = cards[id.components(separatedBy:"_SKIN_")[0]]?.name ?? "其他"
                 } else { return nil }
             } else { return nil }
-            return Self(id:id,name:card.name,group:group,detail:card.text ?? "",mode:mode,back:nil,dbfId:card.dbfId)
+            return Self(id:id,name:card.name,group:group,detail:card.text ?? "",mode:mode,back:nil,dbfId:card.dbfId,
+                        health:card.health ?? cards[id.components(separatedBy:"_SKIN_")[0]]?.health)
         }.sorted { ($0.dbfId ?? 0,$0.id) < ($1.dbfId ?? 0,$1.id) }
     }
 }
@@ -145,12 +147,9 @@ struct CollectionGallery:View {
                 else { ProgressView().controlSize(.small) }
             }.frame(width:width,height:width*1.45)
         } else if portraits {
-            CardArtView(cardID:item.id,height:width*1.16)
-                .frame(width:width,height:width*1.16).clipShape(BGHeroArchShape())
-                .overlay {
-                    if let frame = BGHeroArtStore.heroFrame { Image(nsImage:frame).resizable().scaledToFit() }
-                    else { BGHeroArchShape().stroke(FS.accent,lineWidth:1) }
-                }
+            FramedHeroArt(width:width,height:width*111/98,health:item.health) {
+                CardArtView(cardID:item.id,height:width*111/98)
+            }
         } else {
             HearthstoneCardRender(cardID:item.id).frame(width:width,height:width*1.52)
         }

@@ -44,6 +44,7 @@ struct BGUnit: Codable, Equatable, Identifiable {
     reborn = tags.contains("REBORN")
     venom = tags.contains("VENOMOUS")
     poison = tags.contains("POISONOUS")
+    stealth = tags.contains("STEALTH")
     windfury = tags.contains("WINDFURY")
   }
 }
@@ -214,6 +215,7 @@ struct BGFrame: Equatable {
   var skipRound: Int? { animationTurn ?? (combat ? turn : nil) }
   var board = [BGUnit](), shop = [BGUnit]()
   var counters = [String: Int]()
+  var anomalies = [String]()
   var actions = 0
   var peakApm = 0.0
   var avgApm = 0.0
@@ -283,10 +285,10 @@ struct BGForecast: Codable, Equatable {
     else { return }
     i = pos + 1
     for _ in 0..<(a[pos].windfury ? 2 : 1) {
-      guard !b.isEmpty else { break }
-      let t =
-        b.indices.filter { b[$0].taunt }.randomElement(using: &rng)
-        ?? Int.random(in: b.indices, using: &rng)
+      let visible = b.indices.filter { b[$0].stealth != true }
+      guard let t = visible.filter({ b[$0].taunt }).randomElement(using: &rng)
+        ?? visible.randomElement(using: &rng) else { break }
+      a[pos].stealth = false
       let x = a[pos]
       let y = b[t]
       if trace {

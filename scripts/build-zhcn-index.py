@@ -24,6 +24,10 @@ for row in primary:
         value = row.get(key, alt.get(key))
         if value is not None:
             card[key] = value.upper() if key in ("type", "rarity") else value
+    if card.get("type") == "HERO":
+        hp = row.get("health") or alt.get("health")
+        if hp and hp > 0:
+            card["health"] = hp
     rows.append(json.dumps(card, ensure_ascii=False, separators=(",", ":")))
 target = Path(__file__).resolve().parents[1] / "Sources/FirestoneUIPrototype/Resources/OfficialAllCardsZhCN.json"
 target.write_text("[\n" + ",\n".join(rows) + "\n]\n", encoding="utf-8")

@@ -20,7 +20,7 @@ struct BGHeroSelectionWindow: View {
   @State private var hovered: String?
   private let titles = ["Hero selection":"选择英雄","Opponent":"对手","Live stats":"实时数据","Battles":"战斗"]
   private func portrait(_ id:String,width:CGFloat) -> some View {
-    BGPortrait(hero:id,width:width,hp:lib.heroes.first { $0.id == id }?.health ?? 0)
+    BGPortrait(hero:id,width:width,hp:lib.heroes.first { $0.id == id }?.health)
       .onHover { inside in
         if inside && SettingsCenterBackend.shared.flag("overlayShowTooltipsOnHover") { hovered = id }
         else if hovered == id { hovered = nil }

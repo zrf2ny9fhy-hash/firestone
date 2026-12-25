@@ -10,7 +10,7 @@ import SwiftUI
         let key = section.id + "/" + tab.id
         for _ in 0..<20 {
           try? await Task.sleep(for:.milliseconds(100))
-          if mounted[key] != nil { break }
+          if let size = mounted[key], size.width > 0, size.height > 0 { break }
         }
         guard let size = mounted[key], size.width > 0, size.height > 0, store.activeTabID == tab.id else {
           print("FAILED mount \(key)")
@@ -241,6 +241,11 @@ import SwiftUI
     try verify(BGBannedTribes.missing(Array(BGStore.tribes.prefix(5))).count == BGStore.tribes.count-5,"banned tribes")
     try verify(SettingsCenterBackend.key("decktracker-overlays::arenaDraftOverlayScale") == SettingsCenterBackend.key("arena-general::arenaDraftOverlayScale"),"arena slider aliases")
     try desktopAndOverlayChecks(verify)
+    let portraits = CosmeticEntry.items("portraits",cards:ZhCardIndex.shared.cards)
+    try verify(portraits.first { $0.id == "HERO_11" }?.health == 30 &&
+               portraits.first { $0.id == "TB_BaconShop_HERO_34_SKIN_A" }?.health == 60,"portrait health")
+    try verify(BGHeroArtStore.heroMask != nil && BGHeroArtStore.heroMask?.size == BGHeroArtStore.heroFrame?.size,
+               "portrait texture alignment")
     try CounterChecks.run()
     history.records.removeLast(7)
     history.opponentQuery = "no matches"

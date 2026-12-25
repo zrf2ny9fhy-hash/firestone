@@ -66,6 +66,28 @@ import AppKit
     foe.health = 300
     await verify("venomous",piece,foe,expected:[0,32,0])
 
+    foe.shield = true
+    await verify("shield absorbs venom",piece,foe,expected:[0,0,32])
+    foe.health = 1
+    piece = cat
+    piece.reborn = true
+    await verify("reborn against shield",piece,foe,expected:[0,32,0])
+    for id in ["TB_BaconShop_HERO_76_SKIN_F","BG34_HERO_004_SKIN_B"] {
+      let base = id.components(separatedBy:"_SKIN_")[0]
+      precondition(items[id]?.power != nil && items[id]?.power == items[base]?.power)
+    }
+    var hidden = foe
+    hidden.card = "hidden"
+    hidden.stealth = true
+    hidden.taunt = true
+    hidden.attack = 0
+    var fallback = BGSimulationSetup()
+    fallback.round.mine = [cat,cat,cat]
+    fallback.round.theirs = [hidden,foe]
+    let first = BGForecast.run(fallback.round,me:1,trials:1).example.first
+    precondition(first?.contains("→ " + foe.card) == true)
+    print("PASS stealth target selection and inherited hero powers")
+
     // One battle per selectable entry exercises the bridge, not every rule or combination.
 
     var counts = [String:Int](),errors = [String]()

@@ -78,9 +78,17 @@ struct BGPower {
   private var turnCounts = TavernPlayCounts()
   private var ownCasts = Set<Int>()
   var finished: Bool { data.game.ended }
+  // Recruit and combat share the same active entities. Ignore preview choices in hand.
+  private var activeAnomalies: [String] {
+    var seen = Set<String>()
+    return objects.filter { _, e in e.kind == "BATTLEGROUND_ANOMALY" && e.zone == "PLAY" && !e.card.isEmpty }
+      .sorted { $0.key < $1.key }.compactMap { seen.insert($0.value.card).inserted ? $0.value.card : nil }
+  }
+
   var frame: BGFrame? {
     guard active else { return nil }
     var copy = data
+    copy.anomalies = activeAnomalies
     copy.actions = activity.seen.count
     copy.peakApm = activity.peak
     copy.avgApm = activity.average
@@ -214,7 +222,7 @@ struct BGPower {
         }
       }
     }
-    let anomalies = activeCards.compactMap { _,e in e.kind == "BATTLEGROUND_ANOMALY" ? e.card : nil }
+    let anomalies = activeAnomalies
     data.game.rounds.append(BGRound(id:data.turn,rival:data.opponent,
       mine:board(data.game.me).map(enriched),theirs:board(dummy).map(enriched),
       players:seats,cap:data.cap,friendlyEffects:friendly,enemyEffects:enemy,anomalies:anomalies))

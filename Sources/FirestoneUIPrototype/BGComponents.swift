@@ -16,10 +16,16 @@ func bgRate(_ places: [Int], _ top: Int) -> String {
 struct BGPortrait: View {
   let hero: String
   var width: CGFloat = 42
-  var hp: Int = 0
+  var hp: Int?
+  private var displayedHealth: Int {
+    if let hp { return hp }
+    guard width >= 32 else { return 0 }
+    let cards = ZhCardIndex.shared.cards
+    return cards[hero]?.health ?? cards[hero.components(separatedBy:"_SKIN_")[0]]?.health ?? 0
+  }
   var body: some View {
     BGHeroPortraitView(
-      image: BGHeroArtStore.heroImage(heroID: hero), name: hero, health: hp, width: width,
+      image: BGHeroArtStore.heroImage(heroID: hero), name: hero, health: displayedHealth, width: width,
       height: width * 1.16
     )
     .frame(width: width, height: width * 1.16)

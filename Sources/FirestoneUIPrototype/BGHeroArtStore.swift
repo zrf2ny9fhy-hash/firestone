@@ -70,6 +70,40 @@ struct BGHeroArchShape: Shape {
     }
 }
 
+/// The two 98 × 111 textures share one coordinate system, including the blood drop.
+struct FramedHeroArt<Artwork: View>: View {
+    let width: CGFloat
+    let height: CGFloat
+    let health: Int?
+    @ViewBuilder var artwork: () -> Artwork
+
+    var body: some View {
+        let w = min(width, height * 98 / 111)
+        let h = w * 111 / 98
+        ZStack(alignment:.bottomTrailing) {
+            artwork().frame(width:w,height:h).clipped().mask {
+                if let mask = BGHeroArtStore.heroMask, BGHeroArtStore.heroFrame != nil {
+                    Image(nsImage:mask).resizable().interpolation(.high).frame(width:w,height:h)
+                } else {
+                    BGHeroArchShape().scale(x:0.89,y:0.90).offset(x:-w*0.018,y:-h*0.01)
+                }
+            }
+            if let frame = BGHeroArtStore.heroFrame {
+                Image(nsImage:frame).resizable().interpolation(.high).frame(width:w,height:h)
+            } else {
+                BGHeroArchShape().stroke(FS.accent,lineWidth:max(1,w*0.04)).frame(width:w,height:h)
+            }
+            if let health, health > 0 {
+                Text(String(health)).font(FSFont.ui(max(9,w*0.218),weight:.bold)).monospacedDigit()
+                    .foregroundStyle(.white).fixedSize()
+                    .shadow(color:.black,radius:1,x:0,y:1)
+                    .shadow(color:.black,radius:1)
+                    .offset(x:-w*0.055,y:-h*0.035)
+            }
+        }.frame(width:width,height:height)
+    }
+}
+
 struct BGHeroPortraitView: View {
     let image: NSImage?
     let name: String
@@ -78,7 +112,7 @@ struct BGHeroPortraitView: View {
     var height: CGFloat = 66
 
     var body: some View {
-        ZStack(alignment: .bottomTrailing) {
+        FramedHeroArt(width:width,height:height,health:health) {
             Group {
                 if let image {
                     Image(nsImage: image).resizable().interpolation(.high).scaledToFill()
@@ -94,30 +128,7 @@ struct BGHeroPortraitView: View {
                         }
                 }
             }
-            .frame(width: width, height: height)
-            .mask {
-                if let mask = BGHeroArtStore.heroMask {
-                    Image(nsImage: mask).resizable().interpolation(.high).scaledToFit()
-                } else {
-                    BGHeroArchShape().fill(Color.white)
-                }
-            }
-            if let frame = BGHeroArtStore.heroFrame {
-                Image(nsImage: frame).resizable().interpolation(.high).scaledToFit()
-                    .frame(width: width, height: height)
-            } else {
-                BGHeroArchShape().stroke(FS.accent.opacity(0.85), lineWidth: 1.5)
-                    .frame(width: width, height: height)
-            }
-            if health > 0 {
-                Text("\(health)")
-                    .font(FSFont.ui(max(10, width * 0.21), weight: .bold)).monospacedDigit()
-                    .foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.95), radius: 1.4)
-                    .offset(x: -width * 0.07, y: -height * 0.05)
-            }
         }
-        .frame(width: width, height: height)
     }
 }
 

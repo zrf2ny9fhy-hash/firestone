@@ -61,7 +61,19 @@ struct BGLoginState {
 }
 
 struct BGReturnGate {
-  let baseline: Int
+  private var initial: (segment:String, turn:Int, actions:Int)?
+  private var progressed = false
+  mutating func observe(_ frame:BGFrame?) -> Bool {
+    guard let frame else { initial = nil; progressed = false; return false }
+    guard let initial, initial.segment == frame.segmentID else {
+      self.initial = (frame.segmentID,frame.turn,frame.actions)
+      progressed = false
+      return false
+    }
+    // A freshly replayed board can still be hidden behind the reconnect dialog.
+    if frame.turn > initial.turn || frame.actions > initial.actions { progressed = true }
+    return progressed
+  }
   var connections = 0
   var stableTicks = 0
   var required: Int { 1 }
@@ -193,7 +205,7 @@ final class BGReconnect: ObservableObject {
       retryAfter = started.addingTimeInterval(30)
       BGStore.shared.markReconnect(gameID:id,round:round)
       label = "等待回到酒馆"
-      var gate = BGReturnGate(baseline:baseline)
+      var gate = BGReturnGate()
       for tick in 0..<320 {
         try await Task.sleep(nanoseconds:500_000_000)
         let state = LiveOverlay.shared.state
@@ -205,7 +217,14 @@ final class BGReconnect: ObservableObject {
         }
         // A normal reconnect dialog is not a request to restart the client.
         // Never send system-wide keystrokes or terminate a running game.
-        if app.isTerminated || login.failed || scene == "FATAL_ERROR" {
+        if app.isTerminated || (!state.session.isEmpty && state.session != snapshot.session) {
+          failedGame = id
+          failedProcess = nil
+          blockedSegment = nil
+          feedback("炉石会话已更换")
+          return
+        }
+        if login.failed || scene == "FATAL_ERROR" {
           failedGame = id
           failedProcess = pid
           feedback("登录失败，请先重启炉石")
@@ -216,11 +235,9 @@ final class BGReconnect: ObservableObject {
           gate.connections = observed ?? 0
         }
         let elapsed = Date().timeIntervalSince(started)
-        // Login.log may not contain a new "logged in" line after a socket reset while
-        // the game is already back at the table. Only an explicit in-progress/failed
-        // state should block the confirmation gate.
-        let signedIn = login.ready ?? true
-        if gate.advance(confirmed:connected && signedIn, elapsed:elapsed) {
+        let progressed = gate.observe(connected ? BGStore.shared.live : nil)
+        let signedIn = login.ready == true
+        if gate.advance(confirmed:connected && signedIn && progressed, elapsed:elapsed) {
           blockedSegment = nil
           failedGame = nil
           retryAfter = Date()
@@ -229,8 +246,9 @@ final class BGReconnect: ObservableObject {
           return
         }
         if !connected { label = "等待回到酒馆" }
-        else if !signedIn { label = "已回桌 · 等待战网" }
-        else if gate.connections < gate.required { label = "已回桌 · 等待联网" }
+        else if !signedIn { label = "等待战网确认" }
+        else if gate.connections < gate.required { label = "等待网络稳定" }
+        else if !progressed { label = "等待对局响应" }
         else if elapsed < 30 { label = "确认中 · " + String(Int(ceil(30-elapsed))) + "s" }
         else { label = "正在确认连接" }
       }

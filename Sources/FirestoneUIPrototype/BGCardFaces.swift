@@ -17,7 +17,7 @@ import SwiftUI
     let directory = FileManager.default.urls(for:.cachesDirectory,in:.userDomainMask).first?
       .appendingPathComponent("FirestoneUIPrototype/bg-cn-faces",isDirectory:true)
     config.urlCache = URLCache(memoryCapacity:4*1024*1024, diskCapacity:128*1024*1024, directory:directory)
-    config.timeoutIntervalForRequest = 12
+    config.timeoutIntervalForRequest = 5
     self.session = URLSession(configuration:config)
   }
 
@@ -33,7 +33,7 @@ import SwiftUI
         retryAfter[url] = nil
         return image
       }
-      retryAfter[url] = Date().addingTimeInterval(15)
+      retryAfter[url] = Date().addingTimeInterval(3)
       return nil
     }
     pending[url] = task
@@ -51,9 +51,11 @@ import SwiftUI
     var budget = 48
     for gold in [false,true] where !gold || golden {
       for row in layout.rows where layout.viewport.intersects(row.rect) {
-        guard pending.count < 3 else { return }
-        guard let entry = catalog[row.id], !gold || entry.kind == 4,
-              let url = BGTavernCard.imageURL(gold ? entry.gold : entry.normal) else { continue }
+        guard pending.count < 4 else { return }
+        let entry = catalog[row.id] ?? BGTavernCard.bundled[row.id]
+        guard !gold || entry?.kind == 4 else { continue }
+        let detail = BGMinionDetailPair(entry:entry,showGolden:gold,id:row.id)
+        guard let url = gold ? detail.goldenURL : detail.normalURL else { continue }
         guard budget > 0 else { return }
         budget -= 1
         guard cached(url) == nil else { continue }
@@ -64,7 +66,9 @@ import SwiftUI
 
   private nonisolated static func decode(_ url:URL, session:URLSession) async -> CGImage? {
     // The official CDN uses content hashes, so an existing file is reusable.
-    let request = URLRequest(url:url,cachePolicy:.returnCacheDataElseLoad)
+    let hashed = url.host == "hs.res.netease.com"
+    let request = URLRequest(url:url,cachePolicy:hashed ? .returnCacheDataElseLoad : .useProtocolCachePolicy,
+                             timeoutInterval:5)
     guard let (data,response) = try? await session.data(for:request),
           (response as? HTTPURLResponse)?.statusCode == 200,
           let source = CGImageSourceCreateWithData(data as CFData,nil) else { return nil }
@@ -76,6 +80,7 @@ import SwiftUI
 
 struct BGOfficialFace: View {
   let url: URL
+  var alternate:URL? = nil
   @State private var loaded: (url:URL, image:CGImage)?
   var body: some View {
     ZStack {
@@ -86,8 +91,16 @@ struct BGOfficialFace: View {
       }
     }.frame(width:220,height:288).shadow(color:.black.opacity(0.6),radius:5)
       .task(id:url) {
-        guard let image = await BGCardFaces.shared.load(url), !Task.isCancelled else { return }
-        loaded = (url,image)
+        let cache = BGCardFaces.shared
+        if let alternate, let image = cache.cached(alternate), cache.cached(url) == nil {
+          loaded = (url,image)
+          return
+        }
+        var image = await cache.load(url)
+        if image == nil, !Task.isCancelled, let alternate, alternate != url {
+          image = await cache.load(alternate)
+        }
+        if let image, !Task.isCancelled { loaded = (url,image) }
       }
   }
 }
