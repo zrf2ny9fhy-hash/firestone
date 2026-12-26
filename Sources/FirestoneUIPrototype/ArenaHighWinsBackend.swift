@@ -57,7 +57,7 @@ final class ArenaHighWinsBackend: ObservableObject {
 
     init(fixtures: Bool = false) {
         if fixtures { deck = MockArenaHighWinData.deck; rows = MockArenaHighWinData.runs; return }
-        community = FirestoneAccess.arena.enabled
+        community = FirestoneAccess.highWins.enabled
         ArenaStore.shared.$book.sink { [weak self] book in self?.rebuild(book) }.store(in: &subscriptions)
     }
 
@@ -114,7 +114,7 @@ final class ArenaHighWinsBackend: ObservableObject {
         let ticket = UUID()
         request = ticket
         guard community else { isLoading = false; return }
-        guard FirestoneAccess.arena.enabled else { status = FirestoneAccess.pending; return }
+        guard FirestoneAccess.highWins.enabled else { status = FirestoneAccess.pending; return }
         let filter = key
         isLoading = true
         status = ""

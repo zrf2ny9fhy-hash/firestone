@@ -15,6 +15,7 @@ import AppKit
 @main @MainActor struct MetaScopeCheck {
   static func main() async {
     _ = NSApplication.shared
+    UserDefaults.standard.register(defaults:["stats.source":"Firestone"])
     let backend = ConstructedMetaBackend()
     guard !backend.custom else { print("Configured custom source, skipping public test"); exit(2) }
     var failures = 0

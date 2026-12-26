@@ -275,7 +275,7 @@ struct OpeningGuide: View {
           Button(hub.independentFor(.constructed) ? "跟随数据与统计 · 职业汇总" : (hub.uses(.constructed) ? "Firestone · 传说 · 最近补丁" : "本机 · 当前套牌")) { model.openingScope = OpeningScope() }
           Button("仅使用本机对局") { model.openingScope.personalOnly = true }
         } label: {
-          Text(model.independentOpening?.source ?? (fsActive ? "社区" : "本机套牌")).underline()
+          Text(model.independentOpening?.source ?? (fsActive ? "Firestone" : "本机套牌")).underline()
         }.help(hub.independentFor(.constructed) ? "默认按天梯模式和职业汇总。选择段位、时间、对手、先后手后改用当前套牌的本机对局。" : fsActive ? "按套牌类型匹配。影响为换牌后在手胜率相对该类型平均胜率的变化。" :
           "使用本机样本。筛选职业、时间、段位或先后手时仅统计本机战绩。选择社区可重置筛选。")
       }

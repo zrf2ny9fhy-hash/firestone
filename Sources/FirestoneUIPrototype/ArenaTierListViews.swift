@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ArenaTierListView: View {
+    @AppStorage("stats.source") private var source = StatsChoice.auto.rawValue
     @EnvironmentObject private var backend: ArenaTierListBackend
 
     @State private var expanded: String?
@@ -11,7 +12,10 @@ struct ArenaTierListView: View {
                 FSFilterMenu(selection: $backend.patchFilter, options: backend.patchOptions, width: 130)
                 Toggle("使用职业图标", isOn: $backend.useClassIcons)
                     .toggleStyle(FirestoneSwitch(tint:BGInk.light)).font(FSFont.ui(13)).foregroundStyle(FS.text)
-                Toggle("公开数据", isOn:$backend.community).toggleStyle(.switch).controlSize(.mini).foregroundStyle(FS.text)
+                if FirestoneAccess.arena.enabled {
+                    Toggle("Firestone", isOn:$backend.community).toggleStyle(.switch).controlSize(.mini).foregroundStyle(FS.text)
+                }
+                if !backend.community { Text("来源 · 本机").foregroundStyle(FS.textDim) }
                 Spacer()
                 if !backend.status.isEmpty { Text(backend.status).foregroundStyle(FS.loss) }
                 if backend.community {
@@ -26,6 +30,10 @@ struct ArenaTierListView: View {
             else { tierList }
         }
         .padding(.horizontal, 24).padding(.top, 2)
+        .task(id:source) {
+            let enabled = FirestoneAccess.arena.enabled
+            if backend.community != enabled { backend.community = enabled }
+        }
         .task(id:backend.key) { await backend.loadIfNeeded() }
     }
 

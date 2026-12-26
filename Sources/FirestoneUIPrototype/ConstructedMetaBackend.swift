@@ -116,7 +116,7 @@ final class ConstructedMetaBackend: ObservableObject {
         dust = "不限奥术之尘"
         loadError = nil
         apply(.init(source:"本机",lastUpdated:Date().formatted(date:.numeric,time:.shortened),dataPoints:ranked.count,decks:decks),
-              suffix:"本机天梯 · 全时段 · 按套牌名称分组 · "+FirestoneAccess.pending)
+              suffix:"来源 · 本机天梯 · 全时段 · 按套牌名称分组")
     }
 
     nonisolated static func decodeOverview(_ data:Data,key:String) throws -> FirestoneMetaOverview {
@@ -200,7 +200,7 @@ final class ConstructedMetaBackend: ObservableObject {
                     try Self.decodeOverview(data,key:key)
                 }
             }.value
-            guard ticket == token, scope == key, !custom, !Task.isCancelled else { return }
+            guard !personal, ticket == token, scope == key, !custom, !Task.isCancelled else { return }
             apply(convert(snapshot),suffix:stale ? "Firestone · 刷新失败，显示缓存" : "Firestone")
         } catch {
             guard ticket == token, scope == key, !Task.isCancelled else { return }

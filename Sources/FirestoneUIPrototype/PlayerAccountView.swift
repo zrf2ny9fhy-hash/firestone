@@ -54,7 +54,14 @@ struct PlayerAccountView:View {
                     Button("录像设置与播放") { showMovies = true }.sheet(isPresented:$showMovies) { RecordingLibrary() }
                     Text(PlayerService.videoAvailable ? "视频上传需独立授权" : "视频仅保存在本机").foregroundStyle(FS.textDim)
                 }
-                card("社区贡献","person.3") {
+                card("统计与社区贡献","person.3") {
+                    HStack {
+                        Text("统计数据来源")
+                        Spacer()
+                        FSFilterMenu(selection:Binding(get:{community.choice.rawValue},set:{community.choice = StatsChoice(rawValue:$0) ?? .auto}),
+                                     options:StatsChoice.selectable.map(\.rawValue),width:155)
+                    }
+                    Text("默认优先自建社区，缺少样本时使用本机。Firestone 仅限授权汇总展示，不进入社区库或 AI 训练。原版排行榜、个人高胜套牌和乱斗接口保持关闭。").foregroundStyle(FS.textDim)
                     Text("基础汇总、扩展统计和 AI 训练逐局样本分别授权。登录、个人同步均不会开启贡献，云端补回的记录会跳过。")
                     HStack {
                         Text((community.consent ? "基础已开启" : "基础已关闭") + "  ·  " + (analytics.enabled ? "扩展已开启" : "扩展已关闭") + (training.enabled ? "  ·  AI 训练已开启" : "  ·  AI 训练已关闭")).foregroundStyle(FS.accent)

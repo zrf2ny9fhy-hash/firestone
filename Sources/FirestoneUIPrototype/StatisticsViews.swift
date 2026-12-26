@@ -14,19 +14,21 @@ struct StatisticsSettings:View {
                 Text("数据与统计").font(FSFont.ui(19,weight:.semibold)).foregroundStyle(SC.gold)
                 section("客户端与浮窗") {
                     HStack {
-                        Text("推荐数据源")
+                        Text("统计数据来源")
                         Spacer()
                         FSFilterMenu(selection:Binding(get:{hub.choice.rawValue},set:{hub.choice = StatsChoice(rawValue:$0) ?? .auto}),
                                      options:StatsChoice.selectable.map(\.rawValue),width:155)
                     }
-                    Text("自动选择优先使用达到公开门槛的自建社区数据，缺少对应模式或职业时回退到本机。原有来源保留导入和自定义设置。这里的选择只影响构筑留牌、战棋选将和竞技场选牌。")
+                    Text("默认「自动选择」优先使用自建社区，缺少对应模式或职业时回退到本机。只有手动选择 Firestone 才会请求原版汇总。原有来源保留导入和自定义设置。")
                         .foregroundStyle(SC.dim)
                     HStack {
-                        Text(FirestoneAccess.available ? "Firestone · 授权范围内可用" : "Firestone · 待授权，在线统计已关闭").foregroundStyle(SC.gold)
+                        Text(hub.choice == .firestone ? "Firestone · 已选用授权汇总" : "Firestone · 未启用").foregroundStyle(SC.gold)
                         Spacer()
                         Link("开发者说明",destination:URL(string:"https://www.firestoneapp.com/docs/developer-resources")!)
                     }
-                    Text("Firestone 与自建社区分别展示。社区贡献仅来自本机对局，切换数据源不会开启贡献。").foregroundStyle(SC.dim)
+                    Text("已获展示许可　构筑套牌与留牌、战棋英雄、竞技场职业、选牌及单卡表现。")
+                    Text("未申请，保持关闭　原版排行榜、个人高胜套牌、乱斗和传说卡组包。").foregroundStyle(SC.dim)
+                    Text("Firestone 仅用于展示，不参与社区汇总或 AI 训练。未来上游可能收紧 Mac 使用范围。切换数据源不会开启贡献。").foregroundStyle(SC.dim)
                     HStack {
                         Text("选牌阶段尚未确认模式时")
                         Spacer()

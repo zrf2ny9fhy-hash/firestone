@@ -151,7 +151,7 @@ struct BGHeroSelectionWindow: View {
         }.frame(maxWidth:.infinity,maxHeight:.infinity)
       }
       if let version = Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String {
-        Text("v" + version + "    ·    " + store.selectionLabel(duo:game.duos)).font(FSFont.ui(9)).frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,7).frame(height:13)
+        Text("v" + version + "    ·    来源 " + store.selectionLabel(duo:game.duos)).font(FSFont.ui(9)).frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,7).frame(height:13)
       } else { Color.clear.frame(height:13) }
     }.buttonStyle(.plain).font(FSFont.ui(12)).foregroundStyle(Color(hex:0xE4BDD4))
       .background(RadialGradient(colors:[Color(hex:0x4A153B),Color(hex:0x210219)],center:.center,startRadius:0,endRadius:420).opacity(0.985))

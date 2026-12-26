@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 
 struct MetaFilters:View {
+    @AppStorage("stats.source") private var source = StatsChoice.auto.rawValue
     @EnvironmentObject private var backend:ConstructedMetaBackend
     private static let heroClassPairs: [(String, String)] = [
         ("Paladin", "圣骑士"), ("Druid", "德鲁伊"), ("Demon Hunter", "恶魔猎手"), ("Warrior", "战士"),
@@ -48,7 +49,7 @@ struct MetaFilters:View {
                         .buttonStyle(.plain).help("刷新当前环境套牌")
                 }
             }
-        }.task(id:backend.scope) { await backend.loadScope() }
+        }.task(id:backend.scope+"|"+source) { await backend.loadScope() }
         .onReceive(NotificationCenter.default.publisher(for:.myDecksDidChange)) { _ in
             if backend.personal { backend.loadPersonal(LocalHistory.shared.games) }
         }

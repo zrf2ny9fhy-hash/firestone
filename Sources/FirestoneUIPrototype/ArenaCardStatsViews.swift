@@ -47,6 +47,7 @@ struct ArenaCardStatsView: View {
             }
 
             if subtab == "Independent" { SharedCardTable(arena:true) }
+            else if subtab == "Legendaries" && !FirestoneAccess.legendaryBuckets.enabled { Text("原版传说卡组包未申请授权，保持关闭。").foregroundStyle(FS.textDim).padding() }
             else if !FirestoneAccess.arena.enabled { Text(FirestoneAccess.pending+" · 可切换至独立选牌统计").foregroundStyle(FS.textDim).padding() }
             else if backend.isLoading || (subtab == "Stats" && backend.pending) { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
             else if subtab == "Stats" { cardTable }

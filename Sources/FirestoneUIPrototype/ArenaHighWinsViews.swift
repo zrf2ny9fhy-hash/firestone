@@ -37,7 +37,7 @@ struct ArenaHighWinsView: View {
                 MetaMultiFilterMenu(selection:$backend.cardsFilter,options:cardOptions,width:172,menuWidth:285,emptyLabel:"选择卡牌")
                     .help("仅显示同时包含所选卡牌的套牌")
                 Toggle("使用职业图标",isOn:$backend.useClassIcons).toggleStyle(FirestoneSwitch(tint:BGInk.light))
-                Toggle("公开数据", isOn:$backend.community).toggleStyle(.switch).controlSize(.mini).foregroundStyle(FS.text)
+                Text("来源 · 本机").foregroundStyle(FS.text).help("原版个人高胜套牌接口未申请授权，保持关闭")
                 Spacer()
                 if !backend.status.isEmpty { Text(backend.status).foregroundStyle(FS.loss) }
                 if backend.community {

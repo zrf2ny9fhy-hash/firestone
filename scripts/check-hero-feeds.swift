@@ -5,6 +5,7 @@ import Foundation
 @main struct HeroFeeds {
   enum Failure: Error { case invalidRate, noHeroes, failedScopes(Int) }
   static func main() async throws {
+    UserDefaults.standard.register(defaults:["stats.source":"Firestone"])
     var failures = 0
     var checked = 0
     for duo in [false, true] {

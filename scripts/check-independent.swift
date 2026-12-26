@@ -29,10 +29,20 @@ import SwiftUI
         let meta = ConstructedMetaBackend()
         meta.loadPersonal([g,g,h])
         precondition(meta.filteredRows.count == 1 && meta.filteredRows.first?.games == 2 && meta.filteredRows.first?.wins == 1)
-        precondition(!StatsChoice.selectable.contains(.firestone) && !FirestoneAccess.available)
+        precondition(StatsChoice.selectable.contains(.firestone) && FirestoneAccess.available)
+        let previous = UserDefaults.standard.object(forKey:"stats.source")
+        UserDefaults.standard.set(StatsChoice.firestone.rawValue,forKey:"stats.source")
+        for path in ["constructed/stats/decks/","constructed/stats/archetypes/standard/legend/last-patch/mulligan-mage.gz.json","bgs/hero-stats/","bgs/duo/hero-stats/","arena/stats/classes/","arena/stats/cards/","arena/stats/draft/"] {
+            precondition(FirestoneAccess.permits(URL(string:"https://static.zerotoheroes.com/api/"+path)!))
+        }
+        for path in ["bgs/leaderboards/","bgs/bgs-perfect-games.json","arena/stats/decks/","arena/stats/legendary-buckets/","tavern-brawl/"] {
+            precondition(!FirestoneAccess.permits(URL(string:"https://static.zerotoheroes.com/api/"+path)!))
+        }
+        UserDefaults.standard.set(StatsChoice.auto.rawValue,forKey:"stats.source")
         for path in ["constructed/stats/decks/", "bgs/hero-stats/", "arena/stats/draft/", "tavern-brawl/"] {
             precondition(!FirestoneAccess.permits(URL(string:"https://static.zerotoheroes.com/api/"+path)!))
         }
+        UserDefaults.standard.set(previous,forKey:"stats.source")
         let archetype = FirestoneMulliganArchetype(id:1,name:"A",totalGames:100,winrate:0.5,coreCards:["a","b","c","d"],cardsData:[])
         precondition(FirestoneMulliganBackend.match([archetype],deck:["a":2]) == nil)
         precondition(FirestoneMulliganBackend.match([archetype],deck:["a":1,"b":2,"d":1])?.id == 1)
@@ -58,7 +68,7 @@ import SwiftUI
             detail:MetaDeckDetail(format:"Standard",coreCards:[core],removedCards:[],addedCards:[]))
         precondition(meta.highlights(converted+[withCore]).label == "核心卡")
         precondition(SetArtwork.urls.count == 63 && Set(SetArtwork.urls.values).count == 63)
-        print("PASS blocked external feeds, local deduplication, exact wins, missing core, deck coverage, mulligan matching and artwork map")
+        print("PASS scoped Firestone display and default-off feeds, local deduplication, exact wins, missing core, deck coverage, mulligan matching and artwork map")
         if CommandLine.arguments.contains("--audit-cache") {
             let url = SetArtwork.directory.deletingLastPathComponent().appendingPathComponent("community/constructed-v2-standard-legend-last-patch.json")
             let batch = try ConstructedMetaBackend.decodeOverview(Data(contentsOf:url),key:scope)

@@ -42,7 +42,7 @@ struct BrawlFeed:Decodable {
         return "本周的乱斗模式是   \(info.name)（开始于 \(date)）"
     }
     func loadIfNeeded() async {
-        guard FirestoneAccess.brawl.enabled else { error = FirestoneAccess.pending; return }
+        guard FirestoneAccess.brawl.enabled else { error = "原版乱斗接口未申请授权，保持关闭。可在回放页查看本机对局。"; return }
         guard !isLoading else { return }
         isLoading = true
         error = nil
