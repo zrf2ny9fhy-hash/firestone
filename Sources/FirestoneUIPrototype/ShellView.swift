@@ -176,11 +176,7 @@ struct ShellView: View {
                 Text("此版本尚未接入原版会员购买和权益验证。").foregroundStyle(FS.text)
             }.frame(maxWidth:.infinity,maxHeight:.infinity)
         } else if store.section == .login && store.activeTabID == "account" {
-            VStack(spacing:16) {
-                Text("账号与数据").font(FSFont.ui(21)).foregroundStyle(FS.accent)
-                Text("当前使用本机战绩和独立的 Cloudflare 同步。尚未接入原版账号登录。").foregroundStyle(FS.text)
-                Button("管理云端战绩") { CloudHistory.shared.show(library) }
-            }.frame(maxWidth:.infinity,maxHeight:.infinity)
+            PlayerAccountView()
         } else if store.section == .live && store.activeTabID == "overview" {
             MatchSimulationView()
         } else if store.section == .general {

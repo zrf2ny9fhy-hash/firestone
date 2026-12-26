@@ -4,6 +4,10 @@ import Security
 import SQLite3
 
 enum CloudFailure: String, LocalizedError {
+    case login = "登录码无效或登录已过期，请重新登录"
+    case limit = "请求较多，请稍等一分钟再试"
+    case nickname = "昵称需为 1 至 24 个字符"
+    case differentOwner = "本地战绩已绑定其他账号。多人共用电脑请使用独立的 macOS 用户。"
     case unbound = "尚未配置 Cloudflare 连接"
     case auth = "云端拒绝授权，请检查同步凭据"
     case local = "本机数据库暂时不可读"
@@ -135,6 +139,7 @@ final class CloudRedirectPolicy: NSObject, URLSessionTaskDelegate {
 
 struct CloudAPI {
     let connection:CloudConnection
+    var owner:String? = nil
     private static let session:URLSession = {
         let options = URLSessionConfiguration.ephemeral
         options.httpShouldSetCookies = false
@@ -154,7 +159,8 @@ struct CloudAPI {
         }
         let (data,response) = try await Self.session.data(for:req)
         guard let http = response as? HTTPURLResponse else { throw CloudFailure.service }
-        if [401,403].contains(http.statusCode) { throw CloudFailure.auth }
+        if http.statusCode == 429 { throw CloudFailure.limit }
+        if [401,403].contains(http.statusCode) { throw owner == nil ? CloudFailure.auth : CloudFailure.login }
         guard http.statusCode == 200 else { throw CloudFailure.service }
         return try JSONDecoder().decode(type,from:data)
     }
@@ -189,7 +195,8 @@ struct CloudAPI {
     struct Result { let rows:[CloudRow]; let changed, conflicts:Int }
     func sync(root:URL = ReferenceLibraryCache.directoryURL) async throws -> Result {
         let local = try CloudLocal.collect(root:root)
-        let checkpoint = root.appendingPathComponent("cloud-"+CloudRow.hash(connection.endpoint)+".json")
+        let scope = connection.endpoint + (owner.map { "/"+$0 } ?? "")
+        let checkpoint = root.appendingPathComponent("cloud-"+CloudRow.hash(scope)+".json")
         let saved = (try? JSONDecoder().decode([String:String].self,from:Data(contentsOf:checkpoint))) ?? [:]
         var remote = try await list()
         let versions = Dictionary(uniqueKeysWithValues:remote.map { ($0.id,$0.digest) })

@@ -188,6 +188,7 @@ enum StatsChoice:String,CaseIterable {
     @Published private(set) var revision = 0
     @Published private(set) var refreshed:Date?
     private let defaults:UserDefaults
+    private var contribution = StatFrame()
     private var started = false
     private var subscriptions = Set<AnyCancellable>()
     private var work:Task<Void,Never>?
@@ -237,10 +238,20 @@ enum StatsChoice:String,CaseIterable {
     }
     func rebuild(force:Bool = false) {
         let games = LocalHistory.shared.games, bgGames = BGStore.shared.games, runs = ArenaStore.shared.book.runs
+        let excluded = try? CloudRestore.excluded()
         work?.cancel()
         work = Task {
-            let frame = await Task.detached(priority:.utility) { StatFrame.build(games,bgGames,runs) }.value
+            let (frame,eligible) = await Task.detached(priority:.utility) { () -> (StatFrame,StatFrame) in
+                let all = StatFrame.build(games,bgGames,runs)
+                guard let excluded else { return (all,StatFrame()) }
+                if excluded.isEmpty { return (all,all) }
+                return (all,StatFrame.build(
+                    games.filter { !excluded.contains(CloudRow.hash("constructed:"+$0.id)) },
+                    bgGames.filter { !excluded.contains(CloudRow.hash("bg:"+$0.id)) },
+                    runs.filter { !excluded.contains(CloudRow.hash("arena:"+$0.id)) }))
+            }.value
             guard !Task.isCancelled else { return }
+            contribution = eligible
             if force || frame.rows != local.rows || refreshed == nil {
                 local = frame
                 refreshed = Date()
@@ -279,10 +290,10 @@ enum StatsChoice:String,CaseIterable {
             guard ticket == generation, !Task.isCancelled else { return }
             if remove || (consent && calculation?.isCancelled != true) {
                 do {
-                    if !remove && local.rows.isEmpty { sharing = "暂无可贡献的样本" }
+                    if !remove && contribution.rows.isEmpty { sharing = "暂无可贡献的样本" }
                     else {
                         let key = try CommunityAPI.secret(create:!remove)
-                        try await CommunityAPI.write(remove ? nil : local.rows,secret:key)
+                        try await CommunityAPI.write(remove ? nil : contribution.rows,secret:key)
                         guard ticket == generation else { return }
                         sharing = remove ? "已删除此设备的贡献" : "已同步汇总 · "+Date().formatted(date:.omitted,time:.shortened)
                         if remove { CommunityAPI.forget() }

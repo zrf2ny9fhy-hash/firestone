@@ -1,0 +1,23 @@
+name = "firestone-accounts"
+main = "worker.js"
+compatibility_date = "2025-09-01"
+workers_dev = true
+preview_urls = false
+
+[[d1_databases]]
+binding = "DB"
+database_name = "firestone-accounts"
+database_id = "REPLACE_WITH_OWN_D1_ID"
+
+[[ratelimits]]
+name = "ACCOUNT_LIMIT"
+namespace_id = "10101"
+simple = { limit = 10, period = 60 }
+
+[[ratelimits]]
+name = "SYNC_LIMIT"
+namespace_id = "10102"
+simple = { limit = 120, period = 60 }
+
+[triggers]
+crons = ["29 3 * * *"]

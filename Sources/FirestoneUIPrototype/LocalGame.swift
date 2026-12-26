@@ -142,6 +142,10 @@ extension TrackerStatDatabase {
         return execute("INSERT INTO constructed_games VALUES (\(sqlString(game.id)),\(resultID.map(String.init) ?? "NULL"),\(json))")
     }
 
+    func hasGame(_ id:String) -> Bool {
+        !rows("SELECT 1 FROM constructed_games WHERE game_key=\(sqlString(id))").isEmpty
+    }
+
     @discardableResult
     func persist(_ game:LocalGame) -> Bool {
         let key = sqlString(game.id)

@@ -1,5 +1,7 @@
 # Firestone for macOS
 
+v0.10.0 adds [personal accounts, opt-in backups, missing-record restore and developer community reports](docs/136-ACCOUNTS.md). Save the login code in a password manager. Email recovery is unavailable.
+
 v0.9.42 updates the [Chinese secret helper](docs/135-SECRET-HELPER.md) with separate Standard, Wild and Arena pools, public spell school clues and independent tracking for each secret.
 
 v0.9.41 shows all constructed replays from the past seven days in a scrollable sidebar, grouped by local date with start times and a total count. Earlier matches remain available in Replays.

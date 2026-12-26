@@ -404,6 +404,14 @@ final class ArenaStore: ObservableObject {
             save()
         }
     }
+    func restore(_ run:DraftRun) throws {
+        guard error == nil else { throw CloudFailure.local }
+        guard !book.runs.contains(where:{ $0.id == run.id }) else { return }
+        book.runs.append(run)
+        stats.local = ArenaLocalStats(book:book,aliases:stats.aliases ?? [:])
+        save()
+        if error != nil { throw CloudFailure.local }
+    }
     func beginSeason() {
         guard stats.season == nil else { return }
         book.season = UUID().uuidString

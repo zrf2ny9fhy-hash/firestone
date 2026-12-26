@@ -305,10 +305,10 @@ struct SettingsCenterView: View {
     VStack(alignment:.leading,spacing:12) {
       Text("Cloudflare · 私有战绩").font(.headline)
       Text(cloud.connected ? cloud.text : "未配置连接").foregroundStyle(SC.dim)
-      Toggle("自动上传本机战绩",isOn:$cloud.automatic).toggleStyle(FirestoneSwitch()).disabled(!cloud.connected)
+      Toggle("自动上传本机战绩",isOn:$cloud.autoSync).toggleStyle(FirestoneSwitch()).disabled(!cloud.canUpload)
       HStack(spacing:15) {
         Button("查看云端战绩") { cloud.show(referenceLibrary) }
-        Button("立即同步") { Task { await cloud.update(upload:true) } }.disabled(!cloud.connected || cloud.busy)
+        Button("立即同步") { Task { await cloud.update(upload:true) } }.disabled(!cloud.canUpload || cloud.busy)
         Button("战棋统计来源") { stats = true }.popover(isPresented:$stats) { BGStatsSettings(store:BGStore.shared) }
         if cloud.busy { ProgressView().controlSize(.small) }
       }.foregroundStyle(SC.gold)

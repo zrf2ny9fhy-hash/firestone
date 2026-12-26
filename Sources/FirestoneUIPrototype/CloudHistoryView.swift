@@ -9,14 +9,159 @@ import SwiftUI
     @Published var automatic = UserDefaults.standard.object(forKey:"cloudHistoryAuto") as? Bool ?? true {
         didSet { UserDefaults.standard.set(automatic,forKey:"cloudHistoryAuto") }
     }
+    @Published private(set) var player:PlayerSession?
+    @Published private var accountAuto = false
+    private let binding = AccountBinding()
+    private let pausedKey = "cloud.v2.legacyPaused"
+    private let autoKey = "cloud.v2.automaticOwner"
+    var owner:String? { binding.owner }
+    var canUpload:Bool {
+        guard let player else { return connected }
+        return !player.expired && player.code == nil && owner == player.id
+    }
+    var autoSync:Bool {
+        get { canUpload && (player == nil ? automatic : accountAuto) }
+        set {
+            guard canUpload else { return }
+            if let player {
+                accountAuto = newValue
+                UserDefaults.standard.set(newValue ? player.id : nil,forKey:autoKey)
+            } else { automatic = newValue }
+        }
+    }
+    private func currentAPI() throws -> CloudAPI {
+        guard connected else { throw CloudFailure.unbound }
+        if let player {
+            guard !player.expired else { throw CloudFailure.login }
+            return player.api
+        }
+        return CloudAPI(connection:try CloudConnection.load())
+    }
+    private func resetWindow() {
+        window?.close()
+        window?.contentView = nil
+        window = nil
+        rows = []
+    }
+    private func activate(_ value:PlayerSession) {
+        resetWindow()
+        UserDefaults.standard.set(true,forKey:pausedKey)
+        player = value
+        connected = true
+        accountAuto = UserDefaults.standard.string(forKey:autoKey) == value.id
+        text = value.expired ? CloudFailure.login.rawValue : (canUpload ? "已绑定本机战绩" : "个人云端已连接 · 尚未同步")
+    }
+    func resumeLegacy() {
+        guard player == nil, !busy else { return }
+        do {
+            _ = try CloudConnection.load()
+            UserDefaults.standard.set(false,forKey:pausedKey)
+            connected = true
+            text = "已恢复原有私人备份连接"
+        } catch { failure(error) }
+    }
+    func signIn(register:Bool, input:String) async {
+        guard !busy, player == nil else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            let value = try await PlayerService.call(PlayerSession.self,register ? "register" : "login",
+                [register ? "nickname" : "code":input.trimmingCharacters(in:.whitespacesAndNewlines)])
+            activate(value)
+            try value.store()
+        } catch { failure(error) }
+    }
+    func savedCode() {
+        guard var value = player, !busy else { return }
+        value.code = nil
+        do { try value.store(); player = value; text = "登录码已确认" }
+        catch { failure(error) }
+    }
+    func rotate(_ code:String) async {
+        guard var value = player, !busy else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            let replacement = try value.pendingRotation ?? PlayerSession.replacement()
+            value.pendingRotation = replacement
+            try value.store()
+            player = value
+            let result = try await PlayerService.call(PlayerService.Replacement.self,"rotate",["code":code,"replacement":replacement],value)
+            guard result.code == replacement else { throw CloudFailure.invalid }
+            value.pendingRotation = nil
+            value.code = result.code
+            player = value
+            try value.store()
+            text = "已更换登录码，其他设备已退出"
+        } catch CloudFailure.login {
+            value.pendingRotation = nil
+            player = value
+            try? value.store()
+            failure(CloudFailure.login)
+        } catch { failure(error) }
+    }
+    func signOut(deleteCode:String? = nil) async {
+        guard let value = player, !busy else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            if let deleteCode {
+                let receipt = try await PlayerService.call(PlayerService.Receipt.self,"delete",["code":deleteCode],value)
+                guard receipt.ok else { throw CloudFailure.service }
+                binding.release(value.id)
+            }
+            try PlayerSession.clear()
+            resetWindow()
+            connected = false
+            accountAuto = false
+            UserDefaults.standard.removeObject(forKey:autoKey)
+            player = nil
+            text = deleteCode == nil ? "本机已退出，战绩保留在本机" : "已删除个人云端账号，本机战绩已保留"
+            if deleteCode == nil && !value.expired {
+                do { _ = try await PlayerService.call(PlayerService.Receipt.self,"logout",[:],value) }
+                catch { text = "本机已退出，无法确认云端会话已撤销，最迟 90 天后失效" }
+            }
+        } catch { failure(error) }
+    }
+    func connectHistory(restore:Bool) async {
+        guard !busy, let player, !player.expired, player.code == nil else { return }
+        do { try binding.claim(player.id) } catch { failure(error); return }
+        if !restore { await update(upload:true); return }
+        busy = true
+        var inserted = 0
+        defer {
+            if inserted > 0 { LocalHistory.shared.reload() }
+            busy = false
+        }
+        do {
+            text = "正在核对缺失的战绩…"
+            let api = player.api
+            rows = try await api.list()
+            let existing = Set(try CloudLocal.collect().map(\.id))
+            for row in rows where !existing.contains(row.id) {
+                let data = try await api.retrieve(row)
+                if try CloudRestore.insert(row,data) { inserted += 1 }
+                text = "已补回 \(inserted) 条…"
+            }
+            text = "已从个人云端补回 \(inserted) 条，已有记录未改动"
+        } catch {
+            failure(error)
+            text = "已补回 \(inserted) 条 · " + text
+        }
+    }
     private var timer:Task<Void,Never>?
     private var window:NSWindow?
     func start() {
         guard timer == nil else { return }
-        connected = (try? CloudConnection.load()) != nil
+        do {
+            if let value = try PlayerSession.load() { activate(value) }
+            else if !UserDefaults.standard.bool(forKey:pausedKey) {
+                connected = (try? CloudConnection.load()) != nil
+            }
+        } catch { failure(error) }
         timer = Task {
             while !Task.isCancelled {
-                if connected && automatic { await update(upload:true) }
+                if autoSync { await update(upload:true) }
                 do { try await Task.sleep(for:.seconds(300)) } catch { return }
             }
         }
@@ -39,12 +184,13 @@ import SwiftUI
         text = (error as? CloudFailure)?.rawValue ?? "连接中断或格式不兼容，已保留本机数据。请稍后重试。"
     }
     func bind(endpoint:String,token:String) async {
-        guard !busy else { return }
+        guard !busy, player == nil else { return }
         busy = true
         do {
             let link = CloudConnection(endpoint:endpoint,token:token)
             let list = try await CloudAPI(connection:link).list()
             try link.save()
+            UserDefaults.standard.set(false,forKey:pausedKey)
             rows = list
             connected = true
             text = "已连接 · 云端 \(list.count) 条"
@@ -52,12 +198,12 @@ import SwiftUI
         busy = false
     }
     func update(upload:Bool) async {
-        guard !busy else { return }
+        guard !busy, !upload || canUpload else { return }
         busy = true
         defer { busy = false }
         text = upload ? "正在核对本机和云端…" : "正在读取云端…"
         do {
-            let api = CloudAPI(connection:try CloudConnection.load())
+            let api = try currentAPI()
             let stamp = Date().formatted(date:.omitted,time:.standard)
             if upload {
                 let result = try await api.sync()
@@ -75,7 +221,7 @@ import SwiftUI
         busy = true
         defer { busy = false }
         do {
-            let data = try await CloudAPI(connection:CloudConnection.load()).retrieve(row)
+            let data = try await currentAPI().retrieve(row)
             text = "已从云端读取并校验"
             return data
         } catch { failure(error); return nil }
@@ -107,15 +253,15 @@ private struct CloudHistoryView: View {
                 Text("云端战绩").font(.title2.bold())
                 Spacer()
                 if model.connected {
-                    Toggle("每 5 分钟同步",isOn:$model.automatic).toggleStyle(.switch).controlSize(.small)
+                    Toggle("每 5 分钟同步",isOn:$model.autoSync).toggleStyle(.switch).controlSize(.small).disabled(!model.canUpload)
                     Button("读取云端") { Task { await model.update(upload:false) } }
-                    Button("立即同步") { Task { await model.update(upload:true) } }.buttonStyle(.borderedProminent)
+                    Button("立即同步") { Task { await model.update(upload:true) } }.buttonStyle(.borderedProminent).disabled(!model.canUpload)
                 }
-                Button("连接设置") {
+                if model.player == nil { Button("连接设置") {
                     endpoint = (try? CloudConnection.load().endpoint) ?? ""
                     token = ""
                     config.toggle()
-                }
+                } }
             }.disabled(model.busy)
             if config {
                 VStack(alignment:.leading,spacing:8) {
