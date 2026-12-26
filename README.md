@@ -1,6 +1,6 @@
 # Firestone for macOS
 
-v0.9.40 keeps Chinese counter names visible in compact and expanded overlays. Both sides share the same row height and scroll position. The panel grows down to four rows before scrolling.
+v0.9.40 keeps Chinese counter names visible in compact and expanded overlays. Both sides share the same row height and scroll position. The panel grows down to four rows before scrolling. Dormant characters no longer add to board attack until they awaken.
 
 v0.9.39 adds [source permissions, deck evidence and collection artwork](docs/134-DATA-SOURCES.md). Firestone statistics requests are disabled pending permission.
 

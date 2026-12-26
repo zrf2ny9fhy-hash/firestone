@@ -234,6 +234,26 @@ enum LiveChecks {
         tag(30,"ATK","0")
         tag(1,"TURN","9")
         precondition(m.attack(1) == 6)
+        // Both players can have dormant minions. A 3/1 board and 3-attack
+        // weapon stay at 7 while the 4-attack token sleeps.
+        tag(34,"CONTROLLER","1"); tag(34,"CARDTYPE","MINION"); tag(34,"ZONE","PLAY"); tag(34,"ATK","1")
+        send("FULL_ENTITY - Creating ID=35 CardID=EDR_840t")
+        for pair in ["CONTROLLER value=1","CARDTYPE value=MINION","ATK value=4","DORMANT value=1","ZONE value=PLAY"] {
+            send("tag="+pair)
+        }
+        precondition(m.attack(1) == 7 && m.cards(1,"PLAY").contains { $0.card == "EDR_840t" })
+        tag(35,"DORMANT","0")
+        tag(35,"DORMANT_AWAKENED_THIS_TURN","1")
+        precondition(m.attack(1) == 11)
+        tag(35,"DORMANT","1")
+        tag(35,"CONTROLLER","2")
+        precondition(m.attack(1) == 7 && m.attack(2) == 0)
+        tag(35,"DORMANT","0")
+        precondition(m.attack(2) == 4)
+        tag(35,"DORMANT","1"); tag(35,"ZONE","HAND"); tag(35,"ZONE","PLAY")
+        precondition(m.attack(2) == 4)
+        tag(35,"ZONE","GRAVEYARD")
+        print("PASS dormant board attack: 7 instead of 11, awakening, control change and replay")
         // Directly summoned opponent minion (no HAND visit) gets the summon turn recorded.
         tag(40,"CONTROLLER","2"); tag(40,"CARDTYPE","MINION"); tag(40,"ZONE","PLAY")
         precondition(m.cards(2,"PLAY").filter { $0.type == "MINION" }.contains { $0.entered == 9 })

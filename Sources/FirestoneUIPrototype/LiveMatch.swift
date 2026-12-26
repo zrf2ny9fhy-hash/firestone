@@ -103,7 +103,7 @@ struct LiveEntity: Equatable {
     var damage = 0, armor = 0
     var silenced = false, taunt = false
     var heroClass = ""
-    var exhausted = false, frozen = false, cannotAttack = false
+    var exhausted = false, frozen = false, cannotAttack = false, dormant = false
     var enteredDuringMulligan = false
     var knownReturn = false
     /// Sticky: this entity has belonged to me. When 黑暗贿赂 (or a similar effect) hands a
@@ -197,7 +197,9 @@ struct LiveMatch {
         var hero: LiveEntity?
         for e in entities.values where e.owner == player && e.zone == "PLAY" {
             switch e.type {
-            case "MINION": minions += max(0,e.attack)
+            // Dormant minions occupy a board slot but contribute no attack.
+            // EXHAUSTED is separate and changes after ordinary attacks.
+            case "MINION" where !e.dormant: minions += max(0,e.attack)
             case "WEAPON": weapon = max(weapon,e.attack)
             case "HERO": hero = e
             default: break
@@ -206,7 +208,7 @@ struct LiveMatch {
         // HERO.ATK already includes the equipped weapon and active skill buffs.
         // Off turn the weapon sleeps, so retain its printed board contribution.
         guard let hero else { return minions + weapon }
-        if hero.frozen || hero.cannotAttack { return minions }
+        if hero.dormant || hero.frozen || hero.cannotAttack { return minions }
         if let activePlayer, activePlayer != player { return minions + weapon }
         if hero.exhausted { return minions }
         return minions + (hero.attack > 0 || activePlayer != nil ? max(0,hero.attack) : weapon)
@@ -476,6 +478,7 @@ struct LiveMatch {
         switch tag {
         case "ZONE":
             if value != e.zone {
+                if e.zone == "PLAY" { e.dormant = false }
                 if value == "PLAY" {
                     nextPlayOrder += 1
                     e.order = nextPlayOrder
@@ -529,6 +532,7 @@ struct LiveMatch {
             e.creator = Int(value) ?? number(String(s[v.upperBound...])," id=") ?? 0
             e.generated = value != "0"
         case "TAUNT": e.taunt = value == "1"
+        case "DORMANT": e.dormant = value == "1"
         case "EXHAUSTED": e.exhausted = value == "1"
         case "FROZEN": e.frozen = value == "1"
         case "CANT_ATTACK": e.cannotAttack = value == "1"
