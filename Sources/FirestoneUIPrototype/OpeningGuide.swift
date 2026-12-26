@@ -338,23 +338,10 @@ struct OpeningGuide: View {
   }
 }
 
-struct OpeningExtras: View {
+struct OpeningTimer: View {
   @ObservedObject var model: LiveOverlay
-  let timer: Bool
-  @State private var collapsed = false
   private func clock(_ seconds:Int) -> String {
     String(format:"%02d:%02d",seconds/60,seconds%60)
-  }
-
-  private func rows(_ seat:Int, own:Bool) -> [TrackerCounterSeed] {
-    var result = model.counterItems(seat)
-    guard model.state.match.constructed, model.state.match.phase == .battle else { return result }
-    let effects = own ? model.effects.player : model.effects.opponent
-    for effect in effects where !result.contains(where:{ $0.cardID == effect.cardID }) {
-      result.append(.init(id:"effect-" + effect.id,label:effect.label,value:"",cardID:effect.cardID,
-        icon:nil,tooltip:[effect.label, effect.effect, effect.tooltip].compactMap { $0 }.joined(separator:" · ")))
-    }
-    return result
   }
 
   var body: some View {
@@ -362,78 +349,32 @@ struct OpeningExtras: View {
     let me = match.me ?? 1
     let battle = match.phase == .battle
     VStack(spacing: 5) {
-      if timer {
-        TimelineView(.periodic(from: .now, by: 1)) { ctx in
-          let seconds = max(0, Int(ctx.date.timeIntervalSince(match.started)))
-          let title = battle ? "第\(max(1,(match.turn+1)/2))回合" : "起手换牌"
-          let total = battle && SettingsCenterBackend.shared.flag("showTurnTimerMatchLength",false)
-          let time = seconds + (total ? match.elapsed.values.reduce(0,+) : 0)
-          Text(title + "    " + clock(time)).monospacedDigit()
-        }
-      } else {
-        Button {
-          collapsed.toggle()
-        } label: {
-          Text("计数器").frame(maxWidth: .infinity).overlay(alignment: .trailing) {
-            Image(systemName: collapsed ? "chevron.up" : "chevron.down")
-          }
-        }.buttonStyle(.plain)
+      TimelineView(.periodic(from: .now, by: 1)) { ctx in
+        let seconds = max(0, Int(ctx.date.timeIntervalSince(match.started)))
+        let title = battle ? "第\(max(1,(match.turn+1)/2))回合" : "起手换牌"
+        let total = battle && SettingsCenterBackend.shared.flag("showTurnTimerMatchLength",false)
+        let time = seconds + (total ? match.elapsed.values.reduce(0,+) : 0)
+        Text(title + "    " + clock(time)).monospacedDigit()
       }
-      if !collapsed {
-        HStack(alignment: .top) {
-          ForEach([me, 3 - me], id: \.self) { seat in
-            VStack(spacing: 5) {
-              if timer {
-                Text(SettingsCenterBackend.shared.flag("global-streamer::useStreamerMode",false) ? (seat == me ? "玩家" : "对手") : match.displayNames[seat] ?? (seat == me ? "玩家" : "对手"))
-                if battle {
-                  TimelineView(.periodic(from:.now,by:1)) { ctx in
-                    let active = match.activePlayer == seat
-                    let elapsed = active ? max(0,Int(ctx.date.timeIntervalSince(match.started))) : 0
-                    VStack(spacing:4) {
-                      Text(active ? clock(elapsed) : "–").foregroundStyle(active ? .white : TrackerColors.blue)
-                      Text(clock((match.elapsed[seat] ?? 0)+elapsed)).font(FSFont.ui(13))
-                    }.monospacedDigit()
-                  }
-                } else { Text("–").padding(.top,12) }
-              } else {
-                Text(seat == me ? "玩家" : "对手").foregroundStyle(
-                  seat == me ? TrackerColors.win : TrackerColors.loss)
-                ScrollView(showsIndicators: false) {
-                  ForEach(rows(seat,own:seat == me)) { counter in
-                    counterRow(counter, own: seat == me)
-                  }
-                }
+      HStack(alignment: .top) {
+        ForEach([me, 3 - me], id: \.self) { seat in
+          VStack(spacing: 5) {
+            Text(SettingsCenterBackend.shared.flag("global-streamer::useStreamerMode",false) ? (seat == me ? "玩家" : "对手") : match.displayNames[seat] ?? (seat == me ? "玩家" : "对手"))
+            if battle {
+              TimelineView(.periodic(from:.now,by:1)) { ctx in
+                let active = match.activePlayer == seat
+                let elapsed = active ? max(0,Int(ctx.date.timeIntervalSince(match.started))) : 0
+                VStack(spacing:4) {
+                  Text(active ? clock(elapsed) : "–").foregroundStyle(active ? .white : TrackerColors.blue)
+                  Text(clock((match.elapsed[seat] ?? 0)+elapsed)).font(FSFont.ui(13))
+                }.monospacedDigit()
               }
-            }.frame(maxWidth: .infinity)
-          }
+            } else { Text("–").padding(.top,12) }
+          }.frame(maxWidth: .infinity)
         }
       }
-    }.font(FSFont.ui(15)).lineLimit(1).padding(6).frame(
-      maxWidth: .infinity, maxHeight: collapsed ? 32 : .infinity, alignment: .top
-    )
-    .background(TrackerColors.panel.opacity(0.94), in: RoundedRectangle(cornerRadius: 7))
-  }
-  private func counterRow(_ counter: TrackerCounterSeed, own: Bool) -> some View {
-    HStack {
-      if let id = counter.cardID {
-        AsyncImage(url: URL(string: "https://art.hearthstonejson.com/v1/tiles/\(id).png")) {
-          image in
-          image.resizable().scaledToFill()
-        } placeholder: {
-          Image(systemName: "circle.hexagongrid")
-        }
-        .frame(width: 32, height: 32).clipShape(Circle())
-      } else {
-        Text(counter.label)
-      }
-      if counter.cardID != nil && (counter.value.isEmpty || SettingsCenterBackend.shared.flag("countersUseExpandedView",false)) {
-        Text(counter.label).font(FSFont.ui(11)).lineLimit(2)
-      }
-      Spacer(minLength:2)
-      Text(counter.value).foregroundStyle(.white)
-    }.padding(5).background(
-      (own ? Color.green : Color.red).opacity(0.23), in: RoundedRectangle(cornerRadius: 6)
-    )
-    .help(counter.tooltip ?? counter.label)
+    }.font(FSFont.ui(15)).lineLimit(1).padding(6)
+      .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.top)
+      .background(TrackerColors.panel.opacity(0.94), in: RoundedRectangle(cornerRadius: 7))
   }
 }

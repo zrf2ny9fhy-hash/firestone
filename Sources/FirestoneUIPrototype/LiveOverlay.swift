@@ -559,7 +559,7 @@ final class LiveOverlay: ObservableObject {
 
     func counterItems(_ player:Int) -> [TrackerCounterSeed] {
         let match = state.match
-        let sources = [("CORPSES","Corpses","skull"),("FATIGUE","Fatigue","fatigue"),("NUM_TIMES_EXCAVATED","Excavate","dig")]
+        let sources = [("CORPSES","残骸","skull"),("FATIGUE","疲劳","fatigue"),("NUM_TIMES_EXCAVATED","发掘","dig")]
         var items: [TrackerCounterSeed] = sources.compactMap { key,label,icon in
             guard let value = match.counters[player]?[key],value > 0 else { return nil }
             return TrackerCounterSeed(id:key,label:label,value:key == "NUM_TIMES_EXCAVATED" ? "\(TrackerExcavateSeed.tier(for:value))/4" : String(value),cardID:nil,icon:icon,tooltip:label)
@@ -569,16 +569,18 @@ final class LiveOverlay: ObservableObject {
             let digs = played.filter { ($0.mechanics ?? []).contains("EXCAVATE") ||
                 ($0.text ?? "").lowercased().contains("<b>excavate</b>") }
             if let last = digs.last {
-                items.append(.init(id:"dig",label:"Excavate",value:"\(TrackerExcavateSeed.tier(for:digs.count))/4",
-                                   cardID:last.id,icon:nil,tooltip:"Played cards with Excavate"))
+                items.append(.init(id:"dig",label:"发掘",value:"\(TrackerExcavateSeed.tier(for:digs.count))/4",
+                                   cardID:last.id,icon:nil,tooltip:"根据已打出的发掘牌统计"))
             }
         }
         let schools = Set(played.filter { $0.type.uppercased() == "SPELL" }.compactMap(\.spellSchool))
         if !schools.isEmpty {
-            items.append(.init(id:"schools",label:"Schools",value:String(schools.count),cardID:played.last(where:{$0.spellSchool != nil})?.id,icon:nil,tooltip:schools.sorted().joined(separator:", ")))
+            let names = ["FIRE":"火焰","FROST":"冰霜","NATURE":"自然","SHADOW":"暗影","HOLY":"神圣","ARCANE":"奥术","FEL":"邪能"]
+            let labels = schools.sorted().map { names[$0.uppercased()] ?? $0 }
+            items.append(.init(id:"schools",label:"法术派系",value:String(schools.count),cardID:played.last(where:{$0.spellSchool != nil})?.id,icon:nil,tooltip:labels.joined(separator:"、")))
         }
         for (id,e) in match.entities.sorted(by:{$0.key<$1.key}) where e.owner == player && e.zone == "SECRET" && e.goal > 0 && !e.card.isEmpty && !e.concealed {
-            items.append(.init(id:"quest-\(id)",label:"Quest",value:"\(e.progress)/\(e.goal)",cardID:e.card,icon:nil,tooltip:catalog[e.card]?.name))
+            items.append(.init(id:"quest-\(id)",label:"任务进度",value:"\(e.progress)/\(e.goal)",cardID:e.card,icon:nil,tooltip:catalog[e.card]?.name))
         }
         // 克苏恩，帝国之眼 BE_013: the game exposes CTHUN_ABILITY1..4_USED tags on the
         // player entity. Show the progress as a circular numeric counter widget (like
@@ -598,7 +600,7 @@ final class LiveOverlay: ObservableObject {
             || (player == match.me && selected?.cards.keys.contains(where: { $0.hasPrefix("TIME_020") }) == true)
         if hasArgus {
             let count = match.argusPortalShuffles[player] ?? 0
-            items.append(.init(id:"argus-portal",label:"Argus Portals",value:"\(count)",cardID:"TIME_020t2",icon:nil,
+            items.append(.init(id:"argus-portal",label:"阿古斯传送门",value:"\(count)",cardID:"TIME_020t2",icon:nil,
                                tooltip:"阿古斯传送门洗入牌库计数：开局已带的第一道不计（从0开始），之后每洗入一张+1"))
         }
         let prefs = SettingsCenterBackend.shared
@@ -652,7 +654,28 @@ final class LiveOverlay: ObservableObject {
     }
 
     private(set) var effects = TrackerGlobalEffectsSeed(player:[],opponent:[])
+    @Published var countersFolded = false
+    @Published private(set) var groupedCounters = TrackerCountersSeed(player:[],opponent:[])
+
+    private func refreshCounterPanel() {
+        let match = state.match
+        let me = match.me ?? 1
+        func column(_ seat:Int, effects:[TrackerGlobalEffectCardSeed]) -> [TrackerCounterSeed] {
+            guard match.constructed || match.isArena else { return [] }
+            var result = counterItems(seat)
+            guard match.constructed, match.phase == .battle else { return result }
+            for effect in effects where !result.contains(where:{ $0.cardID == effect.cardID }) {
+                result.append(.init(id:"effect-"+effect.id,label:effect.label,value:"",cardID:effect.cardID,
+                    icon:nil,tooltip:[effect.label,effect.effect,effect.tooltip].compactMap { $0 }.joined(separator:" · ")))
+            }
+            return result
+        }
+        let next = TrackerCountersSeed(player:column(me,effects:effects.player),opponent:column(3-me,effects:effects.opponent))
+        if groupedCounters != next { groupedCounters = next }
+    }
+
     private func refreshWidgets() {
+        defer { refreshCounterPanel() }
         overflowCounters = false
         var result = [Int:TrackerCounterSeed]()
         let m = state.match
@@ -759,6 +782,8 @@ final class LiveOverlay: ObservableObject {
         if opening || !compactTrackers { compactOpponentLimit = nil; opponentListHeight = 0 }
         let expanded = prefs.flag("countersUseExpandedView",false)
         let asGroup = prefs.flag("useGroupedCounters",false) || expanded || overflowCounters
+        let counterLayout = CounterPanelLayout(expanded:expanded)
+        let counterAspect = counterLayout.height(rows:groupedCounters.rowCount,folded:countersFolded)/counterLayout.width
         let extras: Set<Int>
         var current: Set<Int>
         if compactTrackers {
@@ -869,9 +894,11 @@ final class LiveOverlay: ObservableObject {
             let window: OverlayPanel
             if extras.contains(slot) && !guide {
                 let title:CGFloat = NSScreen.screens.contains { area.contains($0.frame.insetBy(dx:1,dy:1)) } ? 0 : 28
-                let metrics:(CGFloat,CGFloat,CGFloat,CGFloat) = slot == 9 ? (0.853,0.51,0.073,0.64) : (0.642,0.10,expanded ? 0.18 : 0.12,playing && !compactTrackers ? 0.98 : 0.62)
-                let width = metrics.2 * area.width, height = width * metrics.3
-                rect = CGRect(x:area.minX+metrics.0*area.width,y:area.maxY-title-metrics.1*(area.height-title)-height,width:width,height:height)
+                let width = area.width * (slot == 9 ? 0.073 : expanded ? 0.18 : 0.12)
+                let height = width * (slot == 9 ? 0.64 : counterAspect)
+                let left = area.minX + (slot == 9 ? 0.853 : 0.642)*area.width
+                let top = area.maxY - title - (slot == 9 ? 0.51 : 0.10)*(area.height-title)
+                rect = CGRect(x:left,y:top-height,width:width,height:height)
             }
             if let existing = panels[slot] { window = existing }
             else {
@@ -971,9 +998,12 @@ final class LiveOverlay: ObservableObject {
                 && panels[0]?.isVisible == true && OverlayPosition.shared.snapshot[key] == nil
             // Reserve the deck's horizontal lane as its content grows or collapses.
             let reserved = panels[0].map { CGRect(x:$0.frame.minX,y:area.minY,width:$0.frame.width,height:area.height) }
-            window.place(key,base:rect.zoomed(scale,in:area,alignTop:compactColumn),in:area,pass:locked || slot == 3,
-                         freeMove:attackDisc, alignTop:compactColumn, avoiding:avoidDeck ? reserved : (attackDisc && panels[0]?.isVisible == true ? panels[0]?.frame : nil),
-                         contentAspect:compactColumn && !minimizedColumn && slot == 0 ? playerListHeight/247 : 0,
+            let topAnchored = compactColumn || slot == 30
+            let aspect = slot == 30 ? counterAspect
+                : compactColumn && !minimizedColumn && slot == 0 ? playerListHeight/247 : 0
+            window.place(key,base:rect.zoomed(scale,in:area,alignTop:topAnchored),in:area,pass:locked || slot == 3,
+                         freeMove:attackDisc, alignTop:topAnchored, avoiding:avoidDeck ? reserved : (attackDisc && panels[0]?.isVisible == true ? panels[0]?.frame : nil),
+                         contentAspect:aspect,
                          cardOverflow:compactColumn && !minimizedColumn, fixedSize:attackDisc)
             window.alphaValue *= opacity
             if !window.isVisible { window.orderFrontRegardless() }
@@ -1129,6 +1159,30 @@ final class LiveOverlay: ObservableObject {
               widgets.isEmpty, panels[30] === counters,
               !SettingsCenterBackend.shared.flag("opponentOverlayShowGlobalEffects") || effects.opponent.contains(where: { $0.cardID == "REV_018" }) else { print("Overlay check failed at", #line); return false }
         print("PASS shared compact timer, counters, attack markers and situational secrets")
+        let previous = groupedCounters
+        let portal = TrackerCounterSeed(id:"argus-portal",label:"阿古斯传送门",value:"0",cardID:"TIME_020t2",icon:nil,tooltip:nil)
+        let skull = TrackerCounterSeed(id:"CORPSES",label:"残骸",value:"3",cardID:nil,icon:"skull",tooltip:nil)
+        let effect = TrackerCounterSeed(id:"effect-TIME_020",label:"布洛克斯加",value:"",cardID:"TIME_020",icon:nil,tooltip:nil)
+        groupedCounters = .init(player:[portal,effect],opponent:[])
+        present(bounds,library:library)
+        let two = counters.frame
+        groupedCounters = .init(player:[skull,portal],opponent:[portal,effect])
+        present(bounds,library:library)
+        guard counters.frame == two else { print("Overlay check failed at", #line); return false }
+        groupedCounters = .init(player:[skull],opponent:[portal,effect,skull,portal])
+        present(bounds,library:library)
+        let four = counters.frame
+        guard four.height > two.height, four.maxY == two.maxY, four.width == two.width else { print("Overlay check failed at", #line); return false }
+        groupedCounters = .init(player:[skull],opponent:groupedCounters.opponent+[effect])
+        present(bounds,library:library)
+        guard counters.frame == four else { print("Overlay check failed at", #line); return false }
+        countersFolded = true
+        present(bounds,library:library)
+        guard counters.frame.maxY == four.maxY, counters.frame.height < two.height else { print("Overlay check failed at", #line); return false }
+        countersFolded = false
+        groupedCounters = previous
+        present(bounds,library:library)
+        print("PASS grouped counters: equal columns, fixed top, four-row cap and folded hit area")
         state.match.entities[27]?.zone = "GRAVEYARD"
         state.match.counters = [:]
         refreshWidgets()
@@ -1278,8 +1332,12 @@ struct LiveWidget: View {
             } else if let item = model.widgets[slot] {
                 TrackerKnownCounterWidget(useWindowDrag:true,counter:item,isPlayer:slot<20).hudWidth(60)
                     .simultaneousGesture(drag)
-            } else if slot == 9 || slot == 30 {
-                OpeningExtras(model:model,timer:slot == 9).hudWidth(slot == 9 ? 190 : prefs.flag("countersUseExpandedView",false) ? 324 : 240).simultaneousGesture(drag)
+            } else if slot == 9 {
+                OpeningTimer(model:model).hudWidth(190).simultaneousGesture(drag)
+            } else if slot == 30 {
+                let layout = CounterPanelLayout(expanded:prefs.flag("countersUseExpandedView",false))
+                LiveCounterPanel(counters:model.groupedCounters,layout:layout,folded:$model.countersFolded)
+                    .hudWidth(layout.width).simultaneousGesture(drag)
             } else if slot == 7 {
                 TrackerGlobalEffectPanel(useWindowDrag:true,effects:model.effects)
                     .frame(maxHeight:.infinity,alignment:.top).simultaneousGesture(drag)

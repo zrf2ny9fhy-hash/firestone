@@ -1,5 +1,7 @@
 # Firestone for macOS
 
+v0.9.40 keeps Chinese counter names visible in compact and expanded overlays. Both sides share the same row height and scroll position. The panel grows down to four rows before scrolling.
+
 v0.9.39 adds [source permissions, deck evidence and collection artwork](docs/134-DATA-SOURCES.md). Firestone statistics requests are disabled pending permission.
 
 v0.9.38 adds [shared client and overlay statistics, optional community contributions and sample-aware recommendations](docs/133-INDEPENDENT-STATS.md). Personal reports stay local. Contributions are off by default.

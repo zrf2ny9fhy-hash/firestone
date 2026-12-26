@@ -1592,7 +1592,7 @@ struct TrackerSkullGlyph: View {
 
 /// Fixed assets from Firestone: attack.svg (board attack badge) and FATIGUE.jpg.
 @MainActor
-private enum TrackerFixedIcons {
+enum TrackerFixedIcons {
     private static let images: [String: NSImage] = {
         var result: [String: NSImage] = [:]
         let fm = FileManager.default
