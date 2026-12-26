@@ -155,6 +155,10 @@ enum ArenaChecks {
         draft.sort = .pickRate6Plus
         draft.advancedStats = false
         precondition(draft.sort == .deckWR && ArenaCommunity.rate(nil,2) == nil && ArenaCommunity.rate(3,2) == nil)
+        precondition(ArenaCardStatsBackend.matches("mage-hero_08bp",context:"mage"))
+        precondition(!ArenaCardStatsBackend.matches("mage-hero_08bp",context:"global"))
+        precondition(!ArenaCardStatsBackend.matches("mage-hero_08bp",context:"druid"))
+        precondition(draft.sourceSummary.contains("本机对局"))
         print("PASS Arena first/coin, missing results, duration, class isolation, 6+ and advanced sort")
         var computed = ArenaStatsFile()
         computed.local = ArenaLocalStats(book:book,aliases:[:])

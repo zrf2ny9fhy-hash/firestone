@@ -28,7 +28,7 @@ struct ArenaCardStatsView: View {
             HStack(spacing: 22) {
                 ForEach(["Stats", "Discover", "Legendaries"], id: \.self) { t in
                     Button { subtab = t } label: {
-                        Text(["Stats":"统计","Discover":"发现","Legendaries":"传说卡牌"][t] ?? t).font(FSFont.ui(14, weight: subtab == t ? .semibold : .regular))
+                        Text(["Stats":"统计","Discover":"使用次数","Legendaries":"传说卡牌"][t] ?? t).font(FSFont.ui(14, weight: subtab == t ? .semibold : .regular))
                             .foregroundStyle(subtab == t ? FS.accent : FS.textDim)
                             .padding(.vertical, 3)
                             .overlay(alignment: .bottom) { Rectangle().fill(FS.accent).frame(height: subtab == t ? 1 : 0) }
@@ -36,8 +36,12 @@ struct ArenaCardStatsView: View {
                 }
                 Spacer()
                 if subtab == "Stats" {
-                    Text(backend.pending ? "读取公开数据…" : (backend.firestoneRows == nil ? "公开数据暂不可用 · 本机" : "Firestone · "+backend.updated) + " · 对局 \(backend.totalGames.formatted()) · 选牌 \(backend.totalCardsDrafted.formatted())")
+                    Text(backend.sourceSummary)
                         .font(FSFont.ui(12)).foregroundStyle(Color(hex: 0xce73b4))
+                        .help("选牌统计 \(backend.updated) · 对局统计 \(backend.cardUpdated.isEmpty ? "暂无" : backend.cardUpdated)")
+                    Button { Task { await backend.loadFirestoneStatsIfNeeded(force:true) } } label: {
+                        Image(systemName:"arrow.clockwise")
+                    }.buttonStyle(.plain).disabled(backend.pending).help("刷新当前模式、职业与周期的公开统计")
                 }
             }
 
@@ -108,7 +112,7 @@ struct ArenaCardStatsView: View {
                 .background(Color.white.opacity(0.08))
                 .overlay(Rectangle().stroke(Color(hex: 0x841063), lineWidth: 1))
                 } else {
-                    Text(backend.pending ? "读取竞技场数据…" : backend.played.isEmpty ? "暂无竞技场使用次数" : "Firestone · "+backend.updated).foregroundStyle(FS.textDim)
+                    Text(backend.pending ? "读取竞技场数据…" : backend.played.isEmpty ? "暂无竞技场使用次数" : "Firestone · "+backend.cardUpdated).foregroundStyle(FS.textDim)
                 }
             }
     }
@@ -129,10 +133,10 @@ struct ArenaCardStatsView: View {
                     Spacer(minLength:8)
                     sortHeader("套牌胜率", .deckWR, 80, .trailing)
                     sortHeader("抽到胜率", .drawnWR, 80, .trailing)
-                    if backend.advancedStats { sortHeader("6 胜以上选取率", .pickRate6Plus, 110, .trailing) }
+                    if backend.advancedStats { sortHeader("6 胜以上选取率", .pickRate6Plus, 110, .trailing).help("仅显示六胜档的选取次数占提供次数的比例，缺失时显示横线") }
                     if backend.advancedStats { sortHeader("起手胜率", .mulliganWR, 95, .trailing) }
                     if backend.advancedStats { sortHeader("保留率", .keptPct, 70, .trailing) }
-                    sortHeader("对局数", .totalGames, 85, .trailing)
+                    sortHeader("携带场次", .totalGames, 85, .trailing).help("套牌胜率的对局样本数")
                     if backend.advancedStats { sortHeader("提供次数", .totalOffered, 95, .trailing) }
                     sortHeader("选取率", .pickRate, 80, .trailing)
                 }

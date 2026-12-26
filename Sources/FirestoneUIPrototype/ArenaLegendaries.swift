@@ -81,7 +81,7 @@ final class ArenaLegendariesBackend: ObservableObject {
                     offeredHighWins: b.offeredHighWins, pickedHighWins: b.pickedHighWins,
                     totalWinsWhenPicked: b.totalWinsWhenPicked, playerClass: b.playerClass)
             }
-            dataPoints = resp.dataPoints
+            dataPoints = bs.reduce(0) { $0 + $1.picked }
             legendaryCount = bs.count
             lastUpdate = resp.lastUpdateDate ?? ""
             if officialCards.isEmpty { await loadOfficialCards() }
