@@ -92,3 +92,9 @@ Source assets: user-supplied Firestone UI gallery/spec and a local Firestone fro
 ## v0.2 slice
 
 Constructed My Decks + Deck Detail now uses `ConstructedBackend` (local mock service with filters/search/loading/empty state). Self-test: `swift run FirestoneUIPrototype --backend-self-test`. See `docs/06-CONSTRUCTED-UI-BACKEND.md`.
+
+## Maintainer releases
+
+Regular builds and installs stay local. On the release Mac, set the repository-local Git option `firestone.publishAfterInstall` to true and optionally set `firestone.releaseDirectory` to an existing folder for the ZIP and checksum. Review and commit the version, source changes and release notes before running `./install-app.sh` between matches. The opt-in path runs release checks, replaces the installed copy, verifies the running app and publishes the signed build on GitHub. It uses the existing Git and GitHub CLI logins. Store optional version notes in `docs/releases/vX.Y.Z.md`.
+
+After a network interruption, retry `scripts/publish-installed.sh` with the same verified installation and commit. The script checks the remote branch, tag and downloaded files. It never replaces published assets. Disable automatic publishing with `git config --local firestone.publishAfterInstall false`.
