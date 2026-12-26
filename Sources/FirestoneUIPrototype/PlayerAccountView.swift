@@ -4,12 +4,15 @@ struct PlayerAccountView:View {
     @ObservedObject private var model = CloudHistory.shared
     @ObservedObject private var community = IndependentStats.shared
     @EnvironmentObject private var library:ReferenceLibraryBackend
+    @ObservedObject private var training = AnalyticsSharing.training
+    @ObservedObject private var analytics = AnalyticsSharing.shared
     @State private var register = true
     @State private var nickname = ""
     @State private var code = ""
     @State private var copied = false
     @State private var manage = false
     @State private var statistics = false
+    @State private var showMovies = false
     @State private var count:Int?
     @AppStorage("cloud.v2.legacyPaused") private var paused = false
 
@@ -47,10 +50,14 @@ struct PlayerAccountView:View {
                         }
                     } else { guest }
                 }.disabled(model.busy)
+                HStack {
+                    Button("录像设置与播放") { showMovies = true }.sheet(isPresented:$showMovies) { RecordingLibrary() }
+                    Text(PlayerService.videoAvailable ? "视频上传需独立授权" : "视频仅保存在本机").foregroundStyle(FS.textDim)
+                }
                 card("社区贡献","person.3") {
-                    Text("仅在开启后贡献本机对局汇总。云端补回的记录会跳过，登录和同步不会改变这个设置。")
+                    Text("基础汇总、扩展统计和 AI 训练逐局样本分别授权。登录、个人同步均不会开启贡献，云端补回的记录会跳过。")
                     HStack {
-                        Text(community.consent ? "已开启" : "已关闭").foregroundStyle(FS.accent)
+                        Text((community.consent ? "基础已开启" : "基础已关闭") + "  ·  " + (analytics.enabled ? "扩展已开启" : "扩展已关闭") + (training.enabled ? "  ·  AI 训练已开启" : "  ·  AI 训练已关闭")).foregroundStyle(FS.accent)
                         Spacer()
                         Button("管理贡献与数据源") { statistics = true }
                     }
@@ -59,17 +66,8 @@ struct PlayerAccountView:View {
                 .textFieldStyle(.roundedBorder).controlSize(.regular)
                 .frame(maxWidth:680).padding(26).frame(maxWidth:.infinity)
         }.background(FS.background)
-        .alert("开启个人战绩自动上传？",isPresented:$model.offerUpload,presenting:model.player) { user in
-            Button("开启自动上传") {
-                Task {
-                    guard model.player?.token == user.token,
-                          user.shouldOfferUpload(owner:model.owner,automatic:model.autoSync) else { return }
-                    await model.connectHistory(restore:false)
-                }
-            }
-            Button("暂不开启",role:.cancel) {}
-        } message: { user in
-            Text("确认本机战绩都属于「\(user.nickname)」后再开启。本机将绑定此账号，把已有和今后的构筑、乱斗、战棋及竞技场记录上传至个人云端。断网先保存在本机，联网自动补传。服务管理员有数据库访问权限。社区贡献设置不变。稍后可在账号页开启或关闭。")
+        .sheet(isPresented:$model.offerUpload) {
+            if let user = model.player { LoginPermissions(user:user,model:model) }
         }
         .sheet(isPresented:$statistics) {
             VStack {
@@ -197,5 +195,72 @@ struct PlayerAccountView:View {
                 }.disabled(code.isEmpty)
             }
         }
+    }
+}
+
+private struct LoginPermissions:View {
+    let user:PlayerSession
+    @ObservedObject var model:CloudHistory
+    @ObservedObject private var community = IndependentStats.shared
+    @ObservedObject private var analytics = AnalyticsSharing.shared
+    @ObservedObject private var training = AnalyticsSharing.training
+    @ObservedObject private var recorder = MatchRecording.shared
+    @State private var backup = false
+    @State private var basic = false
+    @State private var extended = false
+    @State private var samples = false
+    @State private var record = false
+    @State private var movies = false
+    @State private var videoAI = false
+
+    private func option(_ title:String,_ detail:String,_ value:Binding<Bool>) -> some View {
+        VStack(alignment:.leading,spacing:4) {
+            Toggle(title,isOn:value).toggleStyle(.checkbox).font(FSFont.ui(14,weight:.semibold)).foregroundStyle(FS.textBright)
+            Text(detail).padding(.leading,22).foregroundStyle(FS.text).fixedSize(horizontal:false,vertical:true)
+        }.frame(maxWidth:.infinity,alignment:.leading)
+    }
+    var body:some View {
+        VStack(alignment:.leading,spacing:14) {
+            Text("选择保存和分享方式").font(FSFont.ui(21,weight:.semibold)).foregroundStyle(FS.accent)
+            Text("欢迎，"+user.nickname+"。所有新增选项均可跳过。已有设置保持不变。")
+            ScrollView {
+                VStack(alignment:.leading,spacing:14) {
+                    option("自动上传个人战绩和事件回放","确认本机历史都属于你后再开启。将绑定本机，上传已有和后续战绩至个人云端，断网先存本地。服务管理员有数据库访问权限。", $backup)
+                    if !community.consent {
+                        option("贡献基础社区统计","本机历史的职业、英雄、卡牌、选择、胜负和名次计数，不含逐局记录。", $basic)
+                    }
+                    if !analytics.enabled {
+                        option("贡献扩展统计","按版本、段位、职业、对手职业、时长、回合、单卡和卡表指纹提交分类计数。", $extended)
+                    }
+                    if !training.enabled {
+                        option("允许开发者导出逐局样本，用于 AI 训练","包括已有和后续对局的完整卡表、分段、留换和抽打、选将、阵容、竞技场选牌及结果。无昵称、日志或视频。同设备样本可关联，仍有识别风险。已导出的副本和已训练模型不会自动撤回。", $samples)
+                    }
+                    Text("扩展与训练各取最近 60 场构筑或乱斗、40 场战棋和 12 轮竞技场。各项贡献通过随机设备标识更新，网络服务可见 IP，30 天未更新后过期。在账号页可分别关闭并删除服务器贡献。").foregroundStyle(FS.textDim)
+                    if !recorder.enabled {
+                        option("本机自动录制炉石窗口","仅录对局窗口，不录声音或桌面。可能含昵称、聊天内容，约 12 MB/分钟。需要 macOS 屏幕录制权限。", $record)
+                    }
+                    if PlayerService.videoAvailable {
+                        option("将新录制的视频备份至个人云端","视频可能包含昵称与聊天内容。需同时开启个人战绩上传。",$movies).disabled(!backup)
+                        option("单独允许开发者使用新视频训练 AI","开发者可以导出并查看视频，撤回不影响已导出的副本或已训练模型。",$videoAI).disabled(!backup || !movies)
+                    } else { Text("视频云存储未启用。本机视频不会上传或用于 AI 训练。").foregroundStyle(FS.textDim) }
+                }.padding(.trailing,8)
+            }
+            HStack {
+                Button("跳过，保留原设置") { model.offerUpload = false }.keyboardShortcut(.cancelAction)
+                Spacer()
+                Button("确认所选") {
+                    guard user.token == model.player?.token else { return }
+                    model.offerUpload = false
+                    if basic && !community.consent { community.setConsent(true) }
+                    if extended && !analytics.enabled { analytics.set(true) }
+                    if samples && !training.enabled { training.set(true) }
+                    if record { recorder.set(true) }
+                    if backup {
+                        if movies && PlayerService.videoAvailable { VideoBackup.shared.enable(user,training:videoAI) }
+                        Task { if user.token == model.player?.token { await model.connectHistory(restore:false) } }
+                    }
+                }.buttonStyle(.borderedProminent).disabled(model.busy || analytics.busy || training.busy)
+            }
+        }.font(FSFont.ui(13)).foregroundStyle(FS.text).padding(22).frame(width:580,height:560).background(FS.background)
     }
 }

@@ -10,12 +10,13 @@ struct BGReplay: View {
     VStack {
       HStack {
         Text(lib.bgName(game.hero)).font(FSFont.ui(22)).foregroundStyle(FS.accent)
-        Picker("Turn", selection: $turn) {
+        Picker("回合", selection: $turn) {
           ForEach(game.rounds.indices, id: \.self) { Text(String(game.rounds[$0].id)).tag($0) }
         }.frame(width: 130)
         Spacer()
-        Button("Close") { dismiss() }
+        Button("关闭") { dismiss() }
       }
+      if !game.rounds.isEmpty { PlaybackBar(count:game.rounds.count,index:$turn) }
       if game.rounds.indices.contains(turn) {
         let r = game.rounds[turn]
         Text(lib.bgName(r.players.first { $0.id == r.rival }?.hero ?? ""))

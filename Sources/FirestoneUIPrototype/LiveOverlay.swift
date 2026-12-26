@@ -363,6 +363,7 @@ final class LiveOverlay: ObservableObject {
                     updatePreview()
                     syncRecognizedDecksToMyDecks()
                 }
+                MatchRecording.shared.observe(state)
                 if settingsRevision != SettingsCenterBackend.shared.revision {
                     settingsRevision = SettingsCenterBackend.shared.revision
                     refreshWidgets()

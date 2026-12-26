@@ -1,4 +1,5 @@
 import SwiftUI
+import AVFoundation
 @testable import FirestoneUIPrototype
 
 @main @MainActor struct AccountChecks {
@@ -7,6 +8,27 @@ import SwiftUI
         let root = ReferenceLibraryCache.directoryURL
         precondition(root.lastPathComponent.hasPrefix("Firestone-check-"))
         defer { try? FileManager.default.removeItem(at:root) }
+        let movieURL = root.appendingPathComponent("fixture.mp4")
+        let movie = try WindowMovie(url:movieURL,width:640,height:360)
+        for i in 0..<30 {
+            var buffer:CVPixelBuffer?
+            precondition(CVPixelBufferCreate(nil,640,360,kCVPixelFormatType_32BGRA,nil,&buffer)==kCVReturnSuccess)
+            let frame = buffer!
+            CVPixelBufferLockBaseAddress(frame,[])
+            memset(CVPixelBufferGetBaseAddress(frame),Int32(i*6),CVPixelBufferGetDataSize(frame))
+            CVPixelBufferUnlockBaseAddress(frame,[])
+            movie.append(frame,at:CMTime(value:Int64(i),timescale:15))
+            try await Task.sleep(for:.milliseconds(24))
+        }
+        let done = await movie.finish()
+        precondition(done)
+        let asset = AVURLAsset(url:movieURL)
+        let video = try await asset.loadTracks(withMediaType:.video)
+        let audio = try await asset.loadTracks(withMediaType:.audio)
+        let duration = try await asset.load(.duration)
+        precondition(video.count==1 && audio.isEmpty && duration.seconds>1)
+        precondition(MatchRecording.match(LiveSnapshot()) == nil)
+        print("PASS generated frame encoding, MP4 readback, no audio, no recording in lobby")
         let suite = "account-test-"+UUID().uuidString
         let prefs = UserDefaults(suiteName:suite)!
         defer { prefs.removePersistentDomain(forName:suite) }

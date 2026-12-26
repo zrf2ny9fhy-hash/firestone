@@ -25,7 +25,7 @@ struct PlayerSession: Codable {
     private static var query: [String:Any] {
         [kSecClass as String:kSecClassGenericPassword,
          kSecAttrService as String:"com.firestone.ui-prototype.account.v1",
-         kSecAttrAccount as String:"current"]
+         kSecAttrAccount as String:PlayerService.regional?.host ?? "current"]
     }
 
     func store() throws {
@@ -57,7 +57,16 @@ struct PlayerSession: Codable {
 }
 
 enum PlayerService {
-    static let endpoint = "https://firestone-accounts.zrf2ny9fhy-6c0.workers.dev"
+    // Only the signed distribution may choose a regional backend.
+    static let regional:URL? = {
+        guard let value = Bundle.main.object(forInfoDictionaryKey:"FirestoneBackendOrigin") as? String,
+              let url = URL(string:value),url.scheme=="https",url.host != nil,url.path.isEmpty,
+              url.user == nil,url.password == nil,url.port == nil,url.query == nil,url.fragment == nil,
+              !value.hasSuffix("/") else { return nil }
+        return url
+    }()
+    static var videoAvailable:Bool { regional != nil && Bundle.main.object(forInfoDictionaryKey:"FirestoneVideoEnabled") as? Bool == true }
+    static let endpoint = regional?.absoluteString ?? "https://firestone-accounts.zrf2ny9fhy-6c0.workers.dev"
     private static let session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
         config.httpShouldSetCookies = false

@@ -525,7 +525,11 @@ struct BGImport: Codable {
       record(game)
     }
   }
-  func record(_ game: BGGame) {
+  func record(_ input: BGGame) {
+    var game = input
+    if game.clientBuild == nil {
+      game.clientBuild = games.first(where:{ $0.id == input.id })?.clientBuild ?? DraftBook.clientBuild(at:game.start)
+    }
     guard !game.id.isEmpty, game.mode.hasPrefix("GT_BATTLEGROUNDS"), let db else { return }
     if let old = games.first(where: { $0.id == game.id }), old == game { return }
     do {

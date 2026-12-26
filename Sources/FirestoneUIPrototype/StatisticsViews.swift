@@ -3,6 +3,8 @@ import AppKit
 
 struct StatisticsSettings:View {
     @ObservedObject private var hub = IndependentStats.shared
+    @ObservedObject private var analytics = AnalyticsSharing.shared
+    @ObservedObject private var training = AnalyticsSharing.training
     @State private var reportStatus = ""
     @State private var generating = false
     @AppStorage("stats.draftMode") private var draft = "Arena"
@@ -77,6 +79,50 @@ struct StatisticsSettings:View {
                             }
                         }.disabled(hub.consent || hub.busy)
                         Text(hub.consent ? "关闭贡献后可删除 · "+hub.sharing : hub.sharing).font(FSFont.ui(11))
+                    }
+                }
+                section("扩展统计贡献") {
+                    HStack {
+                        Text("按版本、段位和回合贡献汇总").font(FSFont.ui(13,weight:.semibold))
+                        Spacer()
+                        Toggle("",isOn:Binding(get:{analytics.enabled},set:{ enabled in
+                            if !enabled || SettingsWindow.confirm("开启扩展统计贡献？","本机将按下方范围计算并定期提交已有及后续对局的分类计数。服务通过独立随机标识更新本设备的汇总，网络服务可见 IP。不会提交个人逐局记录，关闭后可单独删除。") {
+                                analytics.set(enabled)
+                            }
+                        })).labelsHidden().toggleStyle(.switch).tint(SC.gold).disabled(analytics.busy)
+                    }
+                    Text("默认关闭，独立于基础贡献和个人备份。范围为最近 60 场构筑或乱斗、40 场战棋、12 轮竞技场。按模式、客户端版本、段位或分数段、职业、对阵、先后手、时长、回合、卡表指纹、单卡、战棋英雄及酒馆等级等计算计数。")
+                    Text("不发送昵称、对局编号、完整卡表、日志或逐局明细。跳过云端补回的记录。报表每项至少 3 个贡献标识才显示。最后一次提交 30 天后过期。").foregroundStyle(SC.dim)
+                    HStack {
+                        action(analytics.enabled ? "立即提交汇总" : "删除扩展贡献") {
+                            if analytics.enabled { analytics.send() }
+                            else if SettingsWindow.confirm("删除扩展统计贡献？","仅删除本设备的扩展汇总，基础贡献和个人备份不受影响。") {
+                                analytics.send(remove:true)
+                            }
+                        }.disabled(analytics.busy)
+                        Text(analytics.busy ? "正在处理…" : analytics.status).font(FSFont.ui(11))
+                    }
+                }
+                section("逐局数据与 AI 训练") {
+                    HStack {
+                        Text("允许开发者使用逐局样本训练炉石 AI").font(FSFont.ui(13,weight:.semibold))
+                        Spacer()
+                        Toggle("",isOn:Binding(get:{training.enabled},set:{ enabled in
+                            if !enabled || SettingsWindow.confirm("同意贡献逐局数据用于 AI 训练？","开发者可查看和导出本设备已有及后续的逐局记录，包括卡表、职业、分段、对战过程和结果，用于分析和训练炉石 AI。数据通过随机标识关联，仍有被识别的可能。关闭可停止提交，并可单独删除服务端样本。已导出的副本和已训练的模型不会自动撤回。") {
+                                training.set(enabled)
+                            }
+                        })).labelsHidden().toggleStyle(.switch).tint(SC.gold).disabled(training.busy)
+                    }
+                    Text("默认关闭。与个人云端、汇总贡献独立。贡献最近 60 场构筑或乱斗、40 场战棋、12 轮竞技场，包括留换牌、抽打记录、选将、己方阵容、选牌和结果。跳过云端补回的战绩。")
+                    Text("不发送账号昵称、对手名字、原始日志和截图。使用随机贡献编号关联样本，网络服务可见 IP。服务器保留最近一次提交的样本，30 天未更新后过期。删除个人云账号不会删除这份贡献。").foregroundStyle(SC.dim)
+                    HStack {
+                        action(training.enabled ? "立即提交样本" : "删除本设备训练样本") {
+                            if training.enabled { training.send() }
+                            else if SettingsWindow.confirm("删除服务端逐局样本？","不影响个人备份和汇总贡献。无法自动删除已经导出的文件或撤回模型训练。") {
+                                training.send(remove:true)
+                            }
+                        }.disabled(training.busy)
+                        Text(training.busy ? "正在处理…" : training.status).font(FSFont.ui(11))
                     }
                 }
             }.buttonStyle(.plain).lineSpacing(3).fixedSize(horizontal:false,vertical:true).padding(18).frame(maxWidth:.infinity,alignment:.leading)

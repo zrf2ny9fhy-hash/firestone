@@ -103,6 +103,7 @@ struct BGGame: Codable, Equatable, Identifiable {
   var conceded: Bool?
   var hasResult: Bool { ended && (placement != nil || conceded == true) }
   var region: String?
+  var clientBuild: String?
   var reconnectRound: Int?
   var seed: Int?
   var segments: [String]?

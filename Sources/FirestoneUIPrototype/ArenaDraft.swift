@@ -120,6 +120,8 @@ struct ArenaOutcome: Codable, Equatable {
     var draws:[String]?
     var wentFirst:Bool?
     var durationSeconds:Int?
+    var seat:Int?
+    var events:[MatchEvent]?
 }
 
 struct DraftRun: Identifiable, Codable, Equatable {
@@ -300,7 +302,7 @@ struct DraftBook: Codable {
                 runs[i].games.append(.init(key:key,won:m.outcome,opponent:refClassLabel(m.classes[3-me] ?? "Unknown"),
                                            deck:deck,draws:draws,
                                            wentFirst:m.firstPlayer.flatMap { [1,2].contains($0) ? $0 == me : nil },
-                                           durationSeconds:m.duration.flatMap { $0 > 0 ? $0 : nil }))
+                                           durationSeconds:m.duration.flatMap { $0 > 0 ? $0 : nil },seat:me,events:m.events))
             }
         }
     }

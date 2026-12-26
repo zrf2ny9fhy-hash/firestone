@@ -84,6 +84,16 @@ import SwiftUI
         duo.id = "d"
         duo.segments = nil
         duo.mode = "DUO"
+        let extended = CommunityAnalytics.build([g,g,h],[part,bg,duo],[run,run],excluding:[])
+        precondition(extended["Standard/unknown/diamond/mage/game/all"] == [1,2])
+        precondition(extended["Underground/unknown/unknown/mage/pick/B"] == [1,1])
+        let samples = TrainingSample.build([g,g,h],[part,bg,duo],[run,run],excluding:[CloudRow.hash("constructed:"+h.id)],salt:"fixture")
+        precondition(samples.count == 10)
+        precondition(samples.values.flatMap(\.events).filter { $0.kind=="draft" }.count == 1)
+        let wire = try JSONEncoder().encode(samples)
+        precondition(!String(decoding:wire,as:UTF8.self).contains("private"))
+        precondition(samples.values.first { $0.mode == "Standard" }?.events.contains(where:{ $0.kind == "keep" }) == true)
+        print("PASS analytics scopes, match consent payload, draft grouping, reconnect and restored exclusions")
         let frame = StatFrame.build([g,g,h],[part,bg,duo],[run,run])
         precondition(frame.valid())
         let data = try JSONEncoder().encode(frame.rows)

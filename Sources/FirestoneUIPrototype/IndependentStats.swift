@@ -198,7 +198,7 @@ enum StatsChoice:String,CaseIterable {
     private var cachedBG = [Bool:[BGImport.Stat]]()
     init(defaults:UserDefaults = .standard) {
         self.defaults = defaults
-        consent = defaults.bool(forKey:"stats.contribute")
+        consent = defaults.bool(forKey:"stats.contribute"+(PlayerService.regional?.host ?? ""))
         let saved = StatsChoice(rawValue:defaults.string(forKey:"stats.source") ?? "") ?? .auto
         choice = StatsChoice.selectable.contains(saved) ? saved : .auto
         let stored = defaults.object(forKey:"stats.minutes") as? Int ?? 30
@@ -270,7 +270,7 @@ enum StatsChoice:String,CaseIterable {
     }
     func setConsent(_ enabled:Bool) {
         consent = enabled
-        defaults.set(enabled,forKey:"stats.contribute")
+        defaults.set(enabled,forKey:"stats.contribute"+(PlayerService.regional?.host ?? ""))
         if !enabled { sharing = "已停止贡献" }
         reload()
     }

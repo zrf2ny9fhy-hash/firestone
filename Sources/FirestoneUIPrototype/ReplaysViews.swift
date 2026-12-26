@@ -14,6 +14,7 @@ struct ReplaysListView: View {
 
     private var tint: Color { Color(hex:0xA5BADF) }
     private var ink: Color { Color(hex:0xFCE3C9) }
+    @State private var movies = false
     @State private var choosingMode = false
     @State private var hoveredMode: String?
     @State private var statsGame: BGGame?
@@ -72,6 +73,7 @@ struct ReplaysListView: View {
                 searchField("搜索英雄…",text:$backend.heroQuery,width:201)
                 searchField("搜索对手…",text:$backend.opponentQuery,width:201)
                 Spacer()
+                Button("对局录像") { movies = true }.sheet(isPresented:$movies) { RecordingLibrary() }
                 Toggle("使用职业图标",isOn:$backend.useClassIcons).toggleStyle(FirestoneSwitch(tint:tint))
                     .padding(.trailing,20)
             }.foregroundStyle(tint).font(FSFont.ui(13))
@@ -218,6 +220,7 @@ struct ReplayMatchDetailsView: View {
                 }
                 if !record.isBattlegrounds { replayHeader }
                 if let game = (history.games + history.brawls).first(where:{ $0.id == record.id }) { LocalReplayView(game:game) }
+                else if let run = ArenaStore.shared.book.runs.first(where:{ "arena-"+$0.id == record.id }) { ArenaPlayback(run:run) }
                 else if record.id.isEmpty { Text("暂无本地对局") }
                 else { viewer }
             }
@@ -336,14 +339,7 @@ struct LocalReplayView:View {
             Text("起手   " + game.opening.sorted(by: { $0.key < $1.key }).map { name($0.value) }.joined(separator:" · "))
             Text("留牌   " + game.kept.filter { $0.value }.keys.sorted().map(name).joined(separator:" · "))
             Divider()
-            ForEach(Array(game.events.enumerated()),id:\.offset) { _, event in
-                HStack {
-                    Text("T\(event.turn)").monospacedDigit().frame(width:45)
-                    Text(event.player == game.me ? "我方" : "对方").foregroundStyle(event.player == game.me ? FS.win : FS.loss)
-                    Text(event.action == "Draw" ? "抽牌" : "打出").foregroundStyle(FS.textDim)
-                    Text(name(event.card))
-                }
-            }
+            EventPlayback(events:game.events,me:game.me).id(game.id)
             Text("T\(game.turns)   "+game.result).foregroundStyle(FS.accent)
         }.font(FSFont.ui(14)).foregroundStyle(FS.textBright).padding(14).frame(maxWidth:.infinity,alignment:.leading)
         .background(FS.surface.opacity(0.4))

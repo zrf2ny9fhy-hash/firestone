@@ -2,7 +2,7 @@ import Foundation
 import SQLite3
 import Combine
 
-struct MatchEvent: Codable {
+struct MatchEvent: Codable, Equatable {
     let turn, player: Int
     let action, card: String
 }
@@ -28,6 +28,7 @@ struct LocalGame: Codable, Identifiable {
     let deck: DeckSummary
     let type, opponent: String
     var opponentLabel: String?
+    var clientBuild: String?
     let me, turns: Int
     let first, won: Bool?
     let started: Date
@@ -76,6 +77,7 @@ struct LocalGame: Codable, Identifiable {
         first = m.firstPlayer.map { $0 == m.me }
         won = m.outcome
         started = m.startDate ?? Date()
+        if let date = m.startDate { clientBuild = DraftBook.clientBuild(at:date) }
         duration = m.duration
         opening = m.opening
         kept = m.decisions

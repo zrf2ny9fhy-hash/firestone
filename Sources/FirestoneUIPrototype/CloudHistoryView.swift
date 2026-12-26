@@ -133,6 +133,7 @@ import Combine
                 guard receipt.ok else { throw CloudFailure.service }
                 binding.release(value.id)
             }
+            if PlayerService.videoAvailable { VideoBackup.shared.pause(value) }
             try PlayerSession.clear()
             resetWindow()
             connected = false
@@ -191,6 +192,8 @@ import Combine
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.plan.network(available)
+                AnalyticsSharing.shared.plan.network(available)
+                AnalyticsSharing.training.plan.network(available)
                 if !available && self.autoSync { self.text = self.offlineMessage }
             }
         }
@@ -200,9 +203,17 @@ import Combine
             BGStore.shared.$games.map { $0.filter { $0.ended && $0.hasResult } }.removeDuplicates().dropFirst().map { _ in () },
             ArenaStore.shared.$book.map { $0.runs.map { $0.games.count } }.removeDuplicates().dropFirst().map { _ in () })
             .debounce(for:.seconds(1),scheduler:RunLoop.main)
-            .sink { [weak self] in self?.plan.changed() }
+            .sink { [weak self] in
+                self?.plan.changed()
+                AnalyticsSharing.shared.plan.changed()
+                AnalyticsSharing.training.plan.changed()
+            }
         timer = Task {
             while !Task.isCancelled {
+                for service in [AnalyticsSharing.shared, AnalyticsSharing.training] {
+                    if service.plan.ready(enabled:service.enabled,busy:service.busy) { service.send() }
+                }
+                if plan.online == true { VideoBackup.shared.check(self) }
                 if plan.ready(enabled:autoSync,busy:busy) { await update(upload:true) }
                 do { try await Task.sleep(for:.seconds(2)) } catch { return }
             }
@@ -292,6 +303,8 @@ private struct CloudHistoryView: View {
     @State private var kind = ""
     @State private var query = ""
     @State private var replay:BGGame?
+    @State private var localReplay:LocalGame?
+    @State private var draftReplay:DraftRun?
     @State private var config = false
     @State private var endpoint = ""
     @State private var token = ""
@@ -365,9 +378,7 @@ private struct CloudHistoryView: View {
                             }.frame(width:195,alignment:.leading)
                             Text(row.detail).lineLimit(2)
                             Spacer()
-                            if row.kind == "bg" {
-                                Button("回放") { Task { await open(row) } }
-                            }
+                            Button("回放") { Task { await open(row) } }
                             Button("导出") { Task { await export(row) } }
                         }.padding(10).background(Color.white.opacity(0.055),in:RoundedRectangle(cornerRadius:7))
                     }
@@ -377,9 +388,29 @@ private struct CloudHistoryView: View {
                 .font(.caption).foregroundStyle(.secondary)
         }.padding(20).frame(minWidth:750,minHeight:470).background(FS.background)
             .sheet(item:$replay) { BGReplay(game:$0).environmentObject(lib) }
+            .sheet(item:$localReplay) { game in
+                VStack {
+                    ScrollView { LocalReplayView(game:game) }
+                    Button("关闭") { localReplay = nil }.keyboardShortcut(.cancelAction)
+                }.padding().frame(width:750,height:560).background(FS.background)
+            }
+            .sheet(item:$draftReplay) { run in
+                VStack {
+                    ScrollView { ArenaPlayback(run:run) }
+                    Button("关闭") { draftReplay = nil }.keyboardShortcut(.cancelAction)
+                }.padding().frame(width:750,height:560).background(FS.background)
+            }
     }
     private func open(_ row:CloudRow) async {
         guard let data = await model.get(row) else { return }
+        if row.kind == "constructed", let g = try? JSONDecoder().decode(LocalGame.self,from:data) {
+            localReplay = g
+            return
+        }
+        if row.kind == "arena", let run = try? JSONDecoder().decode(DraftRun.self,from:data) {
+            draftReplay = run
+            return
+        }
         guard let game = try? JSONDecoder().decode(BGGame.self,from:data), !game.rounds.isEmpty else {
             model.text = "这局没有可回放的回合，仍可导出记录"
             return
