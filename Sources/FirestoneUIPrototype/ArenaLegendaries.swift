@@ -15,9 +15,9 @@ struct ArenaLegendaryRow: Identifiable, Hashable {
     let totalWinsWhenPicked: Int
     let playerClass: String
 
-    var pickRate: Double { offered > 0 ? Double(picked) / Double(offered) * 100 : 0 }
-    var pickRate6: Double { offeredHighWins > 0 ? Double(pickedHighWins) / Double(offeredHighWins) * 100 : 0 }
-    var avgWins: Double { picked > 0 ? Double(totalWinsWhenPicked) / Double(picked) : 0 }
+    var pickRate: Double? { ArenaCommunity.rate(picked,offered) }
+    var pickRate6: Double? { ArenaCommunity.rate(pickedHighWins,offeredHighWins) }
+    var avgWins: Double? { picked > 0 ? Double(totalWinsWhenPicked) / Double(picked) : nil }
 }
 
 @MainActor
@@ -46,24 +46,26 @@ final class ArenaLegendariesBackend: ObservableObject {
         let totalWinsWhenPicked: Int
     }
 
-    private var cache: [String: Resp] = [:]
+    private var cache: [String: (data:Resp,fetched:Date)] = [:]
 
     private var request = UUID()
     func load(cards: [RefCard], arenaType: String, patch: String, classFilter: String) async {
         let ticket = UUID()
         request = ticket
         isLoading = true; error = nil
+        dataPoints = 0; legendaryCount = 0; lastUpdate = ""
         let path = ArenaCommunity.path(mode:arenaType,patch:patch)
         let urlStr = "https://static.zerotoheroes.com/api/arena/stats/legendary-buckets/\(path).gz.json?v=1"
         defer { if ticket == request { isLoading = false } }
         do {
             let resp: Resp
-            if let hit = cache[urlStr] { resp = hit }
+            if let hit = cache[urlStr], Date().timeIntervalSince(hit.fetched) < 300 { resp = hit.data }
             else {
                 guard let url = URL(string: urlStr) else { error = "Bad URL"; return }
-                let (data, _) = try await URLSession.shared.data(from: url)
+                let (data, _) = try await URLSession.shared.data(for: URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData))
                 resp = try JSONDecoder().decode(Resp.self, from: data)
-                cache[urlStr] = resp
+                guard ticket == request, !Task.isCancelled else { return }
+                cache[urlStr] = (resp,Date())
             }
             guard ticket == request, !Task.isCancelled else { return }
             let code: String
@@ -96,7 +98,7 @@ final class ArenaLegendariesBackend: ObservableObject {
             }
         } catch {
             guard ticket == request, !Task.isCancelled else { return }
-            self.error = "Legendaries 数据加载失败"
+            self.error = "传说卡牌数据加载失败"
             rows = []
         }
     }

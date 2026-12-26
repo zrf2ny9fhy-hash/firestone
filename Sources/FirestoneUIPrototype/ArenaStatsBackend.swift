@@ -13,15 +13,22 @@ struct ArenaClassStats: Identifiable, Hashable {
     let winrateCoin: Double
     let timePlayedMinutes: Int
 
+    var firstSamples = 0
+    var coinSamples = 0
+    var measuredSeconds: Int?
+
     var timeLabel: String {
         let h = timePlayedMinutes / 60, m = timePlayedMinutes % 60
         return String(format: "%d hours %02d min", h, m)
     }
     var winsPerRunLabel: String { String(format: "%.2f", winsPerRun) }
     var winrateLabel: String { gamesPlayed > 0 ? String(format: "%.2f%%", winrate) : "–" }
-    var firstLabel: String { winrateFirst > 0 ? String(format: "%.2f%%", winrateFirst) : "–" }
-    var coinLabel: String { winrateCoin > 0 ? String(format: "%.2f%%", winrateCoin) : "–" }
-    var timeText: String { timePlayedMinutes > 0 ? timeLabel : "–" }
+    var firstLabel: String { firstSamples > 0 || winrateFirst > 0 ? String(format: "%.2f%%", winrateFirst) : "–" }
+    var coinLabel: String { coinSamples > 0 || winrateCoin > 0 ? String(format: "%.2f%%", winrateCoin) : "–" }
+    var timeText: String {
+        if let seconds = measuredSeconds { return String(format:"%d:%02d:%02d",seconds/3600,seconds/60%60,seconds%60) }
+        return timePlayedMinutes > 0 ? timeLabel : "–"
+    }
 }
 
 enum ArenaStatsSort: String {
@@ -31,7 +38,7 @@ enum ArenaStatsSort: String {
 @MainActor
 final class ArenaStatsBackend: ObservableObject {
     @Published var arenaType = "Underground Arena" { didSet { if subscription != nil { rebuild() } } }
-    @Published var patchFilter = "Patch 37.2.2" { didSet { if subscription != nil { rebuild() } } }
+    @Published var patchFilter = "All time" { didSet { if subscription != nil { rebuild() } } }
     @Published var useClassIcons = true
     @Published var showAsPercent = false
     @Published var sort: ArenaStatsSort = .heroClass
@@ -42,8 +49,8 @@ final class ArenaStatsBackend: ObservableObject {
     @Published private(set) var total = ArenaClassStats(id: "total", heroClass: "Total", runs: 0, winsPerRun: 0, gamesPlayed: 0, winrate: 0, winrateFirst: 0, winrateCoin: 0, timePlayedMinutes: 0)
     var leaderboardAverage: Double? = nil
 
-    let arenaOptions = ["All Arena", "Underground Arena", "Arena", "Arena Legacy"]
-    let patchOptions = ["All time", "Patch 37.2.2", "Current season", "Past 7 days", "Past 3 days"]
+    let arenaOptions = ["All Arena", "Underground Arena", "Arena"]
+    var patchOptions:[String] { ArenaCommunity.localPeriods }
     let classOrder = ["Death Knight","Demon Hunter","Druid","Hunter","Mage","Paladin","Priest","Rogue","Shaman","Warlock","Warrior"]
     private var subscription: AnyCancellable?
 
@@ -59,7 +66,6 @@ final class ArenaStatsBackend: ObservableObject {
     func rebuild(_ snapshot:DraftBook? = nil) {
         let book = snapshot ?? ArenaStore.shared.book
         let now = Date()
-        let iso = ISO8601DateFormatter()
         let chosen = book.runs.filter { r in
             let modeOK = arenaType == "All Arena" || (arenaType == "Underground Arena" ? r.mode == "Underground" : r.mode == arenaType)
             let age = Int(now.timeIntervalSince(r.created) / 86400)
@@ -71,43 +77,53 @@ final class ArenaStatsBackend: ObservableObject {
             else { patchOK = r.patch == patchFilter }
             return modeOK && patchOK
         }
-        _ = iso
-        rows = classOrder.map { c in
-            let rs = chosen.filter { $0.heroClass == c }
-            let games = rs.flatMap { $0.games }.filter { $0.won != nil }
+        func summarize(_ runs:[DraftRun],_ name:String) -> ArenaClassStats {
+            let all = runs.flatMap(\.games)
+            let games = all.filter { $0.won != nil }
+            let first = games.filter { $0.wentFirst == true }
+            let coin = games.filter { $0.wentFirst == false }
+            let seconds = all.compactMap(\.durationSeconds)
             let wins = games.filter { $0.won == true }.count
-            let n = games.count
-            return ArenaClassStats(id: c, heroClass: c, runs: rs.count,
-                winsPerRun: rs.isEmpty ? 0 : Double(wins) / Double(rs.count), gamesPlayed: n,
-                winrate: n > 0 ? Double(wins) / Double(n) * 100 : 0, winrateFirst: 0, winrateCoin: 0, timePlayedMinutes: 0)
+            func rate(_ sample:[ArenaOutcome]) -> Double {
+                ArenaCommunity.rate(sample.filter { $0.won == true }.count,sample.count) ?? 0
+            }
+            let duration = seconds.reduce(0,+)
+            return ArenaClassStats(id:name,heroClass:name,runs:runs.count,
+                winsPerRun:runs.isEmpty ? 0 : Double(wins)/Double(runs.count),
+                gamesPlayed:games.count,winrate:rate(games),winrateFirst:rate(first),winrateCoin:rate(coin),
+                timePlayedMinutes:duration/60,firstSamples:first.count,coinSamples:coin.count,
+                measuredSeconds:seconds.isEmpty ? nil : duration)
         }
-        let chosenGames = chosen.flatMap { $0.games }.filter { $0.won != nil }
-        let wins = chosenGames.filter { $0.won == true }.count
-        total = ArenaClassStats(id: "total", heroClass: "Total", runs: chosen.count,
-            winsPerRun: chosen.isEmpty ? 0 : Double(wins) / Double(chosen.count), gamesPlayed: chosenGames.count,
-            winrate: chosenGames.isEmpty ? 0 : Double(wins) / Double(chosenGames.count) * 100,
-            winrateFirst: 0, winrateCoin: 0, timePlayedMinutes: 0)
+        rows = classOrder.map { name in summarize(chosen.filter { $0.heroClass == name },name) }
+        total = summarize(chosen,"Total")
     }
 
     var sortedRows: [ArenaClassStats] {
-        rows.sorted { a, b in
-            let ascending: Bool
-            let equal: Bool
-            switch sort {
-            case .heroClass:
-                return sortAscending
-                    ? a.heroClass.localizedCaseInsensitiveCompare(b.heroClass) == .orderedAscending
-                    : a.heroClass.localizedCaseInsensitiveCompare(b.heroClass) == .orderedDescending
-            case .runs: equal = a.runs == b.runs; ascending = a.runs < b.runs
-            case .winsPerRun: equal = a.winsPerRun == b.winsPerRun; ascending = a.winsPerRun < b.winsPerRun
-            case .gamesPlayed: equal = a.gamesPlayed == b.gamesPlayed; ascending = a.gamesPlayed < b.gamesPlayed
-            case .winrate: equal = a.winrate == b.winrate; ascending = a.winrate < b.winrate
-            case .winrateFirst: equal = a.winrateFirst == b.winrateFirst; ascending = a.winrateFirst < b.winrateFirst
-            case .winrateCoin: equal = a.winrateCoin == b.winrateCoin; ascending = a.winrateCoin < b.winrateCoin
-            case .timePlayed: equal = a.timePlayedMinutes == b.timePlayedMinutes; ascending = a.timePlayedMinutes < b.timePlayedMinutes
+        let sort = self.sort
+        return rows.sorted { a, b in
+            func measured(_ row:ArenaClassStats) -> Double? {
+                switch sort {
+                case .winrateFirst: return row.firstLabel == "–" ? nil : row.winrateFirst
+                case .winrateCoin: return row.coinLabel == "–" ? nil : row.winrateCoin
+                case .timePlayed: return row.timeText == "–" ? nil : Double(row.measuredSeconds ?? row.timePlayedMinutes * 60)
+                case .winrate: return row.gamesPlayed > 0 ? row.winrate : nil
+                case .winsPerRun: return row.runs > 0 ? row.winsPerRun : nil
+                default: return nil
+                }
             }
-            if equal { return a.heroClass.localizedCaseInsensitiveCompare(b.heroClass) == .orderedAscending }
-            return sortAscending ? ascending : !ascending
+            if [.winrateFirst,.winrateCoin,.timePlayed,.winrate,.winsPerRun].contains(sort) {
+                let left = measured(a), right = measured(b)
+                if left == right { return a.heroClass < b.heroClass }
+                guard let left else { return false }
+                guard let right else { return true }
+                return sortAscending ? left < right : left > right
+            }
+            switch sort {
+            case .runs where a.runs != b.runs: return sortAscending ? a.runs < b.runs : a.runs > b.runs
+            case .gamesPlayed where a.gamesPlayed != b.gamesPlayed: return sortAscending ? a.gamesPlayed < b.gamesPlayed : a.gamesPlayed > b.gamesPlayed
+            case .heroClass where !sortAscending: return a.heroClass > b.heroClass
+            default: return a.heroClass < b.heroClass
+            }
         }
     }
     func sortBy(_ column: ArenaStatsSort) {

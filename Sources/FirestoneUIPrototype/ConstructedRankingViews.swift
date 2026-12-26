@@ -10,12 +10,15 @@ struct ConstructedRankingView: View {
                 filterMenu($backend.category, backend.categoryOptions, 135)
                 filterMenu($backend.grouping, backend.groupingOptions, 120)
                 filterMenu($backend.timeRange, backend.timeOptions, 120)
-                Image(systemName: "questionmark.circle").foregroundStyle(FS.accent.opacity(0.8)).font(.system(size: 17))
+                Image(systemName: "questionmark.circle").foregroundStyle(FS.accent.opacity(0.8)).font(.system(size: 17)).help("优先使用赛后段位，缺失时显示开局段位")
                 Spacer()
             }
 .zIndex(100)
             if backend.isLoading {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if backend.displayedPoints.isEmpty {
+                ModeEmptyState(arena:false,subtitle:"暂无符合筛选条件的天梯段位记录",deck:true)
+                    .background(FS.surface.opacity(0.18))
             } else {
                 FSPageScroll {
                     VStack(alignment: .leading, spacing: 12) {

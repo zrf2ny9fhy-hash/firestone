@@ -102,7 +102,7 @@ struct BGTable: View {
                 BGRoundArt(size: 40) { CardArtView(cardID: item.id, height: 40) }
                 VStack(alignment: .leading, spacing: 2) {
                   Text(item.name ?? item.id).foregroundStyle(FS.accent)
-                  Text((item.games.map(Self.comma) ?? "–") + " games").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
+                  Text((item.games.map(Self.comma) ?? "–") + " 场对局").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
                 }
                 Spacer(minLength: 0)
                 Text(bgNum(item.impact)).foregroundStyle((item.impact ?? 0) < 0 ? FS.loss : FS.win)
@@ -374,6 +374,10 @@ struct BGCardCatalogView: View {
   @State private var scrollFrame: CGRect = .zero
   @State private var detailMidY: CGFloat = 0
 
+  static func impact(samples:[Int],baseline:Double?,count:Int) -> Double? {
+    guard samples.count < count, let baseline, let average = bgAvg(samples), !samples.isEmpty else { return nil }
+    return baseline - average
+  }
   static func raceLabel(_ m: RefMinion) -> String {
     guard let first = m.races?.first else { return "No tribe" }
     let name = BGStore.tribe(first)
@@ -404,13 +408,12 @@ struct BGCardCatalogView: View {
 
   var body: some View {
     let statsByID = Dictionary((external.cards ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a,_ in a })
-    let baseAvg = bgAvg(games.compactMap(\.placement))
+    let places = games.compactMap(\.placement)
+    let baseAvg = bgAvg(places)
     let localSamples = self.localSamples
-    let impactSort: (RefMinion) -> Double = { m in
-      if let i = statsByID[m.id]?.impact { return i }
-      let s = localSamples[m.id] ?? []
-      if games.count > s.count { return (baseAvg ?? 0) - (bgAvg(s) ?? 0) }
-      return -9999
+    let impactSort: (RefMinion) -> Double? = { m in
+      if let row = statsByID[m.id] { return row.impact }
+      return Self.impact(samples:localSamples[m.id] ?? [],baseline:baseAvg,count:places.count)
     }
     let list = catalog(localSamples).sorted { a, b in
       if sortColumn == "Tavern" {
@@ -418,7 +421,8 @@ struct BGCardCatalogView: View {
         return a.name < b.name
       }
       let ia = impactSort(a), ib = impactSort(b)
-      if ia != ib { return sortAscending ? ia < ib : ia > ib }
+      if let ia, let ib, ia != ib { return sortAscending ? ia < ib : ia > ib }
+      if (ia == nil) != (ib == nil) { return ib == nil }
       return a.name < b.name
     }
     let byTier = Dictionary(grouping: list, by: { $0.tier }).sorted {
@@ -435,31 +439,31 @@ struct BGCardCatalogView: View {
           Button {
             if sortColumn == "Tavern" { sortAscending.toggle() } else { sortColumn = "Tavern"; sortAscending = true }
           } label: {
-            HStack(spacing: 4) { Text("Tavern"); Image(systemName: "arrow.up.arrow.down").font(.system(size: 10)) }
+            HStack(spacing: 4) { Text("酒馆等级"); Image(systemName: "arrow.up.arrow.down").font(.system(size: 10)) }
           }.buttonStyle(.plain)
           Spacer()
           Button {
             if sortColumn == "Impact" { sortAscending.toggle() } else { sortColumn = "Impact"; sortAscending = false }
           } label: {
-            HStack(spacing: 4) { Text("Impact"); Image(systemName: "arrow.up.arrow.down").font(.system(size: 10)) }
+            HStack(spacing: 4) { Text("影响"); Image(systemName: "arrow.up.arrow.down").font(.system(size: 10)) }
           }.buttonStyle(.plain)
         }
-        Text("Card")
+        Text("卡牌")
       }.padding(12).background(FS.background).zIndex(20)
       FSPageScroll {
         LazyVStack(alignment: .leading, spacing: 2) {
           if list.isEmpty {
-            Text("No cards match these filters").foregroundStyle(FS.textDim).padding(20)
+            Text("没有符合筛选条件的卡牌").foregroundStyle(FS.textDim).padding(20)
           }
           if sortColumn == "Impact" {
-            ForEach(list) { m in cardRow(m, statsByID: statsByID, localSamples: localSamples) }
+            ForEach(list) { m in cardRow(m,statsByID:statsByID,localSamples:localSamples,shownImpact:impactSort(m)) }
           } else {
             ForEach(byTier, id: \.key) { tier, cards in
-              Text("Tavern Tier \(tier)").font(FSFont.ui(18)).foregroundStyle(FS.accent).padding(.vertical, 8)
+              Text("酒馆等级 \(tier)").font(FSFont.ui(18)).foregroundStyle(FS.accent).padding(.vertical, 8)
               let byRace = Dictionary(grouping: cards, by: { Self.raceLabel($0) })
               ForEach(byRace.keys.sorted(), id: \.self) { race in
                 Text(race).font(FSFont.ui(16)).foregroundStyle(FS.accent.opacity(0.9)).padding(.vertical, 5)
-                ForEach(byRace[race] ?? []) { m in cardRow(m, statsByID: statsByID, localSamples: localSamples) }
+                ForEach(byRace[race] ?? []) { m in cardRow(m,statsByID:statsByID,localSamples:localSamples,shownImpact:impactSort(m)) }
               }
             }
           }
@@ -488,12 +492,10 @@ struct BGCardCatalogView: View {
     .background(Color.black.opacity(0.001).contentShape(Rectangle()).onTapGesture { pinnedMini = nil; hoveredMini = nil })
   }
 
-  @ViewBuilder private func cardRow(_ m: RefMinion, statsByID: [String: BGImport.Stat], localSamples: [String: [Int]]) -> some View {
+  @ViewBuilder private func cardRow(_ m: RefMinion, statsByID: [String: BGImport.Stat], localSamples: [String: [Int]],shownImpact:Double?) -> some View {
     let local = localSamples[m.id] ?? []
     let localAvg = bgAvg(local)
-    let localImpact = !local.isEmpty && games.count > local.count ? (bgAvg(games.compactMap(\.placement)) ?? 0) - (localAvg ?? 0) : nil
     let shownGames = statsByID[m.id] == nil ? local.count : statsByID[m.id]?.games
-    let shownImpact = statsByID[m.id] == nil ? localImpact : statsByID[m.id]?.impact
     let shownAverage = statsByID[m.id] == nil ? localAvg : statsByID[m.id]?.average
     let isActive = (pinnedMini ?? hoveredMini)?.id == m.id
     HStack(spacing: 5) {
@@ -502,7 +504,7 @@ struct BGCardCatalogView: View {
         .clipShape(RoundedRectangle(cornerRadius:4))
       VStack(alignment: .leading, spacing: 2) {
         Text(m.name).foregroundStyle(FS.accent)
-        Text((shownGames.map(BGTable.comma) ?? "–") + " games"
+        Text((shownGames.map(BGTable.comma) ?? "–") + " 场对局"
              + (shownAverage.map { " · 平均排名 " + String(format: "%.2f", $0) } ?? ""))
           .font(FSFont.ui(11)).foregroundStyle(FS.textDim)
       }.padding(.leading, 6).frame(width: 375, alignment: .leading)
@@ -524,7 +526,9 @@ struct BGCardCatalogView: View {
       .overlay(alignment: .trailing) {
         GeometryReader { geo in
           if isActive, m.tier > 0 {
-            Color.clear.onAppear { detailMidY = geo.frame(in: .named("cardRoot")).midY }
+            let y = geo.frame(in:.named("cardRoot")).midY
+            Color.clear.onAppear { detailMidY = y }.onChange(of:y) { detailMidY = $0 }
+              .allowsHitTesting(false)
           }
         }
       }

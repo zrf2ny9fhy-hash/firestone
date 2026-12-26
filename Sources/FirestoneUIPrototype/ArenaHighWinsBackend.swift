@@ -25,7 +25,26 @@ struct ArenaHighWinRun: Identifiable, Hashable {
 @MainActor
 final class ArenaHighWinsBackend: ObservableObject {
     @Published var classFilter = "All classes"
-    @Published var winsFilter = "11+ wins"
+    @Published var winsFilter = "10+ wins"
+    @Published var useClassIcons = false
+    @Published var cardsFilter = Set<String>()
+    @Published private(set) var availableCards = [String]()
+    private var cardsByRun = [String:Set<String>]()
+    private func indexDecks(local:[DraftRun] = []) {
+        var index = [String:Set<String>]()
+        if community {
+            for row in rows {
+                if let code = row.code, let deck = LiveDeck.decode(code,name:"竞技场") {
+                    index[row.id] = Set(deck.cards.keys)
+                }
+            }
+        } else {
+            for run in local where run.wins >= 10 { index[run.id] = Set(run.cards) }
+        }
+        cardsByRun = index
+        availableCards = Set(index.values.flatMap { $0 }).sorted()
+        cardsFilter.formIntersection(availableCards)
+    }
     @Published var selectedRunID: String? = nil
     @Published var isLoading = false
     @Published private(set) var rows: [ArenaHighWinRun] = []
@@ -44,11 +63,13 @@ final class ArenaHighWinsBackend: ObservableObject {
 
     private func rebuild(_ snapshot:DraftBook? = nil) {
         guard !community else { return }
-        rows = (snapshot ?? ArenaStore.shared.book).runs.filter { $0.wins >= 10 }
+        let local = (snapshot ?? ArenaStore.shared.book).runs
+        rows = local.filter { $0.wins >= 10 }
             .sorted { $0.created > $1.created }
             .map { ArenaHighWinRun(id: $0.id,
                                    dateGroup: $0.created.formatted(.dateTime.month(.abbreviated).day().year()),
                                    wins: $0.wins, losses: $0.losses, heroClass: $0.heroClass) }
+        indexDecks(local:local)
         if let id = selectedRunID, !rows.contains(where: { $0.id == id }) { selectedRunID = nil }
     }
 
@@ -62,6 +83,7 @@ final class ArenaHighWinsBackend: ObservableObject {
         return rows.filter { run in
             (classFilter == "All classes" || run.heroClass == classFilter)
                 && run.wins >= threshold
+                && (cardsFilter.isEmpty || cardsFilter.isSubset(of:cardsByRun[run.id] ?? []))
         }
     }
 
@@ -76,6 +98,8 @@ final class ArenaHighWinsBackend: ObservableObject {
     @Published var community = false {
         didSet {
             selectedRunID = nil
+            cardsFilter = []
+            availableCards = []
             rows = []
             updated = ""
             status = ""
@@ -101,6 +125,7 @@ final class ArenaHighWinsBackend: ObservableObject {
             let (batch,stale) = try await ArenaCommunity.fetch(ArenaCommunity.Decks.self,path:"decks/"+filter,refresh:refresh)
             guard request == ticket, key == filter, !Task.isCancelled else { return }
             rows = batch.list()
+            indexDecks()
             applyLaunchArguments()
             let fmt = ISO8601DateFormatter()
             fmt.formatOptions.insert(.withFractionalSeconds)

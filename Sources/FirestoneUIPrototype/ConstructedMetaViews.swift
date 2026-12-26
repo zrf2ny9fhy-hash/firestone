@@ -1,6 +1,57 @@
 import AppKit
 import SwiftUI
 
+struct MetaFilters:View {
+    @EnvironmentObject private var backend:ConstructedMetaBackend
+    private static let heroClassPairs: [(String, String)] = [
+        ("Paladin", "圣骑士"), ("Druid", "德鲁伊"), ("Demon Hunter", "恶魔猎手"), ("Warrior", "战士"),
+        ("Warlock", "术士"), ("Death Knight", "死亡骑士"), ("Mage", "法师"), ("Rogue", "潜行者"),
+        ("Priest", "牧师"), ("Hunter", "猎人"), ("Shaman", "萨满祭司")
+    ]
+    private var heroClassFilterOptions: [MetaMultiFilterOption] {
+        Self.heroClassPairs.map { en, zh in MetaMultiFilterOption(id: en, label: zh, icon: ClassCrestStore.image(en)) }
+    }
+    private var archetypeFilterOptions: [MetaMultiFilterOption] {
+        backend.archetypeOptions.filter { $0 != "所有类型" }.map { a in
+            let cls = backend.rows.first(where: { $0.archetype == a })?.heroClass ?? ""
+            return MetaMultiFilterOption(id: a, label: a, icon: ClassCrestStore.image(cls))
+        }
+    }
+
+    var body:some View {
+        VStack(spacing:8) {
+            HStack(spacing:8) {
+                FSFilterMenu(selection:$backend.format,options:backend.formatOptions,width:123)
+                if !backend.custom {
+                    FSFilterMenu(selection:$backend.patch,options:backend.patchOptions,width:119)
+                    FSFilterMenu(selection:$backend.rank,options:backend.rankOptions,width:110)
+                }
+                MetaMultiFilterMenu(selection:$backend.heroClasses,options:heroClassFilterOptions,width:127,menuWidth:180,emptyLabel:"所有职业")
+                MetaMultiFilterMenu(selection:$backend.archetypes,options:archetypeFilterOptions,width:154,menuWidth:320,emptyLabel:"所有类型")
+                FSFilterMenu(selection:$backend.minGames,options:backend.minGamesOptions,width:133)
+                Spacer(minLength:0)
+            }
+            HStack(spacing:8) {
+                FSFilterMenu(selection:$backend.dust,options:backend.dustOptions,width:170)
+                MetaMultiFilterMenu(selection:$backend.selectedCards,options:backend.cardOptions,width:160,menuWidth:260,emptyLabel:"选择卡牌")
+                    .help("仅显示同时包含所选卡牌的套牌")
+                Spacer(minLength:0)
+                Toggle("保守胜率估计",isOn:$backend.conservativeWinrate).toggleStyle(FirestoneSwitch(tint:BGInk.light))
+                    .help("使用 95% Wilson 置信区间下限，详情页仍显示原始胜率")
+            }
+            HStack {
+                Spacer(minLength:0)
+                Text(backend.sourceLabel).font(FSFont.ui(11)).foregroundStyle(FS.textDim)
+                if backend.isLoading { ProgressView().controlSize(.small) }
+                else {
+                    Button { Task { await backend.loadScope(force:true) } } label: { Image(systemName:"arrow.clockwise") }
+                        .buttonStyle(.plain).help("刷新当前环境套牌")
+                }
+            }
+        }.task(id:backend.scope) { await backend.loadScope() }
+    }
+}
+
 struct ConstructedMetaDecksView: View {
     @EnvironmentObject private var backend: ConstructedMetaBackend
     @EnvironmentObject private var refLib: ReferenceLibraryBackend
@@ -18,8 +69,10 @@ struct ConstructedMetaDecksView: View {
             case "职业": less = a.heroClass < b.heroClass
             case "套牌类型": less = a.archetype < b.archetype
             case "对局": less = a.games < b.games
-            case "消耗": less = a.cost < b.cost
-            default: less = a.winrate < b.winrate
+            case "消耗":
+                if (lhs.knownCost == false) != (rhs.knownCost == false) { return rhs.knownCost == false }
+                less = a.cost < b.cost
+            default: less = backend.displayedRate(a) < backend.displayedRate(b)
             }
             return less
         }
@@ -46,7 +99,6 @@ struct ConstructedMetaDecksView: View {
             }
         }
         .task {
-            await backend.loadIfNeeded()
             await refLib.loadIfNeeded()
             if selectedRow == nil, let i = CommandLine.arguments.firstIndex(of: "--meta-id"),
                CommandLine.arguments.indices.contains(i + 1) {
@@ -57,30 +109,7 @@ struct ConstructedMetaDecksView: View {
 
     private var metaList: some View {
         VStack(alignment: .leading, spacing: 8) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 10) {
-                    menu($backend.format, options: backend.formatOptions, width: 196)
-                    menu($backend.patch, options: backend.patchOptions, width: 170)
-                    menu($backend.rank, options: backend.rankOptions, width: 150)
-                    MetaMultiFilterMenu(selection: $backend.heroClasses, options: heroClassFilterOptions, width: 180, menuWidth: 180, emptyLabel: "所有职业")
-                    MetaMultiFilterMenu(selection: $backend.archetypes, options: archetypeFilterOptions, width: 170, menuWidth: 360, emptyLabel: "所有类型")
-                    menu($backend.minGames, options: backend.minGamesOptions, width: 150)
-                }.zIndex(3)
-                HStack(spacing: 10) {
-                    menu($backend.dust, options: backend.dustOptions, width: 170)
-                    Text("选择卡牌").font(FSFont.ui(13)).foregroundStyle(FS.tabInactive)
-                        .padding(.horizontal, 10).frame(width: 150, height: 30, alignment: .leading)
-                        .background(Color.white.opacity(0.08)).overlay(Rectangle().stroke(FS.lineStrong, lineWidth: 1))
-                    Spacer()
-                    Toggle(isOn: $backend.conservativeWinrate) {
-                        Text("保守胜率估计").font(FSFont.ui(13)).foregroundStyle(FS.textDim)
-                    }.toggleStyle(.switch).tint(FS.accentDeep)
-                }.zIndex(2)
-                HStack {
-                    Spacer()
-                    Text(backend.sourceLabel).font(FSFont.ui(11)).foregroundStyle(FS.textDim)
-                }
-            }.zIndex(100)
+            MetaFilters().zIndex(100)
 
             if let error = backend.loadError {
                 Text(error).foregroundStyle(FS.loss).padding(.top, 40)
@@ -88,26 +117,27 @@ struct ConstructedMetaDecksView: View {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 FSPageScroll {
-                    VStack(spacing: 6) {
+                    LazyVStack(spacing: 6) {
                         HStack(spacing: 0) {
                             headerButton("职业").frame(width: 95, alignment: .leading)
                             headerButton("套牌类型").frame(maxWidth: .infinity, alignment: .leading)
-                            headerButton("胜率").frame(width: 130, alignment: .trailing)
-                            headerButton("对局").frame(width: 110, alignment: .trailing)
-                            headerButton("消耗").frame(width: 120, alignment: .trailing)
-                            Text("卡牌").frame(width: 380, alignment: .leading)
+                            headerButton("胜率").frame(width: 92, alignment: .trailing)
+                            headerButton("对局").frame(width: 85, alignment: .trailing)
+                            headerButton("消耗").frame(width: 92, alignment: .trailing)
+                            Text("卡牌").frame(width: 264, alignment: .leading)
                         }
                         .font(FSFont.ui(14, weight: .medium)).foregroundStyle(FS.textDim)
                         .padding(.horizontal, 16).frame(height: 34)
 
-                        ForEach(sortedRows) { row in
+                        let decks = sortedRows
+                        ForEach(decks) { row in
                             Button { selectedRow = row } label: {
                                 metaRow(row)
                                     .background(hoveredRow == row.id ? Color.white.opacity(0.06) : Color.clear)
                             }.buttonStyle(.plain)
                             .onHover { inside in hoveredRow = inside ? row.id : (hoveredRow == row.id ? nil : hoveredRow) }
                         }
-                        if backend.filteredRows.isEmpty {
+                        if decks.isEmpty {
                             Text("没有符合过滤条件的环境套牌。").foregroundStyle(FS.textDim).padding(.top, 60)
                         }
                     }
@@ -116,25 +146,6 @@ struct ConstructedMetaDecksView: View {
             }
         }
         .padding(.horizontal, 24).padding(.top, 2)
-    }
-
-    private func menu(_ selection: Binding<String>, options: [String], width: CGFloat) -> some View {
-        FSFilterMenu(selection: selection, options: options, width: width)
-    }
-
-    private static let heroClassPairs: [(String, String)] = [
-        ("Paladin", "圣骑士"), ("Druid", "德鲁伊"), ("Demon Hunter", "恶魔猎手"), ("Warrior", "战士"),
-        ("Warlock", "术士"), ("Death Knight", "死亡骑士"), ("Mage", "法师"), ("Rogue", "潜行者"),
-        ("Priest", "牧师"), ("Hunter", "猎人"), ("Shaman", "萨满祭司")
-    ]
-    private var heroClassFilterOptions: [MetaMultiFilterOption] {
-        Self.heroClassPairs.map { en, zh in MetaMultiFilterOption(id: en, label: zh, icon: ClassCrestStore.image(en)) }
-    }
-    private var archetypeFilterOptions: [MetaMultiFilterOption] {
-        backend.archetypeOptions.filter { $0 != "所有类型" }.map { a in
-            let cls = backend.rows.first(where: { $0.archetype == a })?.heroClass ?? ""
-            return MetaMultiFilterOption(id: a, label: a, icon: ClassCrestStore.image(cls))
-        }
     }
 
     private func classView(_ heroClass: String, size: CGFloat) -> some View {
@@ -152,17 +163,16 @@ struct ConstructedMetaDecksView: View {
     private func metaRow(_ row: MetaDeckRow) -> some View {
         HStack(spacing: 0) {
             classView(row.heroClass, size: 45).frame(width: 95, alignment: .leading)
-            Text(row.archetype).font(FSFont.ui(15)).foregroundStyle(FS.textBright).frame(maxWidth: .infinity, alignment: .leading)
-            Text(row.winrateLabel).font(FSFont.ui(14, weight: .semibold)).monospacedDigit().foregroundStyle(FS.accent).frame(width: 130, alignment: .trailing)
-            Text("\(row.games)").font(FSFont.ui(14)).monospacedDigit().foregroundStyle(FS.text).frame(width: 110, alignment: .trailing)
-            Text("\(row.cost)  🪙").font(FSFont.ui(14)).monospacedDigit().foregroundStyle(FS.text).frame(width: 120, alignment: .trailing)
+            Text(row.archetype).lineLimit(2).font(FSFont.ui(15)).foregroundStyle(FS.textBright).frame(maxWidth: .infinity, alignment: .leading)
+            Text(String(format:"%.1f%%",backend.displayedRate(row))).font(FSFont.ui(14, weight: .semibold)).monospacedDigit().foregroundStyle(FS.accent).frame(width: 92, alignment: .trailing)
+            Text("\(row.games)").font(FSFont.ui(14)).monospacedDigit().foregroundStyle(FS.text).frame(width: 85, alignment: .trailing)
+            Text(row.knownCost == false ? "–" : "\(row.cost.formatted()) 尘").help("估算合成费用，核心系列按免费计算").font(FSFont.ui(14)).monospacedDigit().foregroundStyle(FS.text).frame(width: 92, alignment: .trailing)
             HStack(spacing: -8) {
                 ForEach(Array(row.detail.coreCards.prefix(10))) { card in
-                    let artID = refLib.card(named: card.name)?.id
-                        ?? (card.id.contains("-") ? String(card.id[card.id.index(after: card.id.firstIndex(of: "-")!)...]) : card.id)
-                    MetaCardCircle(artID: artID, rarity: refLib.card(named: card.name)?.rarity, size: 32)
+                    let artID = card.id.components(separatedBy:"-").last ?? card.id
+                    MetaCardCircle(artID:artID,rarity:OfficialCardCatalog.shared.byID[artID]?.rarity,size:32).help(card.name)
                 }
-            }.frame(width: 380, alignment: .leading)
+            }.frame(width: 264, alignment: .leading)
         }
         .padding(.horizontal, 16).frame(height: 78)
         .background(FS.surface.opacity(0.36), in: RoundedRectangle(cornerRadius: 3))
@@ -196,8 +206,8 @@ private struct MetaDeckDetailView: View {
                         classView(row.heroClass, size: 70)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(row.archetype).font(FSFont.ui(25, weight: .medium)).foregroundStyle(FS.accent)
-                            Text("Type  Decklist      Format  \(row.detail.format)").font(FSFont.ui(12)).foregroundStyle(FS.text)
-                            Text("Games  \(row.games)      Winrate  \(row.winrateLabel)").font(FSFont.ui(12)).foregroundStyle(FS.text)
+                            Text("套牌模式  \(row.detail.format)").font(FSFont.ui(12)).foregroundStyle(FS.text)
+                            Text("对局  \(row.games)      胜率  \(row.winrateLabel)").font(FSFont.ui(12)).foregroundStyle(FS.text)
                         }
                         Spacer()
                         VStack(alignment:.leading, spacing: 8) {
@@ -223,30 +233,30 @@ private struct MetaDeckDetailView: View {
 
                 HStack(spacing: 26) {
                     Text("卡牌").font(FSFont.ui(16, weight: .medium)).foregroundStyle(FS.accent)
-                    lockedLabel("Card Stats")
-                    lockedLabel("Matchups")
+                    lockedLabel("卡牌统计")
+                    lockedLabel("对阵数据")
                 }
                 .padding(.top, 10)
                 Rectangle().fill(FS.line).frame(height: 1)
 
                 let hasCardData = !(row.detail.coreCards.isEmpty && row.detail.removedCards.isEmpty && row.detail.addedCards.isEmpty)
                 if !hasCardData {
-                    Text("This meta deck has no card list in the Firestone snapshot.").foregroundStyle(FS.textDim).padding(.vertical, 30)
+                    Text("当前快照未提供此套牌的卡牌列表。").foregroundStyle(FS.textDim).padding(.vertical, 30)
                 } else {
                     // Firestone constructed-meta-deck-details-cards.component.scss:
                     // .constructed-meta-deck-details-cards { justify-content: space-around }
                     // .container { flex-basis: 23% } → 1232 * 23% ≈ 283.4pt, same narrow look as deckbuilder.
-                    HStack(alignment: .top, spacing: 123) {
+                    HStack(alignment: .top, spacing: 22) {
                         if !row.detail.coreCards.isEmpty {
-                            cardColumn("Archetype core cards (\(row.detail.coreCards.reduce(0) { $0 + $1.count }) cards)", cards: row.detail.coreCards)
+                            cardColumn("核心卡牌 (\(row.detail.coreCards.reduce(0) { $0 + $1.count }) 张)", cards: row.detail.coreCards)
                                 .frame(width: 246, alignment: .topLeading)
                         }
                         if !row.detail.removedCards.isEmpty {
-                            cardColumn("Removed cards (\(row.detail.removedCards.reduce(0) { $0 + $1.count }) cards)", cards: row.detail.removedCards, tint: Color(hex: 0x6e4c8e))
+                            cardColumn("移除卡牌 (\(row.detail.removedCards.reduce(0) { $0 + $1.count }) 张)", cards: row.detail.removedCards, tint: Color(hex: 0x6e4c8e))
                                 .frame(width: 246, alignment: .topLeading)
                         }
                         if !row.detail.addedCards.isEmpty {
-                            cardColumn("Added cards (\(row.detail.addedCards.reduce(0) { $0 + $1.count }) cards)", cards: row.detail.addedCards, tint: FS.accent)
+                            cardColumn("新增卡牌 (\(row.detail.addedCards.reduce(0) { $0 + $1.count }) 张)", cards: row.detail.addedCards, tint: FS.accent)
                                 .frame(width: 246, alignment: .topLeading)
                         }
                     }
@@ -325,7 +335,7 @@ private struct MetaDeckDetailView: View {
             Text(title).font(FSFont.ui(14)).foregroundStyle(FS.accent.opacity(0.8))
             VStack(spacing: 1) {
             ForEach(Array(cards.enumerated()), id: \.offset) { index, card in
-                let ref = refLib.card(named: card.name)
+                let ref = OfficialCardCatalog.shared.reference(card.id,fallback:refLib.card(named:card.name))
                 let stateKey = "\(title)#\(index)#\(card.name)"
                 Button {
                     guard let ref else { return }

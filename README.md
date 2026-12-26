@@ -1,5 +1,7 @@
 # Firestone for macOS
 
+v0.9.36 improves [constructed meta filters, Battlegrounds rating history and Arena interactions](docs/129-UI-INTERACTIONS.md). See the [settings audit](docs/130-SETTINGS-AUDIT.md) for remaining gaps.
+
 v0.9.35 adds [live Battlegrounds hero rankings, hero profiles, synchronized hero offers and combat updates](docs/128-HERO-FEEDS.md).
 
 v0.9.34 fixes [portrait masking and health, Battlegrounds pool hover and card loading](docs/125-HERO-PORTRAITS.md). It also improves combat simulation and reconnect status reporting.

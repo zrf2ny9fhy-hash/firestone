@@ -18,6 +18,18 @@ import SwiftUI
         }
         print("PASS mount \(key)")
         fflush(stdout)
+        #if DEBUG
+        if let directory = ProcessInfo.processInfo.environment["FIRESTONE_QA_OUTPUT"],
+           ["arena","battlegrounds","constructed"].contains(section.id),
+           let window = NSApp.windows.first(where:{ $0.title == "Firestone" }), let view = window.contentView {
+          try? await Task.sleep(for:.milliseconds(650))
+          if let bitmap = view.bitmapImageRepForCachingDisplay(in:view.bounds) {
+            view.cacheDisplay(in:view.bounds,to:bitmap)
+            let output = URL(fileURLWithPath:directory).appendingPathComponent(section.id+"-"+tab.id+".png")
+            try? bitmap.representation(using:.png,properties:[:])?.write(to:output)
+          }
+        }
+        #endif
       }
     }
     print("PASS mounted \(mounted.count) pages")

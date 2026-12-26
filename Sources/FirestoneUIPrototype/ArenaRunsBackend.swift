@@ -31,7 +31,7 @@ struct ArenaRunRow: Identifiable, Hashable {
 final class ArenaRunsBackend: ObservableObject {
     @Published var region = "All regions"
     @Published var arenaType = "Underground Arena"
-    @Published var patchFilter = "Patch 37.2.2"
+    @Published var patchFilter = "All time"
     @Published var timeFilter = "All time"
     @Published var classFilter = "All classes"
     @Published var useClassIcons = true
@@ -40,8 +40,8 @@ final class ArenaRunsBackend: ObservableObject {
 
     let regionOptions = ["All regions", "Americas", "Europe", "Asia", "China"]
     let timeOptions = ["All time", "Past 7 days", "Past 30 days"]
-    let arenaOptions = ["All Arena", "Underground Arena", "Arena", "Arena Legacy"]
-    let patchOptions = ["All time", "Patch 37.2.2", "Current season", "Past 7 days", "Past 3 days"]
+    let arenaOptions = ["All Arena", "Underground Arena", "Arena"]
+    var patchOptions:[String] { ArenaCommunity.localPeriods }
     let classOptions = ["All classes","Death Knight","Demon Hunter","Druid","Hunter","Mage","Paladin","Priest","Rogue","Shaman","Warlock","Warrior"]
     @Published private(set) var runs = [ArenaRunRow]()
     private var subscription:AnyCancellable?

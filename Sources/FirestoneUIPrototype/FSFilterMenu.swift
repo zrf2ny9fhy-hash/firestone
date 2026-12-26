@@ -15,7 +15,11 @@ struct FSFilterMenu: View {
             "All":"全部","Standard":"标准","Wild":"狂野","All upgrades":"全部练度","Missing upgrades":"未满练度","Fully upgraded":"满练度",
             "Owned and missing":"已拥有和缺失的","Owned only":"已拥有","Missing only":"缺失",
             "All Arena":"全部竞技模式","Underground Arena":"地下竞技场","Arena":"竞技场","Arena Legacy":"旧版竞技场",
-            "Patch 37.2.2":"补丁 37.2.2","All regions":"所有地区","All time":"全部时间","Current season":"本赛季",
+            "10+ wins":"10 胜以上","Past 20 days":"最近 20 天","Group by day":"按天汇总","Per match":"显示每局",
+            "Bronze-Diamond":"青铜到钻石","Legend":"传说","Twist":"幻变","Timewarped cards":"时空扭曲卡牌",
+            "All tribes":"不限随从类型","All tiers":"所有等级","All heroes":"所有英雄","All cards":"所有卡牌","All comps":"所有流派",
+            "Pick rate":"选取率","Offered":"提供次数","Average wins":"平均胜场","Quests":"任务","Rewards":"奖励",
+            "All regions":"所有地区","All time":"全部时间","Current season":"本赛季",
             "Past 3 days":"最近 3 天","Past 7 days":"最近 7 天","Past 30 days":"最近 30 天",
             "All classes":"所有职业","All card types":"所有卡牌类型","All card classes":"所有卡牌职业",
             "Only neutral":"仅中立","Exclude neutral":"排除中立","11+ wins":"11 胜以上","12+ wins":"12 胜以上",
@@ -25,6 +29,8 @@ struct FSFilterMenu: View {
             "Priest":"牧师","Rogue":"潜行者","Shaman":"萨满祭司","Warlock":"术士","Warrior":"战士","Neutral":"中立",
             "Minion":"随从","Spell":"法术","Weapon":"武器","Legendary":"传说","Rare":"稀有","Epic":"史诗","Common":"普通"
         ]
+        if raw.hasPrefix("Turn "), let turn = Int(raw.dropFirst(5)) { return "第 \(turn) 回合" }
+        if raw.hasPrefix("Patch ") { return "补丁 " + raw.dropFirst(6) }
         return names[raw] ?? raw
     }
     private let textColor = Color(hex: 0xdfb3d3)
@@ -107,7 +113,7 @@ struct FSFilterMenu: View {
 /// Firestone-style sortable column heading: title + stacked up/down carets.
 struct FSSortHeader: View {
     let title: String
-    let ascending: Bool
+    let ascending: Bool?
     var fontSize: CGFloat = 14
     let action: () -> Void
 
@@ -118,14 +124,15 @@ struct FSSortHeader: View {
                 VStack(spacing: 1) {
                     Image(systemName: "triangle.fill").font(.system(size: 5))
                         .rotationEffect(.degrees(0))
-                        .foregroundStyle(FS.textBright.opacity(0.85))
+                        .foregroundStyle(ascending == true ? FS.accent : FS.textBright.opacity(0.75))
                     Image(systemName: "triangle.fill").font(.system(size: 5))
                         .rotationEffect(.degrees(180))
-                        .foregroundStyle(FS.textBright.opacity(0.85))
+                        .foregroundStyle(ascending == false ? FS.accent : FS.textBright.opacity(0.75))
                 }
             }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(title) sort \(ascending ? "ascending" : "descending")")
+        .accessibilityLabel(title)
+        .accessibilityValue(ascending.map { $0 ? "升序" : "降序" } ?? "未排序")
     }
 }

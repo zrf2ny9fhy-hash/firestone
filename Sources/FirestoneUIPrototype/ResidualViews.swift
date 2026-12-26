@@ -5,23 +5,17 @@ struct ConstructedMetaArchetypesLockedView: View {
     @EnvironmentObject private var refLib: ReferenceLibraryBackend
     @State private var sortAscending = false
 
-    private static let heroClassPairs: [(String, String)] = [
-        ("Paladin", "圣骑士"), ("Druid", "德鲁伊"), ("Demon Hunter", "恶魔猎手"), ("Warrior", "战士"),
-        ("Warlock", "术士"), ("Death Knight", "死亡骑士"), ("Mage", "法师"), ("Rogue", "潜行者"),
-        ("Priest", "牧师"), ("Hunter", "猎人"), ("Shaman", "萨满祭司")
-    ]
-    private var heroClassFilterOptions: [MetaMultiFilterOption] {
-        Self.heroClassPairs.map { en, zh in MetaMultiFilterOption(id: en, label: zh, icon: ClassCrestStore.image(en)) }
-    }
-    private var archetypeFilterOptions: [MetaMultiFilterOption] {
-        backend.archetypeOptions.filter { $0 != "所有类型" }.map { a in
-            let cls = backend.rows.first(where: { $0.archetype == a })?.heroClass ?? ""
-            return MetaMultiFilterOption(id: a, label: a, icon: ClassCrestStore.image(cls))
+    @State private var sortField = "胜率"
+    private func sortButton(_ field:String) -> some View {
+        FSSortHeader(title:field,ascending:sortField == field ? sortAscending : nil) {
+            if sortField == field { sortAscending.toggle() }
+            else { sortField = field; sortAscending = ["职业","套牌类型"].contains(field) }
         }
     }
 
     struct Agg: Identifiable {
         let id: String
+        let title:String
         let heroClass: String
         let games: Int
         let winrate: Double
@@ -29,13 +23,21 @@ struct ConstructedMetaArchetypesLockedView: View {
     }
 
     private var aggregates: [Agg] {
-        let groups = Dictionary(grouping: backend.filteredRows, by: \.archetype)
+        let groups = Dictionary(grouping: backend.filteredRows, by: { $0.heroClass + "|" + $0.archetype })
         return groups.map { name, rows in
             let games = rows.reduce(0) { $0 + $1.games }
             let wr = games > 0 ? rows.reduce(0.0) { $0 + $1.winrate * Double($1.games) } / Double(games) : 0
-            return Agg(id: name, heroClass: rows.first?.heroClass ?? "", games: games, winrate: wr,
+            return Agg(id:name,title:rows.first?.archetype ?? name, heroClass: rows.first?.heroClass ?? "", games: games, winrate: backend.conservativeWinrate ? MetaDeckRow.conservative(wr,games:games) : wr,
                        cards: rows.first?.detail.coreCards ?? [])
-        }.sorted { sortAscending ? $0.winrate < $1.winrate : $0.winrate > $1.winrate }
+        }.sorted { lhs,rhs in
+            let (a,b) = sortAscending ? (lhs,rhs) : (rhs,lhs)
+            switch sortField {
+            case "职业" where a.heroClass != b.heroClass: return a.heroClass < b.heroClass
+            case "对局" where a.games != b.games: return a.games < b.games
+            case "胜率" where a.winrate != b.winrate: return a.winrate < b.winrate
+            default: return a.title < b.title
+            }
+        }
     }
 
     private func classView(_ heroClass: String, size: CGFloat) -> some View {
@@ -56,62 +58,40 @@ struct ConstructedMetaArchetypesLockedView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 10) {
-                    FSFilterMenu(selection: $backend.format, options: backend.formatOptions, width: 196)
-                    FSFilterMenu(selection: $backend.patch, options: backend.patchOptions, width: 170)
-                    FSFilterMenu(selection: $backend.rank, options: backend.rankOptions, width: 150)
-                    MetaMultiFilterMenu(selection: $backend.heroClasses, options: heroClassFilterOptions, width: 180, menuWidth: 180, emptyLabel: "所有职业")
-                    MetaMultiFilterMenu(selection: $backend.archetypes, options: archetypeFilterOptions, width: 170, menuWidth: 360, emptyLabel: "所有类型")
-                    FSFilterMenu(selection: $backend.minGames, options: backend.minGamesOptions, width: 150)
-                }.zIndex(3)
-                HStack(spacing: 10) {
-                    FSFilterMenu(selection: $backend.dust, options: backend.dustOptions, width: 170)
-                    Text("选择卡牌").font(FSFont.ui(13)).foregroundStyle(FS.tabInactive)
-                        .padding(.horizontal, 10).frame(width: 150, height: 30, alignment: .leading)
-                        .background(Color.white.opacity(0.08)).overlay(Rectangle().stroke(FS.lineStrong, lineWidth: 1))
-                    Spacer()
-                    Toggle(isOn: $backend.conservativeWinrate) { Text("保守胜率估计").font(FSFont.ui(13)).foregroundStyle(FS.textDim) }
-                        .toggleStyle(.switch).tint(FS.accentDeep)
-                }.zIndex(2)
-                HStack { Spacer(); Text(backend.sourceLabel).font(FSFont.ui(11)).foregroundStyle(FS.textDim) }
-            }.zIndex(100)
-
+            MetaFilters().zIndex(100)
+            if let issue = backend.loadError { Text(issue).foregroundStyle(FS.loss) }
             ScrollView {
-                VStack(spacing: 6) {
+                LazyVStack(spacing: 6) {
                     HStack(spacing: 0) {
-                        Button { sortAscending.toggle() } label: {
-                            HStack(spacing:3) { Text("职业"); Text("↕").font(.system(size:9)) }
-                        }.buttonStyle(.plain).frame(width: 95, alignment: .leading)
-                        Text("套牌类型").frame(maxWidth: .infinity, alignment: .leading)
-                        Button { sortAscending.toggle() } label: {
-                            HStack(spacing:3) { Text("胜率"); Text("↕").font(.system(size:9)) }
-                        }.buttonStyle(.plain).frame(width: 130, alignment: .trailing)
-                        Text("对局").frame(width: 110, alignment: .trailing)
-                        Text("核心卡").frame(width: 380, alignment: .leading)
+                        sortButton("职业").frame(width:95,alignment:.leading)
+                        sortButton("套牌类型").frame(maxWidth:.infinity,alignment:.leading)
+                        sortButton("胜率").frame(width:130,alignment:.trailing)
+                        sortButton("对局").frame(width:110,alignment:.trailing)
+                        Text("核心卡").frame(width: 264, alignment: .leading)
                     }.font(FSFont.ui(14, weight: .medium)).foregroundStyle(FS.textDim).padding(.horizontal, 16).frame(height: 34)
 
-                    ForEach(aggregates) { a in
+                    let items = aggregates
+                    ForEach(items) { a in
                         HStack(spacing: 0) {
                             classView(a.heroClass, size: 45).frame(width: 95, alignment: .leading)
-                            Text(a.id).font(FSFont.ui(15)).foregroundStyle(FS.textBright).frame(maxWidth: .infinity, alignment: .leading)
+                            Text(a.title).font(FSFont.ui(15)).foregroundStyle(FS.textBright).frame(maxWidth: .infinity, alignment: .leading)
                             Text(String(format: "%.1f%%", a.winrate)).font(FSFont.ui(14, weight: .semibold)).monospacedDigit().foregroundStyle(FS.accent).frame(width: 130, alignment: .trailing)
                             Text("\(a.games)").font(FSFont.ui(14)).monospacedDigit().foregroundStyle(FS.text).frame(width: 110, alignment: .trailing)
                             HStack(spacing: -8) {
                                 ForEach(Array(a.cards.prefix(10))) { card in
                                     MetaCardCircle(artID: artID(card), rarity: refLib.card(named: card.name)?.rarity, size: 32)
                                 }
-                            }.frame(width: 380, alignment: .leading)
+                            }.frame(width: 264, alignment: .leading)
                         }.padding(.horizontal, 16).frame(height: 78)
                         .background(FS.surface.opacity(0.36), in: RoundedRectangle(cornerRadius: 3))
                         .overlay(RoundedRectangle(cornerRadius: 3).stroke(FS.line.opacity(0.45), lineWidth: 1))
                     }
-                    if aggregates.isEmpty { Text("没有符合过滤条件的环境套牌类型。").foregroundStyle(FS.textDim).padding(.top, 60) }
+                    if items.isEmpty && !backend.isLoading && backend.loadError == nil { Text("没有符合过滤条件的环境套牌类型。").foregroundStyle(FS.textDim).padding(.top, 60) }
                 }
             }
         }
         .padding(.horizontal, 24).padding(.top, 2)
-        .task { await backend.loadIfNeeded() }
+        .task { await refLib.loadIfNeeded() }
     }
 }
 

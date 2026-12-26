@@ -52,7 +52,7 @@ struct ArenaRunsView: View {
             if arena.stats.season == nil {
                 Button("开始本机新赛季") { confirmSeason = true }
                     .buttonStyle(.plain).font(FSFont.ui(12)).foregroundStyle(FS.accent)
-                    .confirmationDialog("Start a new local Arena season? All previous runs will remain available.", isPresented: $confirmSeason) {
+                    .confirmationDialog("开启新的本机竞技赛季？已有轮次将保留。", isPresented: $confirmSeason) {
                         Button("开始新赛季") { arena.beginSeason() }
                     }
             }
@@ -68,7 +68,9 @@ struct ArenaRunsView: View {
                     Text(group.date).font(FSFont.ui(18, weight: .medium)).foregroundStyle(FS.accent).padding(.top, 8)
                     ForEach(group.runs) { run in
                         VStack(spacing: 0) {
-                            runHeader(run)
+                            Button { backend.toggleExpanded(run.id) } label: {
+                                runHeader(run).contentShape(Rectangle())
+                            }.buttonStyle(.plain)
                             if backend.expandedIDs.contains(run.id) {
                                 ForEach(run.matches) { match in matchRow(run: run, match: match) }
                                 if run.matches.isEmpty {
@@ -95,17 +97,10 @@ struct ArenaRunsView: View {
             ArenaWinsMedal(wins:run.wins).overlay(alignment:.bottomTrailing) { ArenaEmblem(underground:run.mode == "Underground",size:16).offset(x:4,y:2) }
             Text(run.scoreLabel).font(FSFont.ui(17, weight: .semibold)).monospacedDigit()
                 .foregroundStyle(run.wins > run.losses ? FS.win : FS.loss).frame(width: 58, alignment: .leading)
-            if backend.useClassIcons, let crest = ClassCrestStore.image(run.heroClass) {
-                Image(nsImage: crest).resizable().interpolation(.high).scaledToFit().frame(width: 36, height: 36)
-            } else {
-                Circle().fill(LinearGradient(colors: [FS.accent, Color(hex: 0x3e5b7d)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .frame(width: 36, height: 36)
-                    .overlay(Text(String(run.heroClass.prefix(1))).font(FSFont.ui(15, weight: .bold)).foregroundStyle(FS.background))
-                    .overlay(Circle().stroke(FS.accent.opacity(0.7), lineWidth: 1))
-            }
-            Text(run.heroClass).font(FSFont.ui(14)).foregroundStyle(FS.text)
+            ArenaClassArt(name:run.heroClass,icons:backend.useClassIcons)
+            Text(arenaClassZh(run.heroClass)).font(FSFont.ui(14)).foregroundStyle(FS.text)
             if let r = arena.book.runs.first(where:{$0.id == run.id}) {
-                Text(r.mode).foregroundStyle(FS.textDim)
+                Text(r.mode == "Underground" ? "地下竞技场" : "竞技场").foregroundStyle(FS.textDim)
                 if let id = r.first {
                     BGRoundArt(size: 28) { CardArtView(cardID: id, height: 28) }
                     Text(OfficialCardCatalog.shared.name(id) ?? library.data?.cards.first(where:{$0.id == id})?.name ?? id).lineLimit(1)
@@ -113,8 +108,7 @@ struct ArenaRunsView: View {
                 Text("☆ " + (r.score.map { String(format:"%.1f",$0) } ?? "–")).foregroundStyle(FS.accent)
             }
             Spacer()
-            Button(backend.expandedIDs.contains(run.id) ? "Minimize view" : "View run") { backend.toggleExpanded(run.id) }
-                .buttonStyle(.plain).foregroundStyle(FS.accent).font(FSFont.ui(14))
+            Text(backend.expandedIDs.contains(run.id) ? "收起" : "查看轮次").foregroundStyle(FS.accent)
             Image(systemName: backend.expandedIDs.contains(run.id) ? "chevron.up" : "chevron.down").foregroundStyle(FS.accent)
         }
         .padding(.horizontal, 16).frame(height: 64)
@@ -126,8 +120,8 @@ struct ArenaRunsView: View {
             Text("VS").font(FSFont.ui(12)).foregroundStyle(FS.textDim)
             Circle().fill(Color(hex: 0x3d6475)).frame(width: 30, height: 30)
                 .overlay(Text(String(match.opponentClass.prefix(1))).font(FSFont.ui(12, weight: .bold)).foregroundStyle(FS.background))
-            Text(match.opponent).font(FSFont.ui(15, weight: .medium)).foregroundStyle(FS.textBright)
-            Text(match.opponentClass).font(FSFont.ui(12)).foregroundStyle(FS.textDim)
+            Text(["Win":"胜","Loss":"负","Tie":"平"][match.opponent] ?? match.opponent).font(FSFont.ui(15, weight: .medium)).foregroundStyle(FS.textBright)
+            Text(arenaClassZh(match.opponentClass)).font(FSFont.ui(12)).foregroundStyle(FS.textDim)
             Spacer()
 
         }
@@ -137,5 +131,20 @@ struct ArenaRunsView: View {
 
     private func menu(_ selection: Binding<String>, _ options: [String], _ width: CGFloat) -> some View {
         FSFilterMenu(selection: selection, options: options, width: width)
+    }
+}
+
+struct ArenaClassArt: View {
+    let name:String
+    let icons:Bool
+    var size:CGFloat = 26
+    var body:some View {
+        Group {
+            if let image = icons ? ClassCrestStore.image(name) : HeroPortraitStore.image(name) {
+                Image(nsImage:image).resizable().interpolation(.high).scaledToFill().clipShape(Circle())
+            } else {
+                Text(String(arenaClassZh(name).prefix(1))).foregroundStyle(FS.textDim)
+            }
+        }.frame(width:size,height:size).help(arenaClassZh(name))
     }
 }

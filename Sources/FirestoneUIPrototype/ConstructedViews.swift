@@ -22,21 +22,15 @@ struct ConstructedDecksView: View {
         VStack(alignment: .leading, spacing: 14) {
             filters.zIndex(100)
             if backend.isLoading {
-                VStack(spacing: 10) { ProgressView(); Text("Loading decks…").foregroundStyle(FS.textDim) }
+                VStack(spacing: 10) { ProgressView(); Text("正在加载套牌…").foregroundStyle(FS.textDim) }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let error = backend.loadError {
                 VStack(spacing: 10) {
                     Text(error).foregroundStyle(FS.loss)
-                    Button("Retry") { Task { await backend.reload() } }.tint(FS.accentDeep)
+                    Button("重试") { Task { await backend.reload() } }.tint(FS.accentDeep)
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if shownDecks.isEmpty {
-                VStack(spacing: 12) {
-                    Image(systemName: "flask").font(.system(size: 74, weight: .thin))
-                        .foregroundStyle(FS.lineStrong)
-                    Text("暂无记录").font(FSFont.ui(16, weight: .semibold)).foregroundStyle(FS.tabInactive)
-                    Text("开始传统对战天梯以开启记录！或者先检查上面的过滤器：）")
-                        .font(FSFont.ui(13)).foregroundStyle(FS.tabInactive.opacity(0.7))
-                }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                ModeEmptyState(arena:false,subtitle:"开始传统对战天梯以开启记录，或调整筛选条件",deck:true)
             } else {
                 FSPageScroll {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 135, maximum: 155), spacing: 10)], alignment:.leading, spacing: 10) {

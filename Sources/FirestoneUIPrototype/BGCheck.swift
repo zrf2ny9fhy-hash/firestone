@@ -16,6 +16,19 @@ enum BGCheck {
     precondition(result.wins == 20 && result.dealt == 20)
     var sample = BGGame(
       id: "fixture", start: Date(timeIntervalSince1970: 1), mode: "GT_BATTLEGROUNDS")
+    var early = sample, late = sample
+    early.after = 1200
+    late.id = "late"
+    late.start = early.start.addingTimeInterval(400)
+    late.after = 1250
+    precondition(BGRatingHistory.series([sample],byDay:false).isEmpty)
+    precondition(BGRatingHistory.series([early],byDay:true).count == 1)
+    precondition(BGRatingHistory.series([late,sample,early],byDay:false).compactMap(\.ratingAfter) == [1200,1250])
+    precondition(BGRatingHistory.series([late,sample,early],byDay:true).compactMap(\.ratingAfter) == [1250])
+    precondition(BGCardCatalogView.impact(samples:[],baseline:4,count:3) == nil)
+    precondition(BGCardCatalogView.impact(samples:[1,2],baseline:4,count:2) == nil)
+    precondition(BGCardCatalogView.impact(samples:[1,2],baseline:4,count:3) == 2.5)
+    print("PASS rating aggregation and card sample handling")
     sample.me = 1
     sample.rounds = [round]
     var detail = sample

@@ -20,34 +20,15 @@ struct ArenaCardStatsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                FSFilterMenu(selection: $backend.arenaType, options: backend.arenaOptions, width: 130)
-                FSFilterMenu(selection: $backend.patchFilter, options: backend.patchOptions, width: 120)
-                FSFilterMenu(selection: $backend.classFilter, options: backend.classOptions, width: 120)
-                if subtab == "Stats" {
-                FSFilterMenu(selection: $backend.cardClassFilter, options: backend.cardClassOptions, width: 130)
-                FSFilterMenu(selection: $backend.cardTypeFilter, options: backend.cardTypeOptions, width: 120)
-                Toggle("Advanced stats", isOn: $backend.advancedStats).toggleStyle(.switch).controlSize(.mini).font(FSFont.ui(12)).foregroundStyle(FS.text)
-                Toggle("Use class icons", isOn: $backend.useClassIcons).toggleStyle(.switch).controlSize(.mini).font(FSFont.ui(12)).foregroundStyle(FS.text)
-                }
-                Spacer(minLength: 4)
-                if subtab != "Discover" {
-                HStack(spacing: 5) {
-                    Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(FS.accent)
-                    TextField("Search card...", text: $backend.query).textFieldStyle(.plain).font(FSFont.ui(13)).foregroundStyle(FS.textBright)
-                }
-                .padding(.horizontal, 10).frame(width: 190, height: 30)
-                .background(Color.white.opacity(0.08))
-                .overlay(Rectangle().stroke(Color(hex: 0x841063), lineWidth: 1))
-                } else {
-                    Text(backend.pending ? "读取竞技场数据…" : backend.played.isEmpty ? "暂无竞技场使用次数" : "Firestone · "+backend.updated).foregroundStyle(FS.textDim)
-                }
+            ViewThatFits(in:.horizontal) {
+                HStack(spacing:8) { filters; actions }.fixedSize(horizontal:true,vertical:false)
+                VStack(alignment:.leading,spacing:8) { filters; actions }
             }.zIndex(100)
 
             HStack(spacing: 22) {
                 ForEach(["Stats", "Discover", "Legendaries"], id: \.self) { t in
                     Button { subtab = t } label: {
-                        Text(t).font(FSFont.ui(14, weight: subtab == t ? .semibold : .regular))
+                        Text(["Stats":"统计","Discover":"发现","Legendaries":"传说卡牌"][t] ?? t).font(FSFont.ui(14, weight: subtab == t ? .semibold : .regular))
                             .foregroundStyle(subtab == t ? FS.accent : FS.textDim)
                             .padding(.vertical, 3)
                             .overlay(alignment: .bottom) { Rectangle().fill(FS.accent).frame(height: subtab == t ? 1 : 0) }
@@ -69,19 +50,27 @@ struct ArenaCardStatsView: View {
         .padding(.horizontal, 24).padding(.top, 2)
         .overlay(alignment: .topLeading) {
             GeometryReader { root in
-                if subtab == "Legendaries", let id = legendDetailID {
+                if subtab != "Discover", let id = legendDetailID, !legendDetailAnchor.isEmpty {
                     let rootGlobal = root.frame(in: .global)
                     let h: CGFloat = 388
                     let y = min(max(legendDetailAnchor.midY - rootGlobal.minY, h / 2 + 2), max(h / 2 + 2, root.size.height - h / 2 - 2))
                     HearthstoneCardRender(cardID: id, size: "512x")
                         .frame(width: 256)
                         .shadow(color: .black.opacity(0.62), radius: 6, x: 0, y: 2)
-                        .position(x: legendDetailAnchor.maxX - rootGlobal.minX + 12 + 128, y: y)
+                        .position(x: legendDetailAnchor.maxX - rootGlobal.minX + 268 <= root.size.width
+                            ? legendDetailAnchor.maxX - rootGlobal.minX + 140
+                            : max(128,legendDetailAnchor.minX - rootGlobal.minX - 140), y: y)
                 }
             }.allowsHitTesting(false)
         }
+        .onPreferenceChange(LegendDetailAnchorKey.self) { legendDetailAnchor = $0 }
+        .onChange(of:backend.query) { _ in legendDetailID = nil; legendActiveKey = nil }
         .task { await library.loadIfNeeded() }
         .task(id: "\(library.cards.count)|\(subtab)|\(backend.arenaType)|\(backend.patchFilter)|\(backend.classFilter)") {
+            legendActiveKey = nil
+            legendDetailID = nil
+            discoverPinnedCard = nil
+            discoverHoveredCard = nil
             guard !library.cards.isEmpty else { return }
             backend.attachCards(library.cards)
             if subtab == "Stats" || subtab == "Discover" {
@@ -93,42 +82,97 @@ struct ArenaCardStatsView: View {
         }
     }
 
+    private var filters:some View {
+            HStack(spacing: 8) {
+                FSFilterMenu(selection: $backend.arenaType, options: backend.arenaOptions, width: 130)
+                FSFilterMenu(selection: $backend.patchFilter, options: backend.patchOptions, width: 120)
+                FSFilterMenu(selection: $backend.classFilter, options: backend.classOptions, width: 120)
+                if subtab == "Stats" {
+                FSFilterMenu(selection: $backend.cardClassFilter, options: backend.cardClassOptions, width: 130)
+                FSFilterMenu(selection: $backend.cardTypeFilter, options: backend.cardTypeOptions, width: 120)
+                }
+            }
+    }
+    private var actions:some View {
+            HStack(spacing:8) {
+                if subtab == "Stats" {
+                Toggle("高级统计", isOn: $backend.advancedStats).toggleStyle(FirestoneSwitch(tint:BGInk.light)).font(FSFont.ui(12)).foregroundStyle(FS.text)
+                Toggle("使用职业图标", isOn: $backend.useClassIcons).toggleStyle(FirestoneSwitch(tint:BGInk.light)).font(FSFont.ui(12)).foregroundStyle(FS.text)
+                }
+                if subtab != "Discover" {
+                HStack(spacing: 5) {
+                    Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(FS.accent)
+                    TextField("搜索卡牌…", text: $backend.query).textFieldStyle(.plain).font(FSFont.ui(13)).foregroundStyle(FS.textBright)
+                }
+                .padding(.horizontal, 10).frame(width: 190, height: 30)
+                .background(Color.white.opacity(0.08))
+                .overlay(Rectangle().stroke(Color(hex: 0x841063), lineWidth: 1))
+                } else {
+                    Text(backend.pending ? "读取竞技场数据…" : backend.played.isEmpty ? "暂无竞技场使用次数" : "Firestone · "+backend.updated).foregroundStyle(FS.textDim)
+                }
+            }
+    }
+
     private var cardTable: some View {
-        FSPageScroll {
-            VStack(spacing: 2) {
+        GeometryReader { geo in
+            ScrollView(.horizontal) {
+                tableContent.frame(width:max(geo.size.width,backend.advancedStats ? 1030 : 690),height:geo.size.height)
+            }
+        }
+    }
+    private var tableContent: some View {
+        let rows = backend.filteredRows
+        return ScrollView {
+            LazyVStack(spacing: 2) {
                 HStack(spacing: 0) {
-                    sortHeader("Name", .name, 300, .leading)
-                    sortHeader("Deck WR", .deckWR, 80, .trailing)
-                    sortHeader("Drawn WR", .drawnWR, 80, .trailing)
-                    sortHeader("Pick rate 6+ wins", .pickRate6Plus, 110, .trailing)
-                    sortHeader("Mulligan WR", .mulliganWR, 95, .trailing)
-                    sortHeader("Kept%", .keptPct, 70, .trailing)
-                    sortHeader("Total games", .totalGames, 85, .trailing)
-                    sortHeader("Total offered", .totalOffered, 95, .trailing)
-                    sortHeader("Pick rate", .pickRate, 80, .trailing)
+                    sortHeader("卡牌", .name, 300, .leading)
+                    Spacer(minLength:8)
+                    sortHeader("套牌胜率", .deckWR, 80, .trailing)
+                    sortHeader("抽到胜率", .drawnWR, 80, .trailing)
+                    if backend.advancedStats { sortHeader("6 胜以上选取率", .pickRate6Plus, 110, .trailing) }
+                    if backend.advancedStats { sortHeader("起手胜率", .mulliganWR, 95, .trailing) }
+                    if backend.advancedStats { sortHeader("保留率", .keptPct, 70, .trailing) }
+                    sortHeader("对局数", .totalGames, 85, .trailing)
+                    if backend.advancedStats { sortHeader("提供次数", .totalOffered, 95, .trailing) }
+                    sortHeader("选取率", .pickRate, 80, .trailing)
                 }
                 .padding(.horizontal, 14).frame(height: 34)
 
-                ForEach(backend.filteredRows) { row in
+                ForEach(rows) { row in
                     HStack(spacing: 0) {
-                        FirestoneDeckCardRow(artID: row.id, cost: row.cost, name: row.name, count: 1,
+                        HStack(spacing:6) {
+                            if backend.useClassIcons {
+                                if let icon = ClassCrestStore.image(row.cardClass) {
+                                    Image(nsImage:icon).resizable().scaledToFit().frame(width:24,height:24).help(arenaClassZh(row.cardClass))
+                                } else {
+                                    Text(row.cardClass.uppercased() == "NEUTRAL" ? "中立" : "–").frame(width:24).font(FSFont.ui(10))
+                                }
+                            }
+                            FirestoneDeckCardRow(artID: row.id, cost: row.cost, name: row.name, count: 1,
                             isLegendary: row.rarity?.lowercased() == "legendary", rarity: row.rarity,
                             height: 30, compactArena: true)
-                            .frame(width: 300, alignment: .leading)
+                        }.frame(width:300,alignment:.leading)
+                        .contentShape(Rectangle())
+                        .onHover { inside in
+                            if inside { legendDetailID = row.id }
+                            else if legendDetailID == row.id { legendDetailID = nil }
+                        }
+                        .overlay { legendDetailInline(active:legendDetailID == row.id,id:row.id) }
+                        Spacer(minLength:8)
                         pctCell(row.deckWR, 80)
                         pctCell(row.totalDrawn > 0 ? row.drawnWR : nil, 80)
-                        pctCell(row.pickRate6Plus, 110)
-                        pctCell(row.mulliganWR, 95)
-                        pctCell(row.keptPct, 70)
-                        Text(row.totalGames.formatted()).frame(width: 85, alignment: .trailing)
-                        Text(row.totalOffered.formatted()).frame(width: 95, alignment: .trailing)
+                        if backend.advancedStats { pctCell(row.pickRate6Plus, 110) }
+                        if backend.advancedStats { pctCell(row.mulliganWR, 95) }
+                        if backend.advancedStats { pctCell(row.keptPct, 70) }
+                        Text(row.totalGames?.formatted() ?? "–").frame(width: 85, alignment: .trailing)
+                        if backend.advancedStats { Text(row.totalOffered.formatted()).frame(width: 95, alignment: .trailing) }
                         pctCell(row.pickRate, 80)
                     }
                     .font(FSFont.ui(13)).monospacedDigit().foregroundStyle(FS.textBright)
                     .padding(.horizontal, 14).frame(height: 36)
                     .background(FS.surface.opacity(0.30))
                 }
-                if backend.filteredRows.isEmpty { Text("No cards match these filters.").foregroundStyle(FS.textDim).padding(.top, 60) }
+                if rows.isEmpty { Text("没有符合筛选条件的卡牌").foregroundStyle(FS.textDim).padding(.top, 60) }
             }.padding(.bottom, 20)
         }
     }
@@ -139,7 +183,7 @@ struct ArenaCardStatsView: View {
     }
 
     private func sortHeader(_ title: String, _ column: ArenaCardSort, _ width: CGFloat, _ alignment: Alignment) -> some View {
-        FSSortHeader(title: title, ascending: backend.sort == column ? backend.sortAscending : false, fontSize: 12) { backend.sortBy(column) }
+        FSSortHeader(title: title, ascending: backend.sort == column ? backend.sortAscending : nil, fontSize: 12) { backend.sortBy(column) }
             .frame(width: width, alignment: alignment)
     }
 
@@ -147,23 +191,23 @@ struct ArenaCardStatsView: View {
         let byID = Dictionary(uniqueKeysWithValues: library.cards.map { ($0.id, $0) })
         let shown = legends.rows.filter { (!hideLowData || $0.offered >= 1000) && (backend.query.isEmpty || $0.name.localizedCaseInsensitiveContains(backend.query) || $0.id.localizedCaseInsensitiveContains(backend.query)) }.sorted { a, b in
             switch legendSort {
-            case "Pick rate": return a.pickRate > b.pickRate
-            case "Average wins": return a.avgWins > b.avgWins
+            case "Pick rate": return (a.pickRate ?? -1) > (b.pickRate ?? -1)
+            case "Average wins": return (a.avgWins ?? -1) > (b.avgWins ?? -1)
             default: return a.offered > b.offered
             }
         }
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 12) {
-                Toggle("Hide low data", isOn: $hideLowData).toggleStyle(.switch).controlSize(.mini).font(FSFont.ui(12)).foregroundStyle(FS.text)
+                Toggle("隐藏小样本", isOn: $hideLowData).toggleStyle(FirestoneSwitch(tint:BGInk.light)).font(FSFont.ui(12)).foregroundStyle(FS.text)
                 Spacer()
-                Text("Sort:").font(FSFont.ui(12)).foregroundStyle(FS.textDim)
+                Text("排序").font(FSFont.ui(12)).foregroundStyle(FS.textDim)
                 FSFilterMenu(selection: $legendSort, options: ["Offered", "Pick rate", "Average wins"], width: 130)
                 Spacer()
-                Text("\(legends.dataPoints.formatted()) legendary picks · \(legends.legendaryCount.formatted()) legendaries")
+                Text("\(legends.dataPoints.formatted()) 次选取 · \(legends.legendaryCount.formatted()) 张传说卡牌")
                     .font(FSFont.ui(12)).foregroundStyle(Color(hex: 0xce73b4))
             }
             if legends.isLoading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
-            else if legends.rows.isEmpty { Text(legends.error ?? "Nothing here yet").foregroundStyle(FS.textDim).frame(maxWidth: .infinity, maxHeight: .infinity) }
+            else if shown.isEmpty { Text(legends.error ?? "没有符合筛选条件的传说卡牌").foregroundStyle(FS.textDim).frame(maxWidth: .infinity, maxHeight: .infinity) }
             else {
                 FSPageScroll {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 12) {
@@ -175,7 +219,6 @@ struct ArenaCardStatsView: View {
                 }
             }
         }
-        .onPreferenceChange(LegendDetailAnchorKey.self) { legendDetailAnchor = $0 }
     }
 
     private func legendCard(_ row: ArenaLegendaryRow, byID: [String: RefCard]) -> some View {
@@ -223,9 +266,9 @@ struct ArenaCardStatsView: View {
             }.padding(.horizontal, -14)
             HStack(spacing: 0) {
                 legendMetric("出现次数", row.offered.formatted(), nil)
-                legendMetric("选取率", String(format: "%.1f%%", row.pickRate), ArenaMetricColor.rate(row.pickRate))
-                legendMetric("6+胜选取率", String(format: "%.1f%%", row.pickRate6), ArenaMetricColor.rate(row.pickRate6))
-                legendMetric("平均胜场", String(format: "%.2f/12", row.avgWins), nil)
+                legendMetric("选取率", row.pickRate.map { String(format:"%.1f%%",$0) } ?? "–", row.pickRate.map { ArenaMetricColor.rate($0) })
+                legendMetric("6+胜选取率", row.pickRate6.map { String(format:"%.1f%%",$0) } ?? "–", row.pickRate6.map { ArenaMetricColor.rate($0) })
+                legendMetric("平均胜场", row.avgWins.map { String(format:"%.2f",$0) } ?? "–", nil)
             }.padding(.top, 3)
         }
         .padding(14)
@@ -323,7 +366,7 @@ struct ArenaCardStatsView: View {
                                 Image(nsImage: icon).resizable().interpolation(.high).scaledToFit()
                                     .frame(width: 16, height: 16).clipShape(Circle())
                             }
-                            Text(chip).font(FSFont.ui(12, weight: discoverClassFilter == chip ? .semibold : .regular))
+                            Text(chip == "所有职业" ? chip : chip == "Neutral" ? "中立" : arenaClassZh(chip)).font(FSFont.ui(12, weight: discoverClassFilter == chip ? .semibold : .regular))
                                 .foregroundStyle(discoverClassFilter == chip ? FS.textBright : FS.text)
                         }
                         .padding(.horizontal, 12).frame(height: 26)

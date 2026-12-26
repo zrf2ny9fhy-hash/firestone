@@ -3,11 +3,13 @@ import SwiftUI
 struct BGHeroLeaderboard:View {
   let rows:[BGWorkspace.Row]
   let source:String
+  let refreshing:Bool
   let refresh:(()->Void)?
   let select:(String)->Void
-  @State private var search = ""
-  @State private var sort = "排名"
-  @State private var ascending = true
+  @Binding var search:String
+  @Binding var sort:String
+  @Binding var ascending:Bool
+  @State private var compact = false
   @State private var hover:String?
   private func field(_ row:BGWorkspace.Row) -> Double? {
     switch sort {
@@ -50,16 +52,17 @@ struct BGHeroLeaderboard:View {
         }.foregroundStyle(BGInk.light).padding(.horizontal,9).frame(width:209,height:32).border(BGInk.light.opacity(0.65))
         Spacer()
         Text(source).font(FSFont.ui(12)).foregroundStyle(BGInk.light)
-        if let refresh { Button(action:refresh) { Image(systemName:"arrow.clockwise") }.buttonStyle(.plain).help("更新此分段统计") }
+        if refreshing { ProgressView().controlSize(.small).frame(width:18).help("正在刷新") }
+        else if let refresh { Button(action:refresh) { Image(systemName:"arrow.clockwise") }.buttonStyle(.plain).help("更新此分段统计") }
       }.padding(.vertical,12)
       HStack(spacing:8) {
-        Text("英雄").frame(width:310)
-        header("排名",78)
-        header("选取率",86)
+        Text("英雄").frame(width:compact ? 200 : 310)
+        header("排名",compact ? 56 : 78)
+        header("选取率",compact ? 64 : 86)
         Text("排名分布").frame(maxWidth:.infinity)
-        Text("最强流派").frame(width:177)
-        header("净排名积分",110)
-        header("对战场数",96)
+        Text("最强流派").frame(width:compact ? 119 : 177)
+        header("净排名积分",compact ? 86 : 110)
+        header("对战场数",compact ? 72 : 96)
       }.padding(.horizontal,10)
       FSPageScroll {
         LazyVStack(spacing:2) {
@@ -75,7 +78,7 @@ struct BGHeroLeaderboard:View {
                 HStack(spacing:10) {
                   BGPortrait(hero:row.id,width:39)
                   VStack(alignment:.leading,spacing:2) {
-                    Text(row.name).font(FSFont.ui(16,weight:.medium)).foregroundStyle(BGInk.gold)
+                    Text(row.name).lineLimit(1).minimumScaleFactor(0.8).font(FSFont.ui(16,weight:.medium)).foregroundStyle(BGInk.gold)
                     Text((row.games.map(BGTable.comma) ?? "–") + " 场对局").font(FSFont.ui(12))
                   }
                   Spacer()
@@ -83,17 +86,17 @@ struct BGHeroLeaderboard:View {
                     CardArtView(cardID:power,height:37).frame(width:37,height:37).clipShape(Circle())
                       .help(ZhCardIndex.shared.cards[power].map { $0.name + " " + refPlainText($0.text) } ?? "")
                   }
-                }.frame(width:310)
-                Text(bgNum(row.avg)).frame(width:78)
-                Text(row.pickRate.map { bgNum($0,1)+"%" } ?? "–").frame(width:86)
+                }.frame(width:compact ? 200 : 310)
+                Text(bgNum(row.avg)).frame(width:compact ? 56 : 78)
+                Text(row.pickRate.map { bgNum($0,1)+"%" } ?? "–").frame(width:compact ? 64 : 86)
                 BGDistribution(values:row.values).scaleEffect(0.82).frame(maxWidth:.infinity)
                 HStack(spacing:6) {
                   ForEach(row.tribes) { stat in
-                    BGTribeBadge(tribe:stat.tribe,size:38,progress:stat.fraction(maximum:maximum),impact:stat.impactAveragePosition)
+                    BGTribeBadge(tribe:stat.tribe,size:compact ? 31 : 38,progress:stat.fraction(maximum:maximum),impact:stat.impactAveragePosition)
                   }
-                }.frame(width:177)
-                Text(bgDelta(row.change)).frame(width:110)
-                Text(row.localCount.map(String.init) ?? "–").frame(width:96)
+                }.frame(width:compact ? 119 : 177)
+                Text(bgDelta(row.change)).frame(width:compact ? 86 : 110)
+                Text(row.localCount.map(String.init) ?? "–").frame(width:compact ? 72 : 96)
               }.padding(.horizontal,10).frame(height:53).font(FSFont.ui(15))
                 .background(Color.white.opacity(hover == row.id ? 0.135 : 0.055)).contentShape(Rectangle())
             }.buttonStyle(.plain).onHover { isOver in
@@ -101,6 +104,11 @@ struct BGHeroLeaderboard:View {
             }
           }
         }
+      }
+    }.background {
+      GeometryReader { geo in
+        Color.clear.onAppear { compact = geo.size.width < 1120 }
+          .onChange(of:geo.size.width) { compact = $0 < 1120 }
       }
     }.task { powers = await BGProfilePowers.ids.value }
   }

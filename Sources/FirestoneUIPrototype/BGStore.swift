@@ -168,7 +168,7 @@ struct BGImport: Codable {
   private var snapshot: BGStatsFeed.Snapshot?
   @Published private var duoSnapshot:BGStatsFeed.Snapshot?
   @Published private var heroIssues = [Bool:String]()
-  private var heroRequests = Set<Bool>()
+  @Published private(set) var heroRequests = Set<Bool>()
   private var pickRefreshID:String?
   func heroSnapshot(duo:Bool) -> BGStatsFeed.Snapshot? {
     guard statsConfig.source == .firestone else { return nil }

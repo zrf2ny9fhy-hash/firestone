@@ -1,6 +1,15 @@
 import Foundation
 
 enum ArenaCommunity {
+    @MainActor static var localPeriods:[String] {
+        let builds = Set(ArenaStore.shared.book.runs.compactMap(\.patch).filter { $0.hasPrefix("客户端 ") })
+        return ["All time", "Current season", "Past 7 days", "Past 3 days"] + builds.sorted(by:>)
+    }
+    static func rate(_ numerator:Int?, _ denominator:Int?) -> Double? {
+        guard let n = numerator, let d = denominator, d > 0, n >= 0, n <= d else { return nil }
+        return Double(n) * 100 / Double(d)
+    }
+
     static func hero(_ key: String) -> String {
         switch key.lowercased() {
         case "deathknight": return "Death Knight"

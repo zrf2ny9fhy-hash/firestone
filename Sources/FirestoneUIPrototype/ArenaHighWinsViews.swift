@@ -24,11 +24,19 @@ struct ArenaHighWinsView: View {
         .onAppear { backend.applyLaunchArguments() }
     }
 
+    private var cardOptions:[MetaMultiFilterOption] {
+        backend.availableCards.map { id in
+            MetaMultiFilterOption(id:id,label:OfficialCardCatalog.shared.name(id) ?? id,icon:nil)
+        }.sorted { $0.label.localizedStandardCompare($1.label) == .orderedAscending }
+    }
     private var runsList: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 FSFilterMenu(selection: $backend.classFilter, options: backend.classOptions, width: 145)
                 FSFilterMenu(selection: $backend.winsFilter, options: backend.winsOptions, width: 145)
+                MetaMultiFilterMenu(selection:$backend.cardsFilter,options:cardOptions,width:172,menuWidth:285,emptyLabel:"选择卡牌")
+                    .help("仅显示同时包含所选卡牌的套牌")
+                Toggle("使用职业图标",isOn:$backend.useClassIcons).toggleStyle(FirestoneSwitch(tint:BGInk.light))
                 Toggle("公开数据", isOn:$backend.community).toggleStyle(.switch).controlSize(.mini).foregroundStyle(FS.text)
                 Spacer()
                 if !backend.status.isEmpty { Text(backend.status).foregroundStyle(FS.loss) }
@@ -47,7 +55,7 @@ struct ArenaHighWinsView: View {
                         let days = filtered.map(\.dateGroup).reduce(into:[String]()) { if !$0.contains($1) { $0.append($1) } }
                         ForEach(days,id:\.self) { day in
                             Text(day).font(FSFont.ui(20, weight:.medium)).foregroundStyle(FS.accent).padding(.vertical,8)
-                            LazyVGrid(columns:[GridItem(.adaptive(minimum:340),spacing:10)],spacing:6) {
+                            LazyVStack(spacing:3) {
                                 ForEach(filtered.filter { $0.dateGroup == day }) { run in
                                     Button { backend.open(run) } label: { runRow(run).contentShape(Rectangle()) }.buttonStyle(.plain)
                                 }
@@ -68,23 +76,20 @@ struct ArenaHighWinsView: View {
             Text(run.scoreLabel).font(FSFont.ui(17, weight: .semibold)).monospacedDigit()
                 .foregroundStyle(run.wins >= 12 ? FS.win : FS.textBright).frame(width: 74, alignment: .leading)
             Rectangle().fill(FS.line).frame(width: 1, height: 24)
-            if let crest = ClassCrestStore.image(run.heroClass) {
-                Image(nsImage: crest).resizable().interpolation(.high).scaledToFit()
-                    .frame(width: 34, height: 34).clipShape(Circle())
-            } else {
-                Circle().fill(LinearGradient(colors: [FS.accent, FS.surfaceRaised], startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .frame(width: 34, height: 34)
-                    .overlay(Text(String(run.heroClass.prefix(1))).font(FSFont.ui(13, weight: .bold)).foregroundStyle(FS.background))
-            }
+            ArenaClassArt(name:run.heroClass,icons:backend.useClassIcons)
             Text(arenaClassZh(run.heroClass)).font(FSFont.ui(14)).foregroundStyle(FS.text)
+            ForEach(Array(run.notable.prefix(3)),id:\.self) { id in
+                CardArtView(cardID:id,height:27).frame(width:27,height:27).clipShape(Circle())
+                    .help(OfficialCardCatalog.shared.name(id) ?? id)
+            }
+            if let score = run.score { Text(String(format:"☆ %.1f",score)).foregroundStyle(FS.accent).help("套牌评分") }
             Spacer()
-            if let score = run.score { Text(String(format:"%.1f",score)).foregroundStyle(FS.accent).help("套牌评分") }
-            Text("套牌").font(FSFont.ui(13)).foregroundStyle(FS.textBright)
+            Text("查看套牌").font(FSFont.ui(13)).foregroundStyle(FS.textBright)
             Image(systemName: "rectangle.stack.fill").font(.system(size: 16)).foregroundStyle(FS.text).frame(width: 34, height: 26)
                 .overlay(RoundedRectangle(cornerRadius: 2).stroke(FS.text.opacity(0.7), lineWidth: 1))
         }
-        .padding(.horizontal, 14).frame(height: 56)
-        .background(FS.surface.opacity(0.42))
+        .padding(.horizontal, 14).frame(height: 44)
+        .background(Color.white.opacity(0.06))
         .overlay(alignment: .bottom) { Rectangle().fill(FS.line.opacity(0.55)).frame(height: 1) }
     }
 
@@ -101,12 +106,7 @@ struct ArenaHighWinsView: View {
                         Text("轮次概览").font(FSFont.ui(20, weight: .medium)).foregroundStyle(FS.accent)
                         HStack(spacing: 12) {
                             Text(run.scoreLabel).font(FSFont.ui(19, weight: .semibold)).monospacedDigit().foregroundStyle(FS.win)
-                            if let img = HeroPortraitStore.image(run.heroClass) {
-                                Image(nsImage: img).resizable().scaledToFit().frame(width: 30, height: 30)
-                            } else {
-                                Circle().fill(FS.accent).frame(width: 30, height: 30)
-                                    .overlay(Text(String(run.heroClass.prefix(1))).font(FSFont.ui(12, weight: .bold)).foregroundStyle(FS.background))
-                            }
+                            ArenaClassArt(name:run.heroClass,icons:backend.useClassIcons,size:30)
                             Text(arenaClassZh(run.heroClass)).font(FSFont.ui(15)).foregroundStyle(FS.textBright)
                             Spacer()
                             if let code = run.code {

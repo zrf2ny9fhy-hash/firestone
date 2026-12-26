@@ -30,8 +30,8 @@ final class ArenaTierListBackend: ObservableObject {
     @Published private(set) var rows: [ArenaTierClassRow] = []
     @Published private(set) var totalGames = 0
 
-    var arenaOptions: [String] { community ? ["All Arena","Underground Arena","Arena"] : ["All Arena", "Underground Arena", "Arena", "Arena Legacy"] }
-    var patchOptions: [String] { community ? ["最近补丁","Current season","Past 20 days","Past 7 days","Past 3 days"] : ["All time", "Patch 37.2.2", "Current season", "Past 7 days", "Past 3 days"] }
+    var arenaOptions: [String] { community ? ["All Arena","Underground Arena","Arena"] : ["All Arena", "Underground Arena", "Arena"] }
+    var patchOptions: [String] { community ? ["最近补丁","Current season","Past 20 days","Past 7 days","Past 3 days"] : ArenaCommunity.localPeriods }
     let classOrder = ["Death Knight","Demon Hunter","Druid","Hunter","Mage","Paladin","Priest","Rogue","Shaman","Warlock","Warrior"]
     private var subscription: AnyCancellable?
 

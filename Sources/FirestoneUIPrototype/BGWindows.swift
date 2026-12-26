@@ -69,10 +69,10 @@ struct BGAPMView: View {
   }
 
   func preview(at mouse:CGPoint, library:ReferenceLibraryBackend) {
-    guard hoverTimer != nil, let panel = windows[2], panel.isVisible, !panel.moving,
+    let settings = SettingsCenterBackend.shared
+    guard settings.flag("overlayShowTooltipsOnHover"), hoverTimer != nil, let panel = windows[2], panel.isVisible, !panel.moving,
           !OverlayPosition.shared.editing,
           let id = poolLayout.card(at:mouse,in:panel.frame) else { hidePreview(); return }
-    let settings = SettingsCenterBackend.shared
     let golden = settings.flag("bgsMinionListShowGoldenCard",false)
     let detail = BGMinionDetailPair(id:id,library:library,showGolden:golden)
     let key = id + "|" + (detail.normalURL?.absoluteString ?? "") + "|" + (detail.goldenURL?.absoluteString ?? "")

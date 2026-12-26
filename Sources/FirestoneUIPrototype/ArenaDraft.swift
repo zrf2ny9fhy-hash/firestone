@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import SwiftUI
 
@@ -110,6 +111,8 @@ struct ArenaOutcome: Codable, Equatable {
     var opponent:String
     var deck:[String]?
     var draws:[String]?
+    var wentFirst:Bool?
+    var durationSeconds:Int?
 }
 
 struct DraftRun: Identifiable, Codable, Equatable {
@@ -166,6 +169,16 @@ struct DraftBook: Codable {
         return r.mode == "Underground" && !r.finished && (1...2).contains(r.losses) && r.games.last?.won == false
     }
 
+    // Only label a live draft when the installed build can be associated with
+    // its start. Replaying historical logs must not attach today's build.
+    static func clientBuild(at date:Date) -> String? {
+        guard abs(date.timeIntervalSinceNow) < 3600,
+              let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier:"unity.Blizzard Entertainment.Hearthstone"),
+              let build = Bundle(url:url)?.object(forInfoDictionaryKey:"CFBundleVersion") as? String,
+              !build.isEmpty, build.first?.isNumber == true else { return nil }
+        return "客户端 " + build
+    }
+
     mutating func start(_ id:String, date:Date) {
         guard !id.isEmpty, active != id else { return }
         active = id
@@ -175,7 +188,7 @@ struct DraftBook: Codable {
         redraftID = nil
         choices = []
         if !runs.contains(where:{$0.id == id}) {
-            runs.insert(DraftRun(id:id,season:season,created:date,patch:"Patch 37.2.2"),at:0)
+            runs.insert(DraftRun(id:id,season:season,created:date,patch:Self.clientBuild(at:date)),at:0)
         }
     }
 
@@ -278,7 +291,9 @@ struct DraftBook: Codable {
                 let deck = runs[i].cards.count == 30 ? runs[i].cards : nil
                 let draws = m.events.filter { $0.player == me && $0.action == "Draw" }.map(\.card)
                 runs[i].games.append(.init(key:key,won:m.outcome,opponent:refClassLabel(m.classes[3-me] ?? "Unknown"),
-                                           deck:deck,draws:draws))
+                                           deck:deck,draws:draws,
+                                           wentFirst:m.firstPlayer.flatMap { [1,2].contains($0) ? $0 == me : nil },
+                                           durationSeconds:m.duration.flatMap { $0 > 0 ? $0 : nil }))
             }
         }
     }

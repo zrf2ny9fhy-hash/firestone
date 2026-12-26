@@ -130,6 +130,32 @@ enum ArenaChecks {
         active.mode = "Underground"
         active.games = [ArenaOutcome(key:"active",won:false,opponent:"Druid",deck:Array(repeating:"B",count:30),draws:["B"])]
         book.runs = [active,finished]
+        var measured = book
+        var mage = active, druid = finished
+        mage.heroClass = "Mage"
+        mage.games = [.init(key:"first",won:false,opponent:"Druid",wentFirst:true,durationSeconds:32),
+                      .init(key:"coin",won:true,opponent:"Druid",wentFirst:false,durationSeconds:70)]
+        mage.picks = [.init(offered:["A","B"],selected:"B")]
+        druid.heroClass = "Druid"
+        druid.picks = [.init(offered:["A","B"],selected:"A")]
+        measured.runs = [mage,druid]
+        let personal = ArenaStatsBackend(fixtures:true)
+        personal.rebuild(measured)
+        precondition(personal.total.firstLabel == "0.00%" && personal.total.coinLabel == "100.00%")
+        precondition(personal.total.timeText == "0:01:42" && personal.rows.first { $0.heroClass == "Druid" }?.firstLabel == "–")
+        let draft = ArenaCardStatsBackend(fixtures:true)
+        draft.patchFilter = "All time"
+        draft.classFilter = "Mage"
+        draft.rebuild(measured)
+        precondition(draft.rows.count == 2 && draft.rows.first { $0.id == "A" }?.pickRate == 0)
+        precondition(draft.rows.allSatisfy { $0.pickRate6Plus == nil && $0.drawnWR == nil })
+        draft.classFilter = "Druid"
+        draft.rebuild(measured)
+        precondition(draft.rows.first { $0.id == "A" }?.pickRate6Plus == 100)
+        draft.sort = .pickRate6Plus
+        draft.advancedStats = false
+        precondition(draft.sort == .deckWR && ArenaCommunity.rate(nil,2) == nil && ArenaCommunity.rate(3,2) == nil)
+        print("PASS Arena first/coin, missing results, duration, class isolation, 6+ and advanced sort")
         var computed = ArenaStatsFile()
         computed.local = ArenaLocalStats(book:book,aliases:[:])
         let positive = computed.metrics("A",run:finished), negative = computed.metrics("B",run:finished)

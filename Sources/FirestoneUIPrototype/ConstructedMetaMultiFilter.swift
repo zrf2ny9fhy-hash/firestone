@@ -18,6 +18,7 @@ struct MetaMultiFilterMenu: View {
     private var rowHeight: CGFloat { max(31, iconSize + 8) }
 
     @State private var isOpen = false
+    @State private var search = ""
     @State private var draft: Set<String> = []
 
     private let textColor = Color(hex: 0xdfb3d3)
@@ -34,6 +35,7 @@ struct MetaMultiFilterMenu: View {
 
     var body: some View {
         Button {
+            search = ""
             draft = selection
             isOpen.toggle()
         } label: {
@@ -52,9 +54,14 @@ struct MetaMultiFilterMenu: View {
         .help(options.isEmpty && selection.isEmpty ? "暂无可用选项" : label)
         .popover(isPresented:$isOpen,arrowEdge:.bottom) {
             VStack(spacing: 0) {
+                if options.count > 15 {
+                    TextField("搜索…",text:$search).textFieldStyle(.roundedBorder).padding(6)
+                }
+                let matching = options.filter { search.isEmpty || $0.label.localizedCaseInsensitiveContains(search) || $0.id.localizedCaseInsensitiveContains(search) }
                 ScrollView {
                     LazyVStack(spacing: 0) {
-                        ForEach(options) { opt in
+                        if matching.isEmpty { Text("无匹配项").foregroundStyle(textColor).padding(10) }
+                        ForEach(matching) { opt in
                             Button {
                                 if draft.contains(opt.id) { draft.remove(opt.id) } else { draft.insert(opt.id) }
                             } label: {

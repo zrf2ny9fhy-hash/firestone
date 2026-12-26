@@ -10,7 +10,7 @@ struct ArenaTierListView: View {
                 FSFilterMenu(selection: $backend.arenaType, options: backend.arenaOptions, width: 150)
                 FSFilterMenu(selection: $backend.patchFilter, options: backend.patchOptions, width: 130)
                 Toggle("使用职业图标", isOn: $backend.useClassIcons)
-                    .toggleStyle(.switch).controlSize(.mini).font(FSFont.ui(13)).foregroundStyle(FS.text)
+                    .toggleStyle(FirestoneSwitch(tint:BGInk.light)).font(FSFont.ui(13)).foregroundStyle(FS.text)
                 Toggle("公开数据", isOn:$backend.community).toggleStyle(.switch).controlSize(.mini).foregroundStyle(FS.text)
                 Spacer()
                 if !backend.status.isEmpty { Text(backend.status).foregroundStyle(FS.loss) }
@@ -53,14 +53,7 @@ struct ArenaTierListView: View {
         let maxProfile = max(row.winsProfile.max() ?? 0, 1)
         return HStack(spacing: 0) {
             HStack(spacing: 10) {
-                if backend.useClassIcons, let crest = ClassCrestStore.image(row.heroClass) {
-                    Image(nsImage: crest).resizable().interpolation(.high).scaledToFit().frame(width: 44, height: 44)
-                } else {
-                    Circle().fill(LinearGradient(colors: [FS.accent, Color(hex: 0x3b576d)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                        .frame(width: 44, height: 44)
-                        .overlay(Text(String(row.heroClass.prefix(1))).font(FSFont.ui(18, weight: .bold)).foregroundStyle(FS.background))
-                        .overlay(Circle().stroke(FS.accent.opacity(0.7), lineWidth: 1))
-                }
+                ArenaClassArt(name:row.heroClass,icons:backend.useClassIcons,size:44)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(arenaClassZh(row.heroClass)).font(FSFont.ui(17, weight: .medium)).foregroundStyle(FS.accent)
                     Text("\(row.games.formatted()) 场").font(FSFont.ui(12)).foregroundStyle(FS.textDim)

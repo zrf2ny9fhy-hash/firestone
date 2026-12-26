@@ -21,6 +21,8 @@ struct ModeArtwork: View {
 struct ModeEmptyState: View {
   let arena:Bool
   let subtitle:String
+  var deck = false
+  private static let cards = artwork("decktracker")
   private static func artwork(_ name:String) -> NSImage? {
     for root in FSResources.roots {
       let url = root.appendingPathComponent("Icons/\(name).svg")
@@ -36,7 +38,7 @@ struct ModeEmptyState: View {
   private static let stars = artwork("battlegrounds")
   var body: some View {
     VStack(spacing:0) {
-      if let image = arena ? Self.key : Self.stars {
+      if let image = deck ? Self.cards : (arena ? Self.key : Self.stars) {
         Image(nsImage:image).resizable().scaledToFit().frame(height:200)
       }
       Text(arena ? "暂无信息" : "暂无记录").font(FSFont.ui(14,weight:.bold))

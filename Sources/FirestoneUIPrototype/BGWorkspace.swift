@@ -34,6 +34,14 @@ struct BGWorkspace: View {
   @StateObject private var rankings = BattlegroundsHeroesBackend()
   @State private var heroTime = "最新补丁"
   @State private var heroRank = "不限分段"
+  @State private var heroSearch = ""
+  @State private var heroSort = "排名"
+  @State private var heroAscending = true
+  @State private var refreshNotice = ""
+  private var refreshing:Bool {
+    guard let scope else { return false }
+    return scope.isLatest ? store.heroRequests.contains(scope.duo) : rankings.loading
+  }
   private var scope:BGHeroScope? {
     guard ["personal-heroes","your-stats"].contains(tab), store.statsConfig.source == .firestone else { return nil }
     return BGHeroScope(duo:mode == "Battlegrounds Duos",rank:heroRank,time:tab == "your-stats" ? time : heroTime)
@@ -56,7 +64,8 @@ struct BGWorkspace: View {
     let count = data.stats.heroes?.reduce(0) { $0 + ($1.games ?? 0) } ?? 0
     let date = (data.updated ?? data.fetched).formatted(date:.numeric,time:.shortened)
     let rank = scope.percentile == 100 ? "不限分段" : "前 \(scope.percentile)%"
-    return "Firestone · " + rank + " · 最近更新 " + date + " · 总对局数 " + BGTable.comma(count) + " " + issue
+    let status = refreshing ? "正在刷新…" : (issue.isEmpty ? refreshNotice : issue)
+    return "Firestone · " + rank + " · 最近更新 " + date + " · 总对局数 " + BGTable.comma(count) + " " + status
   }
   private var minimumRating:Int {
     if let scope, scope.percentile != 100 { return boardData?.cutoffs?[scope.percentile] ?? Int.max }
@@ -121,10 +130,11 @@ struct BGWorkspace: View {
       }
     }.font(FSFont.ui(13)).foregroundStyle(FS.text).padding(.horizontal, 24).padding(.bottom, 10)
       .background {
-        if tab == "personal-heroes" && selected.isEmpty { ModeArtwork().padding(.top,-8) }
+        if selected.isEmpty && ["personal-heroes","your-stats","personal-rating","meta-cards","meta-comps","perfect-games","leaderboard"].contains(tab) { ModeArtwork().padding(.top,-8) }
         else { FS.background }
       }
       .task(id:scope) {
+        refreshNotice = ""
         guard let key = scope else { return }
         while !Task.isCancelled {
           await loadLeaderboard(key)
@@ -151,9 +161,6 @@ struct BGWorkspace: View {
   }
   @ViewBuilder var controls: some View {
     HStack(spacing: 7) {
-      if tab == "meta-quests" {
-        FSFilterMenu(selection: $section, options: ["Quests", "Rewards"], width: 105)
-      }
       if !["simulator", "bg-live"].contains(tab) {
         if tab == "your-stats" {
           FSFilterMenu(selection: $statsKind, options: ["英雄", "饰品"], width: 120)
@@ -173,13 +180,13 @@ struct BGWorkspace: View {
             FSFilterMenu(selection:$heroRank,options:["不限分段","前 50%","前 25%","前 10%","前 1%"],width:157)
           }
         } else if tab == "meta-comps" {
-          TextField("Search composition...",text:$query).textFieldStyle(.plain).padding(6)
+          TextField("搜索流派…",text:$query).textFieldStyle(.plain).padding(6)
             .frame(width:210).background(Color.white.opacity(0.06)).border(FS.lineStrong)
         } else if tab == "meta-cards" {
           FSFilterMenu(selection: $patch, options: ["当前卡池","全部版本"], width: 140)
           FSFilterMenu(selection: $cardType, options: ["Minions", "Spells", "Timewarped cards"], width: 170)
-          if cardType != "Spells" { MetaMultiFilterMenu(selection: $cardTribes, options: cardTribeOptions, width: 120, menuWidth: 210, emptyLabel: "All tribes") }
-          MetaMultiFilterMenu(selection: Binding(get: { Set(cardTiers.map(String.init)) }, set: { cardTiers = Set($0.compactMap(Int.init)) }), options: cardTierOptions, width: 140, menuWidth: 160, emptyLabel: "All tiers")
+          if cardType != "Spells" { MetaMultiFilterMenu(selection: $cardTribes, options: cardTribeOptions, width: 120, menuWidth: 210, emptyLabel: "不限随从类型") }
+          MetaMultiFilterMenu(selection: Binding(get: { Set(cardTiers.map(String.init)) }, set: { cardTiers = Set($0.compactMap(Int.init)) }), options: cardTierOptions, width: 140, menuWidth: 160, emptyLabel: "不限等级")
           FSFilterMenu(selection: $turns, options: ["All turns"] + (1...10).map { "Turn \($0)" }, width: 115)
           FSFilterMenu(selection: $ranks, options: ["All ranks", "MMR (5700+)", "MMR (6700+)", "MMR (7800+)"], width: 150)
         } else if tab == "personal-rating" {
@@ -229,11 +236,8 @@ struct BGWorkspace: View {
       }.help("Overlays and results")
     }.buttonStyle(.plain)
   }
+  @State private var showAllResults = false
   var rating: some View {
-    let rated = games.filter { $0.ratingAfter != nil }
-    let daily = Dictionary(grouping:rated) { Calendar.current.startOfDay(for:$0.start) }
-    let source = showEachMatch == "Group per day" ? daily.keys.sorted().compactMap { daily[$0]?.first } : Array(rated.reversed())
-    let points = source.compactMap { $0.ratingAfter.map(Double.init) }
     let rows = games
     let duo = mode == "Battlegrounds Duos"
     let latest = store.results.first { $0.duos == duo }?.ratingAfter
@@ -246,23 +250,12 @@ struct BGWorkspace: View {
         Text(score.map(String.init) ?? "–").font(FSFont.ui(20,weight:.bold)).foregroundStyle(FS.accent)
         Text(usesLive || latest == nil ? store.ratingStatus : "最近结算").foregroundStyle(FS.textDim)
         Spacer()
+        Button(showAllResults ? "积分曲线" : "全部对局") { showAllResults.toggle() }
         Button("补录战绩") { showSettings = true }
       }
-      if points.isEmpty { Text("等待识别战棋大厅分数或补录历史分数").foregroundStyle(FS.textDim) }
-      else {
-        let low = max(0,(points.min() ?? 0)-20)
-        let high = (points.max() ?? 0)+20
-        Chart {
-          ForEach(Array(points.indices),id:\.self) { i in
-            LineMark(x:.value("场次",i+1),y:.value("积分",points[i]))
-              .symbol(.circle).symbolSize(CGFloat(20)).foregroundStyle(FS.accent)
-          }
-        }
-        .chartYScale(domain:low...high).chartXScale(domain:0.8...(Double(points.count)+0.2))
-        .chartYAxis { AxisMarks(position:.leading) }
-        .chartXAxis { AxisMarks(values:.automatic(desiredCount:min(points.count,10))) }
-        .padding(14).frame(minHeight:90,maxHeight:180).background(FS.surface.opacity(0.4))
-      }
+      if !showAllResults {
+        BGRatingHistory(games:rows,byDay:showEachMatch == "Group per day",open:{ replay = $0 })
+      } else {
       HStack(spacing:10) {
         Text("对局时间").frame(width:122,alignment:.leading)
         Text("英雄").frame(maxWidth:.infinity,alignment:.leading)
@@ -286,21 +279,21 @@ struct BGWorkspace: View {
                   NSPasteboard.general.clearContents()
                   NSPasteboard.general.setString("firestone://bg/\(g.id)",forType:.string)
                 }
-              }.frame(width:100).buttonStyle(.plain).foregroundStyle(FS.accent)
+              }.disabled(g.rounds.isEmpty).frame(width:100).buttonStyle(.plain).foregroundStyle(FS.accent)
             }.padding(.horizontal,10).frame(height:40).background(FS.surface.opacity(0.55))
           }
           if rows.isEmpty { Text("暂无符合条件的对局").foregroundStyle(FS.textDim) }
         }
       }.frame(minHeight:100)
+      }
     }.font(FSFont.ui(12)).monospacedDigit().foregroundStyle(FS.textBright)
   }
-  func stat(_ title: String, _ value: String, _ color: Color = FS.accent) -> some View {
-    VStack(alignment: .leading, spacing: 4) {
-      Text(title).foregroundStyle(FS.text)
-      Text(value).foregroundStyle(color).font(FSFont.ui(17, weight: .medium))
-    }
-    .frame(maxWidth: .infinity, alignment: .leading).padding(10).background(
-      Color.white.opacity(0.055))
+  func stat(_ title:String, _ value:String) -> some View {
+    VStack(spacing:6) {
+      Text(title).font(FSFont.ui(13)).foregroundStyle(FS.text)
+      Text(value).font(FSFont.ui(21,weight:.medium)).foregroundStyle(FS.accent)
+    }.frame(maxWidth:210).frame(height:74).background(Color.white.opacity(0.045))
+      .overlay(Rectangle().stroke(FS.accent.opacity(0.55)))
   }
   struct Row: Identifiable {
     let id: String, name: String
@@ -362,33 +355,25 @@ struct BGWorkspace: View {
   }
   var yourStats: some View {
     let seconds = games.reduce(0) { $0 + $1.duration }
-    let best = games.compactMap(\.after).max().map(String.init) ?? "–"
+    let best = games.compactMap(\.ratingAfter).max().map(String.init) ?? "–"
     let data = statsKind == "英雄" ? rows : trinketRows
     return VStack(spacing: 10) {
       HStack(spacing: 8) {
-        stat("Highest Rating", best).frame(width: 150).overlay(Rectangle().stroke(FS.accent.opacity(0.35), lineWidth: 1))
-        stat("Matches", String(games.count)).frame(width: 150).overlay(Rectangle().stroke(FS.accent.opacity(0.35), lineWidth: 1))
-        stat("Time played", "\(seconds/3600)h \(seconds/60%60)m").frame(width: 150).overlay(Rectangle().stroke(FS.accent.opacity(0.35), lineWidth: 1))
-        stat("Net Rating", bgDelta(games.contains { $0.change != nil } ? games.compactMap(\.change).reduce(0,+) : nil)).frame(width:150)
-        Spacer(minLength: 0)
-      }.padding(.top, 6)
-      HStack {
-        Text(statsKind == "英雄" ? "Hero" : "饰品").frame(width: 226, alignment: .leading)
-        Text("Placement").frame(width: 115, alignment: .leading)
-        Text("Games played").frame(width: 100, alignment: .leading)
-        Text("Net Rating").frame(width: 88, alignment: .leading)
-        Text("Placement Distribution").frame(maxWidth: .infinity, alignment: .leading)
-      }.font(FSFont.ui(12)).foregroundStyle(FS.textDim).padding(.horizontal, 10).padding(.top, 8)
+        stat("最高积分",best)
+        stat("对战场数",String(games.count))
+        stat("游戏时间","\(seconds/3600) 小时 \(seconds/60%60) 分")
+        stat("净排名积分",bgDelta(games.contains { $0.change != nil } ? games.compactMap(\.change).reduce(0,+) : nil))
+      }.padding(.top,6)
       if data.isEmpty {
-        Spacer(minLength: 0)
-        VStack(spacing: 10) {
-          Image(systemName: "shield.lefthalf.filled").font(.system(size: 74)).foregroundStyle(FS.accent.opacity(0.8))
-          Text("暂无记录").font(FSFont.ui(16, weight: .medium)).foregroundStyle(FS.accent)
-          Text(statsKind == "英雄" ? "暂无符合条件的已结算对局。" : "本机战斗记录中暂无饰品。")
-            .font(FSFont.ui(12)).foregroundStyle(FS.textDim).multilineTextAlignment(.center).frame(maxWidth: 500)
-        }.frame(maxWidth: .infinity)
-        Spacer(minLength: 0)
+        ModeEmptyState(arena:false,subtitle:statsKind == "英雄" ? "在酒馆战棋中完成对局以开启记录" : "本机战斗记录中暂无饰品")
       } else {
+      HStack {
+        Text(statsKind == "英雄" ? "英雄" : "饰品").frame(width: 226, alignment: .leading)
+        Text("平均名次").frame(width: 115, alignment: .leading)
+        Text("对战场数").frame(width: 100, alignment: .leading)
+        Text("净排名积分").frame(width: 88, alignment: .leading)
+        Text("排名分布").frame(maxWidth: .infinity, alignment: .leading)
+      }.font(FSFont.ui(12)).foregroundStyle(FS.textDim).padding(.horizontal, 10).padding(.top, 8)
         FSPageScroll {
           LazyVStack(spacing: 2) {
             ForEach(data) { row in
@@ -416,9 +401,18 @@ struct BGWorkspace: View {
     else { await rankings.load(key,force:force) }
   }
   var heroes: some View {
-    BGHeroLeaderboard(rows:rows,source:boardSource,refresh:scope.map { key in
-      { Task { await loadLeaderboard(key,force:true) }; return () }
-    },select:{ selected = $0 })
+    BGHeroLeaderboard(rows:rows,source:boardSource,refreshing:refreshing,refresh:scope.map { key in
+      {
+        let previous = boardData?.updated
+        Task {
+          await loadLeaderboard(key,force:true)
+          guard key == scope, let data = boardData else { return }
+          let result = data.updated == nil ? "已获取" : (previous == data.updated ? "数据未变" : "已更新")
+          refreshNotice = result + " · 核对于 " + data.fetched.formatted(date:.omitted,time:.shortened)
+        }
+        return ()
+      }
+    },select:{ selected = $0 },search:$heroSearch,sort:$heroSort,ascending:$heroAscending)
   }
   var heroDetail: some View {
     let meta = metaRows.first { $0.id == selected }
@@ -551,7 +545,7 @@ struct BGWorkspace: View {
     if tab == "meta-cards" {
       BGCardCatalogView(query:query, tribes:cardType == "Spells" ? [] : cardTribes,
         tiers:cardTiers, patch:patch, cardType:cardType, duos:mode == "Battlegrounds Duos",
-        external:includeMeta && turns == "All turns" ? store.external : BGImport(),games:games,turns:turns)
+        external:includeMeta && turns == "All turns" && minimumRating == 0 ? store.external : BGImport(),games:games,turns:turns)
     } else {
       BGTable(
         tab: tab, category: section, query: query, sort: sort, games: games,

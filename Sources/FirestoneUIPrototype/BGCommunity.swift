@@ -153,10 +153,18 @@ enum CommunityCache {
       let config = URLSessionConfiguration.ephemeral
       config.httpShouldSetCookies = false
       config.urlCredentialStorage = nil
-      config.timeoutIntervalForResource = 25
+      config.timeoutIntervalForResource = 50
       let session = URLSession(configuration:config)
       defer { session.invalidateAndCancel() }
-      let (data,response) = try await session.data(from:url)
+      let request = URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:35)
+      let (data,response):(Data,URLResponse)
+      do {
+        (data,response) = try await session.data(for:request)
+      } catch let problem as URLError where [.timedOut,.networkConnectionLost].contains(problem.code) {
+        try Task.checkCancellation()
+        (data,response) = try await session.data(for:request)
+      }
+      try Task.checkCancellation()
       guard let http = response as? HTTPURLResponse, http.statusCode == 200,
             http.url?.scheme == "https", data.count <= BGStatsFeed.limit else { throw BGStatsFeed.Failure.unavailable }
       let value = try decode(data)
@@ -164,6 +172,7 @@ enum CommunityCache {
       try? data.write(to:file,options:.atomic)
       return (value,false)
     } catch {
+      try Task.checkCancellation()
       if let old = cached() { return (old,true) }
       throw error
     }

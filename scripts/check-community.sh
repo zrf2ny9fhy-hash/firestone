@@ -23,6 +23,7 @@ import AppKit
         for feed in BGCommunityFeed.allCases {
             let (batch,stale) = try await feed.read(refresh:true)
             let count = batch.rows.count + batch.games.count
+            print("Feed",feed,count,"stale",stale); fflush(stdout)
             precondition(count > 0 && !stale)
             print("PASS",feed,count)
         }
@@ -43,7 +44,15 @@ import AppKit
             let deck = LiveDeck.decode(run.code ?? "",name:"Arena")
             precondition(deck?.cards.values.reduce(0,+) == 30)
         }
-        print("PASS decks",decks.rows.count)
+        let candidate = decks.filteredRows.first!
+        let keys = LiveDeck.decode(candidate.code ?? "",name:"check")!.cards.keys
+        decks.cardsFilter = Set(keys.prefix(2))
+        precondition(decks.filteredRows.contains(candidate))
+        precondition(decks.filteredRows.allSatisfy {
+            guard let deck = LiveDeck.decode($0.code ?? "",name:"check") else { return false }
+            return decks.cardsFilter.isSubset(of:deck.cards.keys)
+        })
+        print("PASS decks",decks.rows.count,"multi-filter",decks.filteredRows.count); fflush(stdout)
         let cards = ArenaCardStatsBackend()
         cards.attachCards(lib.cards)
         await cards.loadFirestoneStatsIfNeeded()
