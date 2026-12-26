@@ -13,6 +13,10 @@ import Combine
     }
     @Published private(set) var player:PlayerSession?
     @Published private var accountAuto = false
+    @Published var offerUpload = false
+    private func suggestUpload(_ value:PlayerSession) {
+        offerUpload = value.shouldOfferUpload(owner:owner,automatic:autoSync)
+    }
     private let binding = AccountBinding()
     private let monitor = NWPathMonitor()
     private var changes:AnyCancellable?
@@ -48,6 +52,7 @@ import Combine
         return CloudAPI(connection:try CloudConnection.load())
     }
     private func resetWindow() {
+        offerUpload = false
         window?.close()
         window?.contentView = nil
         window = nil
@@ -75,17 +80,25 @@ import Combine
         busy = true
         defer { busy = false }
         do {
-            let value = try await PlayerService.call(PlayerSession.self,register ? "register" : "login",
+            var value = try await PlayerService.call(PlayerSession.self,register ? "register" : "login",
                 [register ? "nickname" : "code":input.trimmingCharacters(in:.whitespacesAndNewlines)])
+            value.offerAfterSaving = register
             activate(value)
             try value.store()
+            if !register { suggestUpload(value) }
         } catch { failure(error) }
     }
     func savedCode() {
         guard var value = player, !busy else { return }
+        let registered = value.offerAfterSaving == true
         value.code = nil
-        do { try value.store(); player = value; text = "登录码已确认" }
-        catch { failure(error) }
+        value.offerAfterSaving = nil
+        do {
+            try value.store()
+            player = value
+            text = "登录码已确认"
+            if registered { suggestUpload(value) }
+        } catch { failure(error) }
     }
     func rotate(_ code:String) async {
         guard var value = player, !busy else { return }

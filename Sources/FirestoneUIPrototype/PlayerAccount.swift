@@ -8,6 +8,10 @@ struct PlayerSession: Codable {
     let expires: Int
     var code: String?
     var pendingRotation: String?
+    var offerAfterSaving: Bool?
+    func shouldOfferUpload(owner:String?, automatic:Bool) -> Bool {
+        !expired && !automatic && code == nil && (owner == nil || owner == id)
+    }
     static func replacement() throws -> String {
         var bytes = [UInt8](repeating:0,count:32)
         guard SecRandomCopyBytes(kSecRandomDefault,bytes.count,&bytes) == errSecSuccess else { throw CloudFailure.keychain }

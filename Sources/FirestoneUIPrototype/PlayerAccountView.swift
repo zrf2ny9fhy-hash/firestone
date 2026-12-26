@@ -59,6 +59,18 @@ struct PlayerAccountView:View {
                 .textFieldStyle(.roundedBorder).controlSize(.regular)
                 .frame(maxWidth:680).padding(26).frame(maxWidth:.infinity)
         }.background(FS.background)
+        .alert("开启个人战绩自动上传？",isPresented:$model.offerUpload,presenting:model.player) { user in
+            Button("开启自动上传") {
+                Task {
+                    guard model.player?.token == user.token,
+                          user.shouldOfferUpload(owner:model.owner,automatic:model.autoSync) else { return }
+                    await model.connectHistory(restore:false)
+                }
+            }
+            Button("暂不开启",role:.cancel) {}
+        } message: { user in
+            Text("确认本机战绩都属于「\(user.nickname)」后再开启。本机将绑定此账号，把已有和今后的构筑、乱斗、战棋及竞技场记录上传至个人云端。断网先保存在本机，联网自动补传。服务管理员有数据库访问权限。社区贡献设置不变。稍后可在账号页开启或关闭。")
+        }
         .sheet(isPresented:$statistics) {
             VStack {
                 StatisticsSettings()
