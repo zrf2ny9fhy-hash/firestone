@@ -224,3 +224,30 @@ struct CloudAPI {
         return Result(rows:remote,changed:changed,conflicts:local.count-matched.count)
     }
 }
+
+// The persisted game databases are the queue. Every run reconciles them with
+// server digests, so the in-memory schedule can safely disappear on app exit.
+struct CloudUploadPlan {
+    private(set) var online:Bool?
+    private var due = Date.distantPast
+    private var failures = 0
+    mutating func network(_ available:Bool, now:Date = Date()) {
+        guard available != online else { return }
+        online = available
+        if available { failures = 0; due = now }
+    }
+    mutating func changed(now:Date = Date()) {
+        if failures == 0 { due = min(due,now.addingTimeInterval(4)) }
+    }
+    func ready(enabled:Bool,busy:Bool,now:Date = Date()) -> Bool {
+        enabled && !busy && online == true && now >= due
+    }
+    mutating func begin(now:Date = Date()) {
+        due = now.addingTimeInterval(300)
+    }
+    mutating func finish(success:Bool,now:Date = Date()) {
+        if success { failures = 0; return }
+        failures = min(failures+1,3)
+        due = min(due,now.addingTimeInterval([30.0,90.0,300.0][failures-1]))
+    }
+}

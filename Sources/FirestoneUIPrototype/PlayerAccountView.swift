@@ -129,13 +129,13 @@ struct PlayerAccountView:View {
             if model.owner != nil && model.owner != user.id {
                 Text(CloudFailure.differentOwner.rawValue).foregroundStyle(FS.accent)
             } else {
-                Text("包含构筑、乱斗、战棋和竞技场的对局详情。仅上传到个人账号，服务管理员有数据库访问权限。补回时只添加缺失记录。")
+                Text("包含构筑、乱斗、战棋和竞技场的对局详情。先存本机，开启自动上传后联网补传至个人账号。服务管理员有数据库访问权限。补回时只添加缺失记录。")
                 HStack {
-                    Button(model.canUpload ? "立即上传" : "绑定并上传本机战绩") { sync(false) }.buttonStyle(.borderedProminent)
+                    Button(model.canUpload ? (model.autoSync ? "立即上传" : "开启自动上传") : "绑定并自动上传") { sync(false) }.buttonStyle(.borderedProminent)
                     Button(model.canUpload ? "补回缺失记录" : "绑定并从云端补回") { sync(true) }
                     Spacer()
                     if model.canUpload {
-                        Toggle("每 5 分钟上传",isOn:$model.autoSync).toggleStyle(.switch).controlSize(.small)
+                        Toggle("自动上传",isOn:$model.autoSync).toggleStyle(.switch).controlSize(.small)
                     }
                 }
                 Text("每个 macOS 用户只能绑定一个账号。退出登录不会清除本机记录，多人共用电脑请分开使用 macOS 用户。").foregroundStyle(FS.textDim)
@@ -143,9 +143,9 @@ struct PlayerAccountView:View {
         }
     }
     private func sync(_ restore:Bool) {
-        let title = restore ? "从个人云端补回缺失记录？" : "上传本机全部已保存战绩？"
+        let title = restore ? "从个人云端补回缺失记录？" : "开启自动上传并同步本机全部战绩？"
         let body = "请确认这台电脑上的战绩都属于你。绑定后其他账号不能在此同步。" +
-            (restore ? "已有记录将保留，补回的战绩不会用于社区贡献。" : "已有的私人备份会保留，社区贡献设置不变。")
+            (restore ? "已有记录将保留，补回的战绩不会用于社区贡献。" : "战绩先保存在本机，联网后自动上传。可随时关闭，社区贡献设置不变。")
         if SettingsWindow.confirm(title,body) { Task { await model.connectHistory(restore:restore) } }
     }
     private func security(_ user:PlayerSession) -> some View {

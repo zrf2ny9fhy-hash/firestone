@@ -1,4 +1,6 @@
 import SwiftUI
+import Network
+import Combine
 
 @MainActor final class CloudHistory: ObservableObject {
     static let shared = CloudHistory()
@@ -12,6 +14,10 @@ import SwiftUI
     @Published private(set) var player:PlayerSession?
     @Published private var accountAuto = false
     private let binding = AccountBinding()
+    private let monitor = NWPathMonitor()
+    private var changes:AnyCancellable?
+    private var plan = CloudUploadPlan()
+    private let offlineMessage = "当前离线 · 战绩保存在本机，恢复联网后自动上传"
     private let pausedKey = "cloud.v2.legacyPaused"
     private let autoKey = "cloud.v2.automaticOwner"
     var owner:String? { binding.owner }
@@ -27,6 +33,10 @@ import SwiftUI
                 accountAuto = newValue
                 UserDefaults.standard.set(newValue ? player.id : nil,forKey:autoKey)
             } else { automatic = newValue }
+            if newValue {
+                plan.changed()
+                if plan.online == false { text = offlineMessage }
+            } else { text = "已暂停自动上传，战绩保存在本机" }
         }
     }
     private func currentAPI() throws -> CloudAPI {
@@ -126,7 +136,11 @@ import SwiftUI
     func connectHistory(restore:Bool) async {
         guard !busy, let player, !player.expired, player.code == nil else { return }
         do { try binding.claim(player.id) } catch { failure(error); return }
-        if !restore { await update(upload:true); return }
+        if !restore {
+            autoSync = true
+            await update(upload:true)
+            return
+        }
         busy = true
         var inserted = 0
         defer {
@@ -159,10 +173,25 @@ import SwiftUI
                 connected = (try? CloudConnection.load()) != nil
             }
         } catch { failure(error) }
+        monitor.pathUpdateHandler = { [weak self] path in
+            let available = path.status == .satisfied
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.plan.network(available)
+                if !available && self.autoSync { self.text = self.offlineMessage }
+            }
+        }
+        monitor.start(queue:DispatchQueue(label:"firestone.sync.connectivity"))
+        changes = Publishers.Merge3(
+            LocalHistory.shared.$games.dropFirst().map { _ in () },
+            BGStore.shared.$games.map { $0.filter { $0.ended && $0.hasResult } }.removeDuplicates().dropFirst().map { _ in () },
+            ArenaStore.shared.$book.map { $0.runs.map { $0.games.count } }.removeDuplicates().dropFirst().map { _ in () })
+            .debounce(for:.seconds(1),scheduler:RunLoop.main)
+            .sink { [weak self] in self?.plan.changed() }
         timer = Task {
             while !Task.isCancelled {
-                if autoSync { await update(upload:true) }
-                do { try await Task.sleep(for:.seconds(300)) } catch { return }
+                if plan.ready(enabled:autoSync,busy:busy) { await update(upload:true) }
+                do { try await Task.sleep(for:.seconds(2)) } catch { return }
             }
         }
     }
@@ -199,6 +228,8 @@ import SwiftUI
     }
     func update(upload:Bool) async {
         guard !busy, !upload || canUpload else { return }
+        if upload && plan.online == false && autoSync { text = offlineMessage; return }
+        if upload { plan.begin() }
         busy = true
         defer { busy = false }
         text = upload ? "正在核对本机和云端…" : "正在读取云端…"
@@ -207,6 +238,7 @@ import SwiftUI
             let stamp = Date().formatted(date:.omitted,time:.standard)
             if upload {
                 let result = try await api.sync()
+                plan.finish(success:true)
                 rows = result.rows
                 text = "\(stamp) · 云端 \(rows.count) 条 · 本次上传 \(result.changed) 条"
                 if result.conflicts > 0 { text += " · \(result.conflicts) 条版本不同，保留两端原值" }
@@ -214,7 +246,20 @@ import SwiftUI
                 rows = try await api.list()
                 text = "\(stamp) · 已从云端读取 \(rows.count) 条"
             }
-        } catch { failure(error) }
+        } catch {
+            failure(error)
+            if upload {
+                plan.finish(success:false)
+                if autoSync {
+                    if let problem = error as? CloudFailure, [.login,.auth].contains(problem) {
+                        autoSync = false
+                        failure(problem)
+                    } else {
+                        text = plan.online == false ? offlineMessage : "本机战绩已保留，将自动重试 · " + text
+                    }
+                }
+            }
+        }
     }
     func get(_ row:CloudRow) async -> Data? {
         guard !busy else { return nil }
@@ -253,7 +298,7 @@ private struct CloudHistoryView: View {
                 Text("云端战绩").font(.title2.bold())
                 Spacer()
                 if model.connected {
-                    Toggle("每 5 分钟同步",isOn:$model.autoSync).toggleStyle(.switch).controlSize(.small).disabled(!model.canUpload)
+                    Toggle("自动上传",isOn:$model.autoSync).toggleStyle(.switch).controlSize(.small).disabled(!model.canUpload)
                     Button("读取云端") { Task { await model.update(upload:false) } }
                     Button("立即同步") { Task { await model.update(upload:true) } }.buttonStyle(.borderedProminent).disabled(!model.canUpload)
                 }
