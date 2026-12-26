@@ -90,7 +90,8 @@ struct OpeningGuide: View {
   @ObservedObject var model: LiveOverlay
   @ObservedObject private var official = OfficialCardCatalog.shared
   @ObservedObject private var firestone = FirestoneMulliganBackend.shared
-  private var fsActive: Bool { firestone.applies(to:deck) && model.openingScope == OpeningScope() }
+  @ObservedObject private var hub = IndependentStats.shared
+  private var fsActive: Bool { hub.legacy && firestone.applies(to:deck) && model.openingScope == OpeningScope() }
   private var fsClassSlug: String {
     guard let deck else { return "" }
     var counts = [String: Int]()
@@ -100,16 +101,17 @@ struct OpeningGuide: View {
     return counts.max { $0.value < $1.value }?.key.lowercased() ?? ""
   }
   private var firestoneTaskKey: String {
-    [deck?.format ?? "", fsClassSlug, deck?.code ?? ""].joined(separator: "|")
+    [hub.choice.rawValue,deck?.format ?? "", fsClassSlug, deck?.code ?? ""].joined(separator: "|")
   }
   let lobby: Bool
   private var deck: LiveDeck? { model.selected }
   @State private var sort = 0
   @State private var ascending = false
   private var ids: [String] {
+    let source = model.independentOpening
     func metric(_ id: String) -> Double? {
       if sort == 1 { return model.catalog[id]?.cost.map(Double.init) }
-      let rate = fsActive ? firestone.rates[id] : model.rates[id]
+      let rate = source != nil ? source?.opening(id) : fsActive ? firestone.rates[id] : model.rates[id]
       return sort == 0 ? rate?.kept : rate?.impact
     }
     let ids = deck.map { Array($0.cards.keys) } ?? Array(Set(model.state.match.opening.values))
@@ -162,8 +164,13 @@ struct OpeningGuide: View {
         if lobby {
           VStack(spacing: 9) {
             Text("套牌数据").font(FSFont.ui(12, weight: .semibold)).foregroundStyle(TrackerColors.gold)
-            totals("全球套牌列表统计", games: model.exactMeta?.games, rate: model.exactMeta?.winrateLabel)
-              .help("仅当环境快照与当前完整牌表一致时显示")
+            if let source = model.independentOpening {
+              totals(source.source+" · 天梯职业统计",games:source.games,rate:source.frame.rate(source.prefix+"all/game").map { String(format:"%.1f%%",$0) })
+                .help(source.detail("all"))
+            } else if hub.legacy {
+              totals("全球套牌列表统计", games: model.exactMeta?.games, rate: model.exactMeta?.winrateLabel)
+                .help("仅当环境快照与当前完整牌表一致时显示")
+            }
             let personal = model.previewTotals
             totals(
               "你的统计数据", games: personal?.games,
@@ -177,7 +184,7 @@ struct OpeningGuide: View {
         .scaleEffect(scale, anchor: .topLeading)
     }
     .task(id: firestoneTaskKey) {
-      guard let deck else { return }
+      guard hub.legacy, let deck else { return }
       await firestone.load(format: deck.format, classSlug: fsClassSlug, deckCards: deck.cards)
     }
   }
@@ -227,7 +234,10 @@ struct OpeningGuide: View {
       }
       filters
       let format = model.ladder?.format ?? deck?.format ?? model.state.match.format
-      if fsActive {
+      if let source = model.independentOpening {
+        Text(source.source+" · 天梯职业汇总 · "+String(source.games)+" 场 · "+source.time())
+          .font(FSFont.ui(9)).help(source.label)
+      } else if fsActive {
         Text("\(LadderReading(format:format,rank:nil).localized) · 社区 · \(firestone.archetype) · \(firestone.games) 场").font(
           FSFont.ui(9))
       } else {
@@ -274,11 +284,11 @@ struct OpeningGuide: View {
           Text(model.openingScope.first.map { $0 ? "先攻" : "后攻" } ?? "先后手").underline()
         }
         Menu {
-          Button("社区 · 传说 · 最近补丁") { model.openingScope = OpeningScope() }
+          Button(hub.independent ? "跟随数据与统计 · 职业汇总" : "社区 · 传说 · 最近补丁") { model.openingScope = OpeningScope() }
           Button("仅使用本机对局") { model.openingScope.personalOnly = true }
         } label: {
-          Text(fsActive ? "社区" : "本机对局").underline()
-        }.help(fsActive ? "按套牌类型匹配。影响为换牌后在手胜率相对该类型平均胜率的变化。" :
+          Text(model.independentOpening?.source ?? (fsActive ? "社区" : "本机套牌")).underline()
+        }.help(hub.independent ? "默认按天梯模式和职业汇总。选择段位、时间、对手、先后手后改用当前套牌的本机对局。" : fsActive ? "按套牌类型匹配。影响为换牌后在手胜率相对该类型平均胜率的变化。" :
           "使用本机样本。筛选职业、时间、段位或先后手时仅统计本机战绩。选择社区可重置筛选。")
       }
     }.menuStyle(.borderlessButton).menuIndicator(.hidden).controlSize(.mini).fixedSize().font(
@@ -293,7 +303,8 @@ struct OpeningGuide: View {
   }
 
   private func row(_ id: String) -> some View {
-    let rate = fsActive ? firestone.rates[id] : model.rates[id]
+    let source = model.independentOpening
+    let rate = source != nil ? source?.opening(id) : fsActive ? firestone.rates[id] : model.rates[id]
     let card = model.catalog[id]
     let cardName = official.name(id) ?? card?.name ?? id
     let cardCost = card?.cost ?? official.cost(id) ?? 0
@@ -320,7 +331,7 @@ struct OpeningGuide: View {
           }
         }
       }
-      .help("\(cardName) ×\(deck?.cards[id] ?? 1) · \(rate?.games ?? 0) 次起手")
+      .help(source?.detail(id) ?? "\(cardName) ×\(deck?.cards[id] ?? 1) · \(rate?.games ?? 0) 次起手")
   }
   private func totals(_ title: String, games: Int?, rate: String?) -> some View {
     VStack(spacing: 5) {

@@ -11,6 +11,8 @@ struct ArenaMetrics: Codable, Equatable {
     var impact, drawnImpact, deckImpact, pickRate, pr6, deckWinRate: Double?
     // Keep P(6+ wins | picked) distinct from P(picked | 6+ wins).
     var highWinPickRate:Double?
+    var offeredCount, sixCount:Int?
+    var sourceInfo,evidence:String?
     var games, wins: Int?
     var drawn, drawnThenWin, decksWithCard, decksWithCardThenWin: Int?
     var drawnWinRate: Double?
@@ -53,6 +55,8 @@ protocol ArenaStatsProviding {
 struct ArenaStatsFile: Codable, ArenaStatsProviding {
     enum CodingKeys:String,CodingKey { case season,aliases,heroes,cards,classes,scopes }
     var local = ArenaLocalStats()
+    var independent:StatSlice?
+    var independentHeroes = [String:ArenaMetrics]()
     var season: String?
     var aliases: [String:String]?
     var heroes: [String:ArenaHeroRates]?
@@ -60,6 +64,7 @@ struct ArenaStatsFile: Codable, ArenaStatsProviding {
     var classes: [String:Double]?
     var scopes: [String:[String:ArenaMetrics]]?
     func heroMetrics(_ heroClass:String) -> ArenaMetrics {
+        if independent != nil { return independentHeroes[StatFrame.slug(heroClass)] ?? ArenaMetrics() }
         var m = heroes?[heroClass]?.metrics ?? ArenaMetrics()
         m.fillRates(from:local.heroes[heroClass])
         return m
@@ -68,6 +73,7 @@ struct ArenaStatsFile: Codable, ArenaStatsProviding {
         ArenaMetrics.percent(classes?[run.mode+"/"+run.heroClass] ?? classes?[run.heroClass])
     }
     func metrics(_ id:String,run:DraftRun) -> ArenaMetrics {
+        if let independent { return independent.arena(id) }
         let key = aliases?[id] ?? id
         let scope = run.mode+"/"+run.heroClass
         var metric = scopes?[scope]?[key] ?? cards?[key] ?? ArenaMetrics()
@@ -306,6 +312,25 @@ final class ArenaStore: ObservableObject {
     @Published private(set) var book = DraftBook()
     @Published private(set) var stats = ArenaStatsFile()
     @Published private(set) var error:String?
+    func displayStats(_ run:DraftRun) -> ArenaStatsFile {
+        let hub = IndependentStats.shared
+        guard hub.independent else { return stats }
+        var out = ArenaStatsFile()
+        let initial = run.games.isEmpty && run.mode == "Arena"
+        let mode = initial ? (UserDefaults.standard.string(forKey:"stats.draftMode") ?? "Arena") : run.mode
+        out.independent = hub.arena(mode,run.heroClass)
+        for hero in StatFrame.classes {
+            let slice = hub.arena(mode,hero)
+            let key = slice.prefix+"all/hero"
+            var metric = ArenaMetrics(pickRate:slice.frame.rate(key),deckWinRate:slice.frame.rate(slice.prefix+"all/game"))
+            metric.games = slice.games
+            metric.offeredCount = slice.frame.count(key)
+            metric.sourceInfo = slice.source+" · "+slice.time()
+            metric.evidence = slice.detail("all")
+            out.independentHeroes[hero] = metric
+        }
+        return out
+    }
     var provider:any ArenaStatsProviding { stats }
     private let database:ArenaDatabase?
     private var dirty = false

@@ -8,6 +8,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/FirestoneUIPrototype" "$APP/Contents/MacOS/Firestone"
 cp "Info.plist" "$APP/Contents/Info.plist"
+cp "tools/personal_statistics.py" "$APP/Contents/Resources/personal_statistics.py"
 cp "Sources/FirestoneUIPrototype/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 RB="$BIN/FirestoneUIPrototype_FirestoneUIPrototype.bundle"
 if [ -d "$RB" ]; then

@@ -1,5 +1,7 @@
 # Firestone for macOS
 
+v0.9.38 adds [shared client and overlay statistics, optional community contributions and sample-aware recommendations](docs/133-INDEPENDENT-STATS.md). Personal reports stay local. Contributions are off by default.
+
 v0.9.37 corrects [Arena counter labels, samples and class isolation](docs/131-ARENA-COUNTS.md).
 
 v0.9.36 improves [constructed meta filters, Battlegrounds rating history and Arena interactions](docs/129-UI-INTERACTIONS.md). See the [settings audit](docs/130-SETTINGS-AUDIT.md) for remaining gaps.

@@ -59,7 +59,9 @@ struct SettingsCenterView: View {
               Button { backend.notice = "" } label:{ Image(systemName:"xmark.circle") }
             }.padding(8).background(SC.panel2)
           }
-          if let page {
+          if backend.advanced && backend.selectedPage == "independent-statistics" {
+            StatisticsSettings()
+          } else if let page {
             Text(tr(page.title)).font(FSFont.ui(18,weight:.semibold)).foregroundStyle(SC.gold).padding(.vertical,7)
             ScrollView {
               LazyVStack(alignment:.leading,spacing:16) {
@@ -87,6 +89,10 @@ struct SettingsCenterView: View {
       .onChange(of:backend.bools) { _ in replays.objectWillChange.send() }
   }
   private func selectFirst() {
+    if backend.advanced && !backend.onlyNew && !backend.search.isEmpty && "数据与统计 社区 贡献 来源 留牌 选将 个人报告".localizedCaseInsensitiveContains(backend.search) {
+      backend.selectedPage = "independent-statistics"
+      return
+    }
     for id in backend.groups.flatMap(\.pageIds) {
       if let p = backend.page(id), backend.filtered(p,query:backend.search) != nil {
         backend.selectedPage = id
@@ -114,6 +120,13 @@ struct SettingsCenterView: View {
       ScrollViewReader { reader in
         ScrollView {
           VStack(alignment:.leading,spacing:0) {
+            if backend.advanced && !backend.onlyNew && (backend.search.isEmpty || "数据与统计 社区 贡献 来源 留牌 选将 个人报告".localizedCaseInsensitiveContains(backend.search)) {
+              Button { backend.selectedPage = "independent-statistics" } label: {
+                Label("数据与统计",systemImage:"chart.bar.xaxis").foregroundStyle(SC.gold)
+                  .padding(.horizontal,14).frame(maxWidth:.infinity,alignment:.leading).frame(height:32)
+                  .background(backend.selectedPage == "independent-statistics" ? SC.panel2 : .clear)
+              }
+            }
             ForEach(backend.groups) { group in
               let items = group.pageIds.compactMap { id in pages.first { $0.id == id } }
               if !items.isEmpty {
@@ -131,7 +144,7 @@ struct SettingsCenterView: View {
                       if hasNew(p,unread) { dot }
                       Spacer(minLength:0)
                     }.padding(.horizontal,9).frame(height:29).contentShape(Rectangle())
-                      .background(current == p.id ? SC.panel2 : hoverPage == p.id ? SC.panel : .clear)
+                      .background(current == p.id && backend.selectedPage != "independent-statistics" ? SC.panel2 : hoverPage == p.id ? SC.panel : .clear)
                   }.padding(.leading,31).padding(.trailing,14).id(p.id)
                     .onHover { hoverPage = $0 ? p.id : "" }
                 }

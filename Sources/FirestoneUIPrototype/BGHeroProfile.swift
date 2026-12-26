@@ -105,8 +105,10 @@ struct BGHeroProfile: View {
     let places = samples.compactMap(\.placement)
     let delta = samples.compactMap(\.change)
     let dist = meta?.distribution
-    let first = dist?.count == 8 ? dist?.first : nil
-    let top = dist?.count == 8 ? dist?.prefix(4).reduce(0,+) : nil
+    let duo = meta?.duos ?? samples.first?.duos ?? false
+    let limit = duo ? 2 : 4
+    let first = dist?.first
+    let top = dist?.isEmpty == false ? dist?.prefix(limit).reduce(0,+) : nil
     return VStack(alignment:.leading,spacing:12) {
       Text("综合数据").font(FSFont.ui(17,weight:.medium)).foregroundStyle(BGInk.gold)
       LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:5,alignment:.leading),count:6),
@@ -114,7 +116,7 @@ struct BGHeroProfile: View {
         metric("对战场数",String(samples.count))
         metric("平均位次",bgNum(bgAvg(places)),meta?.average.map { bgNum($0) })
         metric("第一",bgRate(places,1),first.map { bgNum($0,1)+"%" })
-        metric("前四",bgRate(places,4),top.map { bgNum($0,1)+"%" })
+        metric(duo ? "前二" : "前四",bgRate(places,limit),top.map { bgNum($0,1)+"%" })
         metric("平均排名积分变化",bgNum(bgAvg(delta),1))
         metric("平均上分",bgNum(bgAvg(delta.filter { $0 > 0 }),1))
         metric("平均掉分",bgNum(bgAvg(delta.filter { $0 < 0 }),1))

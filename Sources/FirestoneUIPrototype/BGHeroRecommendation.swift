@@ -4,7 +4,7 @@ import SwiftUI
 struct BGHeroScale {
   let mean, deviation: Double
   init(_ stats: [BGImport.Stat]) {
-    let values = stats.compactMap(\.average).filter { (1...8).contains($0) }
+    let values = stats.filter { $0.tier != "–" }.compactMap(\.average).filter { (1...8).contains($0) }
     let divisor = Double(max(1, values.count))
     let center = values.reduce(0,+) / divisor
     mean = center
@@ -38,6 +38,23 @@ struct BGHeroRecommendation {
   var imported: Bool
   var matches: Int?
   var dataSource:String?
+  var offered:Int?
+  var preferred = false
+
+  // Compare all candidates in the same mode. Shrink a small sample toward
+  // the lobby midpoint with the equivalent of five games.
+  static func best(_ offers:[String],stats:[BGImport.Stat],duo:Bool) -> String? {
+    guard offers.count >= 2, Set(offers).count == offers.count else { return nil }
+    let center = duo ? 2.5 : 4.5
+    var scores = [(String,Double)]()
+    for id in offers {
+      guard let row = stats.first(where:{$0.id == id}), let n = row.games, n >= 3,
+            let avg = row.average, (row.duos ?? false) == duo else { return nil }
+      scores.append((id,(avg*Double(n)+5*center)/Double(n+5)))
+    }
+    scores.sort { $0.1 < $1.1 }
+    return scores[1].1-scores[0].1 >= 0.1 ? scores[0].0 : nil
+  }
 
   static func resolve(id:String, stat:BGImport.Stat?, scale:BGHeroScale,
                       history:[BGGame], tribes:[String], dataSource:String? = nil) -> Self {
@@ -53,7 +70,7 @@ struct BGHeroRecommendation {
       .compactMap(\.impactAveragePosition)
     return Self(grade:scale.grade(stat), average:stat == nil && dataSource == nil ? bgAvg(places) : stat?.average, pick:rate,
                 impact:effects.isEmpty ? nil : effects.reduce(0,+), places:places,
-                imported:stat != nil, matches:stat == nil && dataSource == nil ? places.count : stat?.games,dataSource:dataSource)
+                imported:stat != nil, matches:stat == nil && dataSource == nil ? places.count : stat?.games,dataSource:dataSource,offered:stat?.totalOffered)
   }
 }
 
@@ -141,7 +158,7 @@ struct BGHeroRecommendationView: View {
   let restore: () -> Void
   var body: some View {
     HStack(spacing:0) {
-      metric("等级",value.grade,BGHeroScale.color(value.grade))
+      metric(value.preferred ? "优选" : "等级",value.grade,BGHeroScale.color(value.grade))
       Divider()
       metric("位次",bgNum(value.average),BGInk.gold)
       Divider()
@@ -177,18 +194,19 @@ struct BGHeroHover: View {
         Spacer()
         Text("选取率 "+(value.pick.map { bgNum($0,1)+"%" } ?? "–"))
       }
-      if distribution.count == 8 && distribution.reduce(0,+) > 0 {
+      if [4,8].contains(distribution.count) && distribution.reduce(0,+) > 0 {
         let total = distribution.reduce(0,+)
         let values = distribution.map { $0*100/total }
         BGDistribution(values:values).frame(maxWidth:.infinity).padding(5).background(.white.opacity(0.06))
         HStack {
           Text("吃鸡率 "+bgNum(values[0],1)+"%")
           Spacer()
-          Text("前四率 "+bgNum(values.prefix(4).reduce(0,+),1)+"%")
+          Text((distribution.count == 4 ? "前二率 " : "前四率 ")+bgNum(values.prefix(distribution.count/2).reduce(0,+),1)+"%")
         }
       } else { Text("暂无名次分布") }
       Text((value.dataSource ?? (value.imported ? "统计源" : "本地")) + " · " + (value.matches.map(BGTable.comma) ?? "–") + " 场")
         .foregroundStyle(BGInk.light).font(FSFont.ui(10)).lineLimit(2).minimumScaleFactor(0.78)
+      if let n = value.offered { Text("提供 "+String(n)+" 次").font(FSFont.ui(10)) }
       if let impact = value.impact { Text(String(format:"当前种族影响  %+.2f",impact)) }
     }.font(FSFont.ui(11)).foregroundStyle(.white).padding(12).frame(width:265)
       .background(BGInk.glass).overlay(Rectangle().stroke(BGInk.muted))

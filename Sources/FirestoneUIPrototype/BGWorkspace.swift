@@ -4,6 +4,9 @@ import UniformTypeIdentifiers
 
 struct BGWorkspace: View {
   let tab: String
+  @ObservedObject private var hub = IndependentStats.shared
+  private var sharedHeroes:Bool { hub.independent && tab == "personal-heroes" }
+  private var duo:Bool { mode == "Battlegrounds Duos" }
   @ObservedObject private var store = BGStore.shared
   @EnvironmentObject var lib: ReferenceLibraryBackend
   @State private var mode = "Battlegrounds"
@@ -43,7 +46,7 @@ struct BGWorkspace: View {
     return scope.isLatest ? store.heroRequests.contains(scope.duo) : rankings.loading
   }
   private var scope:BGHeroScope? {
-    guard ["personal-heroes","your-stats"].contains(tab), store.statsConfig.source == .firestone else { return nil }
+    guard !hub.independent, ["personal-heroes","your-stats"].contains(tab), store.statsConfig.source == .firestone else { return nil }
     return BGHeroScope(duo:mode == "Battlegrounds Duos",rank:heroRank,time:tab == "your-stats" ? time : heroTime)
   }
   private var boardData:BGStatsFeed.Snapshot? {
@@ -52,12 +55,14 @@ struct BGWorkspace: View {
     return rankings.data
   }
   private var metaRows:[BGImport.Stat] {
+    if sharedHeroes { return hub.heroes(duo) }
     if let scope {
       return BGHeroScope.adjusted(boardData?.stats.heroes ?? [],conservative:trueRank,tribes:scope.duo ? [] : heroTribes)
     }
     return includeMeta ? store.external.heroes ?? [] : []
   }
   private var boardSource:String {
+    if sharedHeroes { return hub.bg(duo).label+" · "+String(hub.heroes(duo).reduce(0) { $0+($1.games ?? 0) })+" 场 · 满 3 场分级" }
     guard let scope else { return includeMeta ? store.statsLabel : "本机战绩" }
     let issue = scope.isLatest ? store.heroIssue(duo:scope.duo) : rankings.issue
     guard let data = boardData else { return issue.isEmpty ? "正在获取英雄统计…" : issue }
@@ -76,7 +81,7 @@ struct BGWorkspace: View {
     time == "All time" && mode == "Battlegrounds" && minimumRating == 0
   }
   private var games: [BGGame] {
-    let time = tab == "personal-heroes" && scope != nil ? heroTime : self.time
+    let time = sharedHeroes ? "All time" : tab == "personal-heroes" && scope != nil ? heroTime : self.time
     let days =
       time == "Past 3 days" ? 3 : time == "Past 7 days" ? 7 : time == "Past 30 days" ? 30 : time == "Past 90 days" ? 90 : 0
     let start =
@@ -88,7 +93,7 @@ struct BGWorkspace: View {
       $0.duos == (mode == "Battlegrounds Duos") && $0.start >= start
         && (minimumRating == 0 || ($0.ratingBefore ?? -1) >= minimumRating)
         && (region == "All regions" || $0.region == region)
-        && (tab == "personal-heroes" ? (mode != "Battlegrounds" || heroTribes.isEmpty || $0.tribes.contains(where: { heroTribes.contains($0) })) : (tribe == "All tribes" || $0.tribes.contains(tribe)))
+        && (tab == "personal-heroes" ? (sharedHeroes || mode != "Battlegrounds" || heroTribes.isEmpty || $0.tribes.contains(where: { heroTribes.contains($0) })) : (tribe == "All tribes" || $0.tribes.contains(tribe)))
     }
   }
   @State private var personalPerfect = false
@@ -168,12 +173,15 @@ struct BGWorkspace: View {
           FSFilterMenu(selection: $time, options: ["All time","Past 30 days","Past 7 days","Past 3 days"], width: 128)
         } else if tab == "personal-heroes" {
           FSFilterMenu(selection: $mode, options: ["Battlegrounds", "Battlegrounds Duos"], width: 178)
-          if scope != nil {
+          if sharedHeroes {
+            Text("全部历史 · 不限分段").foregroundStyle(BGInk.light)
+            Button { hub.reload() } label:{ Image(systemName:"arrow.clockwise") }.disabled(hub.busy)
+          } else if scope != nil {
             FSFilterMenu(selection:$heroTime,options:["最新补丁","Past 7 days","Past 3 days"],width:157)
           } else {
             FSFilterMenu(selection:$time,options:["All time","Past 30 days","Past 7 days","Past 3 days"],width:145)
           }
-          if mode == "Battlegrounds" {
+          if !sharedHeroes && mode == "Battlegrounds" {
             MetaMultiFilterMenu(selection:$heroTribes,options:cardTribeOptions,width:158,menuWidth:210,emptyLabel:"不限随从类型")
           }
           if scope != nil {
@@ -304,6 +312,7 @@ struct BGWorkspace: View {
     var change: Int?
     var tier: String
     var pickRate: Double? = nil
+    var evidence:String?
     var localCount:Int?
   }
   private var rows: [Row] {
@@ -311,7 +320,7 @@ struct BGWorkspace: View {
     let grouped = Dictionary(grouping: games, by: { $0.hero })
     let imported = personal ? [] : metaRows
     let scale = BGHeroScale(imported)
-    let ids = !personal && scope != nil ? imported.map(\.id) : Array(Set(grouped.keys).union(imported.map(\.id)))
+    let ids = !personal && (scope != nil || sharedHeroes) ? imported.map(\.id) : Array(Set(grouped.keys).union(imported.map(\.id)))
     return ids.compactMap { id -> Row? in
       let ext = imported.first { $0.id == id }
       let name = lib.bgName(id) == id ? ext?.name ?? id : lib.bgName(id)
@@ -326,13 +335,13 @@ struct BGWorkspace: View {
       if tribe != "All tribes" && !tribes.contains(where: { $0.tribe == tribe }) && samples.isEmpty {
         return nil
       }
-      if scope == nil && !heroTribes.isEmpty && samples.isEmpty && heroTribes.isDisjoint(with:tribes.map(\.tribe)) { return nil }
+      if !sharedHeroes && scope == nil && !heroTribes.isEmpty && samples.isEmpty && heroTribes.isDisjoint(with:tribes.map(\.tribe)) { return nil }
       let tier = ext == nil ? (avg == nil ? "Unranked" : "Local") : scale.grade(ext)
       return Row(
         id: id, name: name, games: ext == nil ? places.count : ext?.games, avg: avg,
         values: ext == nil ? counts : (ext?.distribution ?? []),
         tribes: tribes, change: deltas.isEmpty ? nil : deltas.reduce(0, +), tier: tier,
-        pickRate: ext?.pickRate,localCount:samples.isEmpty ? nil : samples.count)
+        pickRate: ext?.pickRate,evidence:sharedHeroes ? hub.bg(duo).detail(id) : nil,localCount:samples.isEmpty ? nil : samples.count)
     }.sorted { a, b in
       if personal && a.games != b.games { return (a.games ?? 0) > (b.games ?? 0) }
       return (a.avg ?? 99, a.name) < (b.avg ?? 99, b.name)

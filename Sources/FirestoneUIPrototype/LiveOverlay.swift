@@ -157,6 +157,19 @@ final class LiveOverlay: ObservableObject {
         }
         return []
     }()
+    var independentOpening:StatSlice? {
+        let hub = IndependentStats.shared
+        guard hub.independent, openingScope == OpeningScope(), let deck = selected else { return nil }
+        var classes = [String:Int]()
+        for (id,n) in deck.cards {
+            for cls in catalog[id]?.classes ?? [] where StatFrame.classes.contains(StatFrame.slug(cls)) {
+                classes[StatFrame.slug(cls),default:0] += n
+            }
+        }
+        let selectedClass = LocalHistory.shared.games.first { $0.deck.id == "live-"+deck.code }?.deck.heroClass
+        let hero = selectedClass.map(StatFrame.slug) ?? classes.max { $0.value < $1.value }?.key ?? "unknown"
+        return hub.slice("deck/"+deck.format+"/"+hero+"/")
+    }
     private func refreshOpening() {
         guard let deck = selected else { openingGames = 0; rates = [:]; return }
         let id = "live-" + deck.code
@@ -1208,6 +1221,7 @@ final class TrackerWindowContainer: NSView {
 }
 
 struct LiveWidget: View {
+    @ObservedObject private var independent = IndependentStats.shared
     @ObservedObject private var publicOpening = FirestoneMulliganBackend.shared
     @ObservedObject var model: LiveOverlay
     let slot: Int
@@ -1694,7 +1708,7 @@ struct LiveWidget: View {
 
     @ViewBuilder private var center: some View {
         if match.isArena && match.phase == .mulligan, let run = ArenaStore.shared.current {
-            ArenaDeckPanel(run:run,stats:ArenaStore.shared.stats,catalog:model.catalog,discard:true)
+            ArenaDeckPanel(run:run,stats:ArenaStore.shared.displayStats(run),catalog:model.catalog,discard:true)
         } else {
             TimelineView(.periodic(from: .now, by:1)) { ctx in
                 let seconds = max(0,Int(ctx.date.timeIntervalSince(match.started)))
@@ -1748,11 +1762,20 @@ struct LiveWidget: View {
                         ForEach(Array(ordered.enumerated()), id:\.offset) { i, card in
                             Group {
                                 if match.isArena, let run = ArenaStore.shared.current {
-                                    ArenaMetricPanel(metrics:ArenaStore.shared.provider.metrics(card,run:run),stage:.pick)
-                                        .frame(width:boxWidth,height:39)
+                                    ArenaMetricPanel(metrics:ArenaStore.shared.displayStats(run).metrics(card,run:run),stage:.pick)
+                                        .frame(width:boxWidth,height:independent.independent ? 59 : 39)
                                 } else {
-                                    let useAPI = model.openingScope == OpeningScope() && publicOpening.applies(to:model.selected)
-                                    LiveMulliganKeptStats(rate:useAPI ? publicOpening.rates[card] : model.rates[card],width:boxWidth)
+                                    let useAPI = independent.legacy && model.openingScope == OpeningScope() && publicOpening.applies(to:model.selected)
+                                    if let slice = model.independentOpening {
+                                        VStack(spacing:1) {
+                                            LiveMulliganKeptStats(rate:slice.opening(card),width:boxWidth)
+                                            Text("\(slice.source) · \(slice.opening(card)?.games ?? 0) 次 · \(slice.time(card+"/keep"))")
+                                                .font(FSFont.ui(9)).foregroundStyle(TrackerColors.blue)
+                                                .lineLimit(1).minimumScaleFactor(0.65).frame(width:boxWidth)
+                                        }.background(TrackerColors.panel).help(slice.detail(card))
+                                    } else {
+                                        LiveMulliganKeptStats(rate:useAPI ? publicOpening.rates[card] : model.rates[card],width:boxWidth)
+                                    }
                                 }
                             }.hudMarker("opening.\(n).\(i)",x:left+(CGFloat(i)+0.5)*col,y:centerY,in:geo.size)
                         }

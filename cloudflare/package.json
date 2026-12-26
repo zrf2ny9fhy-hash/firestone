@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node tests/records.mjs",
+    "test": "node tests/records.mjs && node tests/community.mjs",
     "deploy": "wrangler deploy --keep-vars"
   },
   "devDependencies": { "wrangler": "4.177.0" }

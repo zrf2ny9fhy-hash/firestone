@@ -157,6 +157,8 @@ def rebuild(root=ROOT, output=OUTPUT):
 
 def report(path):
     resources = Path(__file__).resolve().parents[1] / "Sources/FirestoneUIPrototype/Resources"
+    if not resources.exists():
+        resources = Path(__file__).resolve().parent / "FirestoneUIPrototype_FirestoneUIPrototype.bundle/Resources"
     catalog = resources / "OfficialAllCardsZhCN.json"
     names = {c["id"]: c.get("name") for c in json.loads(catalog.read_bytes())} if catalog.exists() else {}
 

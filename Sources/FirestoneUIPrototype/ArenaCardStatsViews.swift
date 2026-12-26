@@ -3,7 +3,8 @@ import SwiftUI
 struct ArenaCardStatsView: View {
     @EnvironmentObject private var backend: ArenaCardStatsBackend
     @EnvironmentObject private var library: ReferenceLibraryBackend
-    @State private var subtab = "Stats"
+    @ObservedObject private var hub = IndependentStats.shared
+    @State private var subtab = IndependentStats.shared.independent ? "Independent" : "Stats"
     @StateObject private var legends = ArenaLegendariesBackend()
     @State private var hideLowData = false
     @State private var legendSort = "Offered"
@@ -20,15 +21,15 @@ struct ArenaCardStatsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            ViewThatFits(in:.horizontal) {
+            if subtab != "Independent" { ViewThatFits(in:.horizontal) {
                 HStack(spacing:8) { filters; actions }.fixedSize(horizontal:true,vertical:false)
                 VStack(alignment:.leading,spacing:8) { filters; actions }
-            }.zIndex(100)
+            }.zIndex(100) }
 
             HStack(spacing: 22) {
-                ForEach(["Stats", "Discover", "Legendaries"], id: \.self) { t in
+                ForEach(["Independent","Stats", "Discover", "Legendaries"], id: \.self) { t in
                     Button { subtab = t } label: {
-                        Text(["Stats":"统计","Discover":"使用次数","Legendaries":"传说卡牌"][t] ?? t).font(FSFont.ui(14, weight: subtab == t ? .semibold : .regular))
+                        Text(["Independent":"独立选牌统计","Stats":"原有统计","Discover":"使用次数","Legendaries":"传说卡牌"][t] ?? t).font(FSFont.ui(14, weight: subtab == t ? .semibold : .regular))
                             .foregroundStyle(subtab == t ? FS.accent : FS.textDim)
                             .padding(.vertical, 3)
                             .overlay(alignment: .bottom) { Rectangle().fill(FS.accent).frame(height: subtab == t ? 1 : 0) }
@@ -45,7 +46,8 @@ struct ArenaCardStatsView: View {
                 }
             }
 
-            if backend.isLoading || (subtab == "Stats" && backend.pending) { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
+            if subtab == "Independent" { SharedCardTable(arena:true) }
+            else if backend.isLoading || (subtab == "Stats" && backend.pending) { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
             else if subtab == "Stats" { cardTable }
             else if subtab == "Legendaries" { legendariesView }
             else if subtab == "Discover" { arenaDiscoverList }
@@ -68,6 +70,7 @@ struct ArenaCardStatsView: View {
             }.allowsHitTesting(false)
         }
         .onPreferenceChange(LegendDetailAnchorKey.self) { legendDetailAnchor = $0 }
+        .onChange(of:hub.choice) { _ in subtab = hub.independent ? "Independent" : "Stats" }
         .onChange(of:backend.query) { _ in legendDetailID = nil; legendActiveKey = nil }
         .task { await library.loadIfNeeded() }
         .task(id: "\(library.cards.count)|\(subtab)|\(backend.arenaType)|\(backend.patchFilter)|\(backend.classFilter)") {

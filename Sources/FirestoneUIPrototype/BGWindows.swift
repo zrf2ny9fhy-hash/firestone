@@ -488,10 +488,12 @@ struct BGAPMView: View {
       if heroPanel.mode == .minimized {
         let stats = store.selectionStats(duo:game.duos)
         let grading = BGHeroScale(stats)
+        let preferred = IndependentStats.shared.independent ? BGHeroRecommendation.best(game.offers,stats:stats,duo:game.duos) : nil
         let history = store.complete.filter { $0.duos == game.duos }
         for (slot,id) in game.offers.prefix(4).enumerated() {
-          let value = BGHeroRecommendation.resolve(id:id,stat:stats.first { $0.id == id },
+          var value = BGHeroRecommendation.resolve(id:id,stat:stats.first { $0.id == id },
             scale:grading,history:history,tribes:game.tribes,dataSource:store.recommendationSource(duo:game.duos))
+          value.preferred = id == preferred
           let r = BGOfferLayout.frame(in:area,slot:slot,count:min(4,game.offers.count),
                                       percent:heroSettings.heroScale)
           if heroSettings.flag("bgsShowHeroSelectionAchievements") {

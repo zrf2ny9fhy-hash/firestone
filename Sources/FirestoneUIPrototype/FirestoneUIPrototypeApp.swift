@@ -336,6 +336,7 @@ struct FirestoneUIPrototypeApp: App {
                     guard !SettingsWindow.isDiagnostic else { return }
                     await referenceLibrary.loadIfNeeded()
                     live.openTrackerSettings = { [weak store] in store?.openSettings?() }
+                    IndependentStats.shared.start()
                     live.start(referenceLibrary)
                     SettingsShortcut.start()
                     BGStore.shared.startStats()

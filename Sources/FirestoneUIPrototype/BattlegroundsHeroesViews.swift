@@ -99,7 +99,7 @@ struct BGHeroLeaderboard:View {
                 Text(row.localCount.map(String.init) ?? "–").frame(width:compact ? 72 : 96)
               }.padding(.horizontal,10).frame(height:53).font(FSFont.ui(15))
                 .background(Color.white.opacity(hover == row.id ? 0.135 : 0.055)).contentShape(Rectangle())
-            }.buttonStyle(.plain).onHover { isOver in
+            }.buttonStyle(.plain).help(row.evidence ?? source).onHover { isOver in
               if isOver { hover = row.id } else if hover == row.id { hover = nil }
             }
           }

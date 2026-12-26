@@ -176,13 +176,17 @@ struct BGImport: Codable {
   }
   func heroIssue(duo:Bool) -> String { heroIssues[duo] ?? "" }
   func selectionStats(duo:Bool) -> [BGImport.Stat] {
+    if IndependentStats.shared.independent { return IndependentStats.shared.heroes(duo) }
     guard statsConfig.source == .firestone else { return duo ? [] : external.heroes ?? [] }
     return BGHeroScope.adjusted(heroSnapshot(duo:duo)?.stats.heroes ?? [],conservative:true,tribes:[])
   }
   func recommendationSource(duo:Bool) -> String? {
-    statsConfig.source == .firestone ? selectionLabel(duo:duo) : nil
+    IndependentStats.shared.independent || statsConfig.source == .firestone ? selectionLabel(duo:duo) : nil
   }
   func selectionLabel(duo:Bool) -> String {
+    if IndependentStats.shared.independent {
+      return IndependentStats.shared.bg(duo).label + (duo ? " · 双人" : " · 单人")
+    }
     guard statsConfig.source == .firestone else { return duo ? "双打 · 本机战绩" : statsLabel }
     let date = heroSnapshot(duo:duo).map { ($0.updated ?? $0.fetched).formatted(date:.numeric,time:.shortened) }
     return "Firestone · " + (duo ? "双打" : "单人") + " · 最新补丁 · 不限分段 · " +
@@ -192,7 +196,7 @@ struct BGImport: Codable {
 
   func refreshHeroes(duo:Bool, age:TimeInterval = 300,
       fetch:(BGHeroScope) async throws -> BGStatsFeed.Snapshot = { try await $0.fetch() }) async {
-    guard statsConfig.source == .firestone, !heroRequests.contains(duo),
+    guard IndependentStats.shared.legacy, statsConfig.source == .firestone, !heroRequests.contains(duo),
           Date().timeIntervalSince(heroSnapshot(duo:duo)?.fetched ?? .distantPast) >= age else { return }
     heroRequests.insert(duo)
     defer { heroRequests.remove(duo) }
@@ -249,7 +253,7 @@ struct BGImport: Codable {
             Task { await self.refreshHeroes(duo:duo) }
           }
         }
-        if let self, self.statsConfig.url != nil {
+        if let self, IndependentStats.shared.legacy, self.statsConfig.url != nil {
           let date = self.statsConfig.source == .firestone ? self.snapshot?.cardFetched : self.snapshot?.fetched
           if self.snapshot?.config != self.statsConfig || Date().timeIntervalSince(date ?? .distantPast) >= 21600 {
             await self.refreshStats(self.statsConfig)

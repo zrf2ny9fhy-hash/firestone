@@ -25,10 +25,28 @@ enum ArenaMetricColor {
 struct ArenaMetricPanel: View {
     let metrics:ArenaMetrics
     let stage:ArenaStage
+    var recommended = false
     private var singleRow:Bool { stage == .hero || stage == .pick }
     var body: some View {
         Group {
-            if stage == .hero {
+            if let source = metrics.sourceInfo {
+                VStack(spacing:0) {
+                    if stage == .hero {
+                        row([("选取率",metrics.pickRate,true),("职业胜率",metrics.winRate,true)])
+                    } else if stage == .pick {
+                        row([("携带影响",metrics.deckImpact,false),("选取率",metrics.pickRate,true),("六胜档",metrics.highWinPickRate,true)])
+                    } else {
+                        row([("抽到影响",metrics.drawnImpact,false),("携带影响",metrics.deckImpact,false)])
+                        row([("选取率",metrics.pickRate,true),("六胜档",metrics.highWinPickRate,true)])
+                    }
+                    VStack(spacing:0) {
+                        Text(source)
+                        Text(stage == .hero ? "提供 \(metrics.offeredCount ?? 0) · 对局 \(metrics.games ?? 0)" :
+                             "提供 \(metrics.offeredCount ?? 0) · 携带 \(metrics.games ?? 0) · 抽到 \(metrics.drawn ?? 0) · 六胜档 \(metrics.sixCount ?? 0)")
+                    }.font(FSFont.ui(9)).foregroundStyle(arenaBlue).lineLimit(1).minimumScaleFactor(0.72)
+                        .padding(.horizontal,4).padding(.bottom,2)
+                }.help(metrics.evidence ?? source)
+            } else if stage == .hero {
                 row([("Pick rate",metrics.pickRate,true),("PR 6+",metrics.pr6,true)])
             } else if stage == .pick {
                 row([("Impact",metrics.displayedImpact,false),("Pick rate",metrics.pickRate,true),("PR 6+",metrics.pr6,true)])
@@ -43,6 +61,10 @@ struct ArenaMetricPanel: View {
                      ("Pick rate",metrics.pickRate,true),("PR 6+",metrics.pr6,true)])
             }
         }.background(arenaDark,in:RoundedRectangle(cornerRadius:singleRow ? 11 : 8))
+         .overlay { if recommended { RoundedRectangle(cornerRadius:10).strokeBorder(arenaGold,lineWidth:2) } }
+         .overlay(alignment:.topTrailing) {
+             if recommended { Text("优选").font(FSFont.ui(10,weight:.bold)).foregroundStyle(arenaDark).padding(3).background(arenaGold,in:Capsule()).offset(y:-10) }
+         }
     }
     private func row(_ values:[(String,Double?,Bool)]) -> some View {
         HStack(spacing:0) {
@@ -65,6 +87,13 @@ struct ArenaMetricLayer: View, Equatable {
     let first:Bool
     let values:[ArenaMetrics]
     var metricScale:CGFloat = 1
+    static func best(_ options:[ArenaMetrics]) -> Int? {
+        // Only compare complete offers from one population, with at least five observations each.
+        guard options.count >= 2, options.allSatisfy({ ($0.games ?? 0) >= 5 && $0.winRate != nil && $0.sourceInfo != nil }),
+              Set(options.compactMap { $0.sourceInfo?.components(separatedBy:" · ").first }).count == 1 else { return nil }
+        let order = options.indices.sorted { options[$0].winRate! > options[$1].winRate! }
+        return options[order[0]].winRate! - options[order[1]].winRate! >= 1 ? order[0] : nil
+    }
     init(scan:ArenaScan,stats:ArenaStatsFile,run:DraftRun,choices:[String]) {
         self.scan = scan
         first = scan.stage == .legendary || (scan.stage == .pick && run.cards.isEmpty)
@@ -86,12 +115,13 @@ struct ArenaMetricLayer: View, Equatable {
             let ratio = min(metricScale,(package ? w*0.92 : gap*0.96)/max(1,baseWidth))
             let width = baseWidth*ratio
             let height = min(package ? gap*0.95 : h*0.25,ratio*(hero ? gap*0.18 : package ? gap*0.70 : gap*(first ? 0.16 : 0.23)))
+            let best = package || scan.stage == .discard ? nil : Self.best(values)
             ForEach(scan.anchors.indices,id:\.self) { i in
                 let p = scan.anchors[i]
                 ArenaMetricPanel(metrics:values[i],
-                                 stage:hero ? .hero : package ? .package : first ? .pick : .redraft)
-                    .frame(width:width,height:height)
-                    .hudMarker("arena.\(scan.stage).\(i)",x:min(w-width/2,max(width/2,p.x*w)),y:min(h-height/2,max(height/2,p.y*h)),in:geo.size)
+                                 stage:hero ? .hero : package ? .package : first ? .pick : .redraft,recommended:best == i)
+                    .frame(width:width,height:height+(values[i].sourceInfo == nil ? 0 : 24))
+                    .hudMarker("arena.\(scan.stage).\(i)",x:min(w-width/2,max(width/2,p.x*w)),y:min(h-(height+24)/2,max((height+24)/2,p.y*h)),in:geo.size)
             }
         }
     }
@@ -206,7 +236,7 @@ struct ArenaDeckPanel:View {
                                         .foregroundStyle(ArenaMetricColor.impact(impact))
                                 }
                             }.frame(height:h).background(discard ? Color(hex:0x08081D) : .clear)
-                            .help(OfficialCardCatalog.shared.name(id) ?? c?.name ?? id)
+                            .help(m.evidence ?? OfficialCardCatalog.shared.name(id) ?? c?.name ?? id)
                         }
                     }.padding(.horizontal,discard ? 0 : 18)
                 }

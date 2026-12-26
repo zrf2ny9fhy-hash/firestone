@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ConstructedStatsView: View {
     @EnvironmentObject private var backend: ConstructedStatsBackend
+    @State private var showOpening = false
     @State private var region = "所有地区"
 
     var body: some View {
@@ -18,6 +19,7 @@ struct ConstructedStatsView: View {
                 }.zIndex(3)
                 HStack(spacing: 10) {
                     filterMenu($backend.deck, backend.deckOptions, 196)
+                    Button("独立统计 · 起手留牌") { showOpening = true }.buttonStyle(.plain).foregroundStyle(FS.accent)
                     Spacer()
                 }.zIndex(2)
             }.zIndex(100)
@@ -31,6 +33,12 @@ struct ConstructedStatsView: View {
             }
         }
         .padding(.horizontal, 24).padding(.top, 2)
+        .sheet(isPresented:$showOpening) {
+            VStack {
+                HStack { Text("天梯起手留牌").font(.headline); Spacer(); Button("完成") { showOpening = false }.keyboardShortcut(.cancelAction) }
+                SharedCardTable(arena:false)
+            }.padding(20).frame(width:850,height:580).background(FS.background)
+        }
         .task { await backend.loadIfNeeded() }
     }
 
