@@ -169,7 +169,7 @@ enum LiveChecks {
         precondition(db.persist(extra) && db.persist(extra))
         LocalHistory.shared.reload()
         precondition(LocalHistory.shared.games.count == 2 && LocalHistory.shared.brawls.count == 1)
-        precondition(replay.records.filter { $0.gameMode == "Brawl" }.count == 1 && replay.recentConstructed.count == 2)
+        precondition(replay.records.filter { $0.gameMode == "Brawl" }.count == 1 && replay.recentConstructed().count == 2)
         print("PASS: brawl storage and replay isolation")
         print("PASS: SQLite to lobby, filtered mulligan and localized matchups")
         print("PASS: Standard + Wild 0-3 stars, lobby, midnight, duplicate, format conflict, post-game, SQLite, deck filters, coin, chart and replay")

@@ -105,16 +105,16 @@ final class ReplaysBackend: ObservableObject {
         records = out
     }
 
-    var recentConstructed: [ReplayRecord] {
-        Array(visibleRecords { !$0.isBattlegrounds && $0.gameMode != "Arena" && $0.gameMode != "Brawl" }.prefix(3))
+    // The sidebar has its own rolling week, even across the Replays page's month boundary.
+    func recentConstructed(asOf now: Date = Date()) -> [ReplayRecord] {
+        guard let start = Calendar.current.date(byAdding:.day,value:-7,to:now) else { return [] }
+        return visibleRecords(since:start) {
+            $0.playedAt <= now && !$0.isBattlegrounds && $0.gameMode != "Arena" && $0.gameMode != "Brawl"
+        }
     }
 
-    private func visibleRecords(matching included:(ReplayRecord) -> Bool) -> [ReplayRecord] {
+    private func visibleRecords(since cutoff: Date?, matching included:(ReplayRecord) -> Bool) -> [ReplayRecord] {
         let prefs = SettingsCenterBackend.shared
-        let period = prefs.choices["replaysLoadPeriod"] ?? ""
-        let days = ["最近7天内":7,"最近30天内":30,"最近100天内":100][period]
-        let cutoff = period == "本月" ? Calendar.current.dateInterval(of:.month, for:Date())?.start :
-            days.flatMap { Calendar.current.date(byAdding:.day,value: -$0,to:Date()) }
         let bots = prefs.flag("replaysHideGamesVsAi",false) ? Set(LocalHistory.shared.games.filter { ["GT_VS_AI","GT_PRACTICE"].contains($0.type) }.map(\.id)) : []
         return records.filter { record in
             (cutoff == nil || record.playedAt >= cutoff!) && !bots.contains(record.id) &&
@@ -125,7 +125,12 @@ final class ReplaysBackend: ObservableObject {
     var filteredRecords: [ReplayRecord] {
         let heroQuery = self.heroQuery.trimmingCharacters(in:.whitespacesAndNewlines)
         let opponentQuery = self.opponentQuery.trimmingCharacters(in:.whitespacesAndNewlines)
-        return visibleRecords { record in
+        let period = SettingsCenterBackend.shared.choices["replaysLoadPeriod"] ?? ""
+        let days = ["最近7天内":7,"最近30天内":30,"最近100天内":100][period]
+        let now = Date()
+        let cutoff = period == "本月" ? Calendar.current.dateInterval(of:.month, for:now)?.start :
+            days.flatMap { Calendar.current.date(byAdding:.day,value: -$0,to:now) }
+        return visibleRecords(since:cutoff) { record in
             (region == "All regions" || record.region == region)
                 && (gameMode == "All game modes" || record.gameMode == gameMode || record.variant == gameMode ||
                     (gameMode == "Ranked" && ["Standard","Wild","Classic","Twist"].contains(record.gameMode)))

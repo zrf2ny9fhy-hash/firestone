@@ -218,10 +218,10 @@ import SwiftUI
     try verify(SettingsShortcut.valid("Ctrl+Shift+G",for:"bgShortcut") &&
       !SettingsShortcut.valid("Shift+G",for:"bgShortcut") && !SettingsShortcut.valid("Tab",for:"mainShortcut"),"safe shortcuts")
     let history = ReplaysBackend()
-    func sample(_ id:Int,_ mode:String) -> ReplayRecord {
+    func sample(_ id:Int,_ mode:String,at date:Date = Date()) -> ReplayRecord {
       ReplayRecord(id:String(id),dateGroup:"",outcome:.win,gameMode:mode,region:"Local",
                    playerClass:"Mage",opponentClass:"Hunter",opponent:"",duration:"",rankText:"",
-                   placement:nil,timeline:[],playedAt:Date().addingTimeInterval(Double(id)))
+                   placement:nil,timeline:[],playedAt:date)
     }
     history.records = [sample(3,"Wild"),sample(4,"Battlegrounds"),sample(2,"Friendly"),
                        sample(0,"Standard"),sample(6,"Brawl"),sample(5,"Arena"),sample(1,"Casual")]
@@ -259,13 +259,22 @@ import SwiftUI
     try verify(BGHeroArtStore.heroMask != nil && BGHeroArtStore.heroMask?.size == BGHeroArtStore.heroFrame?.size,
                "portrait texture alignment")
     try CounterChecks.run()
-    history.records.removeLast(7)
     history.opponentQuery = "no matches"
-    let recent = history.recentConstructed
-    try verify(history.filteredRecords.isEmpty && recent.map(\.id) == ["3","2","1"],"independent recent games")
+    let now = Calendar.current.date(from:DateComponents(year:2026,month:1,day:2,hour:13))!
+    let start = Calendar.current.date(byAdding:.day,value:-7,to:now)!
+    history.records = [
+      sample(0,"Standard",at:start), sample(1,"Casual",at:now.addingTimeInterval(-120)),
+      sample(2,"Friendly",at:now.addingTimeInterval(-60)), sample(3,"Wild",at:now),
+      sample(4,"Battlegrounds",at:now), sample(5,"Arena",at:now), sample(6,"Brawl",at:now),
+      sample(14,"Wild",at:start.addingTimeInterval(-1)), sample(15,"Standard",at:now.addingTimeInterval(1))
+    ]
+    let recent = history.recentConstructed(asOf:now)
+    try verify(history.filteredRecords.isEmpty && recent.map(\.id) == ["3","2","1","0"],"rolling week across years, independent filters and modes")
+    try verify(history.recentConstructed(asOf:now.addingTimeInterval(1)).map(\.id) == ["15","3","2","1"],"rolling replay boundary")
+    try verify(history.recentConstructed(asOf:start.addingTimeInterval(-2)).isEmpty,"empty week")
     history.watch(recent[1])
     try verify(history.showingDetail && history.selectedReplay.id == "2","recent replay selection")
-    print("PASS recent replays, routing and shortcut validation")
+    print("PASS weekly replays, boundaries, routing and shortcut validation")
     let valid = #"[{"id":"a","name":"One","count":2}]"#
     let invalid = #"[{"id":"a","name":"One","count":2},{"id":"a","name":"Two","count":1}]"#
     for payload in [valid,invalid] {

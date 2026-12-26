@@ -655,32 +655,62 @@ struct ConstructedReplaySidebar: View {
     @EnvironmentObject private var backend:ReplaysBackend
     @EnvironmentObject private var store:PrototypeStore
     @State private var hovered:String?
+
     var body:some View {
-        let games = backend.recentConstructed
-        VStack(alignment:.leading,spacing:4) {
-            HStack {
-                Text("最近3次回放").font(FSFont.ui(16,weight:.semibold))
+        TimelineView(.everyMinute) { _ in
+            weeklyList(backend.recentConstructed())
+        }
+        .padding(12).font(FSFont.ui(13)).foregroundStyle(FS.text)
+        .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading)
+        .background(Color(hex:0x40253E).opacity(0.65))
+    }
+
+    private func weeklyList(_ games:[ReplayRecord]) -> some View {
+        let groups = Dictionary(grouping:games) { Calendar.current.startOfDay(for:$0.playedAt) }
+        return VStack(alignment:.leading,spacing:8) {
+            HStack(spacing:8) {
+                Text("最近一周回放").font(FSFont.ui(16,weight:.semibold))
+                Text("\(games.count) 场").monospacedDigit().foregroundStyle(FS.accent)
                 Spacer()
                 Toggle("使用职业图标",isOn:$backend.useClassIcons).toggleStyle(FirestoneSwitch(tint:FS.text))
-            }.padding(.bottom,8)
-            if games.isEmpty { Text("暂无构筑回放").foregroundStyle(FS.textDim) }
-            ForEach(games) { record in
-                Button {
-                    backend.watch(record)
-                    store.select(section:.replays)
-                } label: {
-                    HStack(spacing:0) {
-                        Rectangle().fill(record.outcome.color).frame(width:3)
-                        ReplayMatchup(record:record,useClassIcons:backend.useClassIcons,compact:true)
-                    }.frame(height:43).contentShape(Rectangle())
-                      .background(LinearGradient(colors:[record.outcome.color.opacity(0.22),.clear],startPoint:.leading,endPoint:.trailing))
-                      .background(Color.white.opacity(hovered == record.id ? 0.075 : 0))
-                }.buttonStyle(.plain).onHover { hovered = $0 ? record.id : nil }
-                 .help("查看回放 · "+record.dateGroup+" · "+record.rankText)
             }
-            Spacer(minLength:0)
-        }.padding(12).font(FSFont.ui(13)).foregroundStyle(FS.text)
-         .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading)
-         .background(Color(hex:0x40253E).opacity(0.65))
+            if games.isEmpty {
+                Text("最近 7 天暂无构筑回放").foregroundStyle(FS.textDim).padding(.top,4)
+                Spacer(minLength:0)
+            } else {
+                ScrollView {
+                    LazyVStack(alignment:.leading,spacing:4) {
+                        ForEach(groups.keys.sorted(by:>),id:\.self) { day in
+                            let records = groups[day] ?? []
+                            HStack(spacing:8) {
+                                Text(day,format:.dateTime.month().day().locale(Locale(identifier:"zh_CN")))
+                                Rectangle().fill(FS.line.opacity(0.55)).frame(height:1)
+                                Text("\(records.count) 场")
+                            }.font(FSFont.ui(12,weight:.medium)).foregroundStyle(FS.textDim)
+                             .padding(.vertical,4)
+                            ForEach(records) { record in replayButton(record) }
+                        }
+                    }.padding(.trailing,8)
+                }
+            }
+        }
+    }
+
+    private func replayButton(_ record:ReplayRecord) -> some View {
+        Button {
+            backend.watch(record)
+            store.select(section:.replays)
+        } label: {
+            HStack(spacing:0) {
+                Rectangle().fill(record.outcome.color).frame(width:3)
+                ReplayMatchup(record:record,useClassIcons:backend.useClassIcons,compact:true)
+                Text(record.playedAt,format:.dateTime.hour().minute().locale(Locale(identifier:"zh_CN")))
+                    .monospacedDigit().lineLimit(1).fixedSize()
+                    .foregroundStyle(FS.text).padding(.trailing,10)
+            }.frame(height:43).contentShape(Rectangle())
+              .background(LinearGradient(colors:[record.outcome.color.opacity(0.22),.clear],startPoint:.leading,endPoint:.trailing))
+              .background(Color.white.opacity(hovered == record.id ? 0.075 : 0))
+        }.buttonStyle(.plain).onHover { hovered = $0 ? record.id : nil }
+         .help("查看回放 · "+record.playedAt.formatted(date:.numeric,time:.shortened)+" · "+record.rankText)
     }
 }
