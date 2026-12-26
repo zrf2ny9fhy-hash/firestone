@@ -19,7 +19,8 @@ struct ConstructedMetaArchetypesLockedView: View {
         let heroClass: String
         let games: Int
         let winrate: Double
-        let cards: [MetaCardEntry]
+        let cards:MetaHighlights
+        let evidence:String
     }
 
     private var aggregates: [Agg] {
@@ -27,8 +28,11 @@ struct ConstructedMetaArchetypesLockedView: View {
         return groups.map { name, rows in
             let games = rows.reduce(0) { $0 + $1.games }
             let wr = games > 0 ? rows.reduce(0.0) { $0 + $1.winrate * Double($1.games) } / Double(games) : 0
-            return Agg(id:name,title:rows.first?.archetype ?? name, heroClass: rows.first?.heroClass ?? "", games: games, winrate: backend.conservativeWinrate ? MetaDeckRow.conservative(wr,games:games) : wr,
-                       cards: rows.first?.detail.coreCards ?? [])
+            let wins = rows.compactMap(\.wins)
+            let summary = wins.count == rows.count ? "\(wins.reduce(0,+)) 胜 / \(games) 场" : "\(games) 场 · 按场次加权"
+            return Agg(id:name,title:rows.first?.displayName ?? name,heroClass:rows.first?.heroClass ?? "",games:games,
+                       winrate:backend.conservativeWinrate ? MetaDeckRow.conservative(wr,games:games) : wr,
+                       cards:backend.highlights(rows),evidence:"\(rows.count) 套牌 · "+summary)
         }.sorted { lhs,rhs in
             let (a,b) = sortAscending ? (lhs,rhs) : (rhs,lhs)
             switch sortField {
@@ -51,11 +55,6 @@ struct ConstructedMetaArchetypesLockedView: View {
         }
     }
 
-    private func artID(_ card: MetaCardEntry) -> String {
-        refLib.card(named: card.name)?.id
-            ?? (card.id.contains("-") ? String(card.id[card.id.index(after: card.id.firstIndex(of: "-")!)...]) : card.id)
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             MetaFilters().zIndex(100)
@@ -67,26 +66,22 @@ struct ConstructedMetaArchetypesLockedView: View {
                         sortButton("套牌类型").frame(maxWidth:.infinity,alignment:.leading)
                         sortButton("胜率").frame(width:130,alignment:.trailing)
                         sortButton("对局").frame(width:110,alignment:.trailing)
-                        Text("核心卡").frame(width: 264, alignment: .leading)
+                        Text("核心卡 / 高频卡").padding(.leading,12).frame(width: 264, alignment: .leading)
                     }.font(FSFont.ui(14, weight: .medium)).foregroundStyle(FS.textDim).padding(.horizontal, 16).frame(height: 34)
 
                     let items = aggregates
                     ForEach(items) { a in
                         HStack(spacing: 0) {
                             classView(a.heroClass, size: 45).frame(width: 95, alignment: .leading)
-                            Text(a.title).font(FSFont.ui(15)).foregroundStyle(FS.textBright).frame(maxWidth: .infinity, alignment: .leading)
+                            Text(a.title).help(a.evidence).font(FSFont.ui(15)).foregroundStyle(FS.textBright).frame(maxWidth: .infinity, alignment: .leading)
                             Text(String(format: "%.1f%%", a.winrate)).font(FSFont.ui(14, weight: .semibold)).monospacedDigit().foregroundStyle(FS.accent).frame(width: 130, alignment: .trailing)
-                            Text("\(a.games)").font(FSFont.ui(14)).monospacedDigit().foregroundStyle(FS.text).frame(width: 110, alignment: .trailing)
-                            HStack(spacing: -8) {
-                                ForEach(Array(a.cards.prefix(10))) { card in
-                                    MetaCardCircle(artID: artID(card), rarity: refLib.card(named: card.name)?.rarity, size: 32)
-                                }
-                            }.frame(width: 264, alignment: .leading)
+                            Text("\(a.games)").help(a.evidence).font(FSFont.ui(14)).monospacedDigit().foregroundStyle(FS.text).frame(width: 110, alignment: .trailing)
+                            MetaHighlightsView(cards:a.cards)
                         }.padding(.horizontal, 16).frame(height: 78)
                         .background(FS.surface.opacity(0.36), in: RoundedRectangle(cornerRadius: 3))
                         .overlay(RoundedRectangle(cornerRadius: 3).stroke(FS.line.opacity(0.45), lineWidth: 1))
                     }
-                    if items.isEmpty && !backend.isLoading && backend.loadError == nil { Text("没有符合过滤条件的环境套牌类型。").foregroundStyle(FS.textDim).padding(.top, 60) }
+                    if items.isEmpty && !backend.isLoading && backend.loadError == nil { Text(backend.personal ? "没有符合筛选的本机天梯记录" : "没有符合过滤条件的环境套牌类型。").foregroundStyle(FS.textDim).padding(.top, 60) }
                 }
             }
         }

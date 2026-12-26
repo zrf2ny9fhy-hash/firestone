@@ -42,6 +42,7 @@ struct BrawlFeed:Decodable {
         return "本周的乱斗模式是   \(info.name)（开始于 \(date)）"
     }
     func loadIfNeeded() async {
+        guard FirestoneAccess.brawl.enabled else { error = FirestoneAccess.pending; return }
         guard !isLoading else { return }
         isLoading = true
         error = nil

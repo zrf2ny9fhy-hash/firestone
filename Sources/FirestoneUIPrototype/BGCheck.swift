@@ -568,7 +568,7 @@ enum BGCheck {
     await resumed.refreshStats(.init(source:.local))
     precondition(resumed.external.heroes == nil && resumed.complete.first?.placement == 2)
     print("PASS local results, custom stats, cache restart, invalid and offline responses")
-    let testStore = BGStore(root:root.appendingPathComponent("refresh"))
+    let testStore = BGStore(root:root.appendingPathComponent("refresh"),heroFixtures:true)
     let noSample = BGHeroRecommendation.resolve(id:"a",stat:nil,scale:BGHeroScale([]),
       history:store.complete,tribes:[],dataSource:testStore.recommendationSource(duo:false))
     precondition(noSample.pick == nil && noSample.average == nil && noSample.matches == nil)
@@ -589,7 +589,7 @@ enum BGCheck {
     await testStore.refreshHeroes(duo:false,age:0) { _ in sample(12,1) }
     precondition(testStore.selectionStats(duo:false).first?.pickRate == 47 && !testStore.heroIssue(duo:false).isEmpty)
     await testStore.refreshHeroes(duo:false,age:0) { _ in throw URLError(.notConnectedToInternet) }
-    let saved = BGStore(root:root.appendingPathComponent("refresh"))
+    let saved = BGStore(root:root.appendingPathComponent("refresh"),heroFixtures:true)
     precondition(saved.selectionStats(duo:true).first?.pickRate == 20)
     precondition(saved.selectionStats(duo:false).first?.average == 3.87 && saved.selectionStats(duo:false).first?.pickRate == 47)
     precondition(saved.external.heroes?.first?.average == 3.8)

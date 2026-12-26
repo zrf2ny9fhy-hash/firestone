@@ -13,6 +13,8 @@ cp "Sources/FirestoneUIPrototype/Resources/AppIcon.icns" "$APP/Contents/Resource
 RB="$BIN/FirestoneUIPrototype_FirestoneUIPrototype.bundle"
 if [ -d "$RB" ]; then
   cp -R "$RB" "$APP/Contents/Resources/"
+  # The old snapshot is only a development fixture. Never ship it as live statistics.
+  rm -f "$APP/Contents/Resources/$(basename "$RB")/Resources/MetaDecks/meta_decks_live.json"
 fi
 SIGN_IDENTITY="${FIRESTONE_SIGN_IDENTITY:-$(security find-identity -v -p codesigning 2>/dev/null | awk '/Apple Development/{print $2; exit}')}"
 if [ -n "$SIGN_IDENTITY" ]; then

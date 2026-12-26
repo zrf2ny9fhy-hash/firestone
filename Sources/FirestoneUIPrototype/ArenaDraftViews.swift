@@ -26,13 +26,23 @@ struct ArenaMetricPanel: View {
     let metrics:ArenaMetrics
     let stage:ArenaStage
     var recommended = false
+    private var sampleText:String {
+        func count(_ value:Int?) -> String { value.map(String.init) ?? "—" }
+        if stage == .hero, metrics.sourceInfo?.hasPrefix("Firestone") == true { return "对局 "+count(metrics.games) }
+        let offered = "提供 "+count(metrics.offeredCount)
+        if stage == .hero { return offered+" · 对局 "+count(metrics.games) }
+        return offered+" · 携带 "+count(metrics.games)+" · 抽到 "+count(metrics.drawn)+" · 六胜档 "+count(metrics.sixCount)
+    }
     private var singleRow:Bool { stage == .hero || stage == .pick }
     var body: some View {
         Group {
             if let source = metrics.sourceInfo {
                 VStack(spacing:0) {
                     if stage == .hero {
-                        row([("选取率",metrics.pickRate,true),("职业胜率",metrics.winRate,true)])
+                        if source.hasPrefix("Firestone") { row([("职业胜率",metrics.winRate,true)]) }
+                        else { row([("选取率",metrics.pickRate,true),("职业胜率",metrics.winRate,true)]) }
+                    } else if source.hasPrefix("Firestone") && metrics.deckImpact == nil {
+                        row([("携带胜率",metrics.winRate,true),("选取率",metrics.pickRate,true),("六胜档",metrics.highWinPickRate,true)])
                     } else if stage == .pick {
                         row([("携带影响",metrics.deckImpact,false),("选取率",metrics.pickRate,true),("六胜档",metrics.highWinPickRate,true)])
                     } else {
@@ -41,8 +51,7 @@ struct ArenaMetricPanel: View {
                     }
                     VStack(spacing:0) {
                         Text(source)
-                        Text(stage == .hero ? "提供 \(metrics.offeredCount ?? 0) · 对局 \(metrics.games ?? 0)" :
-                             "提供 \(metrics.offeredCount ?? 0) · 携带 \(metrics.games ?? 0) · 抽到 \(metrics.drawn ?? 0) · 六胜档 \(metrics.sixCount ?? 0)")
+                        Text(sampleText)
                     }.font(FSFont.ui(9)).foregroundStyle(arenaBlue).lineLimit(1).minimumScaleFactor(0.72)
                         .padding(.horizontal,4).padding(.bottom,2)
                 }.help(metrics.evidence ?? source)

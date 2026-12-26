@@ -81,7 +81,7 @@ enum BackendSelfTest {
         builder.format = "Wild"
 
         let meta = ConstructedMetaBackend()
-        await meta.loadIfNeeded()
+        await meta.loadIfNeeded(fixtures:true)
         if let err = meta.loadError { failures.append("live meta: \(err)") }
         if meta.rows.count != 40 { failures.append("live meta expected 40 rows, got \(meta.rows.count)") }
         if meta.filteredRows.count != 20 { failures.append("live meta default Standard expected 20 rows, got \(meta.filteredRows.count)") }

@@ -22,17 +22,17 @@ struct MetaFilters:View {
         VStack(spacing:8) {
             HStack(spacing:8) {
                 FSFilterMenu(selection:$backend.format,options:backend.formatOptions,width:123)
-                if !backend.custom {
+                if !backend.custom && !backend.personal {
                     FSFilterMenu(selection:$backend.patch,options:backend.patchOptions,width:119)
                     FSFilterMenu(selection:$backend.rank,options:backend.rankOptions,width:110)
                 }
                 MetaMultiFilterMenu(selection:$backend.heroClasses,options:heroClassFilterOptions,width:127,menuWidth:180,emptyLabel:"所有职业")
                 MetaMultiFilterMenu(selection:$backend.archetypes,options:archetypeFilterOptions,width:154,menuWidth:320,emptyLabel:"所有类型")
-                FSFilterMenu(selection:$backend.minGames,options:backend.minGamesOptions,width:133)
+                if !backend.personal { FSFilterMenu(selection:$backend.minGames,options:backend.minGamesOptions,width:133) }
                 Spacer(minLength:0)
             }
             HStack(spacing:8) {
-                FSFilterMenu(selection:$backend.dust,options:backend.dustOptions,width:170)
+                if !backend.personal { FSFilterMenu(selection:$backend.dust,options:backend.dustOptions,width:170) }
                 MetaMultiFilterMenu(selection:$backend.selectedCards,options:backend.cardOptions,width:160,menuWidth:260,emptyLabel:"选择卡牌")
                     .help("仅显示同时包含所选卡牌的套牌")
                 Spacer(minLength:0)
@@ -49,6 +49,9 @@ struct MetaFilters:View {
                 }
             }
         }.task(id:backend.scope) { await backend.loadScope() }
+        .onReceive(NotificationCenter.default.publisher(for:.myDecksDidChange)) { _ in
+            if backend.personal { backend.loadPersonal(LocalHistory.shared.games) }
+        }
     }
 }
 
@@ -138,7 +141,7 @@ struct ConstructedMetaDecksView: View {
                             .onHover { inside in hoveredRow = inside ? row.id : (hoveredRow == row.id ? nil : hoveredRow) }
                         }
                         if decks.isEmpty {
-                            Text("没有符合过滤条件的环境套牌。").foregroundStyle(FS.textDim).padding(.top, 60)
+                            Text(backend.personal ? "没有符合筛选的本机天梯记录" : "没有符合过滤条件的环境套牌。").foregroundStyle(FS.textDim).padding(.top, 60)
                         }
                     }
                     .padding(.bottom, 20)
@@ -163,16 +166,11 @@ struct ConstructedMetaDecksView: View {
     private func metaRow(_ row: MetaDeckRow) -> some View {
         HStack(spacing: 0) {
             classView(row.heroClass, size: 45).frame(width: 95, alignment: .leading)
-            Text(row.archetype).lineLimit(2).font(FSFont.ui(15)).foregroundStyle(FS.textBright).frame(maxWidth: .infinity, alignment: .leading)
+            Text(row.displayName).lineLimit(2).font(FSFont.ui(15)).foregroundStyle(FS.textBright).frame(maxWidth: .infinity, alignment: .leading)
             Text(String(format:"%.1f%%",backend.displayedRate(row))).font(FSFont.ui(14, weight: .semibold)).monospacedDigit().foregroundStyle(FS.accent).frame(width: 92, alignment: .trailing)
             Text("\(row.games)").font(FSFont.ui(14)).monospacedDigit().foregroundStyle(FS.text).frame(width: 85, alignment: .trailing)
             Text(row.knownCost == false ? "–" : "\(row.cost.formatted()) 尘").help("估算合成费用，核心系列按免费计算").font(FSFont.ui(14)).monospacedDigit().foregroundStyle(FS.text).frame(width: 92, alignment: .trailing)
-            HStack(spacing: -8) {
-                ForEach(Array(row.detail.coreCards.prefix(10))) { card in
-                    let artID = card.id.components(separatedBy:"-").last ?? card.id
-                    MetaCardCircle(artID:artID,rarity:OfficialCardCatalog.shared.byID[artID]?.rarity,size:32).help(card.name)
-                }
-            }.frame(width: 264, alignment: .leading)
+            MetaHighlightsView(cards:backend.highlights([row]))
         }
         .padding(.horizontal, 16).frame(height: 78)
         .background(FS.surface.opacity(0.36), in: RoundedRectangle(cornerRadius: 3))
@@ -181,6 +179,7 @@ struct ConstructedMetaDecksView: View {
 }
 
 private struct MetaDeckDetailView: View {
+    @EnvironmentObject private var backend:ConstructedMetaBackend
     let row: MetaDeckRow
     let onBack: () -> Void
     @EnvironmentObject private var refLib: ReferenceLibraryBackend
@@ -197,7 +196,7 @@ private struct MetaDeckDetailView: View {
                 HStack(spacing: 10) {
                     Button(action: onBack) { Image(systemName: "chevron.left").font(.system(size: 22, weight: .semibold)).foregroundStyle(FS.accent) }.buttonStyle(.plain)
                     if let crest = ClassCrestStore.image(row.heroClass) { Image(nsImage: crest).resizable().scaledToFit().frame(width: 34, height: 34) }
-                    Text(row.archetype).font(FSFont.ui(25, weight: .semibold)).foregroundStyle(FS.accent)
+                    Text(row.displayName).font(FSFont.ui(25, weight: .semibold)).foregroundStyle(FS.accent)
                     Spacer()
                 }
                 Text("环境套牌 · "+row.detail.format).foregroundStyle(FS.textDim)
@@ -205,7 +204,7 @@ private struct MetaDeckDetailView: View {
                     HStack(spacing: 14) {
                         classView(row.heroClass, size: 70)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(row.archetype).font(FSFont.ui(25, weight: .medium)).foregroundStyle(FS.accent)
+                            Text(row.displayName).font(FSFont.ui(25, weight: .medium)).foregroundStyle(FS.accent)
                             Text("套牌模式  \(row.detail.format)").font(FSFont.ui(12)).foregroundStyle(FS.text)
                             Text("对局  \(row.games)      胜率  \(row.winrateLabel)").font(FSFont.ui(12)).foregroundStyle(FS.text)
                         }
@@ -256,13 +255,13 @@ private struct MetaDeckDetailView: View {
                                 .frame(width: 246, alignment: .topLeading)
                         }
                         if !row.detail.addedCards.isEmpty {
-                            cardColumn("新增卡牌 (\(row.detail.addedCards.reduce(0) { $0 + $1.count }) 张)", cards: row.detail.addedCards, tint: FS.accent)
+                            cardColumn((row.detail.coreCards.isEmpty ? "实际牌表" : "新增卡牌")+" (\(row.detail.addedCards.reduce(0) { $0 + $1.count }) 张)", cards: row.detail.addedCards, tint: FS.accent)
                                 .frame(width: 246, alignment: .topLeading)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .center)
                 }
-                Text("Source: \(row.heroClass) · Firestone constructed meta decks API (static.zerotoheroes.com). Hover a card for details · click to pin · click outside to dismiss.")
+                Text(backend.sourceLabel)
                     .font(FSFont.ui(11)).foregroundStyle(FS.textDim)
             }
             .padding(.horizontal, 24).padding(.top, 2).padding(.bottom, 24)

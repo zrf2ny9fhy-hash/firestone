@@ -20,6 +20,7 @@ struct ArenaCardStatRow: Identifiable, Hashable {
     var keptPct: Double? = nil
     var totalGames: Int? = nil
     var rarity: String? = nil
+    var highOffers:Int? = nil
 }
 
 enum ArenaCardSort: String {
@@ -70,7 +71,12 @@ final class ArenaCardStatsBackend: ObservableObject {
     private var cardsByID: [String: RefCard] = [:]
     private var subscription: AnyCancellable?
 
-    init(fixtures: Bool = false) {
+    private let readFeed:(URLRequest) async throws -> (Data,URLResponse)
+    init(fixtures: Bool = false,readFeed:@escaping (URLRequest) async throws -> (Data,URLResponse) = { request in
+        guard FirestoneAccess.arena.enabled else { throw URLError(.noPermissionsToReadFile) }
+        return try await URLSession.shared.data(for:request)
+    }) {
+        self.readFeed = readFeed
         if fixtures { rows = MockArenaCardData.rows; localGames = 553255; totalCardsDrafted = 940833; return }
         rebuild()
         subscription = ArenaStore.shared.$book.sink { [weak self] book in self?.rebuild(book) }
@@ -223,7 +229,7 @@ final class ArenaCardStatsBackend: ObservableObject {
         let path = ArenaCommunity.path(mode:arenaType,patch:patchFilter)
         let context = firestoneContext
         guard let url = URL(string: "https://static.zerotoheroes.com/api/arena/stats/draft/\(path)/\(context).gz.json?v=6") else { return }
-        guard let (data, res) = try? await URLSession.shared.data(for: URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData)),
+        guard let (data, res) = try? await readFeed(URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData)),
               (res as? HTTPURLResponse)?.statusCode == 200,
               let response = try? JSONDecoder().decode(FirestoneArenaDraftResponse.self, from: data), Self.matches(response.context,context:context), !response.stats.isEmpty else {
             return
@@ -237,7 +243,7 @@ final class ArenaCardStatsBackend: ObservableObject {
         var cardStamp = ""
         var cardStats: [String: FirestoneArenaCardNumbers] = [:]
         if let cu = URL(string: "https://static.zerotoheroes.com/api/arena/stats/cards/\(path)/\(context).gz.json?v=6"),
-           let (cd, http) = try? await URLSession.shared.data(for: URLRequest(url:cu,cachePolicy:.reloadIgnoringLocalCacheData)),
+           let (cd, http) = try? await readFeed(URLRequest(url:cu,cachePolicy:.reloadIgnoringLocalCacheData)),
            (http as? HTTPURLResponse)?.statusCode == 200,
            let cResp = try? JSONDecoder().decode(FirestoneArenaCardResponse.self, from: cd), Self.matches(cResp.context,context:context) {
             cardStamp = dateLabel(cResp.lastUpdated)
@@ -266,7 +272,7 @@ final class ArenaCardStatsBackend: ObservableObject {
                 deckWR: ArenaCommunity.rate(n?.decksWithCardThenWin,n?.decksWithCard),
                 mulliganWR: ArenaCommunity.rate(n?.inHandAfterMulliganThenWin,n?.inHandAfterMulligan),
                 keptPct: ArenaCommunity.rate(n?.keptInMulligan,n?.drawnBeforeMulligan),
-                totalGames: n?.decksWithCard, rarity: c?.rarity)
+                totalGames: n?.decksWithCard, rarity: c?.rarity, highOffers:b6?.offered)
         }
         firestoneRows = mapped
         updated = dateLabel(response.lastUpdateDate)

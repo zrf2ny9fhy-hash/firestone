@@ -15,10 +15,16 @@ struct StatisticsSettings:View {
                         Text("推荐数据源")
                         Spacer()
                         FSFilterMenu(selection:Binding(get:{hub.choice.rawValue},set:{hub.choice = StatsChoice(rawValue:$0) ?? .auto}),
-                                     options:StatsChoice.allCases.map(\.rawValue),width:155)
+                                     options:StatsChoice.selectable.map(\.rawValue),width:155)
                     }
-                    Text("自动选择优先使用达到公开门槛的自建社区数据，缺少对应模式或职业时回退到本机。原有来源保留之前的第三方接口和导入设置。这里的选择只影响构筑留牌、战棋选将和竞技场选牌。")
+                    Text("自动选择优先使用达到公开门槛的自建社区数据，缺少对应模式或职业时回退到本机。原有来源保留导入和自定义设置。这里的选择只影响构筑留牌、战棋选将和竞技场选牌。")
                         .foregroundStyle(SC.dim)
+                    HStack {
+                        Text(FirestoneAccess.available ? "Firestone · 授权范围内可用" : "Firestone · 待授权，在线统计已关闭").foregroundStyle(SC.gold)
+                        Spacer()
+                        Link("开发者说明",destination:URL(string:"https://www.firestoneapp.com/docs/developer-resources")!)
+                    }
+                    Text("Firestone 与自建社区分别展示。社区贡献仅来自本机对局，切换数据源不会开启贡献。").foregroundStyle(SC.dim)
                     HStack {
                         Text("选牌阶段尚未确认模式时")
                         Spacer()
@@ -63,7 +69,7 @@ struct StatisticsSettings:View {
                             .labelsHidden().toggleStyle(.switch).tint(SC.gold)
                     }
                     Text("默认关闭。开启后会同步本机历史汇总，包括职业、卡牌与英雄 ID、选取和胜负次数、名次分布。不会发送账号、套牌代码、对局 ID、日志或回放。服务通过随机设备凭据替换旧汇总，网络服务可见连接 IP。")
-                    Text("每项至少有 3 个贡献标识才公开。关闭后停止提交，已有汇总在最后一次提交 30 天后过期，也可立即删除。私人云端备份独立管理。").foregroundStyle(SC.dim)
+                    Text("同一模式、职业和统计项至少有 3 个贡献标识才公开。同一设备重复同步只更新原记录。关闭后停止提交，已有汇总在最后一次提交 30 天后过期，也可立即删除。私人云端备份独立管理。").foregroundStyle(SC.dim)
                     HStack {
                         action("删除此设备的贡献") {
                             if SettingsWindow.confirm("删除社区贡献？","仅删除本设备在独立统计服务中的汇总，不影响本机与私人备份。") {

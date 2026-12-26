@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ConstructedStatsView: View {
     @EnvironmentObject private var backend: ConstructedStatsBackend
+    @ObservedObject private var hub = IndependentStats.shared
     @State private var showOpening = false
     @State private var region = "所有地区"
 
@@ -19,7 +20,7 @@ struct ConstructedStatsView: View {
                 }.zIndex(3)
                 HStack(spacing: 10) {
                     filterMenu($backend.deck, backend.deckOptions, 196)
-                    Button("独立统计 · 起手留牌") { showOpening = true }.buttonStyle(.plain).foregroundStyle(FS.accent)
+                    Button(hub.uses(.constructed) ? "Firestone · 起手留牌" : "独立统计 · 起手留牌") { showOpening = true }.buttonStyle(.plain).foregroundStyle(FS.accent)
                     Spacer()
                 }.zIndex(2)
             }.zIndex(100)
@@ -36,7 +37,7 @@ struct ConstructedStatsView: View {
         .sheet(isPresented:$showOpening) {
             VStack {
                 HStack { Text("天梯起手留牌").font(.headline); Spacer(); Button("完成") { showOpening = false }.keyboardShortcut(.cancelAction) }
-                SharedCardTable(arena:false)
+                if hub.uses(.constructed) { FirestoneOpeningTable() } else { SharedCardTable(arena:false) }
             }.padding(20).frame(width:850,height:580).background(FS.background)
         }
         .task { await backend.loadIfNeeded() }
@@ -216,5 +217,34 @@ private struct PieChart: View {
                 start = end
             }
         }
+    }
+}
+
+private struct FirestoneOpeningTable:View {
+    @ObservedObject var model = LiveOverlay.shared
+    @ObservedObject var feed = FirestoneMulliganBackend.shared
+    var body:some View {
+        VStack(alignment:.leading,spacing:12) {
+            Text("Firestone · 传说 · 最近补丁 · "+(model.selected?.name ?? "请先在炉石中选择套牌")).foregroundStyle(FS.accent)
+            if feed.loading { ProgressView() }
+            else if !model.openingRequest.isEmpty && feed.applies(to:model.selected) {
+                Text("\(feed.archetype) · \(feed.games) 场 · 影响为换牌后在手胜率相对套牌类型胜率的差值")
+                ScrollView {
+                    ForEach((model.selected?.cards.keys.map { $0 } ?? []).sorted(),id:\.self) { id in
+                        HStack {
+                            Text(OfficialCardCatalog.shared.name(id) ?? id)
+                            Spacer()
+                            if let rate = feed.rates[id] {
+                                Text("起手 \(rate.games) 次")
+                                Text(String(format:"留牌 %.1f%%",rate.kept)).frame(width:115)
+                                Text(rate.impact.map { String(format:"%+.1f 个百分点",$0) } ?? "—").frame(width:115)
+                            } else { Text("无样本") }
+                        }.padding(8).background(FS.surface)
+                    }
+                }
+            } else { Text(model.openingRequest.isEmpty ? "请选中标准或狂野套牌并恢复默认留牌筛选" : feed.loadError ?? "没有匹配的套牌数据") }
+            Spacer()
+        }.frame(maxWidth:.infinity,alignment:.leading).foregroundStyle(FS.text)
+        .task(id:model.openingRequest) { await model.loadOpeningStats() }
     }
 }

@@ -91,18 +91,7 @@ struct OpeningGuide: View {
   @ObservedObject private var official = OfficialCardCatalog.shared
   @ObservedObject private var firestone = FirestoneMulliganBackend.shared
   @ObservedObject private var hub = IndependentStats.shared
-  private var fsActive: Bool { hub.legacy && firestone.applies(to:deck) && model.openingScope == OpeningScope() }
-  private var fsClassSlug: String {
-    guard let deck else { return "" }
-    var counts = [String: Int]()
-    for (id, n) in deck.cards {
-      for c in model.catalog[id]?.classes ?? [] where c != "NEUTRAL" { counts[c, default: 0] += n }
-    }
-    return counts.max { $0.value < $1.value }?.key.lowercased() ?? ""
-  }
-  private var firestoneTaskKey: String {
-    [hub.choice.rawValue,deck?.format ?? "", fsClassSlug, deck?.code ?? ""].joined(separator: "|")
-  }
+  private var fsActive: Bool { hub.uses(.constructed) && firestone.applies(to:deck) && model.openingScope == OpeningScope() }
   let lobby: Bool
   private var deck: LiveDeck? { model.selected }
   @State private var sort = 0
@@ -167,9 +156,11 @@ struct OpeningGuide: View {
             if let source = model.independentOpening {
               totals(source.source+" · 天梯职业统计",games:source.games,rate:source.frame.rate(source.prefix+"all/game").map { String(format:"%.1f%%",$0) })
                 .help(source.detail("all"))
-            } else if hub.legacy {
-              totals("全球套牌列表统计", games: model.exactMeta?.games, rate: model.exactMeta?.winrateLabel)
-                .help("仅当环境快照与当前完整牌表一致时显示")
+            } else if hub.uses(.constructed) {
+              totals("Firestone · 套牌类型",games:fsActive ? firestone.games : nil,rate:fsActive ? firestone.winrateLabel : nil)
+                .help("匹配到的套牌类型汇总，覆盖同类型不同牌表")
+            } else if hub.choice == .legacy, let exact = model.exactMeta {
+              totals("自定义 · 相同牌表",games:exact.games,rate:exact.winrateLabel)
             }
             let personal = model.previewTotals
             totals(
@@ -183,10 +174,7 @@ struct OpeningGuide: View {
         .background(TrackerColors.panel.opacity(0.97), in: RoundedRectangle(cornerRadius: 9))
         .scaleEffect(scale, anchor: .topLeading)
     }
-    .task(id: firestoneTaskKey) {
-      guard hub.legacy, let deck else { return }
-      await firestone.load(format: deck.format, classSlug: fsClassSlug, deckCards: deck.cards)
-    }
+    .task(id:model.openingRequest) { await model.loadOpeningStats() }
   }
 
   private var header: some View {
@@ -238,10 +226,10 @@ struct OpeningGuide: View {
         Text(source.source+" · 天梯职业汇总 · "+String(source.games)+" 场 · "+source.time())
           .font(FSFont.ui(9)).help(source.label)
       } else if fsActive {
-        Text("\(LadderReading(format:format,rank:nil).localized) · 社区 · \(firestone.archetype) · \(firestone.games) 场").font(
+        Text("\(LadderReading(format:format,rank:nil).localized) · Firestone · \(firestone.archetype) · \(firestone.games) 场").font(
           FSFont.ui(9))
       } else {
-        Text("\(LadderReading(format:format,rank:nil).localized) · \(model.openingGames) 场对战").font(
+        Text("\(LadderReading(format:format,rank:nil).localized) · 本机 · \(model.openingGames) 场对战").font(
           FSFont.ui(9))
       }
     }.lineLimit(1).minimumScaleFactor(0.75)
@@ -284,11 +272,11 @@ struct OpeningGuide: View {
           Text(model.openingScope.first.map { $0 ? "先攻" : "后攻" } ?? "先后手").underline()
         }
         Menu {
-          Button(hub.independent ? "跟随数据与统计 · 职业汇总" : "社区 · 传说 · 最近补丁") { model.openingScope = OpeningScope() }
+          Button(hub.independentFor(.constructed) ? "跟随数据与统计 · 职业汇总" : (hub.uses(.constructed) ? "Firestone · 传说 · 最近补丁" : "本机 · 当前套牌")) { model.openingScope = OpeningScope() }
           Button("仅使用本机对局") { model.openingScope.personalOnly = true }
         } label: {
           Text(model.independentOpening?.source ?? (fsActive ? "社区" : "本机套牌")).underline()
-        }.help(hub.independent ? "默认按天梯模式和职业汇总。选择段位、时间、对手、先后手后改用当前套牌的本机对局。" : fsActive ? "按套牌类型匹配。影响为换牌后在手胜率相对该类型平均胜率的变化。" :
+        }.help(hub.independentFor(.constructed) ? "默认按天梯模式和职业汇总。选择段位、时间、对手、先后手后改用当前套牌的本机对局。" : fsActive ? "按套牌类型匹配。影响为换牌后在手胜率相对该类型平均胜率的变化。" :
           "使用本机样本。筛选职业、时间、段位或先后手时仅统计本机战绩。选择社区可重置筛选。")
       }
     }.menuStyle(.borderlessButton).menuIndicator(.hidden).controlSize(.mini).fixedSize().font(

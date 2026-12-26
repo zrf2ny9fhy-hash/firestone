@@ -81,7 +81,7 @@ struct AccountProgressView:View {
                 if section == "cards" {
                     if let set = selectedSet {
                         Button("‹  返回系列") { selectedSet = nil; query = ""; resetFilters() }
-                        Text(library.cards.first(where:{ $0.set == set })?.setName ?? set).foregroundStyle(FS.accent)
+                        Text(SetArtwork.names[set] ?? library.cards.first(where:{ $0.set.lowercased() == set })?.setName ?? set).foregroundStyle(FS.accent)
                     }
                     FSFilterMenu(selection:$format,options:["全部","标准","狂野"],width:105)
                 } else if gallery && !rows.isEmpty {
@@ -191,10 +191,10 @@ struct AccountProgressView:View {
         let map = counts
         let list = library.cards.filter { c in
             (format == "全部" || (format == "标准" ? c.isStandard : c.isWild)) && accepted(map[c.id])
-            && (query.isEmpty || c.name.localizedCaseInsensitiveContains(query) || (c.setName ?? c.set).localizedCaseInsensitiveContains(query))
-            && (selectedSet == nil || selectedSet == c.set)
+            && (query.isEmpty || c.name.localizedCaseInsensitiveContains(query) || (c.setName ?? c.set).localizedCaseInsensitiveContains(query) || SetArtwork.names[c.set.lowercased()]?.localizedCaseInsensitiveContains(query) == true)
+            && (selectedSet == nil || selectedSet == c.set.lowercased())
         }
-        let grouped = Dictionary(grouping:list,by:\.set)
+        let grouped = Dictionary(grouping:list,by:{ $0.set.lowercased() })
         let width = CGFloat(min(150,max(75,prefs.amount("collectionCardScale"))))*1.6
         let filtered = selectedSet == nil ? list : list.filter { (heroClass == "全部职业" || $0.classes?.contains(heroClass) == true) &&
             (type == "全部类型" || $0.type == type) && (rarity == "全部稀有度" || $0.rarity == rarity) }
@@ -217,13 +217,10 @@ struct AccountProgressView:View {
                             let set = grouped[key] ?? []
                             let normal = CollectionSummary(set,map,golden:false)
                             let golden = CollectionSummary(set,map,golden:true)
-                            let title = set.first?.setName ?? key
+                            let title = SetArtwork.names[key] ?? set.first?.setName ?? key
                             Button { selectedSet = key } label: {
                                 VStack(spacing:5) {
-                                    AsyncImage(url:URL(string:"https://static.zerotoheroes.com/hearthstone/asset/firestone/images/sets/"+key.lowercased()+".png")) { phase in
-                                        if let art = phase.image { art.resizable().scaledToFit() }
-                                        else { Text(title).font(FSFont.ui(15,weight:.semibold)).multilineTextAlignment(.center) }
-                                    }.frame(width:136,height:84)
+                                    SetLogo(id:key,title:title)
                                     Text(normal.total.label)
                                     Text(golden.total.label).foregroundStyle(FS.accent)
                                 }.frame(maxWidth:.infinity,minHeight:166).background(FS.surface.opacity(0.68))
@@ -246,6 +243,7 @@ struct AccountProgressView:View {
                 }
             }
           }
+          .frame(maxWidth:.infinity)
           CollectionSidePanel(cards:filtered,map:map)
         }
     }

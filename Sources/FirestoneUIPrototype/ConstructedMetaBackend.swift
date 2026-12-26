@@ -19,6 +19,10 @@ struct MetaDeckRow: Identifiable, Hashable, Codable {
     let detail: MetaDeckDetail
     var deckCode:String? = nil
     var knownCost:Bool? = nil
+    var wins:Int? = nil
+    var displayName:String {
+        StatFrame.slug(archetype) == StatFrame.slug(heroClass) ? arenaClassZh(heroClass)+"（未细分）" : archetype
+    }
 
     var cardIDs:Set<String> {
         if let deckCode, let deck = LiveDeck.decode(deckCode,name:"") { return Set(deck.cards.keys) }
@@ -89,6 +93,39 @@ final class ConstructedMetaBackend: ObservableObject {
         return [format == "狂野模式" || format == "Wild" ? "wild" : "standard",rank == "钻石" ? "diamond" : "legend", period].joined(separator:"/")
     }
     private var loadedScope:String?
+    private var usingFixtures = false
+    var personal:Bool { !usingFixtures && !custom && !FirestoneAccess.constructed.enabled }
+    func highlights(_ group:[MetaDeckRow]) -> MetaHighlights { MetaHighlights(group) { index[$0.id] ?? $0.cardIDs } }
+
+    func loadPersonal(_ games:[LocalGame]) {
+        var seen = Set<String>()
+        let fmt = scope.hasPrefix("wild/") ? "Wild" : "Standard"
+        let ranked = games.filter { $0.type == "GT_RANKED" && $0.deck.format == fmt && $0.won != nil && seen.insert($0.id).inserted }
+        let decks = Dictionary(grouping:ranked,by:\.deck.id).compactMap { id, matches -> MetaDeckRow? in
+            guard let deck = matches.first?.deck else { return nil }
+            let wins = matches.filter { $0.won == true }.count
+            let cards = deck.cards.map { MetaCardEntry(id:$0.id,name:$0.name,cost:$0.cost,count:$0.count,isLegendary:$0.isLegendary) }
+            let code = id.hasPrefix("live-") ? String(id.dropFirst(5)) : nil
+            return MetaDeckRow(id:id,heroClass:ArenaCommunity.hero(StatFrame.slug(deck.heroClass)),archetype:deck.deckName,
+                cost:0,winrate:Double(wins)*100/Double(matches.count),games:matches.count,
+                detail:.init(format:fmt,coreCards:[],removedCards:[],addedCards:cards),deckCode:code,knownCost:false,wins:wins)
+        }
+        ticket = UUID()
+        isLoading = false
+        loadedScope = scope
+        dust = "不限奥术之尘"
+        loadError = nil
+        apply(.init(source:"本机",lastUpdated:Date().formatted(date:.numeric,time:.shortened),dataPoints:ranked.count,decks:decks),
+              suffix:"本机天梯 · 全时段 · 按套牌名称分组 · "+FirestoneAccess.pending)
+    }
+
+    nonisolated static func decodeOverview(_ data:Data,key:String) throws -> FirestoneMetaOverview {
+        let overview = try JSONDecoder().decode(FirestoneMetaOverview.self,from:data)
+        guard [overview.format,overview.rankBracket,overview.timePeriod].joined(separator:"/") == key else {
+            throw URLError(.cannotParseResponse)
+        }
+        return overview
+    }
     func displayedRate(_ row:MetaDeckRow) -> Double {
         conservativeWinrate ? MetaDeckRow.conservative(row.winrate,games:row.games) : row.winrate
     }
@@ -103,7 +140,7 @@ final class ConstructedMetaBackend: ObservableObject {
             (row.detail.format == fmt)
                 && (heroClasses.isEmpty ? (heroClass == "所有职业" || row.heroClass == heroClass) : heroClasses.contains(row.heroClass))
                 && (archetypes.isEmpty ? (archetype == "所有类型" || row.archetype == archetype) : archetypes.contains(row.archetype))
-                && row.games >= Self.minimumGames(for: minGames)
+                && row.games >= (personal ? 1 : Self.minimumGames(for: minGames))
                 && (dust == "不限奥术之尘" || (row.knownCost != false && dustMatches(row.cost)))
                 && (selectedCards.isEmpty || selectedCards.isSubset(of:index[row.id] ?? []))
         }
@@ -126,9 +163,10 @@ final class ConstructedMetaBackend: ObservableObject {
     static let apiURLKey = "constructedMetaAPIURL"
     static var cacheURL: URL { ReferenceLibraryCache.directoryURL.appendingPathComponent("constructed_meta_cache.json") }
 
-    func loadIfNeeded() async {
+    func loadIfNeeded(fixtures:Bool = false) async {
         guard rows.isEmpty, !isLoading else { return }
-        if custom { await loadScope(); return }
+        guard fixtures else { await loadScope(); return }
+        usingFixtures = true
         if let url = Self.locateSnapshot(), let data = try? Data(contentsOf:url),
            let snapshot = try? JSONDecoder().decode(MetaDeckSnapshot.self,from:data) {
             apply(snapshot,suffix:"随包快照")
@@ -141,6 +179,7 @@ final class ConstructedMetaBackend: ObservableObject {
             if autoTimer == nil { startAutoRefreshIfConfigured() }
             return
         }
+        if personal { loadPersonal(LocalHistory.shared.games); return }
         let key = scope
         let token = UUID()
         ticket = token
@@ -152,20 +191,17 @@ final class ConstructedMetaBackend: ObservableObject {
         loadError = nil
         isLoading = true
         defer { if ticket == token { isLoading = false } }
+        guard FirestoneAccess.constructed.enabled else { loadError = FirestoneAccess.pending; return }
         let file = "constructed-v2-" + key.replacingOccurrences(of:"/",with:"-")
         guard let url = URL(string:"https://static.zerotoheroes.com/api/constructed/stats/decks/\(key)/overview-from-hourly.gz.json") else { return }
         do {
             let (snapshot,stale) = try await Task.detached(priority:.utility) {
                 try await CommunityCache.read(url:url,key:file,refresh:force) { data in
-                    let response = try JSONDecoder().decode(FirestoneMetaOverview.self,from:data)
-                    guard [response.format,response.rankBracket,response.timePeriod].joined(separator:"/") == key else {
-                        throw URLError(.cannotParseResponse)
-                    }
-                    return response
+                    try Self.decodeOverview(data,key:key)
                 }
             }.value
             guard ticket == token, scope == key, !custom, !Task.isCancelled else { return }
-            apply(convert(snapshot),suffix:stale ? "刷新失败，显示缓存" : "Firestone")
+            apply(convert(snapshot),suffix:stale ? "Firestone · 刷新失败，显示缓存" : "Firestone")
         } catch {
             guard ticket == token, scope == key, !Task.isCancelled else { return }
             if rows.isEmpty { loadError = "未能获取此分段和时间范围的套牌，点击刷新重试" }
@@ -205,7 +241,7 @@ final class ConstructedMetaBackend: ObservableObject {
     /// (source,lastUpdated,dataPoints,decks[]). The URL is set in Settings → 数据.
     func refreshFromAPI() async {
         let raw = (UserDefaults.standard.string(forKey: Self.apiURLKey) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let url = URL(string: raw), let scheme = url.scheme, ["http","https"].contains(scheme) else {
+        guard let url = URL(string: raw), FirestoneAccess.permits(url), let scheme = url.scheme, ["http","https"].contains(scheme) else {
             loadError = "未配置环境套牌 API URL"; return
         }
         let token = UUID()
@@ -248,24 +284,25 @@ final class ConstructedMetaBackend: ObservableObject {
 }
 
 
-private struct FirestoneMetaOverview: Decodable {
+struct FirestoneMetaOverview: Decodable {
     let lastUpdated: String
     let dataPoints: Int
     let format,rankBracket,timePeriod:String
     let deckStats: [FirestoneMetaDeckStat]
 }
 
-private struct FirestoneMetaCardVariations: Decodable {
+struct FirestoneMetaCardVariations: Decodable {
     let added: [String]?
     let removed: [String]?
 }
 
-private struct FirestoneMetaDeckStat: Decodable {
+struct FirestoneMetaDeckStat: Decodable {
     let archetypeId: Int?
     let decklist: String?
     let format: String
     let playerClass: String
     let totalGames: Int
+    let totalWins:Int?
     let winrate: Double?
     let archetypeCoreCards: [String]?
     let cardVariations: FirestoneMetaCardVariations?
@@ -273,12 +310,14 @@ private struct FirestoneMetaDeckStat: Decodable {
 }
 
 extension ConstructedMetaBackend {
-    private func convert(_ ov:FirestoneMetaOverview) -> MetaDeckSnapshot {
+    func convert(_ ov:FirestoneMetaOverview) -> MetaDeckSnapshot {
         var converted: [MetaDeckRow] = []
         var seen = Set<String>()
         let catalog = OfficialCardCatalog.shared.byID
         for st in ov.deckStats {
-            guard let rate = st.winrate, (0...1).contains(rate), st.totalGames > 0,
+            guard st.totalGames > 0, st.format.lowercased() == ov.format,
+                  st.totalWins.map({ (0...st.totalGames).contains($0) }) ?? true,
+                  let rate = st.totalWins.map({ Double($0)/Double(st.totalGames) }) ?? st.winrate, (0...1).contains(rate),
                   let code = st.decklist, !code.isEmpty, seen.insert(code).inserted else { continue }
             let core = (st.archetypeCoreCards ?? []).reduce(into: [String:Int]()) { $0[$1, default: 0] += 1 }
             let added = (st.cardVariations?.added ?? []).reduce(into: [String:Int]()) { $0[$1, default: 0] += 1 }
@@ -318,7 +357,7 @@ extension ConstructedMetaBackend {
                 heroClass: hero, archetype: pretty, cost: dust,
                 winrate:rate * 100, games: st.totalGames,
                 detail: MetaDeckDetail(format: st.format.lowercased() == "wild" ? "Wild" : "Standard",
-                                       coreCards: entries(core), removedCards: entries(removed), addedCards: entries(added)),deckCode:code,knownCost:known))
+                                       coreCards: entries(core), removedCards: entries(removed), addedCards: entries(added)),deckCode:code,knownCost:known,wins:st.totalWins))
         }
         return MetaDeckSnapshot(source:"Firestone",lastUpdated:ov.lastUpdated,dataPoints:ov.dataPoints,decks:converted)
     }

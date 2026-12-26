@@ -4,7 +4,7 @@ struct ArenaCardStatsView: View {
     @EnvironmentObject private var backend: ArenaCardStatsBackend
     @EnvironmentObject private var library: ReferenceLibraryBackend
     @ObservedObject private var hub = IndependentStats.shared
-    @State private var subtab = IndependentStats.shared.independent ? "Independent" : "Stats"
+    @State private var subtab = IndependentStats.shared.independentFor(.arena) ? "Independent" : "Stats"
     @StateObject private var legends = ArenaLegendariesBackend()
     @State private var hideLowData = false
     @State private var legendSort = "Offered"
@@ -29,14 +29,14 @@ struct ArenaCardStatsView: View {
             HStack(spacing: 22) {
                 ForEach(["Independent","Stats", "Discover", "Legendaries"], id: \.self) { t in
                     Button { subtab = t } label: {
-                        Text(["Independent":"独立选牌统计","Stats":"原有统计","Discover":"使用次数","Legendaries":"传说卡牌"][t] ?? t).font(FSFont.ui(14, weight: subtab == t ? .semibold : .regular))
+                        Text(["Independent":"独立选牌统计","Stats":"Firestone","Discover":"使用次数","Legendaries":"传说卡牌"][t] ?? t).font(FSFont.ui(14, weight: subtab == t ? .semibold : .regular))
                             .foregroundStyle(subtab == t ? FS.accent : FS.textDim)
                             .padding(.vertical, 3)
                             .overlay(alignment: .bottom) { Rectangle().fill(FS.accent).frame(height: subtab == t ? 1 : 0) }
                     }.buttonStyle(.plain)
                 }
                 Spacer()
-                if subtab == "Stats" {
+                if subtab == "Stats" && FirestoneAccess.arena.enabled {
                     Text(backend.sourceSummary)
                         .font(FSFont.ui(12)).foregroundStyle(Color(hex: 0xce73b4))
                         .help("选牌统计 \(backend.updated) · 对局统计 \(backend.cardUpdated.isEmpty ? "暂无" : backend.cardUpdated)")
@@ -47,6 +47,7 @@ struct ArenaCardStatsView: View {
             }
 
             if subtab == "Independent" { SharedCardTable(arena:true) }
+            else if !FirestoneAccess.arena.enabled { Text(FirestoneAccess.pending+" · 可切换至独立选牌统计").foregroundStyle(FS.textDim).padding() }
             else if backend.isLoading || (subtab == "Stats" && backend.pending) { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
             else if subtab == "Stats" { cardTable }
             else if subtab == "Legendaries" { legendariesView }
@@ -70,7 +71,7 @@ struct ArenaCardStatsView: View {
             }.allowsHitTesting(false)
         }
         .onPreferenceChange(LegendDetailAnchorKey.self) { legendDetailAnchor = $0 }
-        .onChange(of:hub.choice) { _ in subtab = hub.independent ? "Independent" : "Stats" }
+        .onChange(of:hub.choice) { _ in subtab = hub.independentFor(.arena) ? "Independent" : "Stats" }
         .onChange(of:backend.query) { _ in legendDetailID = nil; legendActiveKey = nil }
         .task { await library.loadIfNeeded() }
         .task(id: "\(library.cards.count)|\(subtab)|\(backend.arenaType)|\(backend.patchFilter)|\(backend.classFilter)") {

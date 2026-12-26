@@ -46,7 +46,7 @@ struct BGWorkspace: View {
     return scope.isLatest ? store.heroRequests.contains(scope.duo) : rankings.loading
   }
   private var scope:BGHeroScope? {
-    guard !hub.independent, ["personal-heroes","your-stats"].contains(tab), store.statsConfig.source == .firestone else { return nil }
+    guard !hub.independent, ["personal-heroes","your-stats"].contains(tab), store.firestoneHeroes else { return nil }
     return BGHeroScope(duo:mode == "Battlegrounds Duos",rank:heroRank,time:tab == "your-stats" ? time : heroTime)
   }
   private var boardData:BGStatsFeed.Snapshot? {

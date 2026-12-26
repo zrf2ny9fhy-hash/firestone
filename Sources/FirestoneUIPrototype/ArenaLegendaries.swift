@@ -50,6 +50,7 @@ final class ArenaLegendariesBackend: ObservableObject {
 
     private var request = UUID()
     func load(cards: [RefCard], arenaType: String, patch: String, classFilter: String) async {
+        guard FirestoneAccess.arena.enabled else { error = FirestoneAccess.pending; return }
         let ticket = UUID()
         request = ticket
         isLoading = true; error = nil

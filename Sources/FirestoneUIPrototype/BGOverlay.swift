@@ -52,7 +52,7 @@ struct BGHeroSelectionWindow: View {
       guard let d = stat.distribution, (d.count == 8 || d.count == 4), d.reduce(0,+) > 0 else { return [] }
       return d
     }
-    if IndependentStats.shared.independent || store.statsConfig.source == .firestone { return [] }
+    if IndependentStats.shared.independent || store.firestoneHeroes { return [] }
     let places = localPlaces(id)
     if places.isEmpty { return [] }
     return (1...8).map { rank in 100.0 * Double(places.filter { $0 == rank }.count) / Double(places.count) }

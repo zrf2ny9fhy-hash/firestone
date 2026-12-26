@@ -150,16 +150,17 @@ final class LiveOverlay: ObservableObject {
     @Published private(set) var exactMeta: MetaDeckRow?
     private var previewCode: String?
     private lazy var metaRows: [MetaDeckRow] = {
-        let files = [ConstructedMetaBackend.cacheURL] + FSResources.roots.map { $0.appendingPathComponent("MetaDecks/meta_decks_live.json") }
+        guard let raw = UserDefaults.standard.string(forKey:ConstructedMetaBackend.apiURLKey), !raw.isEmpty,
+              raw == UserDefaults.standard.string(forKey:"lastConstructedMetaCacheSource") else { return [] }
+        let files = [ConstructedMetaBackend.cacheURL]
         for url in files {
             if let data = try? Data(contentsOf:url),
                let snapshot = try? JSONDecoder().decode(MetaDeckSnapshot.self,from:data) { return snapshot.decks }
         }
         return []
     }()
-    var independentOpening:StatSlice? {
-        let hub = IndependentStats.shared
-        guard hub.independent, openingScope == OpeningScope(), let deck = selected else { return nil }
+    var openingHero:String {
+        guard let deck = selected else { return "" }
         var classes = [String:Int]()
         for (id,n) in deck.cards {
             for cls in catalog[id]?.classes ?? [] where StatFrame.classes.contains(StatFrame.slug(cls)) {
@@ -168,7 +169,21 @@ final class LiveOverlay: ObservableObject {
         }
         let selectedClass = LocalHistory.shared.games.first { $0.deck.id == "live-"+deck.code }?.deck.heroClass
         let hero = selectedClass.map(StatFrame.slug) ?? classes.max { $0.value < $1.value }?.key ?? "unknown"
-        return hub.slice("deck/"+deck.format+"/"+hero+"/")
+        return hero
+    }
+    var openingRequest:String {
+        guard IndependentStats.shared.uses(.constructed), let deck = selected,
+              openingScope == OpeningScope(), ["Wild","Standard"].contains(deck.format) else { return "" }
+        return deck.format+"|"+openingHero+"|"+deck.code
+    }
+    func loadOpeningStats() async {
+        guard !openingRequest.isEmpty, let deck = selected else { return }
+        await FirestoneMulliganBackend.shared.load(format:deck.format,classSlug:openingHero,deckCards:deck.cards)
+    }
+    var independentOpening:StatSlice? {
+        let hub = IndependentStats.shared
+        guard hub.independentFor(.constructed), openingScope == OpeningScope(), let deck = selected else { return nil }
+        return hub.slice("deck/"+deck.format+"/"+openingHero+"/")
     }
     private func refreshOpening() {
         guard let deck = selected else { openingGames = 0; rates = [:]; return }
@@ -1268,7 +1283,11 @@ struct LiveWidget: View {
             } else if slot == 7 {
                 TrackerGlobalEffectPanel(useWindowDrag:true,effects:model.effects)
                     .frame(maxHeight:.infinity,alignment:.top).simultaneousGesture(drag)
-            } else if slot == 3 { markers }
+            } else if slot == 3 {
+                markers.task(id:match.phase == .mulligan && match.constructed ? model.openingRequest : "") {
+                    if match.phase == .mulligan && match.constructed { await model.loadOpeningStats() }
+                }
+            }
             else if slot == 4 || slot == 5 {
                 if let me = match.me {
                     TrackerBoardAttackWidget(value:match.attack(slot == 4 ? 3-me : me), side:slot == 4 ? "对方" : "我方")
@@ -1763,9 +1782,9 @@ struct LiveWidget: View {
                             Group {
                                 if match.isArena, let run = ArenaStore.shared.current {
                                     ArenaMetricPanel(metrics:ArenaStore.shared.displayStats(run).metrics(card,run:run),stage:.pick)
-                                        .frame(width:boxWidth,height:independent.independent ? 59 : 39)
+                                        .frame(width:boxWidth,height:independent.choice != .legacy ? 59 : 39)
                                 } else {
-                                    let useAPI = independent.legacy && model.openingScope == OpeningScope() && publicOpening.applies(to:model.selected)
+                                    let useAPI = independent.uses(.constructed) && model.openingScope == OpeningScope() && publicOpening.applies(to:model.selected)
                                     if let slice = model.independentOpening {
                                         VStack(spacing:1) {
                                             LiveMulliganKeptStats(rate:slice.opening(card),width:boxWidth)
@@ -1774,7 +1793,12 @@ struct LiveWidget: View {
                                                 .lineLimit(1).minimumScaleFactor(0.65).frame(width:boxWidth)
                                         }.background(TrackerColors.panel).help(slice.detail(card))
                                     } else {
-                                        LiveMulliganKeptStats(rate:useAPI ? publicOpening.rates[card] : model.rates[card],width:boxWidth)
+                                        let rate = useAPI ? publicOpening.rates[card] : model.rates[card]
+                                        VStack(spacing:1) {
+                                            LiveMulliganKeptStats(rate:rate,width:boxWidth)
+                                            Text((useAPI ? "Firestone" : "本机")+" · \(rate?.games ?? 0) 次")
+                                                .font(FSFont.ui(9)).foregroundStyle(TrackerColors.blue).frame(width:boxWidth)
+                                        }.background(TrackerColors.panel)
                                     }
                                 }
                             }.hudMarker("opening.\(n).\(i)",x:left+(CGFloat(i)+0.5)*col,y:centerY,in:geo.size)

@@ -23,6 +23,7 @@ struct BGHeroScope: Equatable {
     return ReferenceLibraryCache.directoryURL.appendingPathComponent(name)
   }
   func fetch() async throws -> BGStatsFeed.Snapshot {
+    guard FirestoneAccess.battlegrounds.enabled else { throw BGStatsFeed.Failure.unavailable }
     let request = URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:35)
     let session = URLSession(configuration:.ephemeral)
     defer { session.invalidateAndCancel() }

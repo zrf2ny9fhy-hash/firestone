@@ -37,7 +37,8 @@ final class ArenaTierListBackend: ObservableObject {
 
     init(fixtures: Bool = false) {
         if fixtures { rows = MockArenaTierData.rows; totalGames = 553255; return }
-        community = true
+        community = FirestoneAccess.arena.enabled
+        if !community { patchFilter = "All time" }
         subscription = ArenaStore.shared.$book.sink { [weak self] book in self?.rebuild(book) }
     }
 
@@ -103,6 +104,7 @@ final class ArenaTierListBackend: ObservableObject {
         let ticket = UUID()
         request = ticket
         guard community else { isLoading = false; return }
+        guard FirestoneAccess.arena.enabled else { status = FirestoneAccess.pending; return }
         let filter = key
         isLoading = true
         status = ""

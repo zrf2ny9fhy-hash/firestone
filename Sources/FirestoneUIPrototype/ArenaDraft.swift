@@ -56,6 +56,7 @@ struct ArenaStatsFile: Codable, ArenaStatsProviding {
     enum CodingKeys:String,CodingKey { case season,aliases,heroes,cards,classes,scopes }
     var local = ArenaLocalStats()
     var independent:StatSlice?
+    var feedLabel:String?
     var independentHeroes = [String:ArenaMetrics]()
     var season: String?
     var aliases: [String:String]?
@@ -64,7 +65,7 @@ struct ArenaStatsFile: Codable, ArenaStatsProviding {
     var classes: [String:Double]?
     var scopes: [String:[String:ArenaMetrics]]?
     func heroMetrics(_ heroClass:String) -> ArenaMetrics {
-        if independent != nil { return independentHeroes[StatFrame.slug(heroClass)] ?? ArenaMetrics() }
+        if independent != nil || feedLabel != nil { return independentHeroes[StatFrame.slug(heroClass)] ?? ArenaMetrics(sourceInfo:feedLabel) }
         var m = heroes?[heroClass]?.metrics ?? ArenaMetrics()
         m.fillRates(from:local.heroes[heroClass])
         return m
@@ -76,7 +77,7 @@ struct ArenaStatsFile: Codable, ArenaStatsProviding {
         if let independent { return independent.arena(id) }
         let key = aliases?[id] ?? id
         let scope = run.mode+"/"+run.heroClass
-        var metric = scopes?[scope]?[key] ?? cards?[key] ?? ArenaMetrics()
+        var metric = scopes?[scope]?[key] ?? cards?[key] ?? ArenaMetrics(sourceInfo:feedLabel)
         metric.pickRate = ArenaMetrics.percent(metric.pickRate)
         metric.pr6 = ArenaMetrics.percent(metric.pr6)
         // Use the same class baseline for both differences, in percentage points.
@@ -314,10 +315,12 @@ final class ArenaStore: ObservableObject {
     @Published private(set) var error:String?
     func displayStats(_ run:DraftRun) -> ArenaStatsFile {
         let hub = IndependentStats.shared
-        guard hub.independent else { return stats }
+        guard hub.choice != .legacy else { return stats }
         var out = ArenaStatsFile()
         let initial = run.games.isEmpty && run.mode == "Arena"
         let mode = initial ? (UserDefaults.standard.string(forKey:"stats.draftMode") ?? "Arena") : run.mode
+        if hub.uses(.arena) { return FirestoneDraft.shared.current(mode:mode,hero:run.heroClass) }
+        guard hub.independentFor(.arena) else { return stats }
         out.independent = hub.arena(mode,run.heroClass)
         for hero in StatFrame.classes {
             let slice = hub.arena(mode,hero)

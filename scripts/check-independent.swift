@@ -26,6 +26,52 @@ import SwiftUI
         match.outcome = false
         match.decisions = ["A":false]
         let h = LocalGame(FinishedMatch(key:"other",match:match,deck:nil),deck:deck)
+        let meta = ConstructedMetaBackend()
+        meta.loadPersonal([g,g,h])
+        precondition(meta.filteredRows.count == 1 && meta.filteredRows.first?.games == 2 && meta.filteredRows.first?.wins == 1)
+        precondition(!StatsChoice.selectable.contains(.firestone) && !FirestoneAccess.available)
+        for path in ["constructed/stats/decks/", "bgs/hero-stats/", "arena/stats/draft/", "tavern-brawl/"] {
+            precondition(!FirestoneAccess.permits(URL(string:"https://static.zerotoheroes.com/api/"+path)!))
+        }
+        let archetype = FirestoneMulliganArchetype(id:1,name:"A",totalGames:100,winrate:0.5,coreCards:["a","b","c","d"],cardsData:[])
+        precondition(FirestoneMulliganBackend.match([archetype],deck:["a":2]) == nil)
+        precondition(FirestoneMulliganBackend.match([archetype],deck:["a":1,"b":2,"d":1])?.id == 1)
+        let raw = #"""
+        {"format":"standard","rankBracket":"legend","timePeriod":"last-patch","lastUpdated":"2026-01-01","dataPoints":1000,"deckStats":[
+        {"format":"standard","playerClass":"warrior","archetypeName":"warrior","totalGames":333,"totalWins":123,"winrate":0.3694,"archetypeCoreCards":[],"decklist":"one","cardVariations":{"added":["A","A","B"]}},
+        {"format":"standard","playerClass":"warrior","archetypeName":"warrior","totalGames":667,"totalWins":333,"winrate":0.4993,"archetypeCoreCards":[],"decklist":"two","cardVariations":{"added":["A","C"]}},
+        {"format":"standard","playerClass":"warrior","totalGames":667,"totalWins":333,"decklist":"two"},
+        {"format":"standard","playerClass":"warrior","totalGames":667,"totalWins":668,"decklist":"bad"}
+        ]}
+        """#
+        let input = Data(raw.utf8)
+        let scope = "standard/legend/last-patch"
+        let wrong = try? ConstructedMetaBackend.decodeOverview(input,key:"wild/legend/last-patch")
+        precondition(wrong == nil)
+        let converted = meta.convert(try ConstructedMetaBackend.decodeOverview(input,key:scope)).decks
+        precondition(converted.count == 2 && abs(converted[0].winrate - 12300.0/333) < 0.00001)
+        let common = meta.highlights(converted)
+        precondition(common.label == "高频卡" && common.ids == ["A"] && common.coverage["A"] == 2)
+        precondition(meta.highlights([converted[0]]).label == "牌表")
+        let core = MetaCardEntry(id:"A",name:"A",cost:1,count:1,isLegendary:false)
+        let withCore = MetaDeckRow(id:"third",heroClass:"Warrior",archetype:"Warrior",cost:1,winrate:50,games:2,
+            detail:MetaDeckDetail(format:"Standard",coreCards:[core],removedCards:[],addedCards:[]))
+        precondition(meta.highlights(converted+[withCore]).label == "核心卡")
+        precondition(SetArtwork.urls.count == 63 && Set(SetArtwork.urls.values).count == 63)
+        print("PASS blocked external feeds, local deduplication, exact wins, missing core, deck coverage, mulligan matching and artwork map")
+        if CommandLine.arguments.contains("--audit-cache") {
+            let url = SetArtwork.directory.deletingLastPathComponent().appendingPathComponent("community/constructed-v2-standard-legend-last-patch.json")
+            let batch = try ConstructedMetaBackend.decodeOverview(Data(contentsOf:url),key:scope)
+            let snapshot = meta.convert(batch)
+            let warrior = snapshot.decks.filter { $0.archetype == "Warrior" && $0.games >= 200 }
+            let top = meta.highlights(warrior)
+            print("CACHE",snapshot.lastUpdated,snapshot.decks.count,snapshot.dataPoints,warrior.count,warrior.reduce(0){$0+$1.games},warrior.compactMap(\.wins).reduce(0,+),top.label,top.ids.count,top.coverage.values.filter { $0 == warrior.count }.count)
+            for key in SetArtwork.urls.keys {
+                let image = NSImage(contentsOf:SetArtwork.directory.appendingPathComponent(key))
+                precondition(image?.isValid == true,key)
+            }
+            print("PASS cached collection artwork")
+        }
         var run = DraftRun(id:"r",season:"season",mode:"Underground",heroClass:"Mage")
         run.picks = [ArenaPick(offered:["A","B","C"],selected:"B")]
         run.games = (0..<6).map { ArenaOutcome(key:String($0),won:true,opponent:"",deck:Array(repeating:"B",count:30),draws:["B","B","C"]) }
@@ -92,6 +138,20 @@ import SwiftUI
                 try image.representation(using:.png,properties:[:])!.write(to:directory.appendingPathComponent(file))
             }
             try render(StatisticsSettings(),"settings.png",607,620)
+            let library = ReferenceLibraryBackend()
+            await library.loadIfNeeded()
+            let area = CGRect(x:-12000,y:-12000,width:1040,height:640)
+            let panel = NSPanel(contentRect:area,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
+            let host = NSHostingView(rootView:AccountProgressView(section:"cards",title:"卡牌").environmentObject(library).environmentObject(PrototypeStore()).background(FS.background).preferredColorScheme(.dark))
+            host.sizingOptions = []
+            panel.contentView = host
+            panel.orderFrontRegardless()
+            defer { panel.orderOut(nil) }
+            try await Task.sleep(nanoseconds:1_100_000_000)
+            host.layoutSubtreeIfNeeded()
+            let picture = host.bitmapImageRepForCachingDisplay(in:host.bounds)!
+            host.cacheDisplay(in:host.bounds,to:picture)
+            try picture.representation(using:.png,properties:[:])!.write(to:directory.appendingPathComponent("collection.png"))
             try render(ArenaMetricPanel(metrics:b,stage:.redraft,recommended:true).frame(width:211,height:80),"metric.png",250,120)
         }
     }

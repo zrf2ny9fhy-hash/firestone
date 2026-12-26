@@ -148,7 +148,7 @@ enum BGStatsFeed {
   }
 
   static func fetch(_ config:Config) async throws -> Snapshot {
-    guard let url = config.url else { throw Failure.invalid }
+    guard let url = config.url, FirestoneAccess.permits(url) else { throw Failure.invalid }
     let options = URLSessionConfiguration.ephemeral
     options.httpShouldSetCookies = false
     options.urlCredentialStorage = nil

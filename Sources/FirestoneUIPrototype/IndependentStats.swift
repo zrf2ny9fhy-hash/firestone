@@ -163,7 +163,8 @@ struct StatSlice {
 }
 
 enum StatsChoice:String,CaseIterable {
-    case auto = "自动选择", local = "仅本机", community = "自建社区", legacy = "原有来源"
+    case auto = "自动选择", local = "仅本机", community = "自建社区", firestone = "Firestone", legacy = "原有来源"
+    static var selectable:[Self] { allCases.filter { $0 != .firestone || FirestoneAccess.available } }
 }
 
 @MainActor final class IndependentStats:ObservableObject {
@@ -171,7 +172,10 @@ enum StatsChoice:String,CaseIterable {
     @Published var choice:StatsChoice {
         didSet {
             defaults.set(choice.rawValue,forKey:"stats.source")
-            if started { reload() }
+            if started {
+                FirestoneDraft.shared.reset()
+                reload()
+            }
         }
     }
     @Published var minutes:Int { didSet { defaults.set(minutes,forKey:"stats.minutes") } }
@@ -194,11 +198,14 @@ enum StatsChoice:String,CaseIterable {
     init(defaults:UserDefaults = .standard) {
         self.defaults = defaults
         consent = defaults.bool(forKey:"stats.contribute")
-        choice = StatsChoice(rawValue:defaults.string(forKey:"stats.source") ?? "") ?? .auto
+        let saved = StatsChoice(rawValue:defaults.string(forKey:"stats.source") ?? "") ?? .auto
+        choice = StatsChoice.selectable.contains(saved) ? saved : .auto
         let stored = defaults.object(forKey:"stats.minutes") as? Int ?? 30
         minutes = [0,5,15,30,60].contains(stored) ? stored : 30
     }
-    var independent:Bool { started && choice != .legacy }
+    func uses(_ scope:FirestoneAccess) -> Bool { started && choice == .firestone && scope.enabled }
+    func independentFor(_ scope:FirestoneAccess) -> Bool { started && choice != .legacy && !uses(scope) }
+    var independent:Bool { independentFor(.battlegrounds) }
     var legacy:Bool { !independent }
     func slice(_ prefix:String) -> StatSlice {
         let useRemote = choice == .community || (choice == .auto && remote.contains(prefix))
@@ -241,6 +248,7 @@ enum StatsChoice:String,CaseIterable {
             }
         }
     }
+    func draftReady() { revision += 1 }
     func clear() {
         generation += 1
         network?.cancel()
@@ -259,6 +267,7 @@ enum StatsChoice:String,CaseIterable {
         generation += 1
         let ticket = generation
         network?.cancel()
+        if uses(.arena) { FirestoneDraft.shared.reset() }
         lastAttempt = Date()
         busy = true
         changed()
@@ -291,7 +300,12 @@ enum StatsChoice:String,CaseIterable {
                 } catch {
                     if ticket == generation { message = remote.rows.isEmpty ? "社区连接失败" : "社区更新失败，显示上次结果" }
                 }
-            } else { message = choice == .local ? "推荐仅使用本机记录" : "使用原有模式数据源" }
+            } else if choice == .firestone {
+                message = "Firestone · 仅用于已授权模式，其他模式使用本机记录"
+                if uses(.battlegrounds) {
+                    for duo in [false,true] { await BGStore.shared.refreshHeroes(duo:duo,age:0) }
+                }
+            } else { message = choice == .local ? "推荐仅使用本机记录" : "使用导入文件或原有设置" }
         }
     }
 }

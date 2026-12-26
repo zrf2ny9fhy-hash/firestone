@@ -35,7 +35,7 @@ final class Offline:URLProtocol {
  static func main() async {
     precondition(URLProtocol.registerClass(Offline.self))
     _ = NSApplication.shared
-    let b = ArenaCardStatsBackend()
+    let b = ArenaCardStatsBackend(readFeed:{ try await URLSession.shared.data(for:$0) })
     b.classFilter = "Mage"
     await b.loadFirestoneStatsIfNeeded(force:true)
     precondition(b.sourceSummary.contains("提供 6 次") && b.sourceSummary.contains("选取 2 次"))
@@ -44,6 +44,11 @@ final class Offline:URLProtocol {
     precondition(a.totalGames == 3 && abs(a.deckWR! - 100.0/3.0) < 0.001)
     precondition(b.filteredRows.first { $0.id == "B" }!.pickRate6Plus == 0)
     precondition(!b.cardUpdated.isEmpty && b.updated != b.cardUpdated)
+    let display = FirestoneDraft.adapt(label:"Firestone 普通",classes:[],classDate:"",cards:b.firestoneRows!,offersDate:b.updated,gamesDate:b.cardUpdated)
+    let run = DraftRun(id:"sample",season:"",mode:"Arena",heroClass:"Mage")
+    let metric = display.metrics("A",run:run)
+    precondition(metric.pickRate == 25 && metric.winRate == a.deckWR && metric.deckImpact == nil)
+    precondition(display.metrics("B",run:run).sixCount == 2 && display.metrics("B",run:run).highWinPickRate == 0)
     await b.loadFirestoneStatsIfNeeded()
     precondition(b.sourceSummary.contains("提供 6 次") && b.sourceSummary.contains("选取 2 次"))
     b.classFilter = "Druid"

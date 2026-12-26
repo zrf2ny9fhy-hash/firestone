@@ -141,6 +141,7 @@ enum CommunityCache {
     try? root.appendingPathComponent(key+".json").resourceValues(forKeys:[.contentModificationDateKey]).contentModificationDate
   }
   static func read<T>(url:URL,key:String,refresh:Bool,decode:(Data)throws->T) async throws -> (T,Bool) {
+    guard FirestoneAccess.permits(url) else { throw URLError(.noPermissionsToReadFile) }
     let file = root.appendingPathComponent(key+".json")
     let modified = try? file.resourceValues(forKeys:[.contentModificationDateKey]).contentModificationDate
     func cached() -> T? {
