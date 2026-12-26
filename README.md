@@ -1,5 +1,7 @@
 # Firestone for macOS
 
+v0.9.42 updates the [Chinese secret helper](docs/135-SECRET-HELPER.md) with separate Standard, Wild and Arena pools, public spell school clues and independent tracking for each secret.
+
 v0.9.41 shows all constructed replays from the past seven days in a scrollable sidebar, grouped by local date with start times and a total count. Earlier matches remain available in Replays.
 
 v0.9.40 keeps Chinese counter names visible in compact and expanded overlays. Both sides share the same row height and scroll position. The panel grows down to four rows before scrolling. Dormant characters no longer add to board attack until they awaken.

@@ -458,6 +458,7 @@ enum LiveChecks {
 
     static func run(_ path:String?) throws {
         checkBattleWidgets()
+        checkSecretHelper()
         checkTimerProgress()
         checkCounterAttribution()
         checkDeckCountAfterControlChange()
@@ -503,7 +504,7 @@ enum LiveChecks {
         send("tag=CARDTYPE value=SPELL")
         send("tag=ZONE value=GRAVEYARD")
         send("BLOCK_END")
-        precondition(match.observations == ["spell_cast_no_trigger"])
+        precondition(match.observations.contains("spell_cast_no_trigger"))
         send("TAG_CHANGE Entity=11 tag=ZONE value=GRAVEYARD")
         precondition(match.observations.isEmpty)
         send("TAG_CHANGE Entity=11 tag=ZONE value=SECRET")
@@ -605,5 +606,119 @@ enum LiveChecks {
         precondition(ended.phase == "Result", "ended matches must retain a result phase for settlement")
         precondition(LadderReading(format:"Standard",rank:"Diamond 5",stars:1).localized == "标准 · 钻石 5 · 1★")
         print("PASS: nonactivating panel lifecycle and mouse passthrough")
+    }
+}
+
+extension LiveChecks {
+    static func checkSecretHelper() {
+        let library = ReferenceLibraryBackend()
+        let url = FSResources.roots.map { $0.appendingPathComponent("ReferenceLibrary/reference_library.json") }
+            .first { FileManager.default.fileExists(atPath:$0.path) }!
+        let data = try! JSONDecoder().decode(RefLibrary.self,from:Data(contentsOf:url))
+        library.applyUpdatedLibrary(data)
+        let catalog = Dictionary(data.cards.map { ($0.id,$0) },uniquingKeysWith:{ a,_ in a })
+        var match = LiveMatch()
+        func send(_ body:String) { match.consume("D 00:00:00.0000000 GameState.DebugPrintPower() - "+body) }
+        func list() -> [SecretCandidate] {
+            guard let context = SecretContext(match:match,catalog:catalog) else { return [] }
+            return SecretHelperEngine.candidates(context,library:library)
+        }
+        func possible(_ id:String) -> Bool { list().contains { $0.id == id && $0.isPossible } }
+        send("CREATE_GAME")
+        match.me = 1
+        match.phase = .battle
+        match.type = "GT_RANKED"
+        match.format = "Standard"
+        match.entities[20] = LiveEntity(owner:2,zone:"PLAY",type:"HERO",heroClass:"MAGE")
+        match.entities[21] = LiveEntity(owner:2,zone:"SECRET",card:"PRIVATE",concealed:true)
+        let original = list()
+        precondition(original.count == 6 && original.allSatisfy { $0.isPossible && $0.playerClass == "mage" })
+        precondition(Set(original.map(\.name)) == ["法术反制","寒冰护体","爆炸符文","无穷烈焰","绿洲盟军","秘法误导"])
+        match.entities[21]?.card = "CORE_EX1_287"
+        precondition(list().map(\.id) == original.map(\.id))
+        match.played[1] = ["CS2_024","CS2_024"]
+        match.played[2] = ["CS2_029"]
+        precondition(list().prefix(2).allSatisfy { $0.school == "火焰" && $0.schoolCount == 1 })
+        precondition(list().filter(\.isPossible).count == 6 && possible("CORE_EX1_289"))
+        match.format = "Unknown"
+        precondition(list().isEmpty)
+        match.format = "Wild"
+        precondition(list().count == 23 && possible("EX1_295"))
+        match.entities[20]?.heroClass = "PALADIN"
+        precondition(list().count == 15 && !possible("CORE_EX1_287"))
+        match.entities[20]?.heroClass = "MAGE"
+        for type in ["GT_ARENA","GT_DRAFT","GT_UNDERGROUND_ARENA"] {
+            match.type = type
+            precondition(list().count == 7 && possible("DEEP_000") && !possible("JAIL_315") && !possible("EX1_295"))
+        }
+        match.type = "GT_RANKED"
+        match.format = "Standard"
+        match.played = [:]
+        match.entities[20]?.heroClass = "HUNTER"
+        precondition(list().count == 5 && !possible("AV_113t1"))
+        match.entities[22] = LiveEntity(owner:2,zone:"PLAY",card:"AV_113",type:"HERO")
+        match.entities[21]?.creator = 22
+        match.entities[21]?.generated = true
+        precondition(list().count == 2 && possible("AV_113t1"))
+        match.entities[22] = LiveEntity(owner:2,zone:"PLAY",card:"JAIL_321",type:"MINION")
+        precondition(list().count == 6 && possible("CORE_EX1_287") && !possible("CORE_EX1_610"))
+        match.entities[22]?.concealed = true
+        precondition(possible("CORE_EX1_287") && possible("CORE_EX1_610"))
+        match.entities[21] = LiveEntity(owner:2,zone:"SECRET")
+        match.entities[20]?.heroClass = "MAGE"
+        match.entities[30] = LiveEntity(owner:1,zone:"HAND",card:"CS2_029",type:"SPELL")
+        send("BLOCK_START BlockType=PLAY Entity=30 Target=20")
+        send("TAG_CHANGE Entity=30 tag=ZONE value=GRAVEYARD")
+        send("BLOCK_END")
+        precondition(list().filter(\.isPossible).count == 5 && list().last?.name == "法术反制" && !possible("CORE_EX1_287"))
+        precondition(list().last?.hint.contains("施放法术") == true)
+        match.entities[31] = LiveEntity(owner:1,zone:"HAND",type:"SPELL")
+        send("TAG_CHANGE Entity=31 tag=ZONE value=SECRET")
+        precondition(!possible("CORE_EX1_287"))
+        match.entities[32] = LiveEntity(owner:2,zone:"HAND")
+        send("TAG_CHANGE Entity=32 tag=ZONE value=SECRET")
+        precondition(match.secretIDs().count == 2 && possible("CORE_EX1_287"))
+        match.entities[33] = LiveEntity(owner:2,zone:"SECRET",type:"SPELL")
+        send("TAG_CHANGE Entity=33 tag=OBJECTIVE value=1")
+        precondition(match.secretIDs() == [21,32])
+        send("TAG_CHANGE Entity=32 tag=ZONE value=GRAVEYARD")
+        precondition(!possible("CORE_EX1_287"))
+        match.entities[40] = LiveEntity(owner:1,zone:"PLAY",type:"HERO")
+        send("BLOCK_START BlockType=ATTACK Entity=40 Target=20")
+        send("BLOCK_END")
+        precondition(!possible("CORE_EX1_289") && possible("JAIL_315"))
+        match.entities[41] = LiveEntity(owner:1,zone:"PLAY",type:"MINION")
+        for i in 42...48 { match.entities[i] = LiveEntity(owner:2,zone:"PLAY",type:"MINION") }
+        send("BLOCK_START BlockType=ATTACK Entity=41 Target=42")
+        send("BLOCK_END")
+        precondition(!possible("JAIL_315") && possible("CORE_BAR_812"))
+        match.entities[48] = nil
+        match.entities[22] = nil
+        send("BLOCK_START BlockType=ATTACK Entity=41 Target=42")
+        send("BLOCK_END")
+        precondition(!possible("CORE_BAR_812"))
+        match.firstPlayer = 1
+        match.turn = 1
+        send("TAG_CHANGE Entity=GameEntity tag=STEP value=MAIN_END")
+        send("TAG_CHANGE Entity=GameEntity tag=TURN value=2")
+        precondition(!possible("END_024"))
+        match.type = "GT_ARENA"
+        precondition(possible("DEEP_000"))
+        send("TAG_CHANGE Entity=GameEntity tag=STEP value=MAIN_ACTION")
+        precondition(!possible("DEEP_000"))
+        match.type = "GT_RANKED"
+        match.format = "Wild"
+        send("TAG_CHANGE Entity=GameEntity tag=TURN value=3")
+        send("BLOCK_START BlockType=ATTACK Entity=41 Target=20")
+        send("TAG_CHANGE Entity=20 tag=DAMAGE value=3")
+        send("BLOCK_END")
+        precondition(possible("EX1_295") && match.observations.contains("hero_damaged_no_trigger"))
+        send("BLOCK_START BlockType=ATTACK Entity=41 Target=42")
+        send("TAG_CHANGE Entity=42 tag=ZONE value=GRAVEYARD")
+        send("BLOCK_END")
+        precondition(!possible("AT_002") && !possible("FP1_018"))
+        send("CREATE_GAME")
+        precondition(match.secretEvidence.tests.isEmpty && list().isEmpty)
+        print("PASS secrets: standard 6 (5+1), wild 23, arena 7, zhCN, schools, class, origins, separate slots, attacks, full board and end turn")
     }
 }

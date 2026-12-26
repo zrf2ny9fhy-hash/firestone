@@ -420,7 +420,7 @@ enum BackendSelfTest {
             if b.globalEffectCards.player.count != 3 || b.globalEffectCards.opponent.count != 2 { failures.append("tracker global effects panels expected 3 player / 2 opponent") }
             if b.secretHelper?.secretCount != 1 || b.secretHelper?.observations != ["spell_cast_no_trigger"] { failures.append("tracker secret helper fixture unexpected") }
             if b.opponentClass != "Mage" { failures.append("tracker opponentClass should be Mage") }
-            let cands = SecretHelperEngine.candidates(mode: "Standard", opponentClass: "Mage", observations: b.secretHelper?.observations ?? [], library: refLib)
+            let cands = SecretHelperEngine.candidates(mode: .standard, opponentClass: "Mage", observations: b.secretHelper?.observations ?? [], library: refLib)
             if cands.count < 5 || cands.filter({ $0.isPossible }).count != cands.count - 1 { failures.append("tracker secret candidates expected N -> N-1 possible, actual \(cands.count)/\(cands.filter({ $0.isPossible }).count)") }
             if cands.first(where: { $0.name == "法术反制" })?.isPossible != false { failures.append("tracker secret confusion: Counterspell should be ruled out after spell no-trigger") }
             if b.counters.player.count != 8 || b.counters.opponent.count != 2 { failures.append("tracker counters fixture counts unexpected") }

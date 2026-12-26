@@ -94,6 +94,7 @@ struct LiveEntity: Equatable {
     var owner = 0, position = 0, entered = 0, attack = 0
     var zone = "", card = "", type = "", original = ""
     var progress = 0, goal = 0
+    var isObjective = false, divineShield = false
     var cost: Int?, lastHandCost: Int?, script1: Int?, script2: Int?, stacks: Int?
     var attached = 0, creator = 0, order = 0
     var transformedFrom:String?
@@ -173,13 +174,15 @@ struct LiveMatch {
     private var blockDepth = 0
     private var playID: Int?
     private var blockSourceCard: String?
-    private var secretsAtPlay = Set<Int>()
-    private var secretTriggered = false
-    var observations = [String]()
+    var secretEvidence = SecretEvidence()
+    var observations: [String] {
+        let sets = secretIDs().map { secretEvidence.tests[$0] ?? [] }
+        return sets.dropFirst().reduce(sets.first ?? []) { $0.intersection($1) }.sorted()
+    }
     func secretIDs() -> Set<Int> {
         guard let me else { return [] }
         return Set(entities.compactMap { id,e in
-            e.owner != me && e.owner > 0 && e.zone == "SECRET" && e.goal == 0 && e.isCard ? id : nil
+            e.owner != me && e.owner > 0 && e.zone == "SECRET" && e.goal == 0 && !e.isObjective && e.isCard ? id : nil
         })
     }
     var opponentHandEntries = [OpponentHandEntry]()
@@ -228,10 +231,9 @@ struct LiveMatch {
         if source.type == "LOCATION" && source.zone == "PLAY" { return }
         played[e.owner,default:[]].append(source.card)
         events.append(.init(turn:turn, player:e.owner, action:"Play", card:source.card))
-        if e.owner == me && !secretTriggered && !secretsAtPlay.isEmpty && secretsAtPlay == secretIDs() {
-            if e.type == "SPELL" { observations.append("spell_cast_no_trigger") }
-            if e.type == "MINION" { observations.append("minion_played_no_trigger") }
-        }
+        let kind = source.type.isEmpty ? e.type : source.type
+        if kind == "MINION" && e.zone == "PLAY" { secretEvidence.playedMinionTurn[id] = turn }
+        if e.owner == me { testPlayedCard(kind,source:source,played:e) }
     }
     var entities = [Int:LiveEntity]()
     private var nextPlayOrder = 0
@@ -244,6 +246,11 @@ struct LiveMatch {
     private func number(_ s: String, _ key: String) -> Int? {
         guard let r = s.range(of: key) else { return nil }
         return Int(s[r.upperBound...].prefix(while: \.isNumber))
+    }
+    private func blockTarget(_ s:String) -> Int? {
+        guard let r = s.range(of:" Target=") else { return nil }
+        let target = String(s[r.upperBound...])
+        return number(target," id=") ?? Int(target.prefix(while:\.isNumber))
     }
     private func entity(_ s: String) -> Int? {
         number(s, " id=") ?? number(s, "Entity=")
@@ -351,24 +358,29 @@ struct LiveMatch {
                 playID = entity(head)
                 playSource = playID.flatMap { entities[$0] }
                 playCost = playSource?.cost
-                if let r = s.range(of:" Target=") {
-                    let target = String(s[r.upperBound...])
-                    if let id = number(target," id=") ?? Int(target.prefix(while:\.isNumber)), let who = entities[id],
-                       ["MINION","HERO"].contains(who.type), who.zone == "PLAY" { playTarget = who.owner }
+                let target = blockTarget(s)
+                if let target, let who = entities[target], ["MINION","HERO"].contains(who.type), who.zone == "PLAY" {
+                    playTarget = who.owner
                 }
-                secretsAtPlay = secretIDs()
-                secretTriggered = false
+                beginSecretTest(source:playID,target:target,attack:false)
             }
-            if blockDepth == 0, phase == .battle, s.hasPrefix("BLOCK_START BlockType=ATTACK "),
-               let id = entity(s.components(separatedBy:" Target=").first ?? s), let hero = entities[id], hero.type == "HERO" {
-                tracked.attacks[hero.owner,default:0] += 1
+            if blockDepth == 0, phase == .battle, s.hasPrefix("BLOCK_START BlockType=POWER "),
+               let id = entity(s.components(separatedBy:" Target=").first ?? s),
+               let power = entities[id], power.type == "HERO_POWER", power.owner == me {
+                beginSecretTest(source:id,target:blockTarget(s),attack:false)
+                if !secretEvidence.atStart.isEmpty { secretEvidence.pending.insert("hero_power_used_no_trigger") }
+            }
+            if blockDepth == 0, phase == .battle, s.hasPrefix("BLOCK_START BlockType=ATTACK ") {
+                let id = entity(s.components(separatedBy:" Target=").first ?? s)
+                if let id, let hero = entities[id], hero.type == "HERO" { tracked.attacks[hero.owner,default:0] += 1 }
+                beginSecretTest(source:id,target:blockTarget(s),attack:true)
             }
             blockDepth += 1
             return
         }
         if s == "BLOCK_END" {
             blockDepth = max(0,blockDepth-1)
-            if blockDepth == 0 { completePlay(); blockSourceCard = nil }
+            if blockDepth == 0 { completePlay(); finishSecretTest(); blockSourceCard = nil }
             return
         }
         if s.hasPrefix("Player EntityID="), let id = number(s,"EntityID="), let player = number(s,"PlayerID=") {
@@ -445,7 +457,10 @@ struct LiveMatch {
                 opponentHandEntries = opponentHand
                 phase = .battle
                 started = logDate(line)
+            } else if tag == "STEP", phase == .battle {
+                secretStep(value)
             } else if tag == "TURN", let n = Int(value), turn != n {
+                secretTurnChanged()
                 if phase == .battle, let p = activePlayer {
                     elapsed[p,default:0] += max(0,Int(logDate(line).timeIntervalSince(started)))
                 }
@@ -463,11 +478,20 @@ struct LiveMatch {
                 outcome = tied ? nil : value == "WON"
             }
         }
-        if (["CORPSES","FATIGUE","NUM_TIMES_EXCAVATED","RESOURCES","NUM_CARDS_DRAWN_THIS_TURN","NUM_CARDS_PLAYED_THIS_TURN","NUM_FRIENDLY_MINIONS_THAT_DIED_THIS_TURN","NUM_TIMES_HERO_POWER_USED_THIS_GAME"].contains(tag)
+        if (["RESOURCES_USED","CORPSES","FATIGUE","NUM_TIMES_EXCAVATED","RESOURCES","NUM_CARDS_DRAWN_THIS_TURN","NUM_CARDS_PLAYED_THIS_TURN","NUM_FRIENDLY_MINIONS_THAT_DIED_THIS_TURN","NUM_TIMES_HERO_POWER_USED_THIS_GAME"].contains(tag)
             || MatchCounterHistory.playerTags.contains(tag) || tag.hasPrefix("CTHUN_ABILITY")), let count = Int(value) {
             let alias = s.range(of:"Entity=").map { String(s[$0.upperBound..<t.lowerBound]).trimmingCharacters(in:.whitespaces) }
             if let who = players[focus ?? entity(s) ?? -1] ?? alias.flatMap({aliases[$0]}) {
+                if who == me && tag == "NUM_CARDS_DRAWN_THIS_TURN" && count == 2 &&
+                    !secretEvidence.atStart.isEmpty && counters[who]?[tag] == 1 {
+                    secretEvidence.pending.insert("second_draw")
+                }
+                let previous = counters[who]?[tag] ?? 0
                 counters[who,default:[:]][tag] = count
+                if who == me && tag == "RESOURCES_USED" && count > previous &&
+                    !secretEvidence.atStart.isEmpty && noManaLeft(who) {
+                    secretEvidence.pending.insert("mana_spent")
+                }
             }
         }
         guard s.hasPrefix("tag=") || s.hasPrefix("TAG_CHANGE ") || s.hasPrefix("HIDE_ENTITY "),
@@ -478,7 +502,15 @@ struct LiveMatch {
         switch tag {
         case "ZONE":
             if value != e.zone {
-                if e.zone == "PLAY" { e.dormant = false }
+                if e.zone == "PLAY" {
+                    let playedTurn = secretEvidence.playedMinionTurn.removeValue(forKey:id)
+                    if value == "GRAVEYARD", let me, e.owner == 3-me, e.type == "MINION",
+                       !e.dormant, !secretEvidence.atStart.isEmpty {
+                        secretEvidence.pending.insert("friendly_minion_died_no_trigger")
+                        if playedTurn == turn - 1 && secretEvidence.room { secretEvidence.pending.insert("death_next_turn") }
+                    }
+                    e.dormant = false
+                }
                 if value == "PLAY" {
                     nextPlayOrder += 1
                     e.order = nextPlayOrder
@@ -507,8 +539,15 @@ struct LiveMatch {
                     }
                 }
                 if value == "SECRET" || e.zone == "SECRET" {
-                    secretTriggered = true
-                    observations = []
+                    secretEvidence.reset(id)
+                    if value == "SECRET" {
+                        if let cls = classes[e.owner], !cls.isEmpty { secretEvidence.originClass[id] = cls }
+                        if let source = blockSourceCard, ["JAIL_321","WW_432","DAL_141","DAL_141ts","AV_113","MAW_018"].contains(source),
+                           let origin = playID, origin != id, let card = entities[origin],
+                           !card.concealed, card.card == source, ["PLAY","GRAVEYARD"].contains(card.zone) {
+                            secretEvidence.publicSources[id] = source
+                        }
+                    }
                 }
                 e.position = 0
                 if value == "HAND" && phase == .waiting && !e.card.isEmpty && [1,2].contains(e.owner) {
@@ -519,9 +558,17 @@ struct LiveMatch {
                 events.append(.init(turn:turn,player:e.owner,action:"Draw",card:e.card))
             }
             e.zone = value
-        case "CONTROLLER": e.owner = Int(value) ?? 0
+        case "CONTROLLER":
+            e.owner = Int(value) ?? 0
+            if oldOwner > 0 && oldOwner != e.owner && e.zone == "SECRET" {
+                secretEvidence.reset(id)
+                secretEvidence.transferred.insert(id)
+            }
         case "ZONE_POSITION": e.position = Int(value) ?? 0
         case "QUEST_PROGRESS_TOTAL": e.goal = Int(value) ?? 0
+        case "QUEST","SIDEQUEST","QUESTLINE","OBJECTIVE":
+            if value == "1" { e.isObjective = true }
+        case "DIVINE_SHIELD": e.divineShield = value == "1"
         case "QUEST_PROGRESS": e.progress = Int(value) ?? 0
         case "REVEALED": if value == "1" && e.zone == "DECK" && e.owner == me { e.knownReturn = true }
         case "CLASS": e.heroClass = value
@@ -546,6 +593,11 @@ struct LiveMatch {
             if phase == .battle, e.type == "HERO", e.zone == "PLAY", e.owner == activePlayer,
                !s.hasPrefix("tag=") {
                 tracked.selfDamage[e.owner,default:0] += max(0,tag == "DAMAGE" ? next-e.damage : e.armor-next)
+            }
+            if tag == "DAMAGE", next > e.damage, let me, e.owner == 3-me, e.zone == "PLAY",
+               !secretEvidence.atStart.isEmpty && !s.hasPrefix("tag=") {
+                if e.type == "HERO" { secretEvidence.pending.insert("hero_damaged_no_trigger") }
+                if next - e.damage >= 3 && secretEvidence.attackedByMinion { secretEvidence.pending.insert("large_hit") }
             }
             if tag == "DAMAGE" { e.damage = next } else { e.armor = next }
         case "STARSHIP_LAUNCH_TRIGGER":

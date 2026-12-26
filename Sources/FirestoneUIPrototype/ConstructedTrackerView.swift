@@ -703,9 +703,10 @@ private struct TrackerBattleView: View {
                 .position(x: width / 2, y: height * 0.50)
                 .zIndex(14)
 
-            if let helper = data.battle.secretHelper, helper.secretCount > 0,
+            if let helper = data.battle.secretHelper, helper.secretCount > 0, let mode = SecretMode(format:deck.format),
                let opponentClass = data.battle.opponentClass, !opponentClass.isEmpty {
-                SecretHelperOverlay(mode: deck.format, opponentClass: opponentClass, state: helper,
+                SecretHelperOverlay(context:.init(mode:mode,hero:opponentClass,observations:helper.observations),
+                                    secretCount:helper.secretCount,
                                     hoveredId: $secretHoveredId, pinnedId: $secretPinnedId)
                     .trackerDraggable(offset: $secretHelperDrag)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -815,7 +816,7 @@ private struct TrackerBattleView: View {
             let mode = deck.format
             let cls = data.battle.opponentClass ?? "Mage"
             let observations = data.battle.secretHelper?.observations ?? []
-            if let hit = SecretHelperEngine.candidates(mode: mode, opponentClass: cls, observations: observations, library: refLib)
+            if let mode = SecretMode(format:mode), let hit = SecretHelperEngine.candidates(mode: mode, opponentClass: cls, observations: observations, library: refLib)
                 .first(where: { $0.name.caseInsensitiveCompare(wanted) == .orderedSame }) {
                 secretHoveredId = hit.id
             }

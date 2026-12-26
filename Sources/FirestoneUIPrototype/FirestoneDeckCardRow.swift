@@ -97,6 +97,7 @@ struct FirestoneDeckCardRow: View {
         return Color(hex:0xFFE3BA)
     }
     var compactArena = false
+    var secretHint: String? = nil
     var highlighted: Bool = false
     var onHoverChange: (Bool) -> Void = { _ in }
     var forceHover: Bool = false
@@ -139,6 +140,12 @@ struct FirestoneDeckCardRow: View {
                 Text(displayName).font(FSFont.ui(compactArena ? 10.5 : 13)).foregroundStyle(titleColor).lineLimit(1)
                     .shadow(color: .black.opacity(0.85), radius: 0.4, x: 0, y: 0)
                     .padding(.leading, compactArena ? 6 : 10)
+                if let secretHint {
+                    Text(secretHint).font(FSFont.ui(9,weight:.medium)).lineLimit(1).fixedSize()
+                        .foregroundStyle(TrackerColors.blue).padding(.horizontal,3).padding(.vertical,1)
+                        .background(Color(hex:0x07081F).opacity(0.82),in:RoundedRectangle(cornerRadius:3))
+                        .padding(.leading,4)
+                }
                 Spacer(minLength: 4)
                 if let marker {
                     FirestoneDeckBadge {

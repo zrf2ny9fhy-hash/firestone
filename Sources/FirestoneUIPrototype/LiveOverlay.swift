@@ -536,7 +536,8 @@ final class LiveOverlay: ObservableObject {
         let base = LiveCardPreview.size(related:tokens.count)
         let size = CGSize(width:base.width*zoom,height:base.height*zoom)
         let frame = host.frame
-        let rowY = slot < 2 && state.match.compactTrackers ? mid*host.trackerFrame.width/247 : mid
+        let rowY = slot == 6 ? mid*host.frame.width/263 :
+            (slot < 2 && state.match.compactTrackers ? mid*host.trackerFrame.width/247 : mid)
         let rect = CGRect(x:slot == 0 ? frame.minX-size.width-5 : frame.maxX+5,
                           y:frame.maxY-rowY-size.height/2,width:size.width,height:size.height).integral
         let window = detail ?? OverlayPanel(contentRect:rect,styleMask:[.nonactivatingPanel,.borderless],backing:.buffered,defer:false)
@@ -575,7 +576,7 @@ final class LiveOverlay: ObservableObject {
         }
         let schools = Set(played.filter { $0.type.uppercased() == "SPELL" }.compactMap(\.spellSchool))
         if !schools.isEmpty {
-            let names = ["FIRE":"火焰","FROST":"冰霜","NATURE":"自然","SHADOW":"暗影","HOLY":"神圣","ARCANE":"奥术","FEL":"邪能"]
+            let names = SecretContext.schoolNames
             let labels = schools.sorted().map { names[$0.uppercased()] ?? $0 }
             items.append(.init(id:"schools",label:"法术派系",value:String(schools.count),cardID:played.last(where:{$0.spellSchool != nil})?.id,icon:nil,tooltip:labels.joined(separator:"、")))
         }
@@ -655,6 +656,7 @@ final class LiveOverlay: ObservableObject {
 
     private(set) var effects = TrackerGlobalEffectsSeed(player:[],opponent:[])
     @Published var countersFolded = false
+    var secretsFolded = false
     @Published private(set) var groupedCounters = TrackerCountersSeed(player:[],opponent:[])
 
     private func refreshCounterPanel() {
@@ -802,11 +804,12 @@ final class LiveOverlay: ObservableObject {
             for slot in [32,33] where resources(slot) != nil { current.insert(slot) }
         }
         for (key,panel) in panels where !current.contains(key) && panel.isVisible { panel.orderOut(nil) }
+        let secretContext = playing && prefs.flag("secretsHelper") ? SecretContext(match:state.match,catalog:catalog) : nil
+        if secretContext == nil { secretsFolded = false }
         var lobbyFitChanged = false
         for slot in current.sorted() {
             let battle = state.match.phase == .battle && state.scene == "GAMEPLAY"
             let mulligan = state.match.phase == .mulligan && state.scene == "GAMEPLAY"
-            let hasSecrets = !state.match.secretIDs().isEmpty && (state.match.isArena || ["Wild","Standard"].contains(state.match.format)) && state.match.me.flatMap { state.match.hero(3-$0) }?.isEmpty == false
             let attackDisc = slot == 4 || slot == 5
             let gates = [0:state.scene == "TOURNAMENT" ? "constructedShowOocTracker" : "",
                          1:battle || opening ? "opponentTracker" : "arenaShowMulliganDeckOverview",
@@ -814,7 +817,7 @@ final class LiveOverlay: ObservableObject {
                          2:"showTurnTimer",9:"showTurnTimer",4:"opponentAttackCounter",5:"playerAttackCounter",6:"secretsHelper"]
             guard !(state.scene == "GAMEPLAY" && state.match.phase == .ended && prefs.flag("decktrackerCloseOnGameEnd")),
                   allowed, prefs.flag(gates[slot] ?? ""), slot != 7 || !effects.player.isEmpty || !effects.opponent.isEmpty,
-                  slot != 6 || hasSecrets, let area, !state.phase.isEmpty, !hidden.contains(slot),
+                  slot != 6 || secretContext != nil, let area, !state.phase.isEmpty, !hidden.contains(slot),
                   slot == 0 || battle || extras.contains(slot) || (slot == 1 && mulligan) || (mulligan && attackDisc && (opening || state.match.isArena))
                     || (slot == 3 && mulligan && (!state.match.isArena || prefs.flag("arenaShowMulliganCardImpact",false))) else {
                 panels[slot]?.orderOut(nil)
@@ -874,7 +877,11 @@ final class LiveOverlay: ObservableObject {
             }
             // Secret helper: 18pt wider on each side than its 227pt border so the
             // hovered row's scaled highlight can overflow the border (not be clipped).
-            if slot == 6 { rect = CGRect(x:area.minX+w+15-18,y:area.maxY-470,width:227+36,height:420) }
+            if slot == 6, let secretContext {
+                let count = SecretHelperEngine.entries(for:secretContext).count
+                let height:CGFloat = secretsFolded ? 36 : min(420,55+26*CGFloat(max(1,count)))
+                rect = CGRect(x:area.minX+w+15-18,y:area.maxY-50-height,width:227+36,height:height)
+            }
             // Default battle layout: Counters panel sits to the left of the hero.
             if slot == 7 { rect = CGRect(x:area.minX + area.width * 0.176 - 135, y:area.minY + area.height * 0.127,width:270,height:170) }
             if slot == 31 {
@@ -998,7 +1005,7 @@ final class LiveOverlay: ObservableObject {
                 && panels[0]?.isVisible == true && OverlayPosition.shared.snapshot[key] == nil
             // Reserve the deck's horizontal lane as its content grows or collapses.
             let reserved = panels[0].map { CGRect(x:$0.frame.minX,y:area.minY,width:$0.frame.width,height:area.height) }
-            let topAnchored = compactColumn || slot == 30
+            let topAnchored = compactColumn || slot == 30 || slot == 6
             let aspect = slot == 30 ? counterAspect
                 : compactColumn && !minimizedColumn && slot == 0 ? playerListHeight/247 : 0
             window.place(key,base:rect.zoomed(scale,in:area,alignTop:topAnchored),in:area,pass:locked || slot == 3,
@@ -1353,16 +1360,17 @@ struct LiveWidget: View {
                         .contentShape(Rectangle())
                 }
             } else if slot == 6 {
-                if let me = match.me, let hero = match.hero(3-me), !hero.isEmpty {
+                if let context = SecretContext(match:match,catalog:model.catalog) {
                     ScrollView(showsIndicators:false) {
-                        SecretHelperOverlay(mode:match.format,opponentClass:hero,
-                            state:.init(secretCount:match.secretIDs().count,observations:match.observations),
+                        SecretHelperOverlay(context:context,secretCount:context.slots.count,
+                            onFold:{ model.secretsFolded = $0 },
                             hoveredId:$secretHover,pinnedId:$secretPin,
                             externalDetail: { id,y in model.showDetail(slot:slot,mid:y,ref:id.flatMap { model.cardReference($0) }) })
                             .padding(.horizontal,18)
                     }
                     .scrollClipDisabledIfAvailable()
                     .coordinateSpace(name:"liveSecrets").simultaneousGesture(drag)
+                    .hudWidth(263)
                 }
             }
             else if (slot == 0 && lobby) || (slot == 8 && match.phase == .mulligan && match.constructed) {

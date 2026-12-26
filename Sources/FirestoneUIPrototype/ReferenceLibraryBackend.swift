@@ -105,6 +105,7 @@ func refClassLabel(_ raw: String) -> String {
 @MainActor
 final class ReferenceLibraryBackend: ObservableObject {
     @Published var data: RefLibrary? = nil
+    private(set) var secretCards = [String:RefCard]()
     private(set) var bgOfficial = BGTavernCard.bundled
     private(set) var bgNames = [String:String]()
     private(set) var bgSpells = [TavernSpell]()
@@ -141,6 +142,8 @@ final class ReferenceLibraryBackend: ObservableObject {
         bgNames = index
         var resolved = library
         resolved.tavernSpells = bgSpells
+        let secretIDs = Set(SecretHelperEngine.config.flatMap { $0.secrets.map(\.cardId) })
+        secretCards = Dictionary(resolved.cards.filter { secretIDs.contains($0.id) }.map { ($0.id,$0) }, uniquingKeysWith: { first,_ in first })
         data = resolved
     }
     @Published var supplementCards: [RefCard] = []
