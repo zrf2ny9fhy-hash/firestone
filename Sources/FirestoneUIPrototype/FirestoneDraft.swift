@@ -53,7 +53,8 @@ import Foundation
         for row in classes where row.games > 0 && (0...100).contains(row.winrate) {
             baselines[row.heroClass] = row.winrate
             result.independentHeroes[StatFrame.slug(row.heroClass)] =
-                ArenaMetrics(deckWinRate:row.winrate,sourceInfo:label+" · "+classDate,games:row.games)
+                ArenaMetrics(deckWinRate:row.winrate,sourceInfo:label+" · "+classDate,games:row.games,
+                             heroGrade:row.tier.split(separator:" ").last.map(String.init))
         }
         result.classes = baselines
         var table = [String:ArenaMetrics]()
@@ -63,6 +64,8 @@ import Foundation
             m.games = card.totalGames
             m.drawn = gamesDate.isEmpty ? nil : card.totalDrawn
             m.drawnWinRate = card.drawnWR
+            m.keptPct = card.keptPct
+            m.mulliganWR = card.mulliganWR
             m.evidence = label+" · 最近补丁 · 选牌 "+offersDate+" · 对局 "+(gamesDate.isEmpty ? "暂无" : gamesDate)+" · 职业 "+classDate
             table[card.id] = m
         }

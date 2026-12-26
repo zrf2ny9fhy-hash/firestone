@@ -20,7 +20,7 @@ final class Offline:URLProtocol {
     if url.path.contains("/draft/") {
       data = #"{"context":"mage-hero_08bp","lastUpdateDate":"2026-01-02T00:00:00Z","dataPoints":6,"stats":[{"cardId":"A","statsByWins":{"0":{"offered":4,"picked":1},"4":{"offered":2,"picked":1}}},{"cardId":"B","statsByWins":{"0":{"offered":2,"picked":1},"6":{"offered":2,"picked":0}}}]}"#
     } else if url.path.contains("/cards/") {
-      data = #"{"context":"mage","lastUpdated":"2026-01-01T00:00:00Z","stats":[{"cardId":"A","stats":{"decksWithCard":3,"decksWithCardThenWin":1,"inStartingDeck":9,"played":2}}]}"#
+      data = #"{"context":"mage","lastUpdated":"2026-01-01T00:00:00Z","stats":[{"cardId":"A","stats":{"decksWithCard":3,"decksWithCardThenWin":1,"inStartingDeck":9,"played":2,"keptInMulligan":2,"drawnBeforeMulligan":5,"inHandAfterMulligan":4,"inHandAfterMulliganThenWin":3}}]}"#
     } else {
       client?.urlProtocol(self,didFailWithError:URLError(.notConnectedToInternet))
       return
@@ -47,6 +47,8 @@ final class Offline:URLProtocol {
     let display = FirestoneDraft.adapt(label:"Firestone 普通",classes:[],classDate:"",cards:b.firestoneRows!,offersDate:b.updated,gamesDate:b.cardUpdated)
     let run = DraftRun(id:"sample",season:"",mode:"Arena",heroClass:"Mage")
     let metric = display.metrics("A",run:run)
+    precondition(metric.keptPct == 40 && metric.mulliganWR == 75)
+    precondition(display.metrics("B",run:run).keptPct == nil)
     precondition(metric.pickRate == 25 && metric.winRate == a.deckWR && metric.deckImpact == nil)
     precondition(display.metrics("B",run:run).sixCount == 2 && display.metrics("B",run:run).highWinPickRate == 0)
     await b.loadFirestoneStatsIfNeeded()

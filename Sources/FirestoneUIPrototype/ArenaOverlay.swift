@@ -11,7 +11,7 @@ extension ArenaScan {
     }
 
     func stabilized(after previous:ArenaScan, size:CGSize) -> ArenaScan {
-        guard (stage == .legendary || stage == .redraft), previous.stage == stage, !anchors.isEmpty,
+        guard (stage == .legendary || stage == .redraft), previous.stage == stage, progress == previous.progress, !anchors.isEmpty,
               anchors.count == previous.anchors.count, ids.count == previous.ids.count,
               zip(ids,previous.ids).allSatisfy({ $0 == nil || $0 == $1 }),
               abs(spacing-previous.spacing)*size.width <= 4,
@@ -152,8 +152,7 @@ final class ArenaOverlay {
         return area.minY + height - 9
     }
     private func deckFrame(area:CGRect,w:CGFloat,h:CGFloat) -> CGRect {
-        // Default sits 40pt left of the previous flush-right position; drag offset adds on top.
-        let baseX = area.maxX - w - 9 - 40, baseY = deckTop(area) - h
+        let baseX = area.maxX - w - area.height*0.052, baseY = deckTop(area) - h
         return CGRect(x:baseX,y:baseY,width:w,height:h)
     }
     private func recapFrame(area:CGRect,w:CGFloat,h:CGFloat) -> CGRect {
@@ -197,29 +196,35 @@ final class ArenaOverlay {
         if prefs.flag(stage == .hero ? "arenaShowHeroSelectionOverlay" : "arenaShowCardSelectionOverlay"), let layer = scan.metricLayer(for: book) {
             var metrics = ArenaMetricLayer(scan:layer,stats:display,run:run,choices:book.choices)
             metrics.metricScale = max(0.2,min(3,prefs.amount("arena-general::arenaDraftOverlayScale",50)/50))
+            metrics.showHeroBar = prefs.flag("arenaShowHeroSelectionOverlay")
+            let mouse = NSEvent.mouseLocation
+            metrics.track(CGPoint(x:mouse.x-area.minX,y:area.maxY-mouse.y),size:area.size)
             if metrics != renderedMetrics || panels[0]?.isVisible != true || panels[0]?.frame != area {
                 show(0,frame:area,pass:true,view:metrics)
                 renderedMetrics = metrics
             }
         } else { panels[0]?.orderOut(nil) }
-        // At 2x backing scale the supplied panels are 303px, 311px and 481px wide.
-        let scale = min(0.80,max(0.64,height/1082)) * prefs.factor("arenaOocTrackerScale") * prefs.factor("globalWidgetScale")
+        let scale = min(1.35,max(0.54,height/922)) * prefs.factor("arenaOocTrackerScale") * prefs.factor("globalWidgetScale")
         if Self.showsDraftRecap(stage:stage,ready:readyAfterDraft,enabled:prefs.flag("arenaShowCurrentSessionWidget"),closed:closed) {
             showRecap(area,height:height,catalog:catalog,inGame:false)
         } else { panels[1]?.orderOut(nil) }
-        let options = prefs.flag("arenaOocTrackerShowCurrentOptions",false) && (stage == .pick || stage == .legendary || stage == .redraft) ? Array(book.choices.prefix(3)) : []
+        let offered = ArenaMetricLayer.offer(scan,choices:book.choices).compactMap { $0 }
+        let options = prefs.flag("arenaOocTrackerShowCurrentOptions") && [.pick,.legendary,.redraft].contains(stage)
+            && offered.count == 3 ? offered : []
         if prefs.flag("arenaShowOocTracker") && stage != .hero && !package && (editing || (!run.finished && (!run.cards.isEmpty || !options.isEmpty))) {
             let visible = editing || book.redrafting || !prefs.flag("arenaOocTrackerImpactOnlyOnRedraft",false)
-            let pick = visible && prefs.flag("arenaOocTrackerShowPickRate",false)
-            let impact = visible && prefs.flag("arenaOocTrackerShowImpact",false)
-            let w:CGFloat = (196 + (pick ? 66 : 0) + (impact ? 66 : 0))*scale
-            let h = min(height-18,(CGFloat(max(1,run.counts.count + (options.isEmpty ? 0 : options.count+1)))*(editing ? 20 : 22)+46)*scale)
+            let pick = visible && prefs.flag("arenaOocTrackerShowPickRate")
+            let impact = visible && prefs.flag("arenaOocTrackerShowImpact")
+            let w:CGFloat = (139 + (pick ? 45 : 0) + (impact ? 42 : 0))*scale
+            let extra:CGFloat = options.isEmpty ? 0 : CGFloat(options.count)*22+32
+            let rows = CGFloat(run.counts.count)
+            let h = min(height-18,(rows*22+51+extra)*scale)
             let counts = run.counts.map { "\($0.key)=\($0.value)" }.sorted().joined(separator:",")
-            let deckSig = "\(IndependentStats.shared.revision)|\(pick)|\(impact)|\(options)|\(scale)|\(run.id)|\(run.heroClass)|\(counts)|\(display.score(run)?.description ?? "-")|\(editing)"
+            let deckSig = "\(h)|\(IndependentStats.shared.revision)|\(pick)|\(impact)|\(options)|\(scale)|\(run.id)|\(run.heroClass)|\(counts)|\(display.score(run)?.description ?? "-")|\(editing)"
             // Reassigning NSHostingView.rootView every poll while a row has hover state
             // made other rows flash; only rebuild when the displayed deck data changed.
-            if editing || renderedDeckSig != deckSig || panels[2]?.isVisible != true {
-                let view = ArenaDeckPanel(run:run,stats:display,catalog:catalog,discard:editing,options:options,pickColumn:pick,impactColumn:impact)
+            if renderedDeckSig != deckSig || panels[2]?.isVisible != true {
+                let view = ArenaDeckPanel(run:run,stats:display,catalog:catalog,options:options,pickColumn:pick,impactColumn:impact)
                     .frame(width:w/scale,height:h/scale).scaleEffect(scale)
                     .frame(width:w,height:h)   // layout size must be the scaled size, or NSHostingView grows the window back
                 show(2,frame:deckFrame(area:area,w:w,h:h),view:view)

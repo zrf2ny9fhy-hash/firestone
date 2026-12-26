@@ -31,6 +31,14 @@ enum ArenaCommunity {
         return "\(pool)/\(window)"
     }
 
+    static func grade(_ rate:Double,among rates:[Double]) -> String {
+        let n = Double(max(1,rates.count))
+        let mean = rates.reduce(0,+)/n
+        let sigma = sqrt(rates.reduce(0) { $0 + pow($1-mean,2) }/n)
+        let z = sigma > 0 ? (rate-mean)/sigma : 0
+        return z >= 3 ? "S" : z >= 1 ? "A" : z >= 0 ? "B" : z >= -1 ? "C" : z >= -2 ? "D" : "E"
+    }
+
     struct Classes: Decodable {
         struct Bucket: Decodable { let wins, total: Int }
         struct Match: Decodable { let opponentClass: String; let totalGames, totalsWins: Int }
@@ -74,13 +82,9 @@ enum ArenaCommunity {
                     games:games, tier:"", winsProfile:profile, counts:raw,
                     matchups:detail.map { .init(name:$0.0, winrate:$0.1, games:$0.2) })
             }
-            let n = Double(max(1, rows.count))
-            let mean = rows.reduce(0) { $0 + $1.winrate } / n
-            let sigma = sqrt(rows.reduce(0) { $0 + pow($1.winrate - mean, 2) } / n)
+            let rates = rows.map(\.winrate)
             for i in rows.indices {
-                let z = sigma > 0 ? (rows[i].winrate - mean) / sigma : 0
-                let grade = z >= 3 ? "S" : z >= 1 ? "A" : z >= 0 ? "B" : z >= -1 ? "C" : z >= -2 ? "D" : "E"
-                rows[i].tier = "Tier " + grade
+                rows[i].tier = "Tier " + ArenaCommunity.grade(rows[i].winrate,among:rates)
             }
             return rows.sorted { ($0.winrate, $0.id) > ($1.winrate, $1.id) }
         }

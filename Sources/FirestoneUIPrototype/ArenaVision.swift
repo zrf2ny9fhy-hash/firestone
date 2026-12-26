@@ -57,6 +57,19 @@ struct ArenaVision {
             }.prefix(2).map(\.value)
             if fuzzy.count == 1 { return fuzzy.first }   // 蒸汔守卫 → 蒸汽守卫 TTN_468
         }
+        // Some long model names survive OCR only up to the model code.
+        if stripped.first?.isASCII == true, let digit = stripped.firstIndex(where: \.isNumber),
+           stripped.distance(from:stripped.startIndex,to:digit) >= 2 {
+            let digits = stripped[digit...].prefix(while: \.isNumber)
+            if digits.count >= 3 {
+                let code = stripped[..<digit] + digits
+                let models = Set(names.compactMap { name,id in
+                    name.prefix(while: \.isLetter) == stripped[..<digit] && name.hasPrefix(code) &&
+                    name.dropFirst(code.count).first?.isNumber != true ? id : nil
+                })
+                if models.count == 1 { return models.first }
+            }
+        }
         guard key.count >= 9 else { return nil }
         let matches = names.lazy.filter { k,_ in
             k.count == key.count && zip(k,key).filter { $0 != $1 }.count == 1
@@ -251,6 +264,36 @@ struct ArenaVision {
         let b = h.box
         result.heading = CGPoint(x:b.midX,y:b.midY)
         let english = h.name.first?.isASCII == true
+        // Chinese full-width draft prompts retain a fixed glyph advance. Vision
+        // includes a varying amount of shadow in their height, moving the old
+        // anchors over the hero portrait and sometimes matching rules text.
+        if h.name.hasPrefix("为你的套牌") && h.name.count >= 9 {
+            // The progress suffix can be a separate OCR box. The left edge
+            // stays fixed in both layouts for the ten-character redraft prompt.
+            let newCard = redraft != nil && h.name.hasPrefix("为你的套牌选择新卡牌")
+            let pitch = newCard ? b.width * (h.name.last?.isNumber == true ? 0.71 : 0.92)
+                                : b.width * 8.45 / CGFloat(h.name.count)
+            let center = newCard ? b.minX+pitch*0.75 : b.midX
+            if (0.06...0.36).contains(pitch) {
+                result.spacing = pitch
+                let rowY = b.midY+pitch*aspect*(newCard ? 0.80 : 0.89)
+                var names = [CGFloat]()
+                for i in -1...1 {
+                    let x = center + CGFloat(i)*pitch
+                    let candidates = lines.filter {
+                        abs($0.box.midX-x) < pitch*0.32 &&
+                        (0.70...1.01).contains(($0.box.midY-b.midY)/(pitch*aspect))
+                    }.sorted { abs($0.box.midY-rowY) < abs($1.box.midY-rowY) }
+                    let match = candidates.lazy.compactMap { line in lookup(line.name).map { ($0,line.box.midY) } }.first
+                    result.ids.append(match?.0)
+                    if let match { names.append(match.1) }
+                }
+                let baseline = names.isEmpty ? rowY : names.sorted()[names.count/2]
+                let y = min(0.94,baseline+pitch*aspect*0.80)
+                result.anchors = (-1...1).map { CGPoint(x:center+CGFloat($0)*pitch,y:y) }
+                return result
+            }
+        }
         let gap = english ? b.width*(redraft == nil ? 1.65 : 0.593) : b.height*(redraft == nil ? 12.5 : 10)/aspect
         result.spacing = gap
         let y = min(0.94,b.midY+gap*aspect*(redraft == nil ? 1.60 : 1.595))

@@ -1,5 +1,7 @@
 # Firestone for macOS
 
+v0.10.3 updates [Arena draft, redraft and starting-hand overlays](docs/releases/v0.10.3.md) and retains the Chinese season recap.
+
 v0.10.2 keeps the [Chinese Arena season recap](docs/releases/v0.10.2.md) visible during hero selection and localizes the draft overlay.
 
 v0.10.1 adds [opt-in Firestone aggregate display and source labels](docs/releases/v0.10.1.md). Community and local data remain the default. Upstream aggregates are never added to community or AI datasets.

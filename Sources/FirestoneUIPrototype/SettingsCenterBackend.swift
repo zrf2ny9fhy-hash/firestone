@@ -186,6 +186,11 @@ struct SettingsItemDef: Codable, Identifiable {
             c.pages[p].sections[s].items[i].label = "畸变浮窗尺寸"
             c.pages[p].sections[s].items[i].help = "单独调整战棋畸变卡牌的显示大小。"
             c.pages[p].sections[s].items[i].defaultNumber = 100
+          case "arenaShowMulliganCardImpact":
+            c.pages[p].sections[s].items[i].defaultBool = true
+            c.pages[p].sections[s].items[i].help = "显示起手牌的留牌率和起手胜率。缺少对应样本时显示横线。"
+          case "arenaOocTrackerShowPickRate","arenaOocTrackerShowImpact","arenaOocTrackerShowCurrentOptions":
+            c.pages[p].sections[s].items[i].defaultBool = true
           case "useNewCardTileStyle", "overlayGroupByZone", "opponentOverlayGroupByZone", "bgsMinionsListKeepInBounds":
             c.pages[p].sections[s].items[i].defaultBool = true
           default: break

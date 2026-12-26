@@ -16,6 +16,8 @@ struct ArenaMetrics: Codable, Equatable {
     var games, wins: Int?
     var drawn, drawnThenWin, decksWithCard, decksWithCardThenWin: Int?
     var drawnWinRate: Double?
+    var heroGrade:String?
+    var keptPct, mulliganWR:Double?
 
     static func percent(_ value: Double?) -> Double? {
         value.flatMap { (0...100).contains($0) ? $0 : nil }
@@ -80,6 +82,9 @@ struct ArenaStatsFile: Codable, ArenaStatsProviding {
         var metric = scopes?[scope]?[key] ?? cards?[key] ?? ArenaMetrics(sourceInfo:feedLabel)
         metric.pickRate = ArenaMetrics.percent(metric.pickRate)
         metric.pr6 = ArenaMetrics.percent(metric.pr6)
+        metric.highWinPickRate = ArenaMetrics.percent(metric.highWinPickRate)
+        metric.keptPct = ArenaMetrics.percent(metric.keptPct)
+        metric.mulliganWR = ArenaMetrics.percent(metric.mulliganWR)
         // Use the same class baseline for both differences, in percentage points.
         if let base = baseline(run) {
             if let rate = metric.winRate { metric.deckImpact = rate-base }
@@ -333,6 +338,17 @@ final class ArenaStore: ObservableObject {
             metric.sourceInfo = slice.source+" · "+slice.time()
             metric.evidence = slice.detail("all")
             out.independentHeroes[hero] = metric
+        }
+        // Grade only within one mode and one source. Auto may mix local and
+        // community classes, so never rank the fallback against community rates.
+        for (key,metric) in out.independentHeroes {
+            guard let rate = metric.winRate, (metric.games ?? 0) >= 5 else { continue }
+            let population = out.independentHeroes.values.filter {
+                $0.shortSource == metric.shortSource && ($0.games ?? 0) >= 5
+            }.compactMap(\.winRate)
+            if population.count >= 3 {
+                out.independentHeroes[key]?.heroGrade = ArenaCommunity.grade(rate,among:population)
+            }
         }
         return out
     }

@@ -63,6 +63,39 @@ enum ArenaChecks {
         print("PASS Arena feed: draft → mulligan → battle → result → redraft → replay without duplicate")
     }
 
+    private static func checkDraftGeometry() {
+        let scanner = ArenaVision(catalog:[:])
+        let size = CGSize(width:1210,height:680)
+        func line(_ text:String,_ left:CGFloat,_ width:CGFloat) -> ArenaVision.Line {
+            .init(text:text,box:CGRect(x:left/2420,y:(text == "为你的套牌选择一张牌" ? 208.0 : 238.0)/1360,width:width/2420,height:36/1360))
+        }
+        let normal = [line("为你的套牌选择一张牌",781,418)]
+        let split = [line("选择新卡牌",928,154),line("为你的套牌选择新卡牌",728,383),line("（1/5）",1127,94)]
+        let joined = [line("为你的套牌选择新卡牌（2/5）",728,495)]
+        var last = ArenaScan()
+        for (index,lines) in [normal,split,joined].enumerated() {
+            let scan = scanner.classify(lines,aspect:size.width/size.height)
+            precondition(scan.stage == (index == 0 ? .pick : .redraft))
+            if index > 0 { precondition(scan.progress == index) }
+            let run = DraftRun(id:"fixture",season:"test",heroClass:"Warrior",cards:["A"])
+            let layer = ArenaMetricLayer(scan:scan,stats:ArenaStatsFile(),run:run,choices:["A","B","C"])
+            precondition(layer.values.count == 3 && layer.chosenHero != nil)
+            for i in 0..<3 {
+                let r = layer.rect(i,in:size)
+                precondition(abs(r.midX - (318 + CGFloat(i)*176)) < 5 && abs(r.midY-411) < 6)
+                precondition(r.width < scan.spacing*size.width && r.maxY < layer.bar(in:size).minY)
+            }
+            if index == 2 { precondition(scan.stabilized(after:last,size:size).progress == 2) }
+            last = scan
+        }
+        let sample = ArenaMetrics(pickRate:82,pr6:70,highWinPickRate:0)
+        precondition(sample.draftPick == 0 && sample.keptPct == nil && sample.mulliganWR == nil)
+        precondition(ArenaMetrics(pickRate:20,pr6:60).draftPick == 20)
+        precondition(ArenaCommunity.grade(60,among:[40,50,60]) == "A")
+        precondition(ArenaCommunity.grade(50,among:[50,50,50]) == "B")
+        print("PASS Arena draft: Chinese headings, redraft progress, three panels, grades and separate mulligan rates")
+    }
+
     private static func checkRecap() {
         var book = DraftBook()
         var ended = DraftRun(id:"done",season:book.season,mode:"Underground")
@@ -93,6 +126,7 @@ enum ArenaChecks {
 
     static func run(_ paths:[String]) async throws {
         checkRecap()
+        checkDraftGeometry()
         try await checkFeed()
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at:root) }

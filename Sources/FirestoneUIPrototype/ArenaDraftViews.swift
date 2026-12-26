@@ -22,70 +22,129 @@ enum ArenaMetricColor {
     }
 }
 
-struct ArenaMetricPanel: View {
+extension ArenaMetrics {
+    var shortSource:String { sourceInfo?.components(separatedBy:" · ").first ?? "本机 / 导入" }
+    var draftPick:Double? { highWinPickRate ?? pickRate }
+    var draftHelp:String {
+        let counts = [("提供",offeredCount),("六胜档提供",sixCount),("对局",games),("抽到",drawn)]
+            .compactMap { label,n in n.map { "\(label) \($0)" } }.joined(separator:" · ")
+        return [evidence ?? sourceInfo ?? shortSource,counts].filter { !$0.isEmpty }.joined(separator:"\n")
+    }
+}
+
+enum DraftStyle {
+    static let ink = Color(hex:0xF2E4DC)
+    static let gold = Color(hex:0xFFC45E)
+    static let surface = Color(hex:0x160A08).opacity(0.97)
+    static let rule = Color(hex:0xECDAD4).opacity(0.23)
+    static func percent(_ n:Double?) -> String { n.map { String(format:"%.1f%%",$0) } ?? "–" }
+    static func delta(_ n:Double?) -> String { n.map { String(format:abs($0) < 0.005 ? "%.2f" : "%+.2f",abs($0) < 0.005 ? 0 : $0) } ?? "–" }
+    static func color(_ value:Double?,rate:Bool = false) -> Color {
+        guard let value else { return ink.opacity(0.65) }
+        let n = rate ? (value-50)/10 : value
+        switch n {
+        case ..<(-1): return Color(hex:0xFF7481)
+        case ..<(-0.5): return Color(hex:0xFF936E)
+        case ...0: return gold
+        case ..<0.25: return Color(hex:0xB4E766)
+        case ..<1: return Color(hex:0x76EF63)
+        default: return Color(hex:0x51D8B0)
+        }
+    }
+}
+
+private struct DraftSurface:ViewModifier {
+    func body(content:Content) -> some View {
+        content.foregroundStyle(DraftStyle.ink).lineLimit(1).minimumScaleFactor(0.75)
+            .background(DraftStyle.surface,in:RoundedRectangle(cornerRadius:5))
+            .overlay(RoundedRectangle(cornerRadius:5).strokeBorder(DraftStyle.rule,lineWidth:0.6))
+    }
+}
+
+struct ArenaMetricPanel:View {
     let metrics:ArenaMetrics
     let stage:ArenaStage
     var recommended = false
-    private var sampleText:String {
-        func count(_ value:Int?) -> String { value.map(String.init) ?? "—" }
-        if stage == .hero, metrics.sourceInfo?.hasPrefix("Firestone") == true { return "对局 "+count(metrics.games) }
-        let offered = "提供 "+count(metrics.offeredCount)
-        if stage == .hero { return offered+" · 对局 "+count(metrics.games) }
-        return offered+" · 携带 "+count(metrics.games)+" · 抽到 "+count(metrics.drawn)+" · 六胜档 "+count(metrics.sixCount)
+    private func cell(_ title:String,_ n:Double?,rate:Bool) -> some View {
+        VStack(spacing:0) {
+            Text(title).font(FSFont.ui(8))
+            Text(rate ? DraftStyle.percent(n) : DraftStyle.delta(n))
+                .font(FSFont.ui(9,weight:.bold)).foregroundStyle(DraftStyle.color(n,rate:rate))
+        }.frame(maxWidth:.infinity)
     }
-    private var singleRow:Bool { stage == .hero || stage == .pick }
-    var body: some View {
-        Group {
-            if let source = metrics.sourceInfo {
-                VStack(spacing:0) {
-                    if stage == .hero {
-                        if source.hasPrefix("Firestone") { row([("职业胜率",metrics.winRate,true)]) }
-                        else { row([("选取率",metrics.pickRate,true),("职业胜率",metrics.winRate,true)]) }
-                    } else if source.hasPrefix("Firestone") && metrics.deckImpact == nil {
-                        row([("携带胜率",metrics.winRate,true),("选取率",metrics.pickRate,true),("六胜档",metrics.highWinPickRate,true)])
-                    } else if stage == .pick {
-                        row([("携带影响",metrics.deckImpact,false),("选取率",metrics.pickRate,true),("六胜档",metrics.highWinPickRate,true)])
-                    } else {
-                        row([("抽到影响",metrics.drawnImpact,false),("携带影响",metrics.deckImpact,false)])
-                        row([("选取率",metrics.pickRate,true),("六胜档",metrics.highWinPickRate,true)])
-                    }
-                    VStack(spacing:0) {
-                        Text(source)
-                        Text(sampleText)
-                    }.font(FSFont.ui(9)).foregroundStyle(arenaBlue).lineLimit(1).minimumScaleFactor(0.72)
-                        .padding(.horizontal,4).padding(.bottom,2)
-                }.help(metrics.evidence ?? source)
-            } else if stage == .hero {
-                row([("选取率",metrics.pickRate,true),("六胜率",metrics.pr6,true)])
-            } else if stage == .pick {
-                row([("影响",metrics.displayedImpact,false),("选取率",metrics.pickRate,true),("六胜率",metrics.pr6,true)])
-            } else if stage == .redraft {
-                VStack(spacing:0) {
-                    row([("抽到影响",metrics.drawnImpact,false),("携带影响",metrics.deckImpact,false)])
-                    Rectangle().fill(arenaBlue.opacity(0.55)).frame(height:0.7)
-                    row([("选取率",metrics.pickRate,true),("六胜率",metrics.pr6,true)])
-                }
-            } else {
-                row([("抽到影响",metrics.drawnImpact,false),("携带影响",metrics.deckImpact,false),
-                     ("选取率",metrics.pickRate,true),("六胜率",metrics.pr6,true)])
+    var body:some View {
+        let impact = metrics.displayedImpact
+        let useRate = impact == nil && metrics.winRate != nil
+        let legacy = metrics.sourceInfo == nil && metrics.highWinPickRate == nil && metrics.pr6 != nil
+        let single = stage == .pick || stage == .package
+        VStack(spacing:0) {
+            if !single {
+                HStack(spacing:7) {
+                    Text(useRate ? "携带胜率" : "对套牌影响").font(FSFont.ui(9,weight:.semibold))
+                    Text(useRate ? DraftStyle.percent(metrics.winRate) : DraftStyle.delta(impact))
+                        .font(FSFont.ui(14,weight:.bold))
+                        .foregroundStyle(useRate ? DraftStyle.gold : DraftStyle.color(impact))
+                }.frame(maxHeight:.infinity)
+                Rectangle().fill(DraftStyle.rule).frame(height:0.6)
             }
-        }.background(arenaDark,in:RoundedRectangle(cornerRadius:singleRow ? 11 : 8))
-         .overlay { if recommended { RoundedRectangle(cornerRadius:10).strokeBorder(arenaGold,lineWidth:2) } }
-         .overlay(alignment:.topTrailing) {
-             if recommended { Text("优选").font(FSFont.ui(10,weight:.bold)).foregroundStyle(arenaDark).padding(3).background(arenaGold,in:Capsule()).offset(y:-10) }
-         }
+            HStack(spacing:0) {
+                if single {
+                    cell(useRate ? "携带胜率" : "影响",useRate ? metrics.winRate : impact,rate:useRate)
+                    Rectangle().fill(DraftStyle.rule).frame(width:1)
+                }
+                if stage != .pick {
+                    cell("抽到影响",metrics.drawnImpact,rate:false)
+                    Rectangle().fill(DraftStyle.rule).frame(width:1)
+                }
+                cell("选取率",metrics.pickRate,rate:true)
+                Rectangle().fill(DraftStyle.rule).frame(width:1)
+                cell(legacy ? "六胜率" : "6+胜选取率",legacy ? metrics.pr6 : metrics.highWinPickRate,rate:true)
+            }.frame(height:21).padding(.vertical,4)
+        }.padding(.horizontal,8).frame(maxWidth:.infinity,maxHeight:.infinity).modifier(DraftSurface())
+        .accessibilityHint(recommended ? "同来源中携带胜率最高" : "").help(metrics.draftHelp)
     }
-    private func row(_ values:[(String,Double?,Bool)]) -> some View {
+}
+
+private struct DraftHeroBar:View {
+    let metric:ArenaMetrics
+    let compact:Bool
+    let detail:Bool
+    private var grade:some View {
+        let g = metric.heroGrade ?? "–"
+        return Text(g).font(FSFont.ui(10,weight:.bold)).foregroundStyle(DraftStyle.surface)
+            .frame(width:15,height:15).background(Color(hex:["S":0xF5A6CC,"A":0x93DAFF,"B":0xBDE6C8,"C":0xFFBF5D,"D":0xFF9D76,"E":0xE08C88][g] ?? 0xA9A09D),in:RoundedRectangle(cornerRadius:3))
+    }
+    var body:some View {
         HStack(spacing:0) {
-            ForEach(values.indices,id:\.self) { i in
-                let (name,value,rate) = values[i]
-                if i > 0 { Rectangle().fill(arenaBlue.opacity(0.8)).frame(width:0.65).padding(.vertical,5) }
-                VStack(spacing:1) {
-                    Text(name).font(FSFont.ui(singleRow ? 11 : 9)).foregroundStyle(arenaBlue.opacity(0.83))
-                    Text(value.map { String(format:rate ? "%.1f%%" : "%.2f",$0) } ?? "–")
-                        .font(FSFont.ui(singleRow ? 14 : 11))
-                        .foregroundStyle(rate ? ArenaMetricColor.rate(value) : ArenaMetricColor.impact(value))
-                }.lineLimit(1).minimumScaleFactor(0.65).frame(maxWidth:.infinity,maxHeight:.infinity)
+            HStack(spacing:6) {
+                Text(compact ? "等级" : "英雄\n强度").lineLimit(2)
+                grade
+            }.frame(maxWidth:.infinity)
+            Rectangle().fill(DraftStyle.rule).frame(width:1)
+            let fallback = metric.winRate == nil && metric.pickRate != nil
+            let rate = DraftStyle.percent(fallback ? metric.pickRate : metric.winRate)
+            if compact {
+                HStack(spacing:4) { Text(fallback ? "选取率" : "胜率"); Text(rate).foregroundStyle(DraftStyle.gold) }.frame(width:67)
+            } else {
+                VStack(alignment:.leading,spacing:1) {
+                    Text(fallback ? "英雄选取率" : "英雄胜率")
+                    Text(rate).foregroundStyle(DraftStyle.gold)
+                }.frame(width:67)
+            }
+            Rectangle().fill(DraftStyle.rule).frame(width:1)
+            Image(systemName:"questionmark.circle").font(.system(size:12)).frame(width:27)
+        }.font(FSFont.ui(9,weight:.semibold)).padding(.vertical,6).modifier(DraftSurface())
+        .overlay(alignment:.bottom) {
+            if detail {
+                VStack(alignment:.leading,spacing:4) {
+                    Text(metric.shortSource + " · 职业统计").foregroundStyle(DraftStyle.gold)
+                    Text("等级按同一来源各职业的胜率估算，样本不足时显示横线。")
+                    if metric.pickRate != nil { Text("选取率 " + DraftStyle.percent(metric.pickRate)) }
+                    if let six = metric.pr6 { Text("六胜率 " + DraftStyle.percent(six)) }
+                    Text(metric.draftHelp)
+                }.font(FSFont.ui(10)).padding(9).frame(width:224,alignment:.leading)
+                    .lineLimit(nil).modifier(DraftSurface()).fixedSize(horizontal:false,vertical:true)
+                    .offset(y:compact ? -33 : -44)
             }
         }
     }
@@ -103,34 +162,87 @@ struct ArenaMetricLayer: View, Equatable {
         let order = options.indices.sorted { options[$0].winRate! > options[$1].winRate! }
         return options[order[0]].winRate! - options[order[1]].winRate! >= 1 ? order[0] : nil
     }
+    var chosenHero:ArenaMetrics?
+    var hover:Int?
+    var showHeroBar = true
+    static func offer(_ scan:ArenaScan,choices:[String]) -> [String?] {
+        if [.pick,.legendary,.redraft].contains(scan.stage), choices.count == 3 { return choices.map(Optional.some) }
+        return scan.ids
+    }
     init(scan:ArenaScan,stats:ArenaStatsFile,run:DraftRun,choices:[String]) {
         self.scan = scan
         first = scan.stage == .legendary || (scan.stage == .pick && run.cards.isEmpty)
         let hero = scan.stage == .hero
-        let useChoices = !hero && scan.stage != .package && choices.count == 3
-        values = scan.ids.indices.map { i in
-            let id = useChoices && choices.indices.contains(i) ? choices[i] : scan.ids[i]
+        values = Self.offer(scan,choices:choices).map { id in
             guard let id else { return ArenaMetrics() }
             return hero ? stats.heroMetrics(id) : stats.metrics(id,run:run)
+        }
+        if !hero && scan.stage != .package && !run.heroClass.isEmpty && run.heroClass != "Unknown" {
+            chosenHero = stats.heroMetrics(run.heroClass)
+        }
+    }
+    func bar(in size:CGSize) -> CGRect {
+        let w = min(size.height*0.17,size.width*0.23)*min(1.6,metricScale)
+        return CGRect(x:size.width/2-size.height*0.285-w/2,y:size.height*0.928-w*0.093,width:w,height:w*0.186)
+    }
+    func rect(_ i:Int,in size:CGSize) -> CGRect {
+        let hero = scan.stage == .hero, package = scan.stage == .package
+        let gap = scan.spacing*(package ? size.height : size.width)
+        let w = package ? min(size.width*0.37,gap*4.45*metricScale) :
+            gap*min(0.96,metricScale*(hero ? 0.65 : first ? 0.69 : 0.77))
+        let h = package ? min(gap*0.94,w*0.17) : w*(hero ? 0.26 : first ? 0.17 : 0.326)
+        let p = scan.anchors[i]
+        let x = min(size.width-w,max(0,p.x*size.width-w/2))
+        let y = min(size.height-h,max(0,p.y*size.height-h/2))
+        return CGRect(x:x,y:y,width:w,height:h)
+    }
+    @MainActor mutating func track(_ point:CGPoint,size:CGSize) {
+        hover = nil
+        if showHeroBar && chosenHero != nil && bar(in:size).contains(point) { hover = -1 }
+        for i in scan.anchors.indices {
+            let r = rect(i,in:size)
+            let d = OverlayPosition.shared.delta("arena.\(scan.stage).\(i)",in:size)
+            if r.offsetBy(dx:d.x,dy:d.y).contains(point) { hover = i }
         }
     }
     var body:some View {
         GeometryReader { geo in
-            let w = geo.size.width, h = geo.size.height
             let hero = scan.stage == .hero
-            let package = scan.stage == .package
-            let gap = package ? scan.spacing*h : scan.spacing*w
-            let baseWidth = hero ? gap*0.49 : package ? min(w*0.37,gap*4.45) : gap*(scan.stage == .legendary ? 0.69 : first ? 0.62 : 0.46)
-            let ratio = min(metricScale,(package ? w*0.92 : gap*0.96)/max(1,baseWidth))
-            let width = baseWidth*ratio
-            let height = min(package ? gap*0.95 : h*0.25,ratio*(hero ? gap*0.18 : package ? gap*0.70 : gap*(first ? 0.16 : 0.23)))
-            let best = package || scan.stage == .discard ? nil : Self.best(values)
+            let best = scan.stage == .package ? nil : Self.best(values)
             ForEach(scan.anchors.indices,id:\.self) { i in
-                let p = scan.anchors[i]
-                ArenaMetricPanel(metrics:values[i],
-                                 stage:hero ? .hero : package ? .package : first ? .pick : .redraft,recommended:best == i)
-                    .frame(width:width,height:height+(values[i].sourceInfo == nil ? 0 : 24))
-                    .hudMarker("arena.\(scan.stage).\(i)",x:min(w-width/2,max(width/2,p.x*w)),y:min(h-(height+24)/2,max((height+24)/2,p.y*h)),in:geo.size)
+                let r = rect(i,in:geo.size)
+                let design:CGFloat = hero ? 156 : scan.stage == .package ? 228 : 184
+                let scale = max(0.01,r.width/design)
+                Group {
+                    if hero {
+                        DraftHeroBar(metric:values[i],compact:false,detail:hover == i)
+                    } else {
+                        ArenaMetricPanel(metrics:values[i],stage:scan.stage == .package ? .package : first ? .pick : .redraft,recommended:best == i)
+                            .overlay(alignment:.bottom) {
+                                if hover == i {
+                                    Text(values[i].draftHelp).font(FSFont.ui(10)).padding(6)
+                                        .frame(width:190).lineLimit(nil).modifier(DraftSurface())
+                                        .fixedSize(horizontal:false,vertical:true).offset(y:-r.height/scale-4)
+                                }
+                            }
+                    }
+                }.frame(width:design,height:r.height/scale)
+                    .scaleEffect(scale).frame(width:r.width,height:r.height)
+                    .hudMarker("arena.\(scan.stage).\(i)",x:r.midX,y:r.midY,in:geo.size)
+                if hero || chosenHero == nil || !showHeroBar {
+                    Text(values[i].shortSource).font(FSFont.ui(9)).padding(.horizontal,5)
+                        .modifier(DraftSurface()).scaleEffect(scale)
+                        .position(x:r.midX,y:r.maxY+8*scale)
+                }
+            }
+            if let chosenHero,showHeroBar {
+                let r = bar(in:geo.size)
+                let source = chosenHero.shortSource
+                HStack(spacing:6) {
+                    DraftHeroBar(metric:chosenHero,compact:true,detail:hover == -1).frame(width:156,height:29)
+                    Text(source).font(FSFont.ui(9)).padding(4).modifier(DraftSurface())
+                }.fixedSize().frame(width:156,height:29,alignment:.leading)
+                    .scaleEffect(r.width/156).position(x:r.midX,y:r.midY)
             }
         }
     }
@@ -154,19 +266,48 @@ func arenaClassZh(_ raw:String) -> String {
     }
 }
 
+struct ArenaOpeningPanel:View {
+    let metrics:ArenaMetrics
+    var body:some View {
+        VStack(spacing:3) {
+            HStack(spacing:0) {
+                cell("留牌率",metrics.keptPct)
+                Rectangle().fill(DraftStyle.rule).frame(width:1,height:24)
+                cell("起手胜率",metrics.mulliganWR)
+            }
+            Text(metrics.shortSource).font(FSFont.ui(9))
+        }.padding(5).modifier(DraftSurface()).help(metrics.draftHelp)
+    }
+    private func cell(_ title:String,_ value:Double?) -> some View {
+        VStack(spacing:2) {
+            Text(title).font(FSFont.ui(10))
+            Text(DraftStyle.percent(value)).font(FSFont.ui(12,weight:.bold))
+                .foregroundStyle(DraftStyle.color(value,rate:true))
+        }.frame(maxWidth:.infinity)
+    }
+}
+
 struct ArenaDeckPanel:View {
     let run:DraftRun
     let stats:ArenaStatsFile
     let catalog:[String:RefCard]
-    let discard:Bool
+    var mulligan = false
     var options:[String] = []
     var pickColumn:Bool? = nil
     var impactColumn:Bool? = nil
-    private var pick:Bool { pickColumn ?? discard }
-    private var impact:Bool { impactColumn ?? discard }
+    private var pick:Bool { pickColumn ?? mulligan }
+    private var impact:Bool { impactColumn ?? mulligan }
     private var columns:[Int] { [0,1,2].filter { $0 == 1 || ($0 == 0 ? pick : impact) } }
-    @State private var sort = 2
-    @State private var ascending = false
+    @State private var selectedColumn:Int?
+    private var sort:Int {
+        get { selectedColumn ?? (mulligan ? 2 : 1) }
+        nonmutating set { selectedColumn = newValue }
+    }
+    @State private var direction:Bool?
+    private var ascending:Bool {
+        get { direction ?? !mulligan }
+        nonmutating set { direction = newValue }
+    }
     private var ids:[String] {
         let counts = run.counts
         let column = columns.contains(sort) ? sort : 1
@@ -174,7 +315,8 @@ struct ArenaDeckPanel:View {
         func number(_ id:String) -> Double? {
             if column == 1 { return catalog[id]?.cost.map(Double.init) }
             let metric = stats.metrics(id,run:run)
-            return column == 0 ? metric.pickRate : metric.displayedImpact
+            if mulligan { return column == 0 ? metric.keptPct : metric.mulliganWR }
+            return column == 0 ? metric.draftPick : metric.displayedImpact
         }
         return counts.keys.sorted { a,b in
             let x = number(a), y = number(b)
@@ -183,76 +325,71 @@ struct ArenaDeckPanel:View {
             return (catalog[a]?.cost ?? 0,OfficialCardCatalog.shared.name(a) ?? catalog[a]?.name ?? a,a) < (catalog[b]?.cost ?? 0,OfficialCardCatalog.shared.name(b) ?? catalog[b]?.name ?? b,b)
         }
     }
+    private func draftRow(_ id:String,count:Int,height:CGFloat) -> some View {
+        let card = catalog[id]
+        let m = stats.metrics(id,run:run)
+        let rate = mulligan ? m.keptPct : m.draftPick
+        let value = mulligan ? m.mulliganWR : m.displayedImpact
+        return HStack(spacing:0) {
+            if pick {
+                Text(DraftStyle.percent(rate)).foregroundStyle(DraftStyle.color(rate,rate:true))
+                    .frame(width:41,alignment:.trailing).padding(.trailing,4)
+            }
+            FirestoneDeckCardRow(artID:id,cost:card?.cost ?? 0,name:OfficialCardCatalog.shared.name(id) ?? card?.name ?? id,
+                count:count,isLegendary:card?.rarity?.uppercased() == "LEGENDARY" && count == 1,
+                rarity:card?.rarity,height:height,compactArena:true)
+            if impact {
+                Text(mulligan ? DraftStyle.percent(value) : DraftStyle.delta(value)).foregroundStyle(DraftStyle.color(value,rate:mulligan)).frame(width:42)
+            }
+        }.frame(height:height).help(m.draftHelp + (pick && !mulligan ? "\n选取率列优先显示 6+ 胜选取率，缺失时显示整体选取率。" : ""))
+    }
     var body:some View {
         GeometryReader { geo in
-            let count = run.counts
-            let h = max(14,min(discard ? 19 : 21,(geo.size.height-46)/CGFloat(max(count.count,1))-1))
+            let counts = run.counts
+            let list = ids
+            let top:CGFloat = options.isEmpty ? 0 : CGFloat(options.count)*22 + 32
+            let rowHeight = min(21,max(13,(geo.size.height-51-top)/CGFloat(max(1,list.count))-1))
             VStack(spacing:0) {
-                if pick || impact {
-                    HStack(spacing:0) {
-                        ForEach(columns,id:\.self) { i in
-                            Button(["选取率","卡牌","影响"][i] + (i == sort ? (ascending ? "  ▴" : "  ▾") : "  ▴▾")) {
-                                ascending = sort == i ? !ascending : i == 1
-                                sort = i
-                            }.buttonStyle(.plain).frame(width:i == 1 ? nil : 66).frame(maxWidth:i == 1 ? .infinity : nil)
-                        }
-                    }.foregroundStyle(FS.text).frame(height:25)
-                } else {
-                    ZStack {
-                        Text("☆ " + (stats.score(run).map { String(format:"%.1f",$0) } ?? "–"))
-                            .font(FSFont.ui(13,weight:.medium)).foregroundStyle(arenaGold)
-                        if !run.heroClass.isEmpty {
-                            HStack(spacing:4) {
-                                if let image = HeroPortraitStore.image(run.heroClass) {
-                                    Image(nsImage:image).resizable().scaledToFill()
-                                        .frame(width:17,height:17).clipShape(Circle())
-                                }
-                                Text(arenaClassZh(run.heroClass))
-                                    .font(FSFont.ui(11,weight:.medium)).foregroundStyle(FS.text)
-                                    .lineLimit(1).minimumScaleFactor(0.7)
-                            }
-                            .frame(maxWidth:.infinity,alignment:.leading).padding(.leading,11)
-                            .help(arenaClassZh(run.heroClass))
-                        }
+                HStack(spacing:3) {
+                    Text(mulligan ? "起手换牌 · " + arenaClassZh(run.heroClass) : "选牌 · \(run.cards.count) / 30")
+                    Spacer(minLength:0)
+                    if !mulligan,let score = stats.score(run) {
+                        Text(String(format:"☆ %.1f",score)).foregroundStyle(DraftStyle.gold).help("套牌评分")
                     }
-                    .frame(maxWidth:.infinity).frame(height:32)
-                    .help("套牌评分 · 按每张牌的携带数量加权计算平均携带胜率")
+                    Text(stats.heroMetrics(run.heroClass).shortSource).font(FSFont.ui(8))
+                }.padding(.horizontal,8).frame(height:18)
+                Rectangle().fill(DraftStyle.rule).frame(height:0.5)
+                if !options.isEmpty {
+                    Text("当前选项").foregroundStyle(DraftStyle.gold).frame(maxWidth:.infinity,alignment:.leading).padding(.leading,8).frame(height:22)
+                    VStack(spacing:1) {
+                        ForEach(options.indices,id:\.self) { index in draftRow(options[index],count:1,height:21) }
+                    }
+                    Rectangle().fill(DraftStyle.rule).frame(height:0.6).padding(.top,8)
                 }
+                HStack(spacing:0) {
+                    ForEach(columns,id:\.self) { i in
+                        Button {
+                            ascending = sort == i ? !ascending : i == 1
+                            sort = i
+                        } label: {
+                            HStack(spacing:2) {
+                                Text((mulligan ? ["留牌率","卡牌","起手胜率"] : ["选取率",options.isEmpty ? "卡牌" : "你的套牌","影响"])[i])
+                                if sort == i {
+                                    Image(systemName:ascending ? "arrowtriangle.up.fill" : "arrowtriangle.down.fill")
+                                        .font(.system(size:6)).foregroundStyle(DraftStyle.gold)
+                                }
+                            }.frame(width:i == 1 ? nil : i == 0 ? 45 : 42)
+                                .frame(maxWidth:i == 1 ? .infinity : nil).contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                    }
+                }.frame(height:23)
                 ScrollView(showsIndicators:false) {
                     VStack(spacing:1) {
-                        if !options.isEmpty {
-                            Text("当前选项").font(FSFont.ui(11)).foregroundStyle(arenaGold)
-                            ForEach(options.indices,id:\.self) { index in
-                                let id = options[index], c = catalog[id]
-                                FirestoneDeckCardRow(artID:id,cost:c?.cost ?? 0,name:OfficialCardCatalog.shared.name(id) ?? c?.name ?? id,count:1,
-                                    isLegendary:c?.rarity?.uppercased() == "LEGENDARY",rarity:c?.rarity,height:h,compactArena:true)
-                            }
-                            Divider()
-                        }
-                        ForEach(ids,id:\.self) { id in
-                            let c = catalog[id]
-                            let m = stats.metrics(id,run:run)
-                            HStack(spacing:0) {
-                                if pick {
-                                    Text(m.pickRate.map { String(format:"%.1f%%",$0) } ?? "–").frame(width:66)
-                                        .foregroundStyle(ArenaMetricColor.rate(m.pickRate))
-                                }
-                                FirestoneDeckCardRow(artID:id,cost:c?.cost ?? 0,name:OfficialCardCatalog.shared.name(id) ?? c?.name ?? id,count:count[id] ?? 1,
-                                    isLegendary:c?.rarity?.uppercased() == "LEGENDARY" && count[id] == 1,
-                                    rarity:c?.rarity,height:h,compactArena:true)
-                                if impact {
-                                    let impact = m.displayedImpact
-                                    Text(impact.map { String(format:"%.2f",$0) } ?? "–").frame(width:66)
-                                        .foregroundStyle(ArenaMetricColor.impact(impact))
-                                }
-                            }.frame(height:h).background(discard ? Color(hex:0x08081D) : .clear)
-                            .help(m.evidence ?? OfficialCardCatalog.shared.name(id) ?? c?.name ?? id)
-                        }
-                    }.padding(.horizontal,discard ? 0 : 18)
+                        ForEach(list,id:\.self) { id in draftRow(id,count:counts[id] ?? 1,height:rowHeight) }
+                    }
                 }
-                .scrollDisabled(true)
-            }.font(FSFont.ui(11)).frame(width:geo.size.width,height:geo.size.height,alignment:.top)
-                .background(Color(hex:discard ? 0x08081D : 0x10101F))
+            }.padding(.horizontal,5).frame(width:geo.size.width,height:geo.size.height,alignment:.top)
+                .font(FSFont.ui(10,weight:.semibold)).modifier(DraftSurface())
         }
     }
 }

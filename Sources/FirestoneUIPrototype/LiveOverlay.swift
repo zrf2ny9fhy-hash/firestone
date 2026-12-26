@@ -820,7 +820,7 @@ final class LiveOverlay: ObservableObject {
                   allowed, prefs.flag(gates[slot] ?? ""), slot != 7 || !effects.player.isEmpty || !effects.opponent.isEmpty,
                   slot != 6 || secretContext != nil, let area, !state.phase.isEmpty, !hidden.contains(slot),
                   slot == 0 || battle || extras.contains(slot) || (slot == 1 && mulligan) || (mulligan && attackDisc && (opening || state.match.isArena))
-                    || (slot == 3 && mulligan && (!state.match.isArena || prefs.flag("arenaShowMulliganCardImpact",false))) else {
+                    || (slot == 3 && mulligan && (!state.match.isArena || prefs.flag("arenaShowMulliganCardImpact"))) else {
                 panels[slot]?.orderOut(nil)
                 continue
             }
@@ -833,7 +833,10 @@ final class LiveOverlay: ObservableObject {
                 rect.origin.x = slot == 0 ? area.maxX-w : area.minX
                 rect.origin.y = area.maxY-gameTitleHeight-area.height*(slot == 0 ? 0.04 : 0.067)-h
             }
-            if slot == 1 && !battle { rect.size.width = min(330,area.width*0.28) }
+            if slot == 1 && !battle {
+                rect.size.width = state.match.isArena ? min(272,area.width*0.206) : min(330,area.width*0.28)
+                if state.match.isArena { rect.origin.y = area.maxY-gameTitleHeight-10-h }
+            }
             let guide = (slot == 0 && state.scene == "TOURNAMENT") || (slot == 8 && opening)
             let compactColumn = compactTrackers && slot < 2
             if guide {
@@ -1024,12 +1027,9 @@ final class LiveOverlay: ObservableObject {
             // Give both sides the full game height so the whole mulligan deck list /
             // live column is visible by default.
             if slot < 2, state.scene == "GAMEPLAY", state.match.phase == .mulligan {
-                // Right column: full height (shows all zones). Left (slot1) is the
-                // ArenaDeckPanel(discard:true) pick-rate table: fit its content so its
-                // bottom sits at the last row's bottom (a full-height panel left a huge
-                // blank area below the list). Rows are h<=19 with 1pt spacing → 20*N+24.
-                let n = selected?.cards.count ?? 0
-                let leftContentH: CGFloat = n > 0 ? CGFloat(n) * 20 + 24 : area.height - 12
+                // Fit the arena overview to the active run, including its header.
+                let n = state.match.isArena ? ArenaStore.shared.current?.counts.count ?? 0 : selected?.cards.count ?? 0
+                let leftContentH:CGFloat = n > 0 ? CGFloat(n)*22 + 51 : area.height - 12
                 let target = slot == 1 ? max(120, min(area.height - 12, leftContentH)) : max(120, area.height - 12)
                 if abs((heights[slot] ?? -1) - target) > 0.5 {
                     heights[slot] = target
@@ -1794,7 +1794,7 @@ struct LiveWidget: View {
 
     @ViewBuilder private var center: some View {
         if match.isArena && match.phase == .mulligan, let run = ArenaStore.shared.current {
-            ArenaDeckPanel(run:run,stats:ArenaStore.shared.displayStats(run),catalog:model.catalog,discard:true)
+            ArenaDeckPanel(run:run,stats:ArenaStore.shared.displayStats(run),catalog:model.catalog,mulligan:true)
         } else {
             TimelineView(.periodic(from: .now, by:1)) { ctx in
                 let seconds = max(0,Int(ctx.date.timeIntervalSince(match.started)))
@@ -1847,9 +1847,11 @@ struct LiveWidget: View {
                         let centerY = model.gameTitleHeight + h * 0.272
                         ForEach(Array(ordered.enumerated()), id:\.offset) { i, card in
                             Group {
-                                if match.isArena, let run = ArenaStore.shared.current {
-                                    ArenaMetricPanel(metrics:ArenaStore.shared.displayStats(run).metrics(card,run:run),stage:.pick)
-                                        .frame(width:boxWidth,height:independent.choice != .legacy ? 59 : 39)
+                                if match.isArena {
+                                    if let run = ArenaStore.shared.current {
+                                        ArenaOpeningPanel(metrics:ArenaStore.shared.displayStats(run).metrics(card,run:run))
+                                            .frame(width:boxWidth)
+                                    }
                                 } else {
                                     let useAPI = independent.uses(.constructed) && model.openingScope == OpeningScope() && publicOpening.applies(to:model.selected)
                                     if let slice = model.independentOpening {
