@@ -56,18 +56,18 @@ struct ArenaMetricPanel: View {
                         .padding(.horizontal,4).padding(.bottom,2)
                 }.help(metrics.evidence ?? source)
             } else if stage == .hero {
-                row([("Pick rate",metrics.pickRate,true),("PR 6+",metrics.pr6,true)])
+                row([("选取率",metrics.pickRate,true),("六胜率",metrics.pr6,true)])
             } else if stage == .pick {
-                row([("Impact",metrics.displayedImpact,false),("Pick rate",metrics.pickRate,true),("PR 6+",metrics.pr6,true)])
+                row([("影响",metrics.displayedImpact,false),("选取率",metrics.pickRate,true),("六胜率",metrics.pr6,true)])
             } else if stage == .redraft {
                 VStack(spacing:0) {
-                    row([("Drawn Impact",metrics.drawnImpact,false),("Deck Impact",metrics.deckImpact,false)])
+                    row([("抽到影响",metrics.drawnImpact,false),("携带影响",metrics.deckImpact,false)])
                     Rectangle().fill(arenaBlue.opacity(0.55)).frame(height:0.7)
-                    row([("Pick rate",metrics.pickRate,true),("PR 6+",metrics.pr6,true)])
+                    row([("选取率",metrics.pickRate,true),("六胜率",metrics.pr6,true)])
                 }
             } else {
-                row([("Drawn Impact",metrics.drawnImpact,false),("Deck Impact",metrics.deckImpact,false),
-                     ("Pick rate",metrics.pickRate,true),("PR 6+",metrics.pr6,true)])
+                row([("抽到影响",metrics.drawnImpact,false),("携带影响",metrics.deckImpact,false),
+                     ("选取率",metrics.pickRate,true),("六胜率",metrics.pr6,true)])
             }
         }.background(arenaDark,in:RoundedRectangle(cornerRadius:singleRow ? 11 : 8))
          .overlay { if recommended { RoundedRectangle(cornerRadius:10).strokeBorder(arenaGold,lineWidth:2) } }
@@ -149,6 +149,7 @@ func arenaClassZh(_ raw:String) -> String {
     case "SHAMAN": return "萨满祭司"
     case "WARLOCK": return "术士"
     case "WARRIOR": return "战士"
+    case "UNKNOWN","": return "未知职业"
     default: return refClassLabel(raw)
     }
 }
@@ -190,7 +191,7 @@ struct ArenaDeckPanel:View {
                 if pick || impact {
                     HStack(spacing:0) {
                         ForEach(columns,id:\.self) { i in
-                            Button(["Pick rate","Card","Impact"][i] + (i == sort ? (ascending ? "  ▴" : "  ▾") : "  ▴▾")) {
+                            Button(["选取率","卡牌","影响"][i] + (i == sort ? (ascending ? "  ▴" : "  ▾") : "  ▴▾")) {
                                 ascending = sort == i ? !ascending : i == 1
                                 sort = i
                             }.buttonStyle(.plain).frame(width:i == 1 ? nil : 66).frame(maxWidth:i == 1 ? .infinity : nil)
@@ -211,11 +212,11 @@ struct ArenaDeckPanel:View {
                                     .lineLimit(1).minimumScaleFactor(0.7)
                             }
                             .frame(maxWidth:.infinity,alignment:.leading).padding(.leading,11)
-                            .help(run.heroClass)
+                            .help(arenaClassZh(run.heroClass))
                         }
                     }
                     .frame(maxWidth:.infinity).frame(height:32)
-                    .help("Deck score · average deck win rate, weighted by copies")
+                    .help("套牌评分 · 按每张牌的携带数量加权计算平均携带胜率")
                 }
                 ScrollView(showsIndicators:false) {
                     VStack(spacing:1) {
@@ -256,15 +257,26 @@ struct ArenaDeckPanel:View {
     }
 }
 
+struct ArenaRecapSummary {
+    static let groups = [12...12,11...11,10...10,9...9,6...8,3...5,0...2]
+    let runs:[DraftRun]
+    let completed:[DraftRun]
+    var average:String {
+        guard !completed.isEmpty else { return "–" }
+        return String(format:"%.2f",Double(completed.map(\.wins).reduce(0,+))/Double(completed.count))
+    }
+    init(book:DraftBook,allTime:Bool) {
+        runs = book.runs.filter { (allTime || $0.season == book.season) && (!$0.games.isEmpty || !$0.cards.isEmpty) }
+        completed = runs.filter { $0.finished || ($0.id != book.active && !$0.games.isEmpty) }
+    }
+}
+
 struct ArenaRecap:View {
     var inGame = false
     let book:DraftBook
     let catalog:[String:RefCard]
     let close:()->Void
     @State private var allTime = false
-    private var runs:[DraftRun] {
-        book.runs.filter { (allTime || $0.season == book.season) && (!$0.games.isEmpty || !$0.cards.isEmpty) }
-    }
     private func badge(_ w:Int) -> some View {
         ArenaWinsMedal(wins:w,size:21)
     }
@@ -272,7 +284,7 @@ struct ArenaRecap:View {
         Group {
             if let image = HeroPortraitStore.image(run.heroClass) { Image(nsImage:image).resizable().scaledToFill() }
             else { Text("?") }
-        }.frame(width:19,height:19).clipShape(Circle()).help(run.heroClass)
+        }.frame(width:19,height:19).clipShape(Circle()).help(arenaClassZh(run.heroClass))
     }
     private func history(_ run:DraftRun) -> some View {
         HStack(spacing:5) {
@@ -293,47 +305,57 @@ struct ArenaRecap:View {
         }.frame(height:26)
     }
     var body:some View {
-        let all = runs
-        let done = all.filter { $0.finished || ($0.id != book.active && !$0.games.isEmpty) }
-        let groups = [12...12,11...11,10...10,9...9,6...8,3...5,0...2]
+        let summary = ArenaRecapSummary(book:book,allTime:allTime)
+        let prefs = SettingsCenterBackend.shared
         VStack(spacing:4) {
-            Text("Season Recap").frame(maxWidth:.infinity).overlay(alignment:.trailing) {
-                Button(action:close) { Image(systemName:"xmark") }.buttonStyle(.plain)
-            }.padding(.bottom,9)
-            HStack {
+            Text("赛季回顾").font(FSFont.ui(12,weight:.semibold))
+                .frame(maxWidth:.infinity).frame(height:20).overlay(alignment:.trailing) {
+                    Button(action:close) {
+                        Image(systemName:"xmark").frame(width:20,height:20).contentShape(Rectangle())
+                    }.buttonStyle(.plain).help("关闭赛季回顾").accessibilityLabel("关闭赛季回顾")
+                }.padding(.bottom,5)
+            HStack(spacing:0) {
                 VStack(spacing:2) {
-                    Text("\(done.count)").font(FSFont.ui(15,weight:.bold))
-                    Text("runs")
+                    Text("\(summary.completed.count)").font(FSFont.ui(16,weight:.bold))
+                    Text("已结束轮次")
                 }.frame(maxWidth:.infinity)
                 VStack(spacing:2) {
-                    Text(done.isEmpty ? "–" : String(format:"%.2f",Double(done.map(\.wins).reduce(0,+))/Double(done.count)))
-                        .font(FSFont.ui(15,weight:.bold))
-                    Text("average wins")
+                    Text(summary.average).font(FSFont.ui(16,weight:.bold))
+                    Text("平均胜场")
                 }.frame(maxWidth:.infinity)
-            }
-            Button { allTime.toggle() } label: { Text(allTime ? "all time" : "this season").underline() }
-                .buttonStyle(.plain).frame(maxWidth:.infinity,alignment:.leading).padding(.bottom,5)
-            let prefs = SettingsCenterBackend.shared
+            }.monospacedDigit()
+            Button { allTime.toggle() } label: {
+                HStack(spacing:4) {
+                    Text(allTime ? "全部赛季" : "本赛季").underline()
+                    Image(systemName:"arrow.left.arrow.right").font(.system(size:9))
+                }.frame(height:19).contentShape(Rectangle())
+            }.buttonStyle(.plain).frame(maxWidth:.infinity,alignment:.leading)
+                .help(allTime ? "切换到本赛季" : "查看全部赛季")
             if prefs.flag(inGame ? "arenaSessionWidgetShowGroupInGame" : "arenaSessionWidgetShowGroup",!inGame) {
-            ForEach(groups,id:\.lowerBound) { group in
-                let matches = done.filter { group.contains($0.wins) }
-                HStack(spacing:5) {
-                    badge(group.lowerBound)
-                    Text(group.lowerBound == group.upperBound ? "\(group.lowerBound)" : "\(group.lowerBound)-\(group.upperBound)").frame(width:26)
-                    Text("\(matches.count)").foregroundStyle(arenaGold).frame(width:24)
-                    ForEach(matches.prefix(3)) { r in portrait(r) }
-                    Spacer(minLength:0)
-                }.frame(height:28)
+                ForEach(ArenaRecapSummary.groups,id:\.lowerBound) { group in
+                    let matches = summary.completed.filter { group.contains($0.wins) }
+                    HStack(spacing:5) {
+                        badge(group.lowerBound)
+                        Text(group.lowerBound == group.upperBound ? "\(group.lowerBound) 胜" : "\(group.lowerBound)–\(group.upperBound) 胜")
+                            .frame(width:38)
+                        Text("\(matches.count)").foregroundStyle(arenaGold).frame(width:26)
+                            .accessibilityLabel("\(matches.count) 轮")
+                        ForEach(matches.prefix(3)) { r in portrait(r) }
+                        Spacer(minLength:0)
+                    }.monospacedDigit().frame(height:28)
+                }
             }
+            if prefs.flag(inGame ? "arenaSessionWidgetShowMatchesInGame" : "arenaSessionWidgetShowMatches",!inGame), !summary.runs.isEmpty {
+                Rectangle().fill(arenaBlue).frame(height:0.6).padding(.vertical,4)
+                ScrollView(showsIndicators:false) {
+                    VStack(spacing:3) {
+                        ForEach(summary.runs.prefix(max(1,Int(prefs.amount("arenaSessionWidgetNumberOfMatchesToShow",100))))) { run in history(run) }
+                    }
+                }
             }
-            if prefs.flag(inGame ? "arenaSessionWidgetShowMatchesInGame" : "arenaSessionWidgetShowMatches",!inGame) {
-            if !all.isEmpty { Rectangle().fill(arenaBlue).frame(height:0.6).padding(.vertical,4) }
-            ScrollView(showsIndicators:false) {
-                VStack(spacing:3) { ForEach(all.prefix(max(1,Int(prefs.amount("arenaSessionWidgetNumberOfMatchesToShow",100))))) { run in history(run) } }
-            }
-            }
-        }.font(FSFont.ui(10)).foregroundStyle(arenaBlue).lineLimit(1).minimumScaleFactor(0.72)
-            .padding(7).background(LinearGradient(colors:[Color(hex:0x10101F),Color(hex:0x211E48),Color(hex:0x10101F)],startPoint:.top,endPoint:.bottom).opacity(0.97))
+        }.font(FSFont.ui(11)).foregroundStyle(arenaBlue).lineLimit(1).minimumScaleFactor(0.75)
+            .padding(7).frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.top)
+            .background(LinearGradient(colors:[Color(hex:0x10101F),Color(hex:0x211E48),Color(hex:0x10101F)],startPoint:.top,endPoint:.bottom).opacity(0.97))
             .overlay(Rectangle().stroke(arenaBlue.opacity(0.25),lineWidth:1))
     }
 }

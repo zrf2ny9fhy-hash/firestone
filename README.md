@@ -1,5 +1,7 @@
 # Firestone for macOS
 
+v0.10.2 keeps the [Chinese Arena season recap](docs/releases/v0.10.2.md) visible during hero selection and localizes the draft overlay.
+
 v0.10.1 adds [opt-in Firestone aggregate display and source labels](docs/releases/v0.10.1.md). Community and local data remain the default. Upstream aggregates are never added to community or AI datasets.
 
 v0.10.0 adds [personal accounts, opt-in backups, missing-record restore and developer community reports](docs/136-ACCOUNTS.md). Save the login code in a password manager. Email recovery is unavailable.

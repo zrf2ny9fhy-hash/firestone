@@ -174,6 +174,10 @@ final class ArenaOverlay {
         show(1,frame:recapFrame(area:area,w:194*scale,h:h),view:view)
         panels[1]?.alphaValue = prefs.factor("arenaSessionWidgetOpacity") * prefs.factor("globalWidgetOpacity")
     }
+    // Keep the season recap alongside hero choices, independent of the deck list.
+    static func showsDraftRecap(stage:ArenaStage,ready:Bool,enabled:Bool,closed:Bool) -> Bool {
+        enabled && !closed && !ready && stage != .discard && stage != .package
+    }
     private func display(_ area:CGRect,catalog:[String:RefCard]) {
         lastArea = area
         var stage = scan.stage
@@ -200,7 +204,7 @@ final class ArenaOverlay {
         } else { panels[0]?.orderOut(nil) }
         // At 2x backing scale the supplied panels are 303px, 311px and 481px wide.
         let scale = min(0.80,max(0.64,height/1082)) * prefs.factor("arenaOocTrackerScale") * prefs.factor("globalWidgetScale")
-        if prefs.flag("arenaShowCurrentSessionWidget") && stage != .hero && !closed && !editing && !package && !readyAfterDraft {
+        if Self.showsDraftRecap(stage:stage,ready:readyAfterDraft,enabled:prefs.flag("arenaShowCurrentSessionWidget"),closed:closed) {
             showRecap(area,height:height,catalog:catalog,inGame:false)
         } else { panels[1]?.orderOut(nil) }
         let options = prefs.flag("arenaOocTrackerShowCurrentOptions",false) && (stage == .pick || stage == .legendary || stage == .redraft) ? Array(book.choices.prefix(3)) : []

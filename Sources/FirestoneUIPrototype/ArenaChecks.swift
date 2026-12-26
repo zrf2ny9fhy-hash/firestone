@@ -63,7 +63,36 @@ enum ArenaChecks {
         print("PASS Arena feed: draft → mulligan → battle → result → redraft → replay without duplicate")
     }
 
+    private static func checkRecap() {
+        var book = DraftBook()
+        var ended = DraftRun(id:"done",season:book.season,mode:"Underground")
+        ended.games = [true,true,false,false,false].enumerated().map {
+            ArenaOutcome(key:String($0.offset),won:$0.element,opponent:"Mage")
+        }
+        var old = DraftRun(id:"old",season:"previous")
+        old.games = Array(ended.games.suffix(2))
+        let draft = DraftRun(id:"draft",season:book.season,cards:["A"])
+        book.runs = [draft,ended,old]
+        book.active = draft.id
+        let current = ArenaRecapSummary(book:book,allTime:false)
+        precondition(current.runs == [draft,ended] && current.completed == [ended] && current.average == "2.00")
+        precondition(ArenaRecapSummary(book:book,allTime:true).average == "1.00")
+        precondition(ArenaRecapSummary(book:DraftBook(),allTime:false).average == "–")
+        for wins in 0...12 {
+            precondition(ArenaRecapSummary.groups.filter { $0.contains(wins) }.count == 1)
+        }
+        for stage in [ArenaStage.hero,.legendary,.pick,.redraft,.idle,.package,.discard] {
+            let show = ArenaOverlay.showsDraftRecap(stage:stage,ready:false,enabled:true,closed:false)
+            precondition(show == (stage != .discard && stage != .package))
+        }
+        precondition(!ArenaOverlay.showsDraftRecap(stage:.hero,ready:false,enabled:false,closed:false))
+        precondition(!ArenaOverlay.showsDraftRecap(stage:.hero,ready:false,enabled:true,closed:true))
+        precondition(!ArenaOverlay.showsDraftRecap(stage:.idle,ready:true,enabled:true,closed:false))
+        print("PASS Arena recap: hero visibility, manual close, settings, groups, completed and active runs, seasons")
+    }
+
     static func run(_ paths:[String]) async throws {
+        checkRecap()
         try await checkFeed()
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at:root) }
