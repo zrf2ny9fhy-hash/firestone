@@ -802,7 +802,31 @@ final class LiveOverlay: ObservableObject {
         panels[slot]?.dragDirectly(end:end)
     }
 
-    func present(_ area: CGRect?, library: ReferenceLibraryBackend) {
+    // Hero powers move with the board, whose scale follows the content height.
+    static func arenaAttackFrame(in area:CGRect, title:CGFloat, opponent:Bool) -> CGRect {
+        let field = max(1,area.height-title)
+        let width = min(62,max(36,field*0.055))
+        let x = area.midX + min(area.width * 0.19,field * 0.212)
+        let y = area.maxY-title-field*(opponent ? 0.083 : 0.65)
+        return CGRect(x:x-width/2,y:y-width*0.30,width:width,height:width*0.60)
+    }
+
+    // Keep existing percentage offsets and their original reference dimensions.
+    // Both drag axes must scale with board height, even on ultrawide displays.
+    static func attackSpace(reference:CGSize, field:CGFloat) -> CGSize {
+        CGSize(width:reference.width*field,height:reference.height*field)
+    }
+    private func arenaAttackSpace(area:CGRect) -> CGSize {
+        let field = max(1,area.height-gameTitleHeight)
+        let reference = OverlayPosition.shared.arenaAttackReference(window:area.size,field:field)
+        return Self.attackSpace(reference:reference,field:field)
+    }
+
+    // Return the number of windows brought on-screen so repeated layout passes
+    // can be checked for an otherwise invisible orderOut/orderFront cycle.
+    @discardableResult
+    func present(_ area: CGRect?, library: ReferenceLibraryBackend) -> Int {
+        var shown = 0
         let prefs = SettingsCenterBackend.shared
         let modes = ["GT_RANKED":"Ranked","GT_CASUAL":"Casual","GT_FRIENDLY":"Friendly","GT_VS_AI":"Practice","GT_PRACTICE":"Practice","GT_TAVERNBRAWL":"TavernBrawl"]
         let suffix = state.match.isArena ? "Arena" : modes[state.match.type] ?? ""
@@ -830,13 +854,16 @@ final class LiveOverlay: ObservableObject {
         let compactTrackers = state.scene == "GAMEPLAY" && state.match.compactTrackers
         if !compactTrackers && !state.match.isArena { playerListHeight = 0 }
         if opening || !compactTrackers { compactOpponentLimit = nil; opponentListHeight = 0 }
-        let arenaHUD = state.match.isArena && (playing || state.match.phase == .mulligan)
+        let arenaOpening = state.scene == "GAMEPLAY" && state.match.isArena && state.match.phase == .mulligan
+        let arenaHUD = arenaOpening || (playing && state.match.isArena)
         let expanded = prefs.flag("countersUseExpandedView",false)
         let counterLayout = CounterPanelLayout(expanded:expanded)
         let counterAspect = counterLayout.height(rows:groupedCounters.rowCount,folded:counterFold.folded)/counterLayout.width
         var extras: Set<Int>
         var current: Set<Int>
-        if compactTrackers {
+        // Decide on the timer and counter slots before retiring any old windows.
+        // Arena uses the same two panels through the deal, redraw and battle.
+        if compactTrackers || arenaOpening {
             // Keep the same independently movable attack discs through both
             // phases. Card-level counters and effects stay in the shared panel.
             extras = opening ? [8,9,30] : [9,30]
@@ -847,6 +874,11 @@ final class LiveOverlay: ObservableObject {
             current = Set(0...7)
         }
         current.formUnion(extras)
+        // BEGIN_MULLIGAN is logged before the versus animation finishes.
+        // Keep the card labels off the hero portraits during the opening deal.
+        if arenaOpening && Date().timeIntervalSince(state.match.started) < 6 {
+            current.remove(3)
+        }
         if playing {
             for slot in [32,33] where resources(slot) != nil { current.insert(slot) }
         }
@@ -855,11 +887,6 @@ final class LiveOverlay: ObservableObject {
         if secretContext == nil { secretsFolded = false }
         var lobbyFitChanged = false
         let trackerInset = area.map { GameWindowLayout.trackerInset(for:$0) } ?? 0
-        if arenaHUD && state.match.phase == .mulligan {
-            extras.formUnion([9,30])
-            current.remove(2)
-            current.formUnion([9,30])
-        }
         for slot in current.sorted() {
             let battle = state.match.phase == .battle && state.scene == "GAMEPLAY"
             let mulligan = state.match.phase == .mulligan && state.scene == "GAMEPLAY"
@@ -873,7 +900,7 @@ final class LiveOverlay: ObservableObject {
                   slot != 6 || secretContext != nil, let area, !state.phase.isEmpty, !hidden.contains(slot),
                   slot == 0 || battle || extras.contains(slot) || (slot == 1 && mulligan) || (mulligan && attackDisc && (opening || state.match.isArena))
                     || (slot == 3 && mulligan && (!state.match.isArena || prefs.flag("arenaShowMulliganCardImpact"))) else {
-                panels[slot]?.orderOut(nil)
+                if let panel = panels[slot], panel.isVisible { panel.orderOut(nil) }
                 continue
             }
             let w = playing ? min(247,max(158,area.width*0.124)) : min(250,max(175,area.width*0.18))
@@ -919,20 +946,15 @@ final class LiveOverlay: ObservableObject {
                 }
             }
             if slot == 3 { rect = area }
-            if attackDisc {
+            if attackDisc && arenaHUD {
+                rect = Self.arenaAttackFrame(in:area,title:gameTitleHeight,opponent:slot == 4)
+            } else if attackDisc {
                 let field = area.height - gameTitleHeight
                 let width = min(58,max(34,field * 0.05))
                 let height = width * 70/58
                 let x = area.midX + min(field * 0.466,area.width * 0.36)
                 let y = area.minY + field * (slot == 4 ? 0.588 : 0.412)
                 rect = CGRect(x:x-width/2,y:y-height/2,width:width,height:height)
-            }
-            if attackDisc && arenaHUD {
-                let field = area.height-gameTitleHeight
-                let width = min(62,max(36,field*0.055))
-                let x = area.midX+min(area.width*0.19,field*0.212)
-                let y = area.maxY-gameTitleHeight-field*(slot == 4 ? 0.083 : 0.65)
-                rect = CGRect(x:x-width/2,y:y-width*0.30,width:width,height:width*0.60)
             }
             if slot == 6, let secretContext {
                 let count = SecretHelperEngine.entries(for:secretContext).count
@@ -962,6 +984,7 @@ final class LiveOverlay: ObservableObject {
             else {
                 window = OverlayPanel(contentRect: rect, styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
                 window.isOpaque = false
+                window.animationBehavior = .none
                 window.backgroundColor = .clear
                 window.level = slot == 3 ? .init(rawValue:NSWindow.Level.floating.rawValue-1) : .floating
                 window.hasShadow = false
@@ -1068,8 +1091,9 @@ final class LiveOverlay: ObservableObject {
             window.place(key,base:rect.zoomed(scale,in:area,alignTop:topAnchored),in:area,pass:locked || slot == 3,
                          freeMove:attackDisc, alignTop:topAnchored, avoiding:avoidDeck ? reserved : (attackDisc && panels[0]?.isVisible == true ? panels[0]?.frame : nil),
                          contentAspect:aspect,
-                         cardOverflow:(compactColumn && !minimizedColumn) || slot == 6, fixedSize:attackDisc, opacity:opacity)
-            if !window.isVisible { window.orderFrontRegardless() }
+                         cardOverflow:(compactColumn && !minimizedColumn) || slot == 6, fixedSize:attackDisc, opacity:opacity,
+                         offsetSpace:attackDisc && arenaHUD ? arenaAttackSpace(area:area) : nil)
+            if !window.isVisible { window.orderFrontRegardless(); shown += 1 }
             if slot == 1, let box = window.contentView as? TrackerWindowContainer { box.grip?.isHidden = opening || minimizedColumn }
             if guide || compactColumn || minimizedColumn { continue }
             // Auto-fit: deck-select tracks content continuously (unless manually dragged);
@@ -1103,7 +1127,8 @@ final class LiveOverlay: ObservableObject {
             }
         }
         phaseFitPending = false
-        if lobbyFitChanged, let area { present(area, library: library) }
+        if lobbyFitChanged, let area { shown += present(area, library: library) }
+        return shown
     }
 
     #if DEBUG
@@ -1224,6 +1249,22 @@ final class LiveOverlay: ObservableObject {
         }
         guard alignedSecrets() else { print("Constructed secret width failed"); return false }
         print("PASS shared compact timer, counters, attack markers and situational secrets")
+        for size in [CGSize(width:1024,height:768), CGSize(width:1512,height:896), CGSize(width:2560,height:1080)] {
+            let area = CGRect(origin:CGPoint(x:32,y:90),size:size)
+            for title:CGFloat in [0,28] {
+                let upper = Self.arenaAttackFrame(in:area,title:title,opponent:true)
+                let lower = Self.arenaAttackFrame(in:area,title:title,opponent:false)
+                let height = area.height-title
+                let ref = CGSize(width:1512.0/868,height:896.0/868)
+                let space = Self.attackSpace(reference:ref,field:height)
+                for (frame,y) in [(upper,0.083),(lower,0.65)] {
+                    let moved = frame.offsetBy(dx:space.width * -0.01,dy:space.height * -0.13)
+                    guard abs((moved.midX-area.midX)/height - (0.212-ref.width*0.01)) < 0.0001,
+                          abs((area.maxY-title-moved.midY)/height - (y+ref.height*0.13)) < 0.0001 else { return false }
+                }
+            }
+        }
+        print("PASS Arena attack drag offsets preserved in six layouts")
         for mode in ["GT_ARENA","GT_UNDERGROUND_ARENA"] {
             state.match.type = mode
             refreshWidgets()
@@ -1285,12 +1326,29 @@ final class LiveOverlay: ObservableObject {
     func checkArenaMulligan(_ library: ReferenceLibraryBackend) -> Bool {
         let bounds = CGRect(x:-12000,y:-12000,width:1152,height:720)
         defer { present(nil,library:library) }
-        guard let run = ArenaStore.shared.current, run.counts.count > 0 else { return true }
         state.scene = "GAMEPLAY"
-        state.match.type = "GT_UNDERGROUND_ARENA"
         state.match.me = 2
-        state.match.phase = .mulligan
         state.match.format = "Wild"
+        for mode in ["GT_ARENA","GT_UNDERGROUND_ARENA"] {
+            state.match.type = mode
+            state.match.phase = .mulligan
+            state.match.started = Date()
+            present(bounds,library:library)
+            guard let timer = panels[9], let counters = panels[30],
+                  timer.isVisible, counters.isVisible, panels[3]?.isVisible != true else { return false }
+            state.match.started = Date().addingTimeInterval(-8)
+            present(bounds,library:library)
+            for _ in 0..<32 {
+                guard present(bounds,library:library) == 0, panels[9] === timer, panels[30] === counters,
+                      timer.isVisible, counters.isVisible else { print("Unstable Arena opening",mode); return false }
+            }
+            state.match.phase = .battle
+            present(bounds,library:library)
+            guard panels[9] === timer, panels[30] === counters, timer.isVisible, counters.isVisible else { return false }
+        }
+        print("PASS Arena mulligan: 64 stable refreshes, no reordering, timer and counters survive battle transition")
+        guard let run = ArenaStore.shared.current, run.counts.count > 0 else { return true }
+        state.match.phase = .mulligan
         present(bounds,library:library)
         let n = run.counts.count
         let want = min(max(120, CGFloat(n) * 22 + 51), bounds.height - 12)

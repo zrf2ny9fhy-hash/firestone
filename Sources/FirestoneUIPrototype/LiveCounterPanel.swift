@@ -118,7 +118,7 @@ struct LiveCounterPanel:View {
 
     @ViewBuilder private func icon(_ item:TrackerCounterSeed) -> some View {
         if let id = item.cardID {
-            CounterCardArt(id:id).id(id)
+            CounterCardArt(id:id,excavation:item.id == "dig" || item.id == "NUM_TIMES_EXCAVATED").id(id)
         } else if item.icon == "skull" {
             TrackerSkullGlyph()
         } else if item.icon == "fatigue", let image = TrackerFixedIcons.fatigue {
@@ -132,11 +132,15 @@ struct LiveCounterPanel:View {
 
 private struct CounterCardArt:View {
     let id:String
+    let excavation:Bool
     @State private var art:NSImage?
     var body:some View {
         Group {
             if let art {
+                // Some square portraits contain a 3:4 illustration with white
+                // side gutters. Fill the circle from its center, leaving wide tiles alone.
                 Image(nsImage:art).resizable().interpolation(.high).scaledToFill()
+                    .scaleEffect(excavation && abs(art.size.width-art.size.height) <= 1 ? 1.42 : 1)
             } else {
                 Image(systemName:"circle.hexagongrid").foregroundStyle(TrackerColors.blue)
             }

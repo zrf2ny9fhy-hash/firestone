@@ -1,5 +1,7 @@
 # Firestone for macOS
 
+v0.10.7 [keeps the counter and turn timer visible during Arena mulligan refreshes](docs/releases/v0.10.7.md).
+
 v0.10.6 [updates Arena overlays and redraft recovery, checks impact calculations across three modes, and improves Battlegrounds rating capture](docs/releases/v0.10.6.md).
 
 v0.10.5 [aligns Arena battle trackers with the compact Constructed layout and supports correcting missed run results](docs/releases/v0.10.5.md).

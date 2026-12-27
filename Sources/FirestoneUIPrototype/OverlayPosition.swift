@@ -22,6 +22,20 @@ import SwiftUI
     defaults.set(values,forKey:storage)
   }
 
+  // Do not rewrite either stored attack position. Remember the original window
+  // aspect and title inset once for legacy positions, before the next resize.
+  func arenaAttackReference(window:CGSize,field:CGFloat) -> CGSize {
+    let key = "hud.arena.attack.reference"
+    if let pair = defaults.array(forKey:key) as? [Double], pair.count == 2,
+       pair.allSatisfy({ $0.isFinite && $0 > 0 }) {
+      return CGSize(width:pair[0],height:pair[1])
+    }
+    let reference = CGSize(width:window.width/field,height:window.height/field)
+    if !CommandLine.arguments.contains("--ui-check") {
+      defaults.set([Double(reference.width),Double(reference.height)],forKey:key)
+    }
+    return reference
+  }
   func watch() {
     guard timer == nil else { return }
     let timer = Timer(timeInterval: 0.075, repeats: true) { _ in
@@ -74,6 +88,7 @@ final class OverlayPanel: NSPanel {
   var acceptsTextEntry = false
   override var canBecomeKey:Bool { acceptsTextEntry || super.canBecomeKey }
   private var origin = CGRect.zero, bounds = CGRect.zero
+  private var offsetSpace = CGSize.zero
   private var key = ""
   private var pass = false
   private var topAnchored = false
@@ -106,7 +121,7 @@ final class OverlayPanel: NSPanel {
     if end {
       directStart = nil
       OverlayPosition.shared.save(
-        key, delta: offset(of:f), in: bounds.size)
+        key, delta: offset(of:f), in: offsetSpace)
     }
   }
   private var start: (mouse: CGPoint, frame: CGRect)?
@@ -125,7 +140,7 @@ final class OverlayPanel: NSPanel {
   }
   var moving: Bool { start != nil }
   func place(_ key: String, base: CGRect, in area: CGRect, pass: Bool, freeMove: Bool = false, dragHeaderRatio: CGFloat = 0, dragTrailingRatio: CGFloat = 0,
-             alignTop: Bool = false, avoiding deck: CGRect? = nil, contentAspect: CGFloat = 0, cardOverflow:Bool = false, fixedSize:Bool = false, preScaled:Bool = false, opacity:CGFloat = 1) {
+             alignTop: Bool = false, avoiding deck: CGRect? = nil, contentAspect: CGFloat = 0, cardOverflow:Bool = false, fixedSize:Bool = false, preScaled:Bool = false, opacity:CGFloat = 1, offsetSpace:CGSize? = nil) {
     if self.key != key || bounds != area {
       start = nil
       directStart = nil
@@ -145,9 +160,10 @@ final class OverlayPanel: NSPanel {
     if alphaValue != alpha { alphaValue = alpha }
     origin = base
     bounds = area
+    self.offsetSpace = offsetSpace ?? area.size
     refreshInput()
     guard !moving, directStart == nil else { return }
-    let d = OverlayPosition.shared.delta(key, in: area.size)
+    let d = OverlayPosition.shared.delta(key, in: self.offsetSpace)
     var target = key.isEmpty ? base : base.offsetBy(dx:d.x,dy:d.y)
     if alignTop {
       // Scrolling takes overflow. A longer list must not push its header up.
@@ -243,7 +259,7 @@ final class OverlayPanel: NSPanel {
           if event.type == .leftMouseUp {
             self.start = nil
             OverlayPosition.shared.save(
-              key, delta: offset(of:f), in: bounds.size
+              key, delta: offset(of:f), in: offsetSpace
             )
             refreshInput()
           }
