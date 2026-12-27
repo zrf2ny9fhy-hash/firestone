@@ -135,6 +135,36 @@ enum ArenaChecks {
         print("PASS Arena 32-card snapshot, anonymous launch, ID and size validation, replay, redraft")
     }
 
+    private static func checkDraftRecognition() {
+        let effect = "当你的手牌少于或等于三张时，你的英雄技能的法力值消耗为（0）点。"
+        func fixture(_ id:String,_ name:String,_ rules:String,arena:Bool = true) -> RefCard {
+            RefCard(id:id,name:name,set:"test",setName:nil,type:"Minion",cost:1,attack:1,health:3,
+                    text:rules,rarity:nil,classes:nil,spellSchool:nil,races:nil,mechanics:nil,runeCosts:nil,
+                    isStandard:false,isWild:false,isArena:arena)
+        }
+        let archer = fixture("TIME_606","奎尔多雷造箭师",effect)
+        let guardCard = fixture("TTN_931","威严的阿努比萨斯","<b>嘲讽</b>\n无法攻击。")
+        let vision = ArenaVision(catalog:[archer.id:archer,guardCard.id:guardCard])
+        func line(_ text:String,_ x:CGFloat,_ y:CGFloat) -> ArenaVision.Line {
+            .init(text:text,box:.init(x:x-0.04,y:y-0.01,width:0.08,height:0.02))
+        }
+        let title = line("为你的套牌选择一张牌",0.407,0.16)
+        let miss = line("垂尔多雷造简师",0.554,0.384)
+        let body = [line("当你的手牌少于或等于",0.554,0.44),line("三张时，你的英雄技能",0.554,0.46)]
+        let rows = [title,line("威严的阿务比糜期",0.407,0.38),miss,
+                    line("嘲讽",0.407,0.44),line("无法攻击",0.407,0.47)] + body
+        let full = vision.classify(rows,aspect:16/9)
+        precondition(full.ids == [nil,"TTN_931","TIME_606"])
+        precondition(vision.classify([title,miss],aspect:16/9).ids[2] == nil)
+        precondition(vision.classify([title,miss,line(effect,0.407,0.44)],aspect:16/9).ids[2] == nil)
+        precondition(vision.classify([title,line("完全无关的随从",0.554,0.384)] + body,aspect:16/9).ids[2] == nil)
+        let other = fixture("other","奎尔多雷造弓师",effect)
+        let tie = ArenaVision(catalog:[archer.id:archer,other.id:other])
+        precondition(tie.classify(rows,aspect:16/9).ids[2] == nil)
+        precondition(tie.classify([title,line(archer.name,0.554,0.384)],aspect:16/9).ids[2] == archer.id)
+        print("PASS Arena Chinese title recovery: same-card rules, ambiguous and missing evidence, exact title priority")
+    }
+
     private static func checkDraftGeometry() {
         let scanner = ArenaVision(catalog:[:])
         let size = CGSize(width:1210,height:680)
@@ -447,6 +477,7 @@ enum ArenaChecks {
         scoreRun.games.append(.init(key:session+"00:20:00.0000000",won:true,opponent:"Warrior"))
         precondition(scoreRun.wins == 1 && scoreRun.losses == 2)
         print("PASS Arena score checkpoint, midnight, persistence and late result deduplication")
+        checkDraftRecognition()
         checkDraftGeometry()
         try await checkFeed()
         try checkArenaLaunch()

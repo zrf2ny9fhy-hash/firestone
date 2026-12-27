@@ -33,6 +33,12 @@ struct ArenaVision {
         return []
     }()
     let names:[String:String]
+    private struct DraftLabel {
+        let id:String
+        let title:[Character]
+        let rules:String
+    }
+    private let draftLabels:[Int:[DraftLabel]]
     init(catalog:[String:RefCard]) {
         var index = [String:String]()
         for card in catalog.values.sorted(by:{$0.id < $1.id}) where card.type.uppercased() != "ENCHANTMENT" {
@@ -42,6 +48,53 @@ struct ArenaVision {
             }
         }
         names = index
+        // Keep fallback matching off the full card/token library. Reprints
+        // use the same preferred ID as an exact title lookup.
+        var labels = [Int:[DraftLabel]]()
+        for card in catalog.values where card.isArena {
+            let title = Self.normalize(card.name)
+            guard index[title] == card.id, title.count >= 4, !title.allSatisfy(\.isASCII) else { continue }
+            let rules = Self.normalize(refPlainText(card.text))
+            guard rules.count >= 6 else { continue }
+            labels[title.count,default:[]].append(.init(id:card.id,title:Array(title),rules:rules))
+        }
+        draftLabels = labels
+    }
+
+    // Only for cards with visible rules. Never borrow evidence from another
+    // slot, the deck list or the tracker. Reuse this frame's Vision lines.
+    private func draftCard(_ label:Line, lines:[Line], x:CGFloat, pitch:CGFloat, aspect:CGFloat) -> String? {
+        let key = label.name
+        if let exact = names[key] { return exact }
+        let title = Array(key.drop(while: { $0.isNumber }))
+        if let candidates = draftLabels[title.count], !title.allSatisfy(\.isASCII) {
+            let nearby = candidates.filter { card in
+                var differences = 0
+                for i in title.indices where title[i] != card.title[i] {
+                    differences += 1
+                    if differences > min(3,max(1,title.count-4)) { return false }
+                }
+                return true
+            }
+            if !nearby.isEmpty {
+                let rows = lines.filter {
+                    abs($0.box.midX-x) < pitch*0.35 &&
+                    (0.13...0.46).contains(($0.box.midY-label.box.midY)/(pitch*aspect))
+                }.sorted { $0.box.midY < $1.box.midY }
+                let text = rows.map(\.name)
+                let body = text.joined()
+                let matches = nearby.filter { card in
+                    // Short effects must match in full. On longer ones allow
+                    // a broken line if a distinctive run of text survives.
+                    if card.rules.count < 10 { return body == card.rules }
+                    if body.contains(card.rules) { return true }
+                    return text.contains { $0.count >= 9 && card.rules.contains($0) }
+                }
+                if matches.count == 1 { return matches[0].id }
+                if !matches.isEmpty { return nil }
+            }
+        }
+        return lookup(key)
     }
     func lookup(_ key:String) -> String? {
         if let exact = names[key] { return exact }
@@ -327,7 +380,7 @@ struct ArenaVision {
                 let candidates = lines.filter {
                     abs($0.box.midX-x) < pitch*0.32 && abs($0.box.midY-ribbon) < pitch*aspect*0.14
                 }.sorted { abs($0.box.midY-ribbon) < abs($1.box.midY-ribbon) }
-                result.ids.append(candidates.lazy.compactMap { lookup($0.name) }.first)
+                result.ids.append(candidates.lazy.compactMap { draftCard($0,lines:lines,x:x,pitch:pitch,aspect:aspect) }.first)
             }
             return result
         }
@@ -348,7 +401,7 @@ struct ArenaVision {
                         abs($0.box.midX-x) < pitch*0.32 &&
                         (0.70...1.01).contains(($0.box.midY-b.midY)/(pitch*aspect))
                     }.sorted { abs($0.box.midY-rowY) < abs($1.box.midY-rowY) }
-                    let match = candidates.lazy.compactMap { line in lookup(line.name).map { ($0,line.box.midY) } }.first
+                    let match = candidates.lazy.compactMap { line in draftCard(line,lines:lines,x:x,pitch:pitch,aspect:aspect).map { ($0,line.box.midY) } }.first
                     result.ids.append(match?.0)
                     if let match { names.append(match.1) }
                 }
