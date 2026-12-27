@@ -61,6 +61,8 @@ struct SettingsCenterView: View {
           }
           if backend.advanced && backend.selectedPage == "independent-statistics" {
             StatisticsSettings()
+          } else if page?.id == "general-third-parties" && !backend.onlyNew {
+            ThirdPartySettings()
           } else if let page {
             Text(tr(page.title)).font(FSFont.ui(18,weight:.semibold)).foregroundStyle(SC.gold).padding(.vertical,7)
             ScrollView {

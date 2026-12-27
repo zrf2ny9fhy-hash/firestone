@@ -4,6 +4,7 @@ import SwiftUI
 struct ConstructedDeckbuilderView: View {
     @EnvironmentObject private var backend: ConstructedDeckbuilderBackend
     @EnvironmentObject private var library: ReferenceLibraryBackend
+    @State private var importing = false
     @State private var detailCard: RefCard?
     @State private var leftHoverCard: RefCard?
     @State private var pinnedHoverName: String?
@@ -65,6 +66,7 @@ struct ConstructedDeckbuilderView: View {
         .onChange(of: library.dataGeneration) { _ in
             backend.updateCardPool(with: library.cards)
         }
+        .sheet(isPresented: $importing) { PartnerDeckSheet() }
         .sheet(item: $detailCard) { MetaCardDetailSheet(card: $0) }
     }
 
@@ -80,8 +82,10 @@ struct ConstructedDeckbuilderView: View {
             HStack(spacing: 12) {
                 Text("选择模式").font(FSFont.ui(24, weight: .medium)).foregroundStyle(FS.accent)
                 Text("或").font(FSFont.ui(18)).foregroundStyle(FS.textDim)
-                HStack(spacing: 5) { Image(systemName: "square.and.arrow.down"); Text("导入套牌") }
-                    .font(FSFont.ui(18, weight: .medium)).foregroundStyle(FS.accent)
+                Button { importing = true } label: {
+                    Label("导入套牌", systemImage:"square.and.arrow.down")
+                        .font(FSFont.ui(18, weight: .medium)).foregroundStyle(FS.accent)
+                }.buttonStyle(.plain)
             }.padding(.top, 8)
             Spacer(minLength: 0)
             HStack(spacing: 0) {

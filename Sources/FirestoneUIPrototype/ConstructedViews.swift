@@ -381,14 +381,14 @@ private struct DeckDetailView: View {
             HStack {
                 Spacer()
                 Button {
-                    guard deck.id.hasPrefix("live-"), !deck.id.hasPrefix("live-unassigned-") else { store.flash("暂无套牌代码"); return }
+                    guard let code = PartnerDeck.shareCode(deck) else { store.flash("暂无可复制的完整套牌代码"); return }
                     NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(String(deck.id.dropFirst(5)),forType:.string)
+                    NSPasteboard.general.setString(code,forType:.string)
                     store.flash("已复制套牌代码")
                 } label: {
                     HStack(spacing: 4) {
                         Image(systemName: "doc.on.doc")
-                        Text("Copy deck code")
+                        Text("复制套牌代码")
                     }.font(FSFont.ui(11)).foregroundStyle(FS.accent)
                 }.buttonStyle(.plain)
             }.frame(height: 20)

@@ -1,5 +1,7 @@
 # Firestone for macOS
 
+v0.10.17 [adds on-demand public article feeds, deck import and sharing, and local JSON exports](docs/releases/v0.10.17.md). Third-party accounts remain disconnected.
+
 v0.10.16 [selects authorized statistics by game mode with local fallback](docs/releases/v0.10.16.md). Automatic mode now checks the available Firestone display feeds on demand. Selecting a source never enables uploads.
 
 v0.10.15 [reduces idle deck selection scans and avoids redrawing all trackers on each board click](docs/releases/v0.10.15.md).

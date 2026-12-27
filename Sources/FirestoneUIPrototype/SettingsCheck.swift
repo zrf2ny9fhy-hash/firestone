@@ -253,6 +253,7 @@ import SwiftUI
     try verify(BGBannedTribes.missing(Array(BGStore.tribes.prefix(5))).count == BGStore.tribes.count-5,"banned tribes")
     try verify(SettingsCenterBackend.key("decktracker-overlays::arenaDraftOverlayScale") == SettingsCenterBackend.key("arena-general::arenaDraftOverlayScale"),"arena slider aliases")
     try desktopAndOverlayChecks(verify)
+    try PartnerChecks.run(verify)
     let portraits = CosmeticEntry.items("portraits",cards:ZhCardIndex.shared.cards)
     try verify(portraits.first { $0.id == "HERO_11" }?.health == 30 &&
                portraits.first { $0.id == "TB_BaconShop_HERO_34_SKIN_A" }?.health == 60,"portrait health")

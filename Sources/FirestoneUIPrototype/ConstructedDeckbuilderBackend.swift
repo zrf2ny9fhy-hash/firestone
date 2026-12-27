@@ -195,7 +195,7 @@ final class ConstructedDeckbuilderBackend: ObservableObject {
                             rarity: (c.rarity ?? "Common").capitalized,
                             isLegendary: (c.rarity ?? "").lowercased() == "legendary")
         }.sorted { ($0.cost, $0.name) < ($1.cost, $1.name) }
-        let existing = MyDecksStore.shared.load()?.first(where: { $0.deckName == cleanName && $0.heroClass == heroClass && $0.format == format })
+        let existing = MyDecksStore.shared.load()?.first(where: { $0.id.hasPrefix("my-") && $0.deckName == cleanName && $0.heroClass == heroClass && $0.format == format })
         let df = DateFormatter(); df.dateFormat = "MMM dd, yyyy"
         let deck = DeckSummary(id: existing?.id ?? "my-\(UUID().uuidString.prefix(8))", deckName: cleanName,
                                archetype: cleanName, heroClass: heroClass, format: format,
