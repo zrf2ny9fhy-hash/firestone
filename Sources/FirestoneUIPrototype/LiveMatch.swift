@@ -194,7 +194,7 @@ struct LiveMatch {
     }
     func revealedStarterCards(_ player:Int) -> [String] {
         entities.values.compactMap { card in
-            guard card.owner == player, card.isCard, !card.generated, !card.createdDuringBattle, !card.wasMine,
+            guard card.owner == player, card.isCard, !card.generated, !card.wasMine,
                   !card.concealed, card.transformedFrom == nil, !card.card.isEmpty,
                   card.card != "GAME_005", ["PLAY","GRAVEYARD"].contains(card.zone)
             else { return nil }
