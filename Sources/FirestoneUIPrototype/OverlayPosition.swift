@@ -9,6 +9,7 @@ import SwiftUI
   @Published private var offsets: [String: [Double]]
   private let defaults: UserDefaults
   private var timer: Timer?
+  private var positionsLocked = false
   private let storage = "hud.positions.v1"
 
   init(defaults: UserDefaults = .standard) {
@@ -40,9 +41,15 @@ import SwiftUI
     guard timer == nil else { return }
     let timer = Timer(timeInterval: 0.075, repeats: true) { _ in
       MainActor.assumeIsolated {
-        let edit = NSEvent.modifierFlags.contains(.option) && !SettingsCenterBackend.shared.flag("lockWidgetPositions",false)
-        if self.editing != edit { self.editing = edit }
-        for case let p as OverlayPanel in NSApp.windows where p.isVisible { p.refreshInput() }
+        let locked = SettingsCenterBackend.shared.flag("lockWidgetPositions",false)
+        let edit = NSEvent.modifierFlags.contains(.option) && !locked
+        // place() initializes new panels. Only a mode change needs to
+        // refresh input on all existing windows between placements.
+        if self.editing != edit || self.positionsLocked != locked {
+          self.positionsLocked = locked
+          if self.editing != edit { self.editing = edit }
+          for case let p as OverlayPanel in NSApp.windows where p.isVisible { p.refreshInput() }
+        }
         CounterHover.shared.poll()
       }
     }

@@ -1,5 +1,7 @@
 # Firestone for macOS
 
+v0.10.15 [reduces idle deck selection scans and avoids redrawing all trackers on each board click](docs/releases/v0.10.15.md).
+
 v0.10.14 [tracks shuffled cards and repeated deathrattles, separates attack markers from the deck, and improves Chinese Arena recognition](docs/releases/v0.10.14.md).
 
 v0.10.13 [restores duplicate Arena picks on re-entry, updates the ready screen, and speeds up Chinese card recognition](docs/releases/v0.10.13.md).

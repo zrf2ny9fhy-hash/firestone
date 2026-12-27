@@ -3,6 +3,42 @@ import Vision
 import CoreGraphics
 import ScreenCaptureKit
 
+/// Scan promptly after a deck click or focus change. Once the lobby has
+/// settled, keep a bounded fallback for keyboard navigation and missed events.
+struct LobbyScanSchedule {
+    private var visibleSize: CGSize?
+    private var lastScan = Date.distantPast
+    private var activeUntil = Date.distantPast
+    private var pendingClick = false
+    private(set) var generation = 0
+
+    mutating func clicked() {
+        guard visibleSize != nil else { return }
+        pendingClick = true
+        generation &+= 1
+    }
+
+    mutating func due(size:CGSize?, at now:Date, busy:Bool, settling:Bool, confirming:Bool) -> Bool {
+        if size != visibleSize {
+            visibleSize = size
+            generation &+= 1
+            pendingClick = false
+            lastScan = .distantPast
+            activeUntil = now.addingTimeInterval(3)
+        }
+        guard size != nil, !busy else { return false }
+        let elapsed = now.timeIntervalSince(lastScan)
+        // Coalesce repeated clicks. A second scan catches the end of the
+        // selection animation even if the first one still saw the old name.
+        let interval:TimeInterval = pendingClick ? 0.35 :
+            (now < activeUntil || settling || confirming ? 0.7 : 6)
+        guard elapsed >= interval else { return false }
+        if pendingClick { activeUntil = now.addingTimeInterval(1.5); pendingClick = false }
+        lastScan = now
+        return true
+    }
+}
+
 /// Recognises the deck currently highlighted on Hearthstone's tournament deck-select screen.
 /// Decks can be switched there without any Decks.log line, so this is a screen-OCR fallback:
 /// the selected deck's name appears twice (the tile + below the hero portrait), others once.
@@ -26,7 +62,7 @@ enum DeckSelectOCR {
 
     static func scan(known:[String]) async -> Scan? {
         await Task.detached(priority:.utility) { () -> Scan? in
-            guard let cg = await captureWindow() else { return nil }
+            guard let cg = await captureWindow(preferMemory:true) else { return nil }
             return Scan(name:recognize(cg,known:known),reading:LobbyVision.read(cg))
         }.value
     }
@@ -55,7 +91,7 @@ enum DeckSelectOCR {
         // repeated prompts.
         let pre = CGPreflightScreenCaptureAccess()
         guard pre, let window = hearthstoneWindow() else { return nil }
-        // Arena needs the next offer quickly. Read only Hearthstone's own
+        // Read only Hearthstone's own
         // window at Retina resolution, without launching a PNG encoder.
         // Keep the existing fallback for systems that return no usable image.
         if preferMemory, let image = CGWindowListCreateImage(.null,.optionIncludingWindow,window,.boundsIgnoreFraming),

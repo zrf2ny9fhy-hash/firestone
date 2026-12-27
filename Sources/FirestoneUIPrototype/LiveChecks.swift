@@ -754,7 +754,39 @@ enum LiveChecks {
         print("PASS: ladder inference (stars, floors, win streak, Legend, OCR verification)")
     }
 
+    static func checkIdleOverlayWork() {
+        var schedule = LobbyScanSchedule()
+        let start = Date(timeIntervalSince1970:1000)
+        let size = CGSize(width:1512,height:895)
+        func due(_ t:Double, _ window:CGSize?, busy:Bool = false, settling:Bool = false, confirming:Bool = false) -> Bool {
+            schedule.due(size:window,at:start.addingTimeInterval(t),busy:busy,settling:settling,confirming:confirming)
+        }
+        precondition(!due(0,nil) && due(0.4,size) && !due(0.8,size) && due(1.2,size))
+        precondition(!due(4,size) && due(7.3,size))
+        let old = schedule.generation
+        schedule.clicked()
+        precondition(schedule.generation != old && !due(7.4,size) && !due(7.7,size,busy:true))
+        precondition(due(8,size) && due(8.8,size) && !due(10,size))
+        precondition(due(10,size,settling:true) && due(11,size,confirming:true))
+        let current = schedule.generation
+        precondition(!due(11.1,nil,busy:true) && current != schedule.generation)
+        let resized = CGSize(width:1920,height:1080)
+        precondition(due(11.2,size) && due(11.3,resized))
+        let idle = (0..<150).filter { due(15+Double($0)*0.4,resized) }
+        precondition((9...10).contains(idle.count))
+        let model = LiveOverlay()
+        var invalidations = 0, dismissals = 0
+        let changes = model.objectWillChange.sink { invalidations += 1 }
+        let details = model.dismissDetails.sink { dismissals += 1 }
+        for _ in 0..<100 { model.dismissDetails.send() }
+        withExtendedLifetime((changes,details)) {
+            precondition(invalidations == 0 && dismissals == 100)
+        }
+        print("PASS lobby backoff, click, resize, focus, settlement and 100 dismissals without global redraw")
+    }
+
     static func run(_ path:String?) throws {
+        checkIdleOverlayWork()
         checkBattleWidgets()
         checkOpponentZones()
         checkSecretHelper()

@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import Combine
 
 private extension LiveMatch {
     var compactTrackers: Bool { (constructed && phase == .mulligan) || ((constructed || isArena) && phase == .battle) }
@@ -122,7 +123,7 @@ final class LiveOverlay: ObservableObject {
     @Published var record: TrackerStatRecord?
     private var activeKey = ""
     private var syncedMyDecksSignature = ""
-    private var lastDeckOCR = Date.distantPast
+    private var lobbyScans = LobbyScanSchedule()
     private var liveDeck: DeckSummary?
     var liveSummary: DeckSummary? { liveDeck }
     @Published private(set) var ladder: LadderReading?
@@ -142,7 +143,9 @@ final class LiveOverlay: ObservableObject {
         didSet { epoch = UUID(); candidate = nil; ladder = nil; ocrCode = nil; manualCode = nil }
     }
     @Published var locked = false
-    @Published var dismissID = 0
+    // A click on the board should dismiss a pinned tooltip without
+    // invalidating every SwiftUI overlay, counter and card row.
+    let dismissDetails = PassthroughSubject<Void,Never>()
     private var outside: Any?
     /// After the plugin recognises the standard decks from Decks.log, mirror them into the
     /// MyDecks store. The id matches the stats key (`live-<code>`), so the MyDecks page's
@@ -279,8 +282,13 @@ final class LiveOverlay: ObservableObject {
     }
     private func updatePreview() {
         guard state.scene == "TOURNAMENT", let deck = selected else {
-            previewCode = nil; previewTotals = nil; exactMeta = nil
-            if state.scene == "TOURNAMENT" { rates = [:]; openingGames = 0 }
+            previewCode = nil
+            if previewTotals != nil { previewTotals = nil }
+            if exactMeta != nil { exactMeta = nil }
+            if state.scene == "TOURNAMENT" {
+                if !rates.isEmpty { rates = [:] }
+                if openingGames != 0 { openingGames = 0 }
+            }
             return
         }
         if previewCode != deck.code {
@@ -322,7 +330,7 @@ final class LiveOverlay: ObservableObject {
         hidden.removeAll()
         minimized.removeAll()
         compactOpponentLimit = nil
-        dismissID += 1
+        dismissDetails.send()
         detail?.orderOut(nil)
         detailSlot = nil
     }
@@ -399,8 +407,10 @@ final class LiveOverlay: ObservableObject {
         OverlayPosition.shared.watch()
         outside = NSEvent.addGlobalMonitorForEvents(matching:[.leftMouseDown,.rightMouseDown]) { [weak self] _ in
             Task { @MainActor in
-                guard let self, self.panels.values.contains(where: \.isVisible) else { return }
-                self.dismissID += 1
+                guard let self else { return }
+                if self.state.scene == "TOURNAMENT" { self.lobbyScans.clicked() }
+                guard self.panels.values.contains(where: \.isVisible) else { return }
+                self.dismissDetails.send()
             }
         }
         task = Task {
@@ -445,6 +455,7 @@ final class LiveOverlay: ObservableObject {
                         ladder = nil
                         ocrCode = nil
                         lobbyEntered = Date()
+                        lobbyScans = LobbyScanSchedule()
                     }
                     state = next
                     ArenaStore.shared.consume(next,catalog:catalog)
@@ -474,18 +485,22 @@ final class LiveOverlay: ObservableObject {
                 present(area, library: library)
                 // Retry any writes that failed before present.
                 if !pending.isEmpty { flushGames() }
-                if enabled, state.scene == "TOURNAMENT", area != nil, !scanning,
-                   Date().timeIntervalSince(lastDeckOCR) >= (ladder?.rank == nil || postKey != nil ? 0.65 : 1.6) {
+                let now = Date()
+                let lobbySize = enabled && state.scene == "TOURNAMENT" ? area?.size : nil
+                if lobbyScans.due(size:lobbySize, at:now, busy:scanning,
+                                  settling:postKey != nil && now.timeIntervalSince(lobbyEntered) < 15,
+                                  confirming:candidate != nil && candidate != ladder) {
                     DeckSelectOCR.requestPermissionIfNeeded()
                     scanning = true
-                    lastDeckOCR = Date()
+                    let scanGeneration = lobbyScans.generation
                     let token = epoch
                     let known = state.decks.decks.values.map(\.name)
                     Task { @MainActor [weak self] in
                         guard let self else { return }
                         defer { self.scanning = false }
                         let scan = await DeckSelectOCR.scan(known:known)
-                        guard token == self.epoch, self.enabled, Self.gameRect() != nil else { return }
+                        guard token == self.epoch, self.enabled, scanGeneration == self.lobbyScans.generation,
+                              Self.gameRect()?.size == lobbySize else { return }
                         self.receive(scan)
                     }
                 }
@@ -497,12 +512,14 @@ final class LiveOverlay: ObservableObject {
     private func receive(_ scan:DeckSelectOCR.Scan?) {
         if let name = scan?.name {
             let matches = state.decks.decks.values.filter { $0.name == name }
-            if matches.count == 1 { ocrCode = matches[0].code }
+            if matches.count == 1, ocrCode != matches[0].code {
+                ocrCode = matches[0].code
+                updatePreview()
+            }
         }
-        updatePreview()
         guard let reading = scan?.reading else {
             candidate = nil
-            if Date().timeIntervalSince(lastValidScan) > 6 { ladder = nil }
+            if ladder != nil, Date().timeIntervalSince(lastValidScan) > 12 { ladder = nil }
             return
         }
         lastValidScan = Date()
@@ -1647,7 +1664,8 @@ struct LiveWidget: View {
         .onChange(of: model.state.phase + String(match.serial) + model.state.session) { _ in
             hovered = nil; pinned = nil; secretHover = nil; secretPin = nil; compact = false
         }
-        .onChange(of: model.dismissID) { _ in
+        .onReceive(model.dismissDetails) { _ in
+            guard pinned != nil || hovered != nil || secretHover != nil || secretPin != nil else { return }
             pinned = nil; hovered = nil; secretHover = nil; secretPin = nil
         }
         .onChange(of: model.selected?.code) { _ in pinned = nil; hovered = nil }
