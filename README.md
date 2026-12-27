@@ -1,5 +1,7 @@
 # Firestone for macOS
 
+v0.10.10 [shows class crests on both Arena trackers, matches the season recap to the Arena palette, and fixes deck counts after transformations](docs/releases/v0.10.10.md).
+
 v0.10.9 [prefers Chinese official card images, fills circular counter portraits and stabilizes the mulligan header](docs/releases/v0.10.9.md).
 
 v0.10.8 [marks kept cards, redraws and the Coin, and brings the Arena counter layout to Constructed in navy](docs/releases/v0.10.8.md).

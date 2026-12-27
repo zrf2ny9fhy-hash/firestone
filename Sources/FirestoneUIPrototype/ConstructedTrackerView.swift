@@ -910,6 +910,7 @@ struct TrackerColumnView: View {
     var compact = false
     var actions: TrackerActions?
     var runes = [String]()
+    var arenaClass: String?
     @State private var copied = false
     @State private var inspectingRate = false
 
@@ -987,19 +988,29 @@ struct TrackerColumnView: View {
         let prefs = SettingsCenterBackend.shared
         let payload = copyContent
         return HStack(spacing:5) {
-            if prefs.flag("overlayShowControlBar"), let actions {
-                ArenaEmblem(underground:record?.mode == "Underground",size:22)
-                  .frame(width:22,height:22).overlay {
+            let label = arenaClassZh(arenaClass ?? "")
+            let showMenu = prefs.flag("overlayShowControlBar") && actions != nil
+            Group {
+                if let arenaClass, let crest = ClassCrestStore.image(arenaClass) {
+                    Image(nsImage:crest).resizable().interpolation(.high).scaledToFit()
+                } else {
+                    Image(systemName:"questionmark.circle").font(.system(size:20)).foregroundStyle(theme.text)
+                }
+            }
+            .frame(width:26,height:26)
+            .accessibilityLabel(label)
+            .overlay {
+                if showMenu, let actions {
                     Menu {
-                    Button("记牌器设置",action:actions.settings)
-                    Button("最小化",action:actions.minimize)
-                    Button("本局隐藏",action:actions.close)
-                    Button("反馈问题") { NSWorkspace.shared.open(URL(string:"https://github.com/zrf2ny9fhy-hash/firestone/issues/new")!) }
+                        Button("记牌器设置",action:actions.settings)
+                        Button("最小化",action:actions.minimize)
+                        Button("本局隐藏",action:actions.close)
+                        Button("反馈问题") { NSWorkspace.shared.open(URL(string:"https://github.com/zrf2ny9fhy-hash/firestone/issues/new")!) }
                     } label: { Text("⋯") }
                     .menuStyle(.borderlessButton).menuIndicator(.hidden)
-                    .frame(width:22,height:22).opacity(0.03).accessibilityLabel("记牌器选项")
-                  }.help("记牌器选项")
-            }
+                    .frame(width:26,height:26).opacity(0.03).accessibilityLabel(label + " · 记牌器选项")
+                }
+            }.help(showMenu ? label + " · 记牌器选项" : label)
             Button {
                 guard let payload else { return }
                 NSPasteboard.general.clearContents()

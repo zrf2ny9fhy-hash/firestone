@@ -1,10 +1,8 @@
 import SwiftUI
 
 private let arenaBlue = Color(hex:0x9FB6D7)
-private let arenaGold = Color(hex:0xFFB635)
 private let arenaGreen = Color(hex:0x62FF30)
 private let arenaRed = Color(hex:0xFF3434)
-private let arenaDark = Color(hex:0x101530)
 
 enum ArenaMetricColor {
     // A mid-point of -1 pp leaves small negatives amber and large ones red.
@@ -446,7 +444,7 @@ struct ArenaRecap:View {
             if let first = run.first {
                 BGRoundArt(size: 19) { CardArtView(cardID: first, height: 19) }.help(OfficialCardCatalog.shared.name(first) ?? catalog[first]?.name ?? first)
             } else { Text("–").frame(width:19) }
-            Text("☆ " + (run.score.map { String(format:"%.1f",$0) } ?? "–")).foregroundStyle(arenaGold).frame(width:46)
+            Text("☆ " + (run.score.map { String(format:"%.1f",$0) } ?? "–")).foregroundStyle(DraftStyle.gold).frame(width:46)
         }.frame(height:26)
     }
     var body:some View {
@@ -474,7 +472,7 @@ struct ArenaRecap:View {
                     Text(allTime ? "全部赛季" : "本赛季").underline()
                     Image(systemName:"arrow.left.arrow.right").font(.system(size:9))
                 }.frame(height:19).contentShape(Rectangle())
-            }.buttonStyle(.plain).frame(maxWidth:.infinity,alignment:.leading)
+            }.buttonStyle(.plain).foregroundStyle(DraftStyle.gold).frame(maxWidth:.infinity,alignment:.leading)
                 .help(allTime ? "切换到本赛季" : "查看全部赛季")
             if prefs.flag(inGame ? "arenaSessionWidgetShowGroupInGame" : "arenaSessionWidgetShowGroup",!inGame) {
                 ForEach(ArenaRecapSummary.groups,id:\.lowerBound) { group in
@@ -483,7 +481,7 @@ struct ArenaRecap:View {
                         badge(group.lowerBound)
                         Text(group.lowerBound == group.upperBound ? "\(group.lowerBound) 胜" : "\(group.lowerBound)–\(group.upperBound) 胜")
                             .frame(width:38)
-                        Text("\(matches.count)").foregroundStyle(arenaGold).frame(width:26)
+                        Text("\(matches.count)").foregroundStyle(DraftStyle.gold).frame(width:26)
                             .accessibilityLabel("\(matches.count) 轮")
                         ForEach(matches.prefix(3)) { r in portrait(r) }
                         Spacer(minLength:0)
@@ -491,16 +489,15 @@ struct ArenaRecap:View {
                 }
             }
             if prefs.flag(inGame ? "arenaSessionWidgetShowMatchesInGame" : "arenaSessionWidgetShowMatches",!inGame), !summary.runs.isEmpty {
-                Rectangle().fill(arenaBlue).frame(height:0.6).padding(.vertical,4)
+                Rectangle().fill(DraftStyle.rule).frame(height:0.6).padding(.vertical,4)
                 ScrollView(showsIndicators:false) {
                     VStack(spacing:3) {
                         ForEach(summary.runs.prefix(max(1,Int(prefs.amount("arenaSessionWidgetNumberOfMatchesToShow",100))))) { run in history(run) }
                     }
                 }
             }
-        }.font(FSFont.ui(11)).foregroundStyle(arenaBlue).lineLimit(1).minimumScaleFactor(0.75)
+        }.font(FSFont.ui(11))
             .padding(7).frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.top)
-            .background(LinearGradient(colors:[Color(hex:0x10101F),Color(hex:0x211E48),Color(hex:0x10101F)],startPoint:.top,endPoint:.bottom).opacity(0.97))
-            .overlay(Rectangle().stroke(arenaBlue.opacity(0.25),lineWidth:1))
+            .modifier(DraftSurface())
     }
 }

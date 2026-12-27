@@ -523,6 +523,25 @@ enum LiveChecks {
         send("tag=CONTROLLER value=1"); send("tag=CARDTYPE value=SPELL"); send("tag=CREATOR value=39"); send("tag=ZONE value=DECK")
         precondition(m.remaining(deck) == ["A":1,"B":1], "generated card in deck must keep known deck list")
         print("PASS: deck counts survive 黑暗贿赂 control transfer and generated portal")
+
+        send("CREATE_GAME")
+        m.me = 2
+        let original = LiveDeck(name:"transforms",code:"test",cards:["BE_204":2,"MEND_046":1],format:"Standard")
+        send("FULL_ENTITY - Creating ID=41 CardID=")
+        send("tag=CONTROLLER value=2"); send("tag=ZONE value=DECK")
+        for (id,card,newCard) in [(27,"BE_204","CORE_TTN_866"),(29,"MEND_046","CORE_EX1_414"),(128,"BE_204","CORE_EX1_012")] {
+            send("FULL_ENTITY - Creating ID=\(id) CardID=\(card)")
+            send("tag=CONTROLLER value=2"); send("tag=CARDTYPE value=MINION")
+            if id == 128 { send("tag=CREATOR value=29") }
+            send("tag=ZONE value=DECK")
+            send("TAG_CHANGE Entity=\(id) tag=ZONE value=HAND")
+            send("TAG_CHANGE Entity=\(id) tag=ZONE value=PLAY")
+            send("CHANGE_ENTITY - Updating Entity=\(id) CardID=\(newCard)")
+            send("tag=CREATOR value=154")
+            precondition(m.entities[id]?.generated == true && m.entities[id]?.card == newCard)
+        }
+        precondition(m.remaining(original) == ["BE_204":1])
+        print("PASS: transformed originals remain deducted and generated copies stay separate")
     }
 
     static func checkArgusPortalCounter() {

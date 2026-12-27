@@ -143,8 +143,7 @@ struct FirestoneUIPrototypeApp: App {
                       "libKnownReturn",lib.filter{$0.knownReturn}.count,"libEmpty",lib.filter{$0.card.isEmpty}.count)
                 // Diagnostic copy of the fallback calculation in remaining(_:).
                 var counts = deck.cards
-                for e in m.entities.values where e.wasMine && !e.generated && e.isCard && !e.original.isEmpty &&
-                    ["HAND","PLAY","SECRET","GRAVEYARD","REMOVEDFROMGAME","SETASIDE"].contains(e.zone) {
+                for e in m.entities.values where e.countsAgainstDeck(of:me) {
                     if let n = counts[e.original], n > 0 { counts[e.original] = n-1 }
                 }
                 print("fallbackRawSum", counts.values.reduce(0,+), "diff", counts.values.reduce(0,+) - m.cards(me,"DECK").count)

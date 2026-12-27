@@ -140,6 +140,10 @@ struct ArenaVision {
         return map
     }()
 
+    static func className(_ raw:String) -> String? {
+        labels[normalize(raw)]
+    }
+
     // The class ribbons stay aligned even when the selected hero skin changes.
     // Measure the fan from the heading to the ribbons, independent of window chrome.
     private func heroScan(_ heading:Line, lines:[Line], aspect:CGFloat) -> ArenaScan {

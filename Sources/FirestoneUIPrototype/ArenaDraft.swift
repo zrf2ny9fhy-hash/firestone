@@ -4,6 +4,17 @@ import SwiftUI
 
 extension LiveMatch {
     var isArena: Bool { ["GT_ARENA","GT_UNDERGROUND_ARENA","GT_DRAFT"].contains(type) }
+    // The controller number is not tied to a screen side. Never borrow the
+    // local draft class to fill in an opponent whose hero has not loaded.
+    func arenaTrackerClass(for player:Int, run:DraftRun?) -> String? {
+        guard isArena, let me, player == me || player == 3-me else { return nil }
+        if let raw = classes[player], let name = ArenaVision.className(raw) { return name }
+        if let hero = entities.values.first(where:{ $0.owner == player && $0.zone == "PLAY" && $0.type == "HERO" }),
+           let name = DraftRun.classForHero(hero.card) { return name }
+        guard player == me, let run, !run.finished else { return nil }
+        return ArenaVision.className(run.heroClass)
+    }
+
     var arenaFinished: Bool { isArena && phase == .ended && me != nil && (outcome != nil || tied) }
 }
 
@@ -185,8 +196,14 @@ struct DraftRun: Identifiable, Codable, Equatable {
     mutating func setHero(_ id:String) {
         guard id.hasPrefix("HERO_") else { return }
         hero = id
+        if let name = Self.classForHero(id) { heroClass = name }
+    }
+
+    static func classForHero(_ id:String) -> String? {
+        guard id.hasPrefix("HERO_") else { return nil }
         let names = ["Unknown","Warrior","Shaman","Rogue","Paladin","Hunter","Druid","Warlock","Mage","Priest","Demon Hunter","Death Knight"]
-        if let i = Int(id.dropFirst(5).prefix(2)), names.indices.contains(i) { heroClass = names[i] }
+        guard let i = Int(id.dropFirst(5).prefix(2)), i > 0, names.indices.contains(i) else { return nil }
+        return names[i]
     }
 }
 

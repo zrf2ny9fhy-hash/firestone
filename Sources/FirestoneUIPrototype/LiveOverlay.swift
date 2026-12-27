@@ -1622,6 +1622,7 @@ struct LiveWidget: View {
     }
 
     private func liveColumn(_ player: Int) -> some View {
+        let arenaClass = arenaBattle ? match.arenaTrackerClass(for:player,run:ArenaStore.shared.current) : nil
         let opponent = own ? match.classes[3-player] : nil
         let totals = opponent == nil ? nil : model.matchup
         let side = TrackerSideSeed(
@@ -1636,7 +1637,7 @@ struct LiveWidget: View {
             title = own ? "玩家" : "对手"
         } else if arenaBattle && own {
             let mode = match.type == "GT_UNDERGROUND_ARENA" ? "地下竞技场" : "竞技场"
-            let hero = match.classes[player] ?? ArenaStore.shared.current?.heroClass ?? ""
+            let hero = arenaClass ?? ""
             title = match.displayNames[player] ?? (mode + " · " + arenaClassZh(hero))
         } else if own {
             title = compactSide ? model.selected?.name ?? "Player" : match.displayNames[player] ?? "Player"
@@ -1669,7 +1670,7 @@ struct LiveWidget: View {
                                   if inside { hovered = key } else if hovered == key { hovered = nil }
                               },
                               onTap: { key, _ in pinned = pinned == key ? nil : key },
-                              compact:compactSide, actions:model.trackerActions(slot:slot), runes:runes)
+                              compact:compactSide, actions:model.trackerActions(slot:slot), runes:runes, arenaClass:arenaClass)
                 .id(match.serial)
                 .frame(width:compactSide ? 247 : nil)
                 .frame(maxWidth: .infinity)

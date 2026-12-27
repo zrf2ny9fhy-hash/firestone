@@ -213,6 +213,38 @@ enum ArenaChecks {
         print("PASS Arena recap: hero visibility, manual close, settings, groups, completed and active runs, seasons")
     }
 
+    private static func checkTrackerClasses() {
+        var match = LiveMatch()
+        let run = DraftRun(id:"current",season:"test",heroClass:"战士")
+        for mode in ["GT_ARENA","GT_UNDERGROUND_ARENA","GT_DRAFT"] {
+            match.type = mode
+            for me in [1,2] {
+                match.me = me
+                let other = 3-me
+                match.classes = [me:"WARRIOR",other:"MAGE"]
+                precondition(match.arenaTrackerClass(for:me,run:nil) == "Warrior")
+                precondition(match.arenaTrackerClass(for:other,run:run) == "Mage")
+                match.classes = [me:"DEMONHUNTER",other:"Death Knight"]
+                precondition(match.arenaTrackerClass(for:me,run:run) == "Demon Hunter")
+                precondition(match.arenaTrackerClass(for:other,run:run) == "Death Knight")
+                match.classes = [other:"UNKNOWN"]
+                precondition(match.arenaTrackerClass(for:me,run:run) == "Warrior")
+                precondition(match.arenaTrackerClass(for:other,run:run) == nil)
+                match.entities[12] = LiveEntity(owner:other,zone:"PLAY",card:"HERO_01a",type:"HERO")
+                precondition(match.arenaTrackerClass(for:other,run:nil) == "Warrior")
+                match.entities.removeAll()
+            }
+        }
+        match.type = "GT_RANKED"
+        precondition(match.arenaTrackerClass(for:2,run:run) == nil)
+        for key in StatFrame.classes {
+            let name = ArenaVision.className(key)!
+            precondition(ArenaVision.className(arenaClassZh(name)) == name)
+            precondition(ClassCrestStore.image(name)?.isValid == true)
+        }
+        print("PASS Arena tracker crests: 11 classes, both controllers, hero skins and missing opponent")
+    }
+
     private static var trackerPreview:some View {
         let record = TrackerStatRecord(deckID:"fixture",deckName:"战士",mode:"Underground",rank:"–",wins:0,losses:1,lastRecognized:Date())
         let deck:[TrackerCardSeed] = [
@@ -232,7 +264,8 @@ enum ArenaChecks {
                                            matchupWins:nil,matchupLosses:nil,globalEffects:[],zones:zones)
                 TrackerColumnView(side:side,isPlayer:own,deck:nil,record:own ? record : nil,topName:own ? "地下竞技场 · 战士" : "对手",
                     highlightedNames:[],focusRowKey:nil,onHover:{ _,_,_ in },onTap:{ _,_ in },compact:true,
-                    actions:TrackerActions(deckCode:nil,settings:{},minimize:{},close:{},includesCorrection:true))
+                    actions:TrackerActions(deckCode:nil,settings:{},minimize:{},close:{},includesCorrection:true),
+                    arenaClass:own ? "Warrior" : "Mage")
                     .frame(width:247)
             }
         }.environmentObject(ReferenceLibraryBackend()).environment(\.trackerTheme,.arena)
@@ -264,6 +297,7 @@ enum ArenaChecks {
 
     static func run(_ paths:[String]) async throws {
         checkRecap()
+        checkTrackerClasses()
         var scoreRun = DraftRun(id:"score",season:"test",mode:"Underground")
         let session = "Hearthstone_2026_11_10_23_00_00-"
         let next = session + "00:10:00.0000000"

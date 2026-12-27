@@ -160,6 +160,13 @@ struct LiveEntity: Equatable {
     /// Sticky: this entity has belonged to me. When 黑暗贿赂 (or a similar effect) hands a
     /// drawn card to the opponent, CONTROLLER changes but the card is still out of our deck.
     var wasMine = false
+    // A transformation can add CREATOR to an existing card in play. Its
+    // current form is generated, but the original already left a real deck.
+    var originalDeckOwner: Int?
+    func countsAgainstDeck(of player:Int) -> Bool {
+        wasMine && (!generated || originalDeckOwner == player) && isCard && !original.isEmpty &&
+            ["HAND","PLAY","SECRET","GRAVEYARD","REMOVEDFROMGAME","SETASIDE"].contains(zone)
+    }
     var generated = false, concealed = false
     var isCard: Bool { !["GAME","PLAYER","ENCHANTMENT","HERO","HERO_POWER"].contains(type) }
 }
@@ -581,6 +588,9 @@ struct LiveMatch {
         switch tag {
         case "ZONE":
             if value != e.zone {
+                if oldZone == "DECK", !e.generated, e.owner > 0, e.originalDeckOwner == nil {
+                    e.originalDeckOwner = e.owner
+                }
                 if e.zone == "PLAY" {
                     let playedTurn = secretEvidence.playedMinionTurn.removeValue(forKey:id)
                     if value == "GRAVEYARD", let me, e.owner == 3-me, e.type == "MINION",
@@ -843,8 +853,7 @@ struct LiveMatch {
         }
         // Never invent a card from a conflicting deck selection.
         var counts = deck.cards
-        for e in entities.values where e.wasMine && !e.generated && e.isCard && !e.original.isEmpty &&
-            ["HAND","PLAY","SECRET","GRAVEYARD","REMOVEDFROMGAME","SETASIDE"].contains(e.zone) {
+        for e in entities.values where e.countsAgainstDeck(of:me) {
             if let n = counts[e.original], n > 0 { counts[e.original] = n-1 }
         }
         // Extra cards can be shuffled into the deck (e.g. 第二道阿古斯传送门 TIME_020t3,
