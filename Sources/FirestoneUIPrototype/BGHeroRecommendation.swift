@@ -66,10 +66,15 @@ struct BGHeroRecommendation {
       rate = 100 * Double(picked) / Double(total)
     }
     if dataSource == nil && stat == nil && !seen.isEmpty { rate = 100 * Double(picks) / Double(seen.count) }
-    let effects = (stat?.tribeStats ?? []).filter { tribes.contains($0.tribe) }
-      .compactMap(\.impactAveragePosition)
+    var matched = Set<String>()
+    let effects = (stat?.tribeStats ?? []).compactMap { entry -> Double? in
+      guard tribes.contains(entry.tribe), let value = entry.impactAveragePosition,
+            abs(value) <= 7, (entry.observations ?? 1) > 0,
+            matched.insert(entry.tribe).inserted else { return nil }
+      return value
+    }
     return Self(grade:scale.grade(stat), average:stat == nil && dataSource == nil ? bgAvg(places) : stat?.average, pick:rate,
-                impact:effects.isEmpty ? nil : effects.reduce(0,+), places:places,
+                impact:effects.isEmpty ? nil : effects.reduce(0,+)/Double(effects.count), places:places,
                 imported:stat != nil, matches:stat == nil && dataSource == nil ? places.count : stat?.games,dataSource:dataSource,offered:stat?.totalOffered)
   }
 }
@@ -212,7 +217,7 @@ struct BGHeroHover: View {
       Text((value.dataSource ?? (value.imported ? "统计源" : "本地")) + " · " + (value.matches.map(BGTable.comma) ?? "–") + " 场")
         .foregroundStyle(BGInk.light).font(FSFont.ui(10)).lineLimit(2).minimumScaleFactor(0.78)
       if let n = value.offered { Text("提供 "+String(n)+" 次").font(FSFont.ui(10)) }
-      if let impact = value.impact { Text(String(format:"当前种族影响  %+.2f",impact)) }
+      if let impact = value.impact { Text(String(format:"种族平均名次差（负值更好）  %+.2f",impact)) }
     }.font(FSFont.ui(11)).foregroundStyle(.white).padding(12).frame(width:265)
       .background(BGInk.glass).overlay(Rectangle().stroke(BGInk.muted))
   }

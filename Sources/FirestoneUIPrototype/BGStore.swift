@@ -629,7 +629,7 @@ struct BGImport: Codable {
     for g in snapshot.bgCompleted {
       let game = merge(g)
       record(game)
-      if game.after == nil { pendingSettlement = game.id }
+      if game.after == nil, games.first?.id == game.id { pendingSettlement = game.id }
     }
     guard var frame = snapshot.battleground, snapshot.scene == "GAMEPLAY" else {
       if live != nil {
@@ -641,7 +641,7 @@ struct BGImport: Codable {
       return
     }
     frame.game = merge(frame.game)
-    if frame.game.ended { pendingSettlement = frame.game.id }
+    if frame.game.ended { pendingSettlement = frame.game.after == nil ? frame.game.id : nil }
     else {
       if let pending = pendingSettlement, let score = lobbyRating, let prior = games.first,
          prior.id == pending, prior.duos == frame.game.duos, sampledAt >= lobbyEntered,

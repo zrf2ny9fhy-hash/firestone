@@ -180,6 +180,6 @@ struct BGTribeBadge: View {
                 }.foregroundStyle(Color(hex: 0xd8b5d1))
             }
         }
-        .help(impact.map { name + " · Avg. placement " + bgNum($0) } ?? name)
+        .help(impact.map { name + " · 名次差（负值更好） " + bgNum($0) } ?? name)
     }
 }

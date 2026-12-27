@@ -11,7 +11,14 @@ extension ArenaScan {
     }
 
     func stabilized(after previous:ArenaScan, size:CGSize) -> ArenaScan {
-        guard (stage == .legendary || stage == .redraft), previous.stage == stage, progress == previous.progress, !anchors.isEmpty,
+        if stage == .redraft, previous.stage == stage, progress != nil, progress == previous.progress,
+           ids.count == 3, previous.ids.count == 3,
+           zip(ids,previous.ids).allSatisfy({ $0 == nil || $1 == nil || $0 == $1 }) {
+            var stable = self
+            stable.ids = zip(ids,previous.ids).map { $0 ?? $1 }
+            return stable
+        }
+        guard stage == .legendary, previous.stage == stage, progress == previous.progress, !anchors.isEmpty,
               anchors.count == previous.anchors.count, ids.count == previous.ids.count,
               zip(ids,previous.ids).allSatisfy({ $0 == nil || $0 == $1 }),
               abs(spacing-previous.spacing)*size.width <= 4,
@@ -104,12 +111,14 @@ final class ArenaOverlay {
         DeckSelectOCR.requestPermissionIfNeeded()
         last = Date()
         let previous = scan
+        let top = GameWindowLayout.titleHeight(for:area)/area.height
+        let redrafting = store.book.redrafting || store.book.awaitingRedraft
         task = Task { [weak self] in
             for attempt in 0...1 {
                 guard !Task.isCancelled else { return }
                 let value = await Task.detached(priority:.utility) {
                     guard let cg = await DeckSelectOCR.captureWindow() else { return ArenaScan() }
-                    return scanner.read(cg)
+                    return scanner.read(cg,contentTop:top,redrafting:redrafting)
                 }.value
                 guard let self,self.token == expected else { return }
                 guard LiveOverlay.gameRect() == area else { hide(); return }
@@ -222,11 +231,11 @@ final class ArenaOverlay {
             let rows = CGFloat(run.counts.count)
             let h = min(height-18,(rows*22+51+extra)*scale)
             let counts = run.counts.map { "\($0.key)=\($0.value)" }.sorted().joined(separator:",")
-            let deckSig = "\(h)|\(IndependentStats.shared.revision)|\(pick)|\(impact)|\(options)|\(scale)|\(run.id)|\(run.heroClass)|\(counts)|\(display.score(run)?.description ?? "-")|\(editing)"
+            let deckSig = "\(h)|\(IndependentStats.shared.revision)|\(pick)|\(impact)|\(options)|\(scale)|\(run.id)|\(run.heroClass)|\(counts)|\(display.score(run)?.description ?? "-")|\(editing)|\(scan.editingCount ?? -1)"
             // Reassigning NSHostingView.rootView every poll while a row has hover state
             // made other rows flash; only rebuild when the displayed deck data changed.
             if renderedDeckSig != deckSig || panels[2]?.isVisible != true {
-                let view = ArenaDeckPanel(run:run,stats:display,catalog:catalog,options:options,pickColumn:pick,impactColumn:impact)
+                let view = ArenaDeckPanel(run:run,stats:display,catalog:catalog,options:options,pickColumn:pick,impactColumn:impact,editingCount:editing ? scan.editingCount : nil)
                     .frame(width:w/scale,height:h/scale).scaleEffect(scale)
                     .frame(width:w,height:h)   // layout size must be the scaled size, or NSHostingView grows the window back
                 show(2,frame:deckFrame(area:area,w:w,h:h),view:view)

@@ -73,10 +73,10 @@ struct ArenaMetricPanel:View {
         }.frame(maxWidth:.infinity)
     }
     var body:some View {
-        let impact = metrics.displayedImpact
-        let useRate = impact == nil && metrics.winRate != nil
+        let impact = stage == .package ? (metrics.impact ?? metrics.deckImpact) : metrics.displayedImpact
+        let useRate = impact == nil && metrics.winRate != nil && metrics.evidence == nil
         let legacy = metrics.sourceInfo == nil && metrics.highWinPickRate == nil && metrics.pr6 != nil
-        let single = stage == .pick || stage == .package
+        let single = stage == .package
         VStack(spacing:0) {
             if !single {
                 HStack(spacing:7) {
@@ -92,7 +92,7 @@ struct ArenaMetricPanel:View {
                     cell(useRate ? "携带胜率" : "影响",useRate ? metrics.winRate : impact,rate:useRate)
                     Rectangle().fill(DraftStyle.rule).frame(width:1)
                 }
-                if stage != .pick {
+                if !single {
                     cell("抽到影响",metrics.drawnImpact,rate:false)
                     Rectangle().fill(DraftStyle.rule).frame(width:1)
                 }
@@ -295,7 +295,9 @@ struct ArenaDeckPanel:View {
     var options:[String] = []
     var pickColumn:Bool? = nil
     var impactColumn:Bool? = nil
+    var editingCount:Int?
     private var header:String {
+        if let editingCount { return "编辑 \(editingCount)/30 · 牌池 \(run.cards.count)" }
         if run.awaitingDeckConfirmation { return "等待核对套牌" }
         if mulligan { return "起手换牌 · " + arenaClassZh(run.heroClass) }
         if run.cards.count > 30 { return "补选牌池 · \(run.cards.count) 张" }

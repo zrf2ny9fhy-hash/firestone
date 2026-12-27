@@ -349,6 +349,35 @@ struct OpeningTimer: View {
     let match = model.state.match
     let me = match.me ?? 1
     let battle = match.phase == .battle
+    if theme == .arena {
+      TimelineView(.periodic(from:.now,by:1)) { ctx in
+        let elapsed = max(0,Int(ctx.date.timeIntervalSince(match.started)))
+        let total = match.elapsed.values.reduce(0,+) + elapsed
+        VStack(alignment:.leading,spacing:4) {
+          HStack {
+            Text(battle ? "第\(max(1,(match.turn+1)/2))回合" : "起手换牌").font(FSFont.ui(15,weight:.bold))
+            Text(clock(total))
+          }.frame(height:23)
+          HStack(spacing:4) {
+            Spacer()
+            Text("回合").frame(width:37)
+            Text("总计").frame(width:37)
+          }.font(FSFont.ui(11)).foregroundStyle(theme.text.opacity(0.8))
+          ForEach([me,3-me],id:\.self) { seat in
+            let active = battle && match.activePlayer == seat
+            let fallback = seat == me ? "我方" : "对手"
+            HStack(spacing:4) {
+              Text(SettingsCenterBackend.shared.flag("global-streamer::useStreamerMode",false) ? fallback : match.displayNames[seat] ?? fallback)
+                .frame(maxWidth:.infinity,alignment:.leading)
+              Text(active ? clock(elapsed) : "–").foregroundStyle(active ? DraftStyle.gold : theme.text).frame(width:37)
+              Text(battle ? clock((match.elapsed[seat] ?? 0)+(active ? elapsed : 0)) : "–").frame(width:37)
+            }.frame(height:19)
+          }
+        }.font(FSFont.ui(12,weight:.semibold)).monospacedDigit().lineLimit(1)
+          .padding(8).frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading)
+          .background(theme.panel,in:RoundedRectangle(cornerRadius:7))
+      }
+    } else {
     VStack(spacing: 5) {
       TimelineView(.periodic(from: .now, by: 1)) { ctx in
         let seconds = max(0, Int(ctx.date.timeIntervalSince(match.started)))
@@ -377,5 +406,6 @@ struct OpeningTimer: View {
     }.font(FSFont.ui(15)).lineLimit(1).padding(6)
       .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.top)
       .background(theme.panel.opacity(0.94), in: RoundedRectangle(cornerRadius: 7))
+  }
   }
 }

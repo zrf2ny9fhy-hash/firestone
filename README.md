@@ -1,5 +1,7 @@
 # Firestone for macOS
 
+v0.10.6 [updates Arena overlays and redraft recovery, checks impact calculations across three modes, and improves Battlegrounds rating capture](docs/releases/v0.10.6.md).
+
 v0.10.5 [aligns Arena battle trackers with the compact Constructed layout and supports correcting missed run results](docs/releases/v0.10.5.md).
 
 v0.10.4 [verifies Battlegrounds cards, localizes 20 compositions, reduces live simulation overhead, aligns fullscreen indicators, restores opponent zones and the Arena season recap, and verifies Arena decks](docs/releases/v0.10.4.md).

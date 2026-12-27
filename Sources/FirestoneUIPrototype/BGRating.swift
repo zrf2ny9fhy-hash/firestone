@@ -6,6 +6,18 @@ struct BGRatingReading: Equatable {
   var score: Int?
   var delta: Int?
   var place: Int?
+
+  // The total can still be counting up when the signed change is already final.
+  func stableChange(since prior:Self?, before:Int?) -> Self? {
+    guard let before, let prior, let place, place == prior.place,
+          let delta, delta != 0, prior.delta == delta,
+          let first = prior.score, let last = score, first != last else { return nil }
+    let final = before + delta
+    let interval = min(before,final)...max(before,final)
+    guard interval.contains(first), interval.contains(last),
+          abs(final-last) < abs(final-first) else { return nil }
+    return .init(delta:delta,place:place)
+  }
 }
 
 enum BGRatingVision {
@@ -159,6 +171,10 @@ struct BGSettlementDetector {
         self.candidate = nil; self.repeats = 0
         if !result && store.lobbyRating == nil { store.ratingUnavailable("等待显示战棋大厅积分") }
         return
+      }
+      if result, let gameID, let game = store.live?.game, game.id == gameID,
+         let confirmed = reading.stableChange(since:self.candidate,before:game.before) {
+        store.settle(confirmed,gameID:gameID)
       }
       self.repeats = self.candidate == reading ? self.repeats + 1 : 1
       self.candidate = reading

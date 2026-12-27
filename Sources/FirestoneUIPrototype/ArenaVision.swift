@@ -5,6 +5,7 @@ enum ArenaStage:String { case idle, hero, legendary, pick, redraft, package, dis
 struct ArenaScan:Equatable {
     var stage = ArenaStage.idle
     var progress:Int?
+    var editingCount:Int?
     var anchors = [CGPoint]()
     var ids = [String?]()
     var spacing:CGFloat = 0
@@ -77,7 +78,7 @@ struct ArenaVision {
         return matches.count == 1 ? matches.first : nil
     }
 
-    func read(_ cg:CGImage) -> ArenaScan {
+    func read(_ cg:CGImage,contentTop:CGFloat = 0,redrafting:Bool = false) -> ArenaScan {
         let request = VNRecognizeTextRequest()
         request.recognitionLanguages = ["zh-Hans","en-US"]
         request.usesLanguageCorrection = false
@@ -88,7 +89,7 @@ struct ArenaVision {
             let b = o.boundingBox
             return Line(text:t.string,box:.init(x:b.minX,y:1-b.maxY,width:b.width,height:b.height))
         }
-        var scan = classify(lines,aspect:CGFloat(cg.width)/CGFloat(cg.height))
+        var scan = classify(lines,aspect:CGFloat(cg.width)/CGFloat(cg.height),contentTop:contentTop,redrafting:redrafting)
         if scan.stage == .legendary {
             let pitch = scan.spacing*CGFloat(cg.width)
             for i in scan.anchors.indices {
@@ -203,13 +204,14 @@ struct ArenaVision {
         return scan
     }
 
-    func classify(_ lines:[Line],aspect:CGFloat) -> ArenaScan {
+    func classify(_ lines:[Line],aspect:CGFloat,contentTop:CGFloat = 0,redrafting:Bool = false) -> ArenaScan {
         var result = ArenaScan()
         let top = lines.filter { $0.box.midY < 0.55 }
         func find(_ keys:[String]) -> Line? {
             top.first { line in keys.contains { line.name.contains($0) } }
         }
         // Ignore progress fractions and other background labels on rewards.
+        if find(["做好准备","当前奖励等级","currentrewardlevel","getready"]) != nil { return result }
         if find(["最佳奖励","最佳獎勵","bestrewards","toprewards"]) != nil { return ArenaScan(isRewards:true) }
         if let h = find(["选择英雄","选择一位英雄","选择你的英雄","选择一个英雄","chooseahero","chooseyourhero","choosehero","pickahero"]) {
             return heroScan(h,lines:lines,aspect:aspect)
@@ -233,6 +235,14 @@ struct ArenaVision {
         }
         if find(["iscard5cards","edityourdeck","移除5张","弃掉5张","弃置5张","删除5张","编辑你的套牌","编辑套牌","移除五张","弃掉五张"]) != nil {
             result.stage = .discard
+            // Editing progress is transient. Only a deck snapshot confirms the actual cuts.
+            let counts = Set(lines.compactMap { line -> Int? in
+                guard line.box.midY > 0.78, line.box.midX > 0.5 else { return nil }
+                let text = line.text.precomposedStringWithCompatibilityMapping.filter { !$0.isWhitespace }
+                guard text.hasSuffix("/30"), let n = Int(text.dropLast(3)), (30...35).contains(n) else { return nil }
+                return n
+            })
+            if counts.count == 1 { result.editingCount = counts.first }
             return result
         }
         if let h = find(["传说团队","傳說團隊","legendarygroup","legendaryteam","legendarypackage"]) {
@@ -252,7 +262,7 @@ struct ArenaVision {
         }
         let pickHeading = find(["chooseacard","挑选一张牌","选择一张卡牌","选择一张牌","选择卡牌","选择一张卡","挑选卡牌","选取一张牌","为你的套牌选择","为你的套牌选取"])
         guard let h = redraft ?? pickHeading else { return result }
-        result.stage = redraft == nil ? .pick : .redraft
+        result.stage = redraft != nil || redrafting ? .redraft : .pick
         if redraft != nil {
             if let slashLine = redraftLines.first(where: { $0.text.contains("/") }),
                let slash = slashLine.text.firstIndex(of:"/") {
@@ -263,20 +273,34 @@ struct ArenaVision {
         }
         let b = h.box
         result.heading = CGPoint(x:b.midX,y:b.midY)
+        if result.stage == .redraft {
+            // The ribbon and the panels are fixed in the board viewport. The
+            // heading can include the progress suffix or split into three boxes.
+            let field = min(1-contentTop,aspect*0.75)
+            let center = CGPoint(x:0.5-field*0.17/aspect,y:(1+contentTop)/2)
+            let pitch = field*0.2645/aspect
+            let ribbon = center.y-field*0.118
+            result.spacing = pitch
+            for index in -1...1 {
+                let x = center.x + CGFloat(index)*pitch
+                result.anchors.append(CGPoint(x:x,y:center.y+field*0.099))
+                let candidates = lines.filter {
+                    abs($0.box.midX-x) < pitch*0.32 && abs($0.box.midY-ribbon) < pitch*aspect*0.14
+                }.sorted { abs($0.box.midY-ribbon) < abs($1.box.midY-ribbon) }
+                result.ids.append(candidates.lazy.compactMap { lookup($0.name) }.first)
+            }
+            return result
+        }
         let english = h.name.first?.isASCII == true
         // Chinese full-width draft prompts retain a fixed glyph advance. Vision
         // includes a varying amount of shadow in their height, moving the old
         // anchors over the hero portrait and sometimes matching rules text.
         if h.name.hasPrefix("为你的套牌") && h.name.count >= 9 {
-            // The progress suffix can be a separate OCR box. The left edge
-            // stays fixed in both layouts for the ten-character redraft prompt.
-            let newCard = redraft != nil && h.name.hasPrefix("为你的套牌选择新卡牌")
-            let pitch = newCard ? b.width * (h.name.last?.isNumber == true ? 0.71 : 0.92)
-                                : b.width * 8.45 / CGFloat(h.name.count)
-            let center = newCard ? b.minX+pitch*0.75 : b.midX
+            let pitch = b.width * 8.45 / CGFloat(h.name.count)
+            let center = b.midX
             if (0.06...0.36).contains(pitch) {
                 result.spacing = pitch
-                let rowY = b.midY+pitch*aspect*(newCard ? 0.80 : 0.89)
+                let rowY = b.midY+pitch*aspect*0.89
                 var names = [CGFloat]()
                 for i in -1...1 {
                     let x = center + CGFloat(i)*pitch
@@ -294,14 +318,12 @@ struct ArenaVision {
                 return result
             }
         }
-        let gap = english ? b.width*(redraft == nil ? 1.65 : 0.593) : b.height*(redraft == nil ? 12.5 : 10)/aspect
+        let gap = english ? b.width*1.65 : b.height*12.5/aspect
         result.spacing = gap
-        let y = min(0.94,b.midY+gap*aspect*(redraft == nil ? 1.60 : 1.595))
+        let y = min(0.94,b.midY+gap*aspect*1.60)
         for i in -1...1 {
-            let x = b.midX + CGFloat(i)*gap - (redraft == nil ? 0 : gap*0.06)
-            // The big redraft heading's x only approximates card centres (the OCR box is
-            // offset by the trailing "（1/5）"); allow a wider x window for redraft.
-            let xTol = gap * (redraft == nil ? 0.30 : 0.70)
+            let x = b.midX + CGFloat(i)*gap
+            let xTol = gap * 0.30
             let candidates = lines.filter {
                 let offset = ($0.box.midY-b.midY)/(gap*aspect)
                 return abs($0.box.midX-x) < xTol && offset > 0.51 && offset < 1.28 && $0.name.count >= 2
@@ -312,31 +334,8 @@ struct ArenaVision {
                 }
                 return score(u) < score(v)
             }
-            if redraft != nil {
-                // score order is best; skip stale metric label candidates (pickrate/PR6+/
-                // impact) that the wider x window can also catch.
-                let chosen = candidates.first { l in
-                    let n = l.name
-                    return !n.contains("rate") && !n.contains("impact") && !n.hasPrefix("pr")
-                } ?? candidates.first
-                if let best = chosen {
-                    result.ids.append(lookup(best.name))
-                    result.anchors.append(CGPoint(x:best.box.midX, y:min(0.94,best.box.midY+gap*aspect*0.78)))
-                } else {
-                    result.ids.append(nil)
-                    result.anchors.append(CGPoint(x:x,y:y))
-                }
-            } else {
-                result.ids.append(candidates.lazy.compactMap { lookup($0.name) }.first)
-                result.anchors.append(CGPoint(x:x,y:y))
-            }
-        }
-        if redraft != nil {
-            let ys = result.anchors.map(\.y).sorted()
-            if ys.count == 3 {
-                let mid = ys[1]
-                for i in result.anchors.indices { result.anchors[i].y = mid }
-            }
+            result.ids.append(candidates.lazy.compactMap { lookup($0.name) }.first)
+            result.anchors.append(CGPoint(x:x,y:y))
         }
         return result
     }

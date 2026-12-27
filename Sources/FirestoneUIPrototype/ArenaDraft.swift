@@ -35,7 +35,7 @@ struct ArenaMetrics: Codable, Equatable {
         Self.rate(drawnThenWin,drawn) ?? Self.percent(drawnWinRate)
     }
     // Single-column offers can have their own package-level impact.
-    var displayedImpact:Double? { impact ?? deckImpact }
+    var displayedImpact:Double? { deckImpact ?? impact }
 
 }
 
@@ -92,7 +92,7 @@ struct ArenaStatsFile: Codable, ArenaStatsProviding {
         }
         let byClass = local.cards[run.heroClass]?[key]
         metric.fillRates(from:byClass)
-        let sample = run.games.isEmpty && run.mode == "Arena" ? byClass : local.cards[scope]?[key]
+        let sample = local.cards[scope]?[key]
         if metric.winRate == nil && metric.deckImpact == nil {
             metric.deckWinRate = sample?.winRate
             metric.deckImpact = sample?.deckImpact
@@ -208,13 +208,15 @@ struct DraftBook: Codable {
     var redrafting = false
     var replacements = [String]()
     var redraftID:String?
+    var redraftStarted:Date?
+    var completedRedraftGame:String?
     var choices = [String]()
     var observedOffer:[String]?
     var current:DraftRun? { runs.first { $0.id == active } }
     var editing:Bool { redrafting && ((current?.cards.count ?? 0) >= 35 || ((current?.cards.count ?? 0) > 30 && replacements.count >= 5)) }
     var awaitingRedraft:Bool {
         guard let r = current else { return false }
-        return r.mode == "Underground" && !r.finished && (1...2).contains(r.losses) && r.games.last?.won == false
+        return r.mode == "Underground" && !r.finished && (completedRedraftGame == nil || completedRedraftGame != r.games.last?.key) && (1...2).contains(r.losses) && r.games.last?.won == false
     }
 
     // Only label a live draft when the installed build can be associated with
@@ -230,6 +232,8 @@ struct DraftBook: Codable {
     mutating func start(_ id:String, date:Date) {
         guard !id.isEmpty, active != id else { return }
         active = id
+        redraftStarted = nil
+        completedRedraftGame = nil
         observedOffer = nil
         redrafting = false
         replacements = []
@@ -240,7 +244,7 @@ struct DraftBook: Codable {
         }
     }
 
-    mutating func apply(_ event:ArenaEvent, date:Date, catalog:[String:RefCard]) {
+    mutating func apply(_ event:ArenaEvent, date:Date, catalog:[String:RefCard], battleDeck:[String]? = nil) {
         switch event {
         case .draft(let line):
             func after(_ token:String) -> String? {
@@ -269,6 +273,7 @@ struct DraftBook: Codable {
                 redrafting = true
                 observedOffer = nil
                 redraftID = identifier(raw)
+                redraftStarted = date
                 replacements = []
                 choices = []
                 if let i = runs.firstIndex(where:{$0.id == active}) { runs[i].mode = "Underground" }
@@ -280,6 +285,7 @@ struct DraftBook: Codable {
                 if id != redraftID { start(id,date:date) }
                 if awaitingRedraft && redraftID == nil && !redrafting {
                     redrafting = true
+                    redraftStarted = date
                     replacements = []
                 }
             }
@@ -330,7 +336,10 @@ struct DraftBook: Codable {
                 }.map(\.original)
                 if cards.count == 30 { runs[i].cards = cards.sorted() }
             }
+            if let battleDeck { runs[i].cards = battleDeck }
+            else if runs[i].cards.count > 30 { runs[i].cards = [] }
             redrafting = false
+            redraftStarted = nil
             redraftID = nil
             replacements = []
             choices = []
@@ -389,7 +398,7 @@ final class ArenaStore: ObservableObject {
     var provider:any ArenaStatsProviding { stats }
     private let database:ArenaDatabase?
     private var dirty = false
-    private var lastLaunch: LiveDeckLog.ArenaLaunch?
+    private var lastRecord: LiveDeckLog.ArenaRecord?
     private var modified:Date?
     var url:URL { root.appendingPathComponent("arena-runs.json") }
     var current:DraftRun? { book.current }
@@ -418,9 +427,10 @@ final class ArenaStore: ObservableObject {
             book.runs[i].heroOffer = ids
             changed = true
         }
-        if (scan.stage == .redraft || scan.stage == .discard) && !book.redrafting {
+        if (scan.stage == .redraft || scan.stage == .discard) && !book.redrafting && (book.completedRedraftGame == nil || book.completedRedraftGame != book.current?.games.last?.key) {
             book.runs[i].mode = "Underground"
             book.redrafting = true
+            book.redraftStarted = Date()
             book.replacements = []
             changed = true
         }
@@ -502,33 +512,69 @@ final class ArenaStore: ObservableObject {
         let messages = state.arenaMessages
         // Decks.log is an independent stream. A launch code can arrive after
         // the final Arena.log poll, or be replayed with the old cursor on upgrade.
-        let launch = state.decks.arenaDeck
-        let launchChanged = launch != lastLaunch
-        lastLaunch = launch
-        if !messages.isEmpty || (launchChanged && launch != nil) {
+        let records = state.decks.arenaRecords
+        let changed = records.last != lastRecord || state.session != book.session
+        lastRecord = records.last
+        if !messages.isEmpty || (changed && !records.isEmpty) {
             var next = book
             if next.session != state.session {
                 next.session = state.session
                 next.cursor = 0
             }
             let start = LiveFeed.date(URL(fileURLWithPath:state.session)) ?? Date()
+            func timestamp(_ clock:String) -> Date {
+                let parts = clock.prefix(8).split(separator:":").compactMap { Int($0) }
+                guard parts.count == 3, let stamp = Calendar.current.date(bySettingHour:parts[0],minute:parts[1],second:parts[2],of:start) else { return start }
+                let date = stamp < start ? stamp.addingTimeInterval(86400) : stamp
+                return date.addingTimeInterval(Double("0" + clock.dropFirst(8)) ?? 0)
+            }
+            // A 0.10.5 save can already be at the end of Arena.log when upgraded.
+            if next.redrafting, next.redraftStarted == nil, let id = next.redraftID,
+               let begin = messages.last(where:{
+                   if case .draft(let line) = $0.event { return line.contains("Got new redraft deck with ID: " + id) }
+                   return false
+               }) { next.redraftStarted = timestamp(begin.time) }
             for (index,message) in messages.enumerated() where state.arenaCount-messages.count+index >= next.cursor {
-                let clock = message.time.prefix(8).split(separator:":").compactMap { Int($0) }
-                var date = start
-                if clock.count == 3, let stamp = Calendar.current.date(bySettingHour:clock[0],minute:clock[1],second:clock[2],of:start) {
-                    date = stamp < start ? stamp.addingTimeInterval(86400) : stamp
+                let date = timestamp(message.time)
+                var deck:[String]?
+                if case .game = message.event, let active = next.active {
+                    deck = records.last { $0.deck.id == active && timestamp($0.stamp) <= date }?.cards
                 }
-                next.apply(message.event,date:date,catalog:catalog)
+                next.apply(message.event,date:date,catalog:catalog,battleDeck:deck)
                 next.cursor += 1
             }
             if let i = next.runs.firstIndex(where:{$0.id == next.active}) {
-                // Ordinary Arena has one fixed deck. Never replace an Underground
-                // redraft pool or an unrelated run with a previous launch code.
-                if let launch, launch.id == next.active, !next.redrafting,
-                   next.runs[i].mode == "Arena", !next.runs[i].finished,
-                   next.runs[i].counts != launch.cards {
-                    next.runs[i].cards = launch.cards.keys.sorted().flatMap { id in
-                        Array(repeating:id,count:launch.cards[id] ?? 0)
+                // Restore only missing decks with a same-session, same-run launch
+                // shortly before CREATE_GAME. An edit belongs to a future game.
+                if changed {
+                    let session = URL(fileURLWithPath:state.session).lastPathComponent + "-"
+                    for j in next.runs[i].games.indices where next.runs[i].games[j].deck == nil {
+                        let key = next.runs[i].games[j].key
+                        guard key.hasPrefix(session) else { continue }
+                        let time = timestamp(String(key.dropFirst(session.count)))
+                        let candidates = records.filter {
+                            $0.deck.id == next.active && !$0.edited && (0...120).contains(time.timeIntervalSince(timestamp($0.stamp)))
+                        }
+                        if candidates.count == 1 { next.runs[i].games[j].deck = candidates[0].cards }
+                    }
+                }
+                // Arena.log may list only distinct cards. The anonymous Decks.log
+                // records carry multiplicity and use the main run ID, even for edits.
+                if let record = records.last(where:{ $0.deck.id == next.active }), !next.runs[i].finished {
+                    let afterBegin = next.redraftStarted.map { timestamp(record.stamp) >= $0 } ?? false
+                    if next.redrafting && !(record.edited && afterBegin) {
+                        next.runs[i].cards = record.cards + next.replacements
+                    } else {
+                        next.runs[i].cards = record.cards
+                        if record.edited && next.redrafting {
+                            next.completedRedraftGame = next.runs[i].games.last?.key
+                            next.redrafting = false
+                            next.redraftStarted = nil
+                            next.redraftID = nil
+                            next.replacements = []
+                            next.observedOffer = nil
+                            next.choices = []
+                        }
                     }
                 }
                 if next.runs[i].first == nil, !next.redrafting, next.runs[i].cards.count <= 5 {

@@ -577,7 +577,7 @@ final class LiveOverlay: ObservableObject {
         let base = LiveCardPreview.size(related:tokens.count)
         let size = CGSize(width:base.width*zoom,height:base.height*zoom)
         let frame = host.frame
-        let rowY = slot == 6 ? mid*host.frame.width/263 :
+        let rowY = slot == 6 ? mid*host.trackerFrame.width/247 :
             (slot < 2 && state.match.compactTrackers ? mid*host.trackerFrame.width/247 : mid)
         let rect = CGRect(x:slot == 0 ? frame.minX-size.width-5 : frame.maxX+5,
                           y:frame.maxY-rowY-size.height/2,width:size.width,height:size.height).integral
@@ -621,8 +621,17 @@ final class LiveOverlay: ObservableObject {
             let labels = schools.sorted().map { names[$0.uppercased()] ?? $0 }
             items.append(.init(id:"schools",label:"法术派系",value:String(schools.count),cardID:played.last(where:{$0.spellSchool != nil})?.id,icon:nil,tooltip:labels.joined(separator:"、")))
         }
-        for (id,e) in match.entities.sorted(by:{$0.key<$1.key}) where e.owner == player && e.zone == "SECRET" && e.goal > 0 && !e.card.isEmpty && !e.concealed {
-            items.append(.init(id:"quest-\(id)",label:"任务进度",value:"\(e.progress)/\(e.goal)",cardID:e.card,icon:nil,tooltip:catalog[e.card]?.name))
+        // Objectives and delayed spells also emit QUEST_PROGRESS. It is a
+        // progress bar, not proof of the card's mechanic. Keep copies independent.
+        let active = match.entities.filter { _,e in
+            e.owner == player && e.zone == "SECRET" && e.goal > 0 && !e.card.isEmpty && !e.concealed
+        }
+        for (id,e) in active.sorted(by:{$0.key<$1.key}) {
+            let card = cardReference(e.card)
+            let name = OfficialCardCatalog.shared.name(e.card) ?? card?.name ?? "卡牌进度"
+            let progress = "\(e.progress)/\(e.goal)"
+            items.append(.init(id:"progress-\(id)",label:name,value:progress,cardID:e.card,icon:nil,
+                tooltip:name + " · " + progress))
         }
         // 克苏恩，帝国之眼 BE_013: the game exposes CTHUN_ABILITY1..4_USED tags on the
         // player entity. Show the progress as a circular numeric counter widget (like
@@ -694,7 +703,18 @@ final class LiveOverlay: ObservableObject {
     }
 
     private(set) var effects = TrackerGlobalEffectsSeed(player:[],opponent:[])
-    @Published var countersFolded = false
+    let counterFold = CounterFoldState()
+    func toggleCounters() {
+        let folded = !counterFold.folded
+        counterFold.folded = folded
+        guard let panel = panels[30], panel.isVisible, let area = lastArea else { return }
+        let layout = CounterPanelLayout(expanded:SettingsCenterBackend.shared.flag("countersUseExpandedView",false))
+        let frame = panel.frame
+        let aspect = layout.height(rows:groupedCounters.rowCount,folded:folded)/layout.width
+        let height = min(ceil(frame.width * aspect) + 4,max(80,frame.maxY-area.minY))
+        let target = CGRect(x:frame.minX,y:frame.maxY-height,width:frame.width,height:height)
+        if frame != target { panel.setFrame(target,display:false,animate:false) }
+    }
     var secretsFolded = false
     @Published private(set) var groupedCounters = TrackerCountersSeed(player:[],opponent:[])
 
@@ -808,12 +828,13 @@ final class LiveOverlay: ObservableObject {
         let opening = state.scene == "GAMEPLAY" && state.match.constructed && state.match.phase == .mulligan
         let playing = state.scene == "GAMEPLAY" && (state.match.constructed || state.match.isArena) && state.match.phase == .battle
         let compactTrackers = state.scene == "GAMEPLAY" && state.match.compactTrackers
-        if !compactTrackers { playerListHeight = 0 }
+        if !compactTrackers && !state.match.isArena { playerListHeight = 0 }
         if opening || !compactTrackers { compactOpponentLimit = nil; opponentListHeight = 0 }
+        let arenaHUD = state.match.isArena && (playing || state.match.phase == .mulligan)
         let expanded = prefs.flag("countersUseExpandedView",false)
         let counterLayout = CounterPanelLayout(expanded:expanded)
-        let counterAspect = counterLayout.height(rows:groupedCounters.rowCount,folded:countersFolded)/counterLayout.width
-        let extras: Set<Int>
+        let counterAspect = counterLayout.height(rows:groupedCounters.rowCount,folded:counterFold.folded)/counterLayout.width
+        var extras: Set<Int>
         var current: Set<Int>
         if compactTrackers {
             // Keep the same independently movable attack discs through both
@@ -834,6 +855,11 @@ final class LiveOverlay: ObservableObject {
         if secretContext == nil { secretsFolded = false }
         var lobbyFitChanged = false
         let trackerInset = area.map { GameWindowLayout.trackerInset(for:$0) } ?? 0
+        if arenaHUD && state.match.phase == .mulligan {
+            extras.formUnion([9,30])
+            current.remove(2)
+            current.formUnion([9,30])
+        }
         for slot in current.sorted() {
             let battle = state.match.phase == .battle && state.scene == "GAMEPLAY"
             let mulligan = state.match.phase == .mulligan && state.scene == "GAMEPLAY"
@@ -864,17 +890,19 @@ final class LiveOverlay: ObservableObject {
                 if state.match.isArena { rect.origin.y = area.maxY-trackerInset-10-h }
             }
             let guide = (slot == 0 && state.scene == "TOURNAMENT") || (slot == 8 && opening)
-            let compactColumn = compactTrackers && slot < 2
+            let compactColumn = (compactTrackers && slot < 2) || (arenaHUD && slot == 0)
+            let columnWidth = arenaHUD ? min(area.width*0.119,(area.height-trackerInset)*0.23) : area.width*0.095
             if guide {
                 rect = OpeningLayout.frame(in:area,lobby:slot == 0,count:selected?.cards.count ?? 0,title:trackerInset)
             } else if compactColumn {
                 let title = trackerInset
-                let width = area.width * 0.095
+                let width = columnWidth
                 // Start with room for layout. The measured column includes all zones,
                 // including new Other rows, generated cards and collapsed sections.
                 let height = slot == 0 ? (area.height-title)*0.98 : width*0.27
                 let top = area.maxY-title-(area.height-title)*(slot == 0 ? 0.01 : 0.053)
-                rect = CGRect(x:area.minX+(slot == 0 ? 0.894*area.width : 0),y:top-height,width:width,height:height)
+                let x = slot == 0 ? (arenaHUD ? area.maxX-width-area.width*0.014 : area.minX+0.894*area.width) : area.minX
+                rect = CGRect(x:x,y:top-height,width:width,height:height)
             }
             if slot == 2 {
                 let width = min(area.width-2*w-24, battle ? 300 : 450)
@@ -899,12 +927,20 @@ final class LiveOverlay: ObservableObject {
                 let y = area.minY + field * (slot == 4 ? 0.588 : 0.412)
                 rect = CGRect(x:x-width/2,y:y-height/2,width:width,height:height)
             }
-            // Secret helper: 18pt wider on each side than its 227pt border so the
-            // hovered row's scaled highlight can overflow the border (not be clipped).
+            if attackDisc && arenaHUD {
+                let field = area.height-gameTitleHeight
+                let width = min(62,max(36,field*0.055))
+                let x = area.midX+min(area.width*0.19,field*0.212)
+                let y = area.maxY-gameTitleHeight-field*(slot == 4 ? 0.083 : 0.65)
+                rect = CGRect(x:x-width/2,y:y-width*0.30,width:width,height:width*0.60)
+            }
             if slot == 6, let secretContext {
                 let count = SecretHelperEngine.entries(for:secretContext).count
-                let height:CGFloat = secretsFolded ? 36 : min(420,55+26*CGFloat(max(1,count)))
-                rect = CGRect(x:area.minX+w+15-18,y:area.maxY-50-height,width:227+36,height:height)
+                let width = columnWidth*prefs.amount("opponentOverlayWidthInPx",247)/247
+                let height = SecretHelperOverlay.height(count:count,folded:secretsFolded)*width/247
+                let left = panels[1].flatMap { $0.isVisible && !minimized.contains(1) ? $0.trackerFrame.maxX : nil } ?? (area.minX+width)
+                let top = area.maxY-trackerInset-(area.height-trackerInset)*0.053
+                rect = CGRect(x:left+12,y:top-height,width:width,height:height)
             }
             // Default battle layout: Counters panel sits to the left of the hero.
             if slot == 7 { rect = CGRect(x:area.minX + area.width * 0.176 - 135, y:area.minY + area.height * 0.127,width:270,height:170) }
@@ -916,10 +952,10 @@ final class LiveOverlay: ObservableObject {
             let window: OverlayPanel
             if extras.contains(slot) && !guide {
                 let title = trackerInset
-                let width = area.width * (slot == 9 ? 0.073 : expanded ? 0.18 : 0.12)
-                let height = width * (slot == 9 ? 0.64 : counterAspect)
-                let left = area.minX + (slot == 9 ? 0.853 : 0.642)*area.width
-                let top = area.maxY - title - (slot == 9 ? 0.51 : 0.10)*(area.height-title)
+                let width = arenaHUD ? columnWidth*(slot == 9 ? 0.765 : expanded ? 0.94 : 0.68) : area.width * (slot == 9 ? 0.073 : expanded ? 0.18 : 0.12)
+                let height = width * (slot == 9 ? (arenaHUD ? 0.545 : 0.64) : counterAspect)
+                let left = arenaHUD ? (slot == 9 ? area.maxX-columnWidth-width-32 : area.minX+area.width*0.665) : area.minX + (slot == 9 ? 0.853 : 0.642)*area.width
+                let top = area.maxY - title - (slot == 9 ? (arenaHUD ? 0.528 : 0.51) : 0.10)*(area.height-title)
                 rect = CGRect(x:left,y:top-height,width:width,height:height)
             }
             if let existing = panels[slot] { window = existing }
@@ -977,7 +1013,7 @@ final class LiveOverlay: ObservableObject {
             // Retain existing opening offsets. The opponent was formerly slot 8 and
             // the separate mulligan guide was slot 1. Only the guide leaves on turn 1.
             let key: String
-            if state.match.isArena && (compactColumn || (compactTrackers && (slot == 9 || slot == 30))) {
+            if arenaHUD && (compactColumn || slot == 9 || slot == 30) {
                 // Old Arena offsets refer to much wider windows. Keep the two
                 // modes independent and leave mulligan placement unchanged.
                 key = "arena.battle.compact." + String(slot)
@@ -988,7 +1024,7 @@ final class LiveOverlay: ObservableObject {
             else { key = slot == 3 ? "" : mode + "." + String(slot) }
             var scale:CGFloat = 1
             var opacity:CGFloat = 1
-            if guide || (slot == 0 && mulligan && state.match.isArena) {
+            if guide {
                 scale = prefs.factor(state.scene == "TOURNAMENT" ? "constructedOocTrackerScale" : "decktrackerMulliganScale")
             } else if slot == 0 || slot == 1 {
                 scale = prefs.factor(slot == 0 ? "decktrackerScale" : "opponentOverlayScale")
@@ -1007,7 +1043,11 @@ final class LiveOverlay: ObservableObject {
                 if slot == 2 || compactTrackers { rect.size.width *= prefs.amount("turnTimerWidgetWidth",300)/300 }
                 opacity = prefs.factor("turnTimerWidgetOpacity")
             } else if slot == 4 || slot == 5 { scale = prefs.factor(slot == 4 ? "countersScaleOpponentOther" : "countersScaleOther")
-            } else if slot == 6 { scale = prefs.factor("secretsHelperScale") }
+            } else if slot == 6 {
+                scale = prefs.factor("opponentOverlayScale") * prefs.factor("secretsHelperScale")
+                opacity = prefs.factor("opponentOverlayOpacityInPercent")
+                rect.origin.x += rect.width*(scale*(arenaHUD ? 1 : prefs.factor("globalWidgetScale"))-1)/2
+            }
             else if slot == 32 || slot == 33 {
                 scale = max(0.1,min(4,prefs.amount(slot == 32 ? "maxResourcesWidgetScale" : "opponentMaxResourcesWidgetScale",60)/100))
             }
@@ -1018,7 +1058,7 @@ final class LiveOverlay: ObservableObject {
                 let edge = min(54,max(34,rect.width * 0.30))
                 rect = CGRect(x:rect.minX,y:rect.maxY-edge,width:edge,height:edge)
             }
-            let avoidDeck = (attackDisc || (compactTrackers && [9,30].contains(slot)))
+            let avoidDeck = (attackDisc || ((compactTrackers || arenaHUD) && [9,30].contains(slot)))
                 && panels[0]?.isVisible == true && OverlayPosition.shared.snapshot[key] == nil
             // Reserve the deck's horizontal lane as its content grows or collapses.
             let reserved = panels[0].map { CGRect(x:$0.frame.minX,y:area.minY,width:$0.frame.width,height:area.height) }
@@ -1028,7 +1068,7 @@ final class LiveOverlay: ObservableObject {
             window.place(key,base:rect.zoomed(scale,in:area,alignTop:topAnchored),in:area,pass:locked || slot == 3,
                          freeMove:attackDisc, alignTop:topAnchored, avoiding:avoidDeck ? reserved : (attackDisc && panels[0]?.isVisible == true ? panels[0]?.frame : nil),
                          contentAspect:aspect,
-                         cardOverflow:compactColumn && !minimizedColumn, fixedSize:attackDisc, opacity:opacity)
+                         cardOverflow:(compactColumn && !minimizedColumn) || slot == 6, fixedSize:attackDisc, opacity:opacity)
             if !window.isVisible { window.orderFrontRegardless() }
             if slot == 1, let box = window.contentView as? TrackerWindowContainer { box.grip?.isHidden = opening || minimizedColumn }
             if guide || compactColumn || minimizedColumn { continue }
@@ -1178,12 +1218,17 @@ final class LiveOverlay: ObservableObject {
         guard Set(panels.filter { $0.value.isVisible }.keys) == [0,1,3,4,5,6,9,30],
               panels[30] === counters,
               !SettingsCenterBackend.shared.flag("opponentOverlayShowGlobalEffects") || effects.opponent.contains(where: { $0.cardID == "REV_018" }) else { print("Overlay check failed at", #line); return false }
+        func alignedSecrets() -> Bool {
+            guard let panel = panels[6] else { return false }
+            return abs(panel.trackerFrame.width-left.trackerFrame.width*SettingsCenterBackend.shared.factor("secretsHelperScale")) <= 2
+        }
+        guard alignedSecrets() else { print("Constructed secret width failed"); return false }
         print("PASS shared compact timer, counters, attack markers and situational secrets")
         for mode in ["GT_ARENA","GT_UNDERGROUND_ARENA"] {
             state.match.type = mode
             refreshWidgets()
             present(bounds,library:library)
-            guard state.match.compactTrackers,
+            guard state.match.compactTrackers, alignedSecrets(),
                   Set(panels.filter { $0.value.isVisible }.keys) == [0,1,3,4,5,6,9,30],
                   panels[0] === right, panels[1] === left, panels[9] === timer, panels[30] === counters,
                   [timer,counters].allSatisfy({ !$0.frame.intersects(right.frame) }),
@@ -1212,10 +1257,10 @@ final class LiveOverlay: ObservableObject {
         groupedCounters = .init(player:[skull],opponent:groupedCounters.opponent+[effect])
         present(bounds,library:library)
         guard counters.frame == four else { print("Overlay check failed at", #line); return false }
-        countersFolded = true
-        present(bounds,library:library)
+        toggleCounters()
         guard counters.frame.maxY == four.maxY, counters.frame.height < two.height else { print("Overlay check failed at", #line); return false }
-        countersFolded = false
+        toggleCounters()
+        guard abs(counters.frame.height-four.height) <= 1, counters.frame.maxY == four.maxY else { return false }
         groupedCounters = previous
         present(bounds,library:library)
         print("PASS grouped counters: equal columns, fixed top, four-row cap and folded hit area")
@@ -1251,7 +1296,7 @@ final class LiveOverlay: ObservableObject {
         let want = min(max(120, CGFloat(n) * 22 + 51), bounds.height - 12)
         guard let p0 = panels[0], let p1 = panels[1] else { return false }
         guard abs(p1.frame.height - want) < 1.5 else { print("arena mulligan left height",p1.frame.height,"want",want,"n",n); return false }
-        guard abs(p0.frame.height - (bounds.height - 12)) < 1.5 else { print("arena mulligan right height",p0.frame.height); return false }
+        guard p0.trackerFrame.width < bounds.width*0.16 && p0.frame.height <= bounds.height else { print("arena mulligan right height",p0.frame.height); return false }
         let expected = SettingsCenterBackend.shared.flag("arenaShowMulliganCardImpact")
         guard (panels[3]?.isVisible == true) == expected else { print("arena mulligan marker setting mismatch"); return false }
         return true
@@ -1339,7 +1384,8 @@ struct LiveWidget: View {
     @State private var rowMid: CGFloat = -1
     @State private var compact = false
     private var match: LiveMatch { model.state.match }
-    private var arenaBattle:Bool { match.isArena && match.phase == .battle }
+    private var arenaBattle:Bool { match.isArena && (match.phase == .battle || match.phase == .mulligan) }
+    private var compactSide:Bool { match.compactTrackers || (arenaBattle && own) }
     private var lobby: Bool { model.state.scene == "TOURNAMENT" }
     private var own: Bool { slot == 0 }
     private var player: Int? { match.me.map { own ? $0 : 3-$0 } }
@@ -1356,7 +1402,7 @@ struct LiveWidget: View {
                 OpeningTimer(model:model).hudWidth(190).simultaneousGesture(drag)
             } else if slot == 30 {
                 let layout = CounterPanelLayout(expanded:prefs.flag("countersUseExpandedView",false))
-                LiveCounterPanel(counters:model.groupedCounters,layout:layout,folded:$model.countersFolded)
+                LiveCounterPanel(counters:model.groupedCounters,layout:layout,folding:model.counterFold,toggle:model.toggleCounters)
                     .hudWidth(layout.width).simultaneousGesture(drag)
             } else if slot == 7 {
                 TrackerGlobalEffectPanel(useWindowDrag:true,effects:model.effects)
@@ -1367,23 +1413,31 @@ struct LiveWidget: View {
                 }
             }
             else if slot == 4 || slot == 5 {
-                if let me = match.me {
+                if let me = match.me, arenaBattle {
+                    HStack(spacing:5) {
+                        Text("⚔︎").font(.system(size:12))
+                        Text(String(match.attack(slot == 4 ? 3-me : me))).monospacedDigit().font(FSFont.ui(17,weight:.bold))
+                    }.foregroundStyle(DraftStyle.ink).frame(width:58,height:34).background(DraftStyle.surface,in:Capsule()).hudWidth(58)
+                } else if let me = match.me {
                     TrackerBoardAttackWidget(value:match.attack(slot == 4 ? 3-me : me), side:slot == 4 ? "对方" : "我方")
                         .frame(width:58, height:70).hudWidth(58)
                         .contentShape(Rectangle())
                 }
             } else if slot == 6 {
                 if let context = SecretContext(match:match,catalog:model.catalog) {
-                    ScrollView(showsIndicators:false) {
+                    GeometryReader { geo in
+                        let width = max(1,TrackerGutter.columnWidth(geo.size.width))
+                        ScrollView(showsIndicators:false) {
                         SecretHelperOverlay(context:context,secretCount:context.slots.count,
                             onFold:{ model.secretsFolded = $0 },
                             hoveredId:$secretHover,pinnedId:$secretPin,
                             externalDetail: { id,y in model.showDetail(slot:slot,mid:y,ref:id.flatMap { model.cardReference($0) }) })
-                            .padding(.horizontal,18)
+                            .frame(maxWidth:.infinity)
+                        }
+                        .scrollClipDisabledIfAvailable()
+                        .coordinateSpace(name:"liveSecrets").simultaneousGesture(drag)
+                        .hudWidth(247 * geo.size.width / width)
                     }
-                    .scrollClipDisabledIfAvailable()
-                    .coordinateSpace(name:"liveSecrets").simultaneousGesture(drag)
-                    .hudWidth(263)
                 }
             }
             else if (slot == 0 && lobby) || (slot == 8 && match.phase == .mulligan && match.constructed) {
@@ -1400,7 +1454,7 @@ struct LiveWidget: View {
                     }.contentShape(Circle())
                 }.buttonStyle(.plain).help(own ? "展开我方牌表" : "展开对手牌表")
             }
-            else if slot < 2 && match.compactTrackers {
+            else if slot < 2 && compactSide {
                 GeometryReader { geo in
                     // Only the 247-unit column contributes to the HUD scale.
                     // The transparent sides belong INSIDE the scrolling viewport.
@@ -1411,7 +1465,7 @@ struct LiveWidget: View {
             else if slot < 2 { column.padding(.horizontal, 12) }
         }
         .environment(\.trackerTheme,arenaBattle ? .arena : .constructed)
-        .foregroundStyle(arenaBattle && [0,1,9,30].contains(slot) ? DraftStyle.ink : TrackerColors.blue)
+        .foregroundStyle(arenaBattle && [0,1,6,9,30].contains(slot) ? DraftStyle.ink : TrackerColors.blue)
         .font(FSFont.ui(12,weight:.semibold))
         .onChange(of: model.state.phase + String(match.serial) + model.state.session) { _ in
             hovered = nil; pinned = nil; secretHover = nil; secretPin = nil; compact = false
@@ -1510,9 +1564,9 @@ struct LiveWidget: View {
         } else if arenaBattle && own {
             let mode = match.type == "GT_UNDERGROUND_ARENA" ? "地下竞技场" : "竞技场"
             let hero = match.classes[player] ?? ArenaStore.shared.current?.heroClass ?? ""
-            title = mode + " · " + arenaClassZh(hero)
+            title = match.displayNames[player] ?? (mode + " · " + arenaClassZh(hero))
         } else if own {
-            title = match.compactTrackers ? model.selected?.name ?? "Player" : match.displayNames[player] ?? "Player"
+            title = compactSide ? model.selected?.name ?? "Player" : match.displayNames[player] ?? "Player"
         } else {
             // The opponent name is for display only,
             // never the class prefix (was "Rogue 郭斯宇#5702").
@@ -1533,7 +1587,7 @@ struct LiveWidget: View {
         // Keep scrolling enabled without flashing a system scroller on that frame.
         return ScrollView(.vertical, showsIndicators: false) {
             TrackerColumnView(side: side, isPlayer: own,
-                              deck: own && !match.compactTrackers ? model.liveSummary : nil,
+                              deck: own && !compactSide ? model.liveSummary : nil,
                               record: own ? model.record : nil,
                               topName: title,
                               highlightedNames: highlighted,
@@ -1542,12 +1596,12 @@ struct LiveWidget: View {
                                   if inside { hovered = key } else if hovered == key { hovered = nil }
                               },
                               onTap: { key, _ in pinned = pinned == key ? nil : key },
-                              compact:match.compactTrackers, actions:model.trackerActions(slot:slot), runes:runes)
+                              compact:compactSide, actions:model.trackerActions(slot:slot), runes:runes)
                 .id(match.serial)
-                .frame(width:match.compactTrackers ? 247 : nil)
+                .frame(width:compactSide ? 247 : nil)
                 .frame(maxWidth: .infinity)
                 .background {
-                    if match.compactTrackers && (own || match.phase == .battle) {
+                    if compactSide && (own || match.phase == .battle) {
                         GeometryReader { geo in
                             Color.clear.onAppear { measureColumn(geo.size.height) }
                                 .onChange(of:geo.size.height,perform:measureColumn)
@@ -1561,7 +1615,7 @@ struct LiveWidget: View {
             // to overhang the column border on both the left and right columns.
             .scrollClipDisabledIfAvailable()
             // Long lists scroll without enlarging the compact rows.
-            .scrollDisabled(!match.compactTrackers && match.phase != .mulligan)
+            .scrollDisabled(!compactSide && match.phase != .mulligan)
             .coordinateSpace(name: "trackerBattle")
             .onPreferenceChange(TrackerActiveRowMidYKey.self) { y in
                 rowMid = y
@@ -1742,7 +1796,13 @@ struct LiveWidget: View {
             if key == "PLAY" && prefs.flag("overlayShowHeroPowerInBoardZone",false) {
                 cards += match.entities.values.filter { $0.owner == player && $0.type == "HERO_POWER" && $0.zone == "PLAY" && !$0.concealed }
             }
-            guard !cards.isEmpty || (!own && key == "HAND" && grouped) else { continue }
+            guard !cards.isEmpty || (!own && key == "HAND" && grouped) || (arenaBattle && grouped && title == "Other") else { continue }
+            if !own && key == "HAND" {
+                for i in cards.indices where cards[i].inferredCoin && cards[i].visibleCoin {
+                    cards[i].card = "GAME_005"
+                    cards[i].publicHandIdentity = true
+                }
+            }
             let visible = cards.filter { e in
                 guard !e.card.isEmpty else { return false }
                 // Our own hand/deck cards are always visible to us; generated/discovered
@@ -1788,7 +1848,7 @@ struct LiveWidget: View {
         // Unknown rows are aggregated per zone and still respect the setting.
         if !own && match.compactTrackers {
             result.removeAll { zone in
-                if grouped && (zone.id == "Deck" || zone.id == "Hand") { return false }
+                if grouped && (zone.id == "Deck" || zone.id == "Hand" || (arenaBattle && zone.id == "Other")) { return false }
                 return !zone.cards.contains { $0.cardID != nil }
             }
         }

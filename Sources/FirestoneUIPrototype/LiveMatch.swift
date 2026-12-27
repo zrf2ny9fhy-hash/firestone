@@ -63,6 +63,17 @@ struct LiveDeckLog {
         let id:String
         let cards:[String:Int]
     }
+    struct ArenaRecord: Equatable {
+        let deck:ArenaLaunch
+        let stamp:String
+        let edited:Bool
+        var cards:[String] {
+            deck.cards.keys.sorted().flatMap { Array(repeating:$0,count:deck.cards[$0] ?? 0) }
+        }
+    }
+    // Keep these independent of the Arena.log cursor so older saves resume in place.
+    private(set) var arenaRecords = [ArenaRecord]()
+    private var readingEdit = false
     private(set) var arenaDeck: ArenaLaunch?
     private var readingArena = false
     private var finding = false
@@ -72,7 +83,8 @@ struct LiveDeckLog {
         let fields = line.split(separator: " ", maxSplits: 2)
         guard fields.count == 3 else { return }
         let body = fields[2].trimmingCharacters(in: .whitespacesAndNewlines)
-        if body.hasSuffix("With Deck:") || body == "Deck Contents Received:" {
+        if body.hasSuffix("With Deck:") || body == "Deck Contents Received:" || body == "Finished Editing Deck:" {
+            readingEdit = body == "Finished Editing Deck:"
             readingArena = body == "Starting Arena Game With Deck:"
             if readingArena { arenaDeck = nil }
             finding = body == "Finding Game With Deck:"
@@ -80,13 +92,17 @@ struct LiveDeckLog {
             name = ""; key = ""
         } else if body.hasPrefix("### ") { name = String(body.dropFirst(4)) }
         else if body.hasPrefix("# Deck ID: ") { key = String(body.dropFirst(11)) }
-        else if readingArena {
+        else if readingArena || (readingEdit && name.isEmpty) {
             guard !body.hasPrefix("#") else { return }
+            let edit = readingEdit
+            readingEdit = false
             readingArena = false
             guard !key.isEmpty, let deck = LiveDeck.decode(body,name:"Arena"),
                   deck.cards.values.reduce(0,+) == 30,
                   !deck.cards.keys.contains(where:{ $0.hasPrefix("#") }) else { return }
-            arenaDeck = ArenaLaunch(id:key,cards:deck.cards)
+            let record = ArenaLaunch(id:key,cards:deck.cards)
+            if !edit { arenaDeck = record }
+            arenaRecords.append(.init(deck:record,stamp:String(fields[1]),edited:edit))
         } else if !name.isEmpty, let deck = LiveDeck.decode(body, name: name) {
             decks[key.isEmpty ? name : key] = deck
             if finding { selected = deck; queues.append((selectionStamp,deck)) }
@@ -126,6 +142,10 @@ struct LiveEntity: Equatable {
     var knownReturn = false
     // A raw CardID alone is not proof that the opponent's hand was revealed.
     var publicHandIdentity = false
+    var openingDraw = false, openingCreation = false
+    // A display hint only. Never write an inferred card into the game log or statistics.
+    var inferredCoin = false
+    var visibleCoin:Bool { !concealed && (inferredCoin || (publicHandIdentity && card == "GAME_005")) }
     /// Sticky: this entity has belonged to me. When 黑暗贿赂 (or a similar effect) hands a
     /// drawn card to the opponent, CONTROLLER changes but the card is still out of our deck.
     var wasMine = false
@@ -211,7 +231,7 @@ struct LiveMatch {
             .sorted { ($0.value.position,$0.key) < ($1.value.position,$1.key) }
             .map { OpponentHandEntry(entityID:$0.key, turn:$0.value.entered,
                                     fromMulligan: $0.value.enteredDuringMulligan ? true : nil,
-                                    isCoin: $0.value.card == "GAME_005" ? true : nil) }
+                                    isCoin: $0.value.visibleCoin ? true : nil) }
     }
 
     func attack(_ player:Int) -> Int {
@@ -413,6 +433,7 @@ struct LiveMatch {
             focus = id
             var e = entities[id] ?? LiveEntity()
             if e.owner == 0 { e.owner = number(s," player=") ?? 0 }
+            if s.hasPrefix("CHANGE_ENTITY") || s.hasPrefix("SHOW_ENTITY") { e.inferredCoin = false }
             if let c = s.range(of: "CardID=", options: .backwards) {
                 let value = String(s[c.upperBound...].prefix { !$0.isWhitespace })
                 if !value.isEmpty {
@@ -457,9 +478,11 @@ struct LiveMatch {
                 phase = .ended
             } else if tag == "STEP" && value == "BEGIN_MULLIGAN" {
                 started = logDate(line)
+                let openingDeal = phase == .waiting
                 phase = .mulligan
                 if me == nil && masked.isEmpty && localCandidates.count == 1 { me = localCandidates.first }
                 markEntitiesInMyDeck()
+                if openingDeal { markOpeningCoin() }
                 if let me {
                     for (id,e) in entities where e.owner == me && e.zone == "HAND" && !e.card.isEmpty &&
                         !e.generated && !e.concealed && e.card != "GAME_005" {
@@ -518,7 +541,7 @@ struct LiveMatch {
               let id = focus ?? entity(s) else { return }
         var e = entities[id] ?? LiveEntity()
         let oldZone = e.zone, oldOwner = e.owner
-        if s.hasPrefix("HIDE_ENTITY") { e.concealed = true; e.publicHandIdentity = false }
+        if s.hasPrefix("HIDE_ENTITY") { e.concealed = true; e.publicHandIdentity = false; e.inferredCoin = false }
         switch tag {
         case "ZONE":
             if value != e.zone {
@@ -541,7 +564,9 @@ struct LiveMatch {
                     // Locations (地标) also get a round badge showing the turn they were played.
                     e.entered = max(1,turn)
                 }
-                if value != "HAND" { e.publicHandIdentity = false }
+                if value != "HAND" { e.publicHandIdentity = false; e.inferredCoin = false }
+                e.openingDraw = phase == .waiting && value == "HAND" && oldZone == "DECK"
+                e.openingCreation = phase == .waiting && value == "HAND" && oldZone.isEmpty && focus == id
                 if value == "HAND" {
                     if !e.concealed && ["PLAY","GRAVEYARD"].contains(oldZone) { e.publicHandIdentity = true }
                     e.entered = max(1,turn)
@@ -659,6 +684,7 @@ struct LiveMatch {
         if phase == .battle, e.card == "TSC_955t", e.zone == "HAND", !e.concealed, e.owner > 0, let n = e.script1 {
             tracked.curses[e.owner] = max(tracked.curses[e.owner] ?? 0,n)
         }
+        if oldOwner != 0 && oldOwner != e.owner { e.inferredCoin = false }
         if e.zone == "HAND", oldZone != "HAND" || e.owner != oldOwner {
             if oldOwner != 0 && e.owner != oldOwner { e.entered = max(1,turn) }
             if phase == .battle, let me, e.owner == 3-me {
@@ -670,6 +696,16 @@ struct LiveMatch {
         }
         if let me, e.owner == me { e.wasMine = true }
         entities[id] = e
+    }
+
+    private mutating func markOpeningCoin() {
+        guard constructed || isArena, let me, firstPlayer == me else { return }
+        let hand = entities.filter { $0.value.owner == 3-me && $0.value.zone == "HAND" && $0.value.isCard }
+        guard hand.count == 5, Set(hand.values.filter(\.openingDraw).map(\.position)) == Set(1...4),
+              let (id,coin) = hand.first(where:{ $0.value.position == 5 }),
+              coin.openingCreation, !coin.concealed, coin.creator == 0,
+              coin.card.isEmpty || coin.card == "GAME_005" else { return }
+        entities[id]?.inferredCoin = true
     }
 
     private mutating func markEntitiesInMyDeck() {

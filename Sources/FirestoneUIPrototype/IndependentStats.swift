@@ -85,6 +85,9 @@ struct StatFrame: Codable, Equatable {
                 if won { wins += 1 }
                 f.add(scope+"all/game",won)
                 guard let cards = g.deck, cards.count == 30, cards.allSatisfy(validID) else { continue }
+                // Same cohort as card inclusion. all/game still counts games
+                // without a recoverable deck for class and run totals.
+                f.add(scope+"all/deck",won)
                 let deck = Set(cards)
                 for id in deck { f.add(scope+id+"/deck",won) }
                 for id in deck.intersection(g.draws ?? []) { f.add(scope+id+"/draw",won) }
@@ -126,7 +129,9 @@ struct StatSlice {
     func opening(_ id:String) -> TrackerStatDatabase.OpeningRate? {
         let k = prefix+id+"/"
         guard let rate = frame.rate(k+"keep") else { return nil }
-        let delta = frame.rate(k+"kept").flatMap { kept in frame.rate(k+"swap").map { kept-$0 } }
+        let keptCount = frame.count(k+"kept")
+        let consistent = frame.rows[k+"keep"] == [keptCount,keptCount+frame.count(k+"swap")]
+        let delta = consistent ? frame.rate(k+"kept").flatMap { kept in frame.rate(k+"swap").map { kept-$0 } } : nil
         return .init(games:frame.count(k+"keep"),kept:rate,impact:delta)
     }
     func heroes() -> [BGImport.Stat] {
@@ -147,17 +152,32 @@ struct StatSlice {
         let k = prefix+id+"/"
         var m = ArenaMetrics(pickRate:frame.rate(k+"pick"),deckWinRate:frame.rate(k+"deck"),
                              highWinPickRate:frame.rate(k+"six"),drawnWinRate:frame.rate(k+"draw"))
-        if let base = frame.rate(prefix+"all/game") {
-            m.deckImpact = m.winRate.map { $0-base }
-            m.drawnImpact = m.drawRate.map { $0-base }
+        let baseline = prefix+"all/deck"
+        let games = frame.count(baseline)
+        var evidence = [detail(id)]
+        func impact(_ key:String,_ label:String) -> Double? {
+            guard let row = frame.rows[k+key], row.count == 2, let rate = frame.rate(k+key),
+                  let base = frame.rate(baseline), let wins = frame.rows[baseline]?.first,
+                  wins >= row[0], games-wins >= row[1]-row[0] else {
+                evidence.append(label + "影响 · 缺少可核对的完整牌表或样本")
+                return nil
+            }
+            evidence.append("\(label) \(row[0])/\(row[1])（\(DraftStyle.percent(rate))）－ 同模式同职业完整牌表 \(wins)/\(games)（\(DraftStyle.percent(base))）")
+            guard row[1] >= 5, games > row[1] else {
+                evidence.append(row[1] < 5 ? "不足 5 局，暂不显示影响" : "缺少对照局，暂不显示影响")
+                return nil
+            }
+            return rate-base
         }
+        m.deckImpact = impact("deck","携带")
+        m.drawnImpact = impact("draw","抽到")
         m.games = frame.count(k+"deck")
         m.drawn = frame.count(k+"draw")
         m.offeredCount = frame.count(k+"pick")
         m.sixCount = frame.count(k+"six")
         let stamp = ["pick","six","deck","draw"].compactMap { frame.stamps[k+$0] }.max()
         m.sourceInfo = source + " · " + (stamp.map { Date(timeIntervalSince1970:Double($0)).formatted(date:.numeric,time:.shortened) } ?? "暂无样本")
-        m.evidence = detail(id)+"\n基准 "+detail("all")
+        m.evidence = evidence.joined(separator:"\n") + "\n单位为百分点，历史关联不代表因果。"
         return m
     }
 }

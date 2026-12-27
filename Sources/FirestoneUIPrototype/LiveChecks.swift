@@ -216,10 +216,80 @@ enum LiveChecks {
         precondition(zones(false)[1].cards.first?.cardID == "CS2_182")
         send("CHANGE_ENTITY - Updating Entity=24 CardID=PRIVATE")
         precondition(zones(false)[1].cards.isEmpty)
+        func deal(first:Int, direct:Bool = true) {
+            send("CREATE_GAME")
+            model.state.match.me = 1
+            model.state.match.type = "GT_RANKED"
+            send("Player EntityID=2 PlayerID=\(first)")
+            send("TAG_CHANGE Entity=2 tag=FIRST_PLAYER value=1")
+            for id in 10...13 {
+                send("FULL_ENTITY - Creating ID=\(id) CardID=")
+                send("tag=ZONE value=DECK")
+                send("tag=CONTROLLER value=2")
+                send("TAG_CHANGE Entity=\(id) tag=ZONE value=HAND")
+                send("TAG_CHANGE Entity=\(id) tag=ZONE_POSITION value=\(id-9)")
+            }
+            send("FULL_ENTITY - Creating ID=68 CardID=")
+            if !direct { send("tag=ZONE value=DECK") }
+            send("tag=ZONE value=HAND")
+            send("tag=CONTROLLER value=2")
+            send("tag=ZONE_POSITION value=5")
+            send("TAG_CHANGE Entity=1 tag=STEP value=BEGIN_MULLIGAN")
+            send("TAG_CHANGE Entity=1 tag=STEP value=MAIN_READY")
+        }
+        deal(first:2)
+        precondition(zones(false)[1].cards.isEmpty)
+        deal(first:1,direct:false)
+        precondition(zones(false)[1].cards.isEmpty)
+        deal(first:1)
+        send("TAG_CHANGE Entity=68 tag=ZONE_POSITION value=3")
+        for i in 14...16 {
+            send("FULL_ENTITY - Creating ID=\(i) CardID=")
+            send("tag=ZONE value=HAND")
+            send("tag=CONTROLLER value=2")
+        }
+        precondition(zones()[1].total == 8 && zones()[1].cards.map(\.count) == [1,7])
+        precondition(zones(false)[1].cards.first?.cardID == "GAME_005")
+        precondition(model.state.match.opponentHand.filter { $0.isCoin == true }.count == 1)
+        send("TAG_CHANGE Entity=68 tag=ZONE value=PLAY")
+        send("TAG_CHANGE Entity=68 tag=ZONE value=HAND")
+        precondition(zones(false)[1].cards.isEmpty)
+        deal(first:1)
+        send("CHANGE_ENTITY - Updating Entity=68 CardID=PRIVATE")
+        precondition(zones(false)[1].cards.isEmpty)
+        send("CREATE_GAME")
+        model.state.match.me = 1
+        model.state.match.type = "GT_RANKED"
+        send("TAG_CHANGE Entity=1 tag=STEP value=MAIN_READY")
+        precondition(model.state.match.opponentHand.isEmpty)
+        for id in [89,90] {
+            send("SHOW_ENTITY - Updating Entity=\(id) CardID=BE_726")
+            send("tag=CONTROLLER value=2")
+            send("tag=QUEST_PROGRESS_TOTAL value=2")
+            send("tag=OBJECTIVE value=1")
+            send("tag=ZONE value=SECRET")
+        }
+        send("TAG_CHANGE Entity=89 tag=QUEST_PROGRESS value=1")
+        let rituals = model.counterItems(2).filter { $0.cardID == "BE_726" }
+        precondition(rituals.map(\.value) == ["1/2","0/2"] && rituals.allSatisfy { $0.label == "克苏恩仪式" })
+        send("TAG_CHANGE Entity=89 tag=ZONE value=GRAVEYARD")
+        precondition(model.counterItems(2).filter { $0.cardID == "BE_726" }.count == 1)
+        print("PASS opening Coin, hand positions, use, transform, reset and concurrent objectives")
         print("PASS opponent deck and hand totals, reveal, hide, draw, return and transform")
     }
 
     static func checkBattleWidgets() {
+        let card = FirestoneMulliganCardStat(cardId:"A",drawnBeforeMulligan:10,keptInMulligan:4,
+            inHandAfterMulligan:8,inHandAfterMulliganThenWin:4)
+        precondition(card.rate(baseline:0.25)?.impact == 25 && card.rate(baseline:0.75)?.impact == -25)
+        precondition(card.rate(baseline:0.50)?.impact == 0 && card.rate(baseline:50)?.impact == nil)
+        var counts = StatFrame()
+        counts.rows = ["A/keep":[3,5],"A/kept":[2,3],"A/swap":[1,2]]
+        func localImpact() -> Double? { StatSlice(frame:counts,prefix:"",source:"fixture").opening("A")?.impact }
+        precondition(abs((localImpact() ?? 0)-100/6.0) < 0.0001)
+        counts.rows["A/swap"] = [1,3]
+        precondition(localImpact() == nil)
+        print("PASS constructed signed impacts, rate units and inconsistent cohorts")
         var m = LiveMatch()
         func send(_ s:String) { m.consume("D 00:00:00.0000000 GameState.DebugPrintPower() - "+s) }
         func tag(_ id:Int,_ name:String,_ value:String) {
@@ -621,12 +691,18 @@ enum LiveChecks {
             for line in try String(contentsOf:dir.appendingPathComponent("Decks.log"),encoding:.utf8).components(separatedBy:.newlines) {
                 replay.decks.consume(line)
             }
-            var quests = 0
+            var quests = 0, openingCoins = 0, ritualCopies = 0
             for line in try String(contentsOf:dir.appendingPathComponent("Power.log"),encoding:.utf8).components(separatedBy:.newlines) {
                 let old = replay.match.phase
                 replay.match.consume(line)
                 if line.contains("tag=QUEST_PROGRESS value=") { quests += 1 }
                 let m = replay.match
+                if old != m.phase && m.phase == .battle {
+                    openingCoins += m.opponentHand.filter { $0.isCoin == true }.count
+                }
+                if line.contains("tag=QUEST_PROGRESS value=") {
+                    ritualCopies = max(ritualCopies,m.entities.values.filter { $0.card == "BE_726" && $0.zone == "SECRET" }.count)
+                }
                 if old != m.phase, m.constructed, let me = m.me {
                     stages.append(m.phase)
                     let deck = replay.queuedDeck.flatMap { m.remaining($0) }
@@ -636,7 +712,7 @@ enum LiveChecks {
                 }
             }
             precondition(stages.contains(.mulligan) && stages.contains(.battle) && stages.contains(.ended))
-            print("PASS: phase transitions, quest log lines",quests)
+            print("PASS: phase transitions, quest log lines",quests,"opening coins",openingCoins,"concurrent rituals",ritualCopies)
         }
         _ = NSApplication.shared
         let preview = LiveCardPreview(frame:.zero)

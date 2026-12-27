@@ -203,14 +203,16 @@ struct SharedCardTable:View {
             guard query.isEmpty || name.localizedCaseInsensitiveContains(query) || id.localizedCaseInsensitiveContains(query) else { return nil }
             let key = source.prefix+id+"/"
             let values:[Double?]
+            var evidence:String?
             if arena {
                 let m = source.arena(id)
+                evidence = m.evidence
                 values = [Double(m.offeredCount ?? 0),m.pickRate,m.highWinPickRate,m.winRate,m.drawRate,m.deckImpact]
             } else {
                 let m = source.opening(id)
                 values = [m.map { Double($0.games) },m?.kept,f.rate(key+"kept"),f.rate(key+"swap"),m?.impact]
             }
-            return Row(id:id,name:name,values:values,detail:source.detail(id)+"\n"+source.detail("all"))
+            return Row(id:id,name:name,values:values,detail:evidence ?? (source.detail(id)+"\n"+source.detail("all")))
         }.sorted { a,b in
             let x = a.values[sort], y = b.values[sort]
             if x == y { return a.name < b.name }
@@ -232,7 +234,7 @@ struct SharedCardTable:View {
                 Button { hub.reload() } label:{ Image(systemName:"arrow.clockwise") }.disabled(hub.busy)
             }
             Text("\(source.label) · \(source.games) 场 · \(data.count) 张卡").foregroundStyle(FS.accent)
-            Text(arena ? "携带影响为携带胜率与职业胜率之差。六胜档是已达六胜轮次的选取率。" : "影响为留牌与换牌后的胜率差，单位为百分点。缺少任一组时显示横线。")
+            Text(arena ? "携带影响为携带胜率减去同模式同职业的完整牌表胜率（百分点）。携带不足 5 局或无对照局时隐藏。六胜档为六胜及以上轮次的选取率。" : "影响为留牌与换牌后的胜率差，单位为百分点。缺少任一组时显示横线。")
                 .foregroundStyle(FS.textDim)
             HStack {
                 Text("卡牌").frame(maxWidth:.infinity,alignment:.leading)

@@ -22,17 +22,24 @@ extension TrackerCountersSeed {
     var rowCount:Int { max(player.count,opponent.count) }
 }
 
+// Only this view subscribes to folding, so a click cannot invalidate the deck lists.
+final class CounterFoldState:ObservableObject {
+    @Published var folded = false
+}
+
 struct LiveCounterPanel:View {
     @Environment(\.trackerTheme) private var theme
     let counters:TrackerCountersSeed
     let layout:CounterPanelLayout
-    @Binding var folded:Bool
+    @ObservedObject var folding:CounterFoldState
+    let toggle:() -> Void
+    private var folded:Bool { folding.folded }
 
     var body:some View {
         VStack(spacing:layout.gap) {
-            Button { folded.toggle() } label: {
+            Button { toggle() } label: {
                 Text("计数器")
-                    .frame(maxWidth:.infinity)
+                    .frame(maxWidth:.infinity,alignment:theme == .arena ? .leading : .center)
                     .overlay(alignment:.trailing) {
                         Image(systemName:folded ? "chevron.up" : "chevron.down").font(.system(size:13))
                     }
@@ -40,8 +47,8 @@ struct LiveCounterPanel:View {
             }.buttonStyle(.plain)
             if !folded {
                 HStack(spacing:layout.columnGap) {
-                    Text("玩家").foregroundStyle(TrackerColors.win).frame(width:layout.columnWidth)
-                    Text("对手").foregroundStyle(TrackerColors.loss).frame(width:layout.columnWidth)
+                    Text(theme == .arena ? "我方" : "玩家").foregroundStyle(theme == .arena ? theme.text : TrackerColors.win).frame(width:layout.columnWidth)
+                    Text("对手").foregroundStyle(theme == .arena ? theme.text : TrackerColors.loss).frame(width:layout.columnWidth)
                 }.frame(height:layout.heading)
                 // A single scroll origin keeps both sides aligned even on overflow.
                 ScrollView(showsIndicators:false) {
@@ -72,7 +79,7 @@ struct LiveCounterPanel:View {
                     .clipShape(Circle())
                 Text(label(for:item))
                     .font(FSFont.ui(layout.expanded ? 13 : 11.5,weight:.medium))
-                    .foregroundStyle(Color(hex:0xE1EBFF))
+                    .foregroundStyle(theme == .arena ? theme.text : Color(hex:0xE1EBFF))
                     .lineLimit(2)
                     .minimumScaleFactor(0.80)
                     .frame(maxWidth:.infinity,alignment:.leading)
@@ -85,7 +92,7 @@ struct LiveCounterPanel:View {
             }
             .padding(.horizontal,layout.expanded ? 6 : 4)
             .frame(width:layout.columnWidth,height:layout.rowHeight)
-            .background((own ? Color.green : Color.red).opacity(0.23),in:RoundedRectangle(cornerRadius:6))
+            .background(theme == .arena ? theme.panel : (own ? Color.green : Color.red).opacity(0.23),in:RoundedRectangle(cornerRadius:6))
             .help(item.tooltip ?? item.label)
         } else {
             Color.clear.frame(width:layout.columnWidth,height:layout.rowHeight).accessibilityHidden(true)

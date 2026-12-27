@@ -115,6 +115,15 @@ enum BGCheck {
         {"tribe":"Mechs","impactAveragePosition":0.1},{"tribe":"Beasts","impactAveragePosition":-0.3}]}
       """
     let stat = try JSONDecoder().decode(BGImport.Stat.self, from: Data(json.utf8))
+    let pick = BGHeroRecommendation.resolve(id:"hero",stat:stat,scale:BGHeroScale([stat]),history:[],tribes:["Dragons","Beasts","Beasts"])
+    precondition(abs((pick.impact ?? 0) + 0.225) < 0.00001)
+    first.ended = true
+    first.spellsByTurn = [9:["spell"]]
+    second.ended = true
+    second.rounds = []
+    second.spellsByTurn = nil
+    let cohort = BGCardCatalogView.comparableGames([first,second],turn:9,duos:false)
+    precondition(cohort.count == 1 && cohort.first?.placement == first.placement)
     let imported = BGTribeImpact.best(imported: stat, samples: [])
     precondition(imported.map(\.tribe) == ["Beasts", "Dragons"])
     precondition(imported.map { $0.fraction(maximum: 0.3) } == [1, 0.5])
@@ -374,6 +383,13 @@ enum BGCheck {
 
   @MainActor static func checkSettlement(root:URL) throws {
     typealias Word = BGRatingVision.Word
+    let moving = BGRatingReading(score:4050,delta:120,place:1)
+    let second = BGRatingReading(score:4110,delta:120,place:1)
+    precondition(second.stableChange(since:moving,before:4000) == .init(delta:120,place:1))
+    precondition(moving.stableChange(since:second,before:4000) == nil)
+    precondition(second.stableChange(since:moving,before:3800) == nil)
+    precondition(second.stableChange(since:moving,before:nil) == nil)
+    precondition(second.stableChange(since:.init(score:4030,delta:110,place:1),before:4000) == nil)
     let result = BGRatingVision.parse([Word(text:"第二名！",x:0,y:0.46,h:0.06),
       Word(text:"等级",x:0,y:0.59,h:0.03), Word(text:"2345+12③",x:0.05,y:0.68,h:0.06)],result:true)
     precondition(result == BGRatingReading(score:2345,delta:123,place:2))

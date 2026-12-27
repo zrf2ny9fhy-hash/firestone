@@ -234,7 +234,11 @@ struct BGRecap: View {
           Text(lib.bgName(g.hero)).lineLimit(1)
           Spacer(minLength:0)
           Text(g.placement.map { "#"+String($0) } ?? g.placementLabel).foregroundStyle(BGInk.light)
-          Text(bgDelta(g.change)).foregroundStyle((g.change ?? 0) < 0 ? TrackerColors.loss : TrackerColors.win)
+          if let change = g.change {
+            Text(bgDelta(change)).foregroundStyle(change < 0 ? TrackerColors.loss : TrackerColors.win)
+          } else {
+            Text("待核").foregroundStyle(BGInk.light).help("积分未确认，可在战棋设置的本机战绩中补录赛前和赛后积分。")
+          }
         }.frame(height:30).onHover { hover = $0 ? g.id : nil }
       }
       } }.frame(height:CGFloat(min(5,count))*32)

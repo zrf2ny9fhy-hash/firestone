@@ -32,6 +32,7 @@ enum OpponentHandLayout {
 }
 
 struct OpponentHandBadges: View {
+    @Environment(\.trackerTheme) private var theme
     let hand: [OpponentHandEntry]
     var movable = false
 
@@ -44,9 +45,9 @@ struct OpponentHandBadges: View {
                     ? AnyView(ClassicCoinView(size: diameter))
                     : AnyView(Text(entry.fromMulligan == true ? "M" : "\(entry.round)").font(FSFont.ui(diameter*0.52,weight:.semibold))
                         .monospacedDigit().lineLimit(1).minimumScaleFactor(0.65)
-                        .foregroundStyle(TrackerColors.blue)
-                        .frame(width:diameter,height:diameter).background(TrackerColors.panel,in:Circle())
-                        .overlay(Circle().stroke(TrackerColors.blue,lineWidth:1.5)))
+                        .foregroundStyle(theme.text)
+                        .frame(width:diameter,height:diameter).background(theme.panel,in:Circle())
+                        .overlay(Circle().stroke(theme == .arena ? theme.border : theme.text,lineWidth:theme == .arena ? 0.6 : 1.5)))
                 if movable && SettingsCenterBackend.shared.flag("dectrackerShowOpponentTurnDraw") { marker.hudMarker("opponent.hand.\(i)",x:center.x,y:center.y,in:geo.size) }
                 else if !movable { marker.position(center) }
             }

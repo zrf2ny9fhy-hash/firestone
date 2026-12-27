@@ -13,6 +13,10 @@ enum TrackerColors {
 
 enum TrackerTheme:Sendable {
     case constructed, arena
+    var rowHeight:CGFloat { 26 }
+    var rowGap:CGFloat { 2 }
+    var inset:CGFloat { self == .arena ? 8 : 0 }
+    var headingHeight:CGFloat { self == .arena ? 24 : 27 }
     var text:Color { self == .arena ? DraftStyle.ink : TrackerColors.blue }
     var accent:Color { self == .arena ? DraftStyle.gold : TrackerColors.blue }
     var panel:Color { self == .arena ? DraftStyle.surface : TrackerColors.panel }
@@ -970,8 +974,12 @@ struct TrackerColumnView: View {
     var body: some View {
         VStack(spacing: 2) {
             let prefs = SettingsCenterBackend.shared
-            if prefs.flag("overlayShowControlBar") { TrackerWindowBar(actions:actions) }
-            if prefs.flag("overlayShowTitleBar") { trackerIdentityRow }
+            if theme == .arena && prefs.flag("overlayShowTitleBar") {
+                arenaIdentity
+            } else {
+                if prefs.flag("overlayShowControlBar") { TrackerWindowBar(actions:actions) }
+                if prefs.flag("overlayShowTitleBar") { trackerIdentityRow }
+            }
             if !runes.isEmpty {
                 HStack {
                     Text("符文").font(FSFont.ui(11)).foregroundStyle(theme.text)
@@ -979,7 +987,7 @@ struct TrackerColumnView: View {
                     TrackerRuneIcons(runes:runes)
                 }.padding(.horizontal,5).frame(height:23).background(theme.rate)
             }
-            if isPlayer && compact {
+            if isPlayer && compact && (theme != .arena || !prefs.flag("overlayShowTitleBar")) {
                 compactRate
             } else if isPlayer && !compact {
                 playerStatRows
@@ -992,7 +1000,65 @@ struct TrackerColumnView: View {
                 TrackerZoneBlock(zone: zone, highlightedNames: highlightedNames, focusRowKey: focusRowKey, onHover: onHover, onTap: onTap)
             }
         }
-        .background(theme.surface)
+        .padding(.horizontal,theme.inset)
+        .padding(.bottom,theme.inset)
+        .background(theme.surface,in:RoundedRectangle(cornerRadius:theme.inset))
+    }
+
+    private var arenaIdentity:some View {
+        let prefs = SettingsCenterBackend.shared
+        let payload = copyContent
+        return HStack(spacing:5) {
+            if prefs.flag("overlayShowControlBar"), let actions {
+                ArenaEmblem(underground:record?.mode == "Underground",size:22)
+                  .frame(width:22,height:22).overlay {
+                    Menu {
+                    Button("记牌器设置",action:actions.settings)
+                    Button("最小化",action:actions.minimize)
+                    Button("本局隐藏",action:actions.close)
+                    Button("反馈问题") { NSWorkspace.shared.open(URL(string:"https://github.com/zrf2ny9fhy-hash/firestone/issues/new")!) }
+                    } label: { Text("⋯") }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden)
+                    .frame(width:22,height:22).opacity(0.03).accessibilityLabel("记牌器选项")
+                  }.help("记牌器选项")
+            }
+            Button {
+                guard let payload else { return }
+                NSPasteboard.general.clearContents()
+                copied = NSPasteboard.general.setString(payload.text,forType:.string)
+            } label: {
+                Image(systemName:copied ? "checkmark" : "doc.on.doc").frame(width:16,height:30)
+            }.buttonStyle(.plain).disabled(payload == nil).help(payload?.hint ?? "暂无可复制的卡牌")
+             .task(id:copied) {
+                guard copied else { return }
+                try? await Task.sleep(nanoseconds:1_500_000_000)
+                if !Task.isCancelled { copied = false }
+             }
+            Text(topName).lineLimit(1).frame(maxWidth:.infinity,alignment:.leading).help(topName)
+            if isPlayer, let record, prefs.flag("overlayShowDeckWinrate") || prefs.flag("overlayShowMatchupWinrate") {
+                let matchup = prefs.flag("overlayShowMatchupWinrate") && side.matchupWinRate != nil && (inspectingRate || !prefs.flag("overlayShowDeckWinrate"))
+                let wins = matchup ? side.matchupWins ?? 0 : record.wins
+                let losses = matchup ? side.matchupLosses ?? 0 : record.losses
+                let label = matchup ? side.matchupLabel ?? "对阵" : "本轮"
+                let rate = wins + losses > 0 ? String(format:"%.1f%%",100*Double(wins)/Double(wins+losses)) : "–"
+                Text("\(wins)-\(losses)").foregroundStyle(DraftStyle.gold)
+                    .onHover { inspectingRate = $0 }
+                    .help("\(label) \(wins) 胜 \(losses) 负 · \(rate)" + (actions?.includesCorrection == true && !matchup ? " · 含补记" : ""))
+            }
+            Image(systemName:"rectangle.stack.fill").font(.system(size:11))
+            Text("\(side.handCount)").help("手牌")
+            Image(systemName:"square.stack.3d.up.fill").font(.system(size:11))
+            Text("\(side.deckCount)").help("牌库")
+        }.monospacedDigit().font(FSFont.ui(13,weight:.semibold))
+        .foregroundStyle(theme.text).frame(height:37)
+        .overlay(alignment:.bottom) { Rectangle().fill(theme.border).frame(height:1) }
+        .contextMenu {
+            if let adjust = actions?.correctArenaScore {
+                Button("本轮此前漏记 1 胜") { adjust(true) }
+                Button("本轮此前漏记 1 负") { adjust(false) }
+                if actions?.includesCorrection == true { Button("撤销本轮全部补记") { adjust(nil) } }
+            }
+        }
     }
 
     private var trackerIdentityRow: some View {
@@ -1178,13 +1244,23 @@ struct TrackerZoneBlock: View {
     @State private var open = true
 
     var body: some View {
-        VStack(spacing: 2) {
+        VStack(spacing: theme.rowGap) {
             Button { open.toggle() } label: {
+                if theme == .arena {
+                    HStack(spacing:5) {
+                        Text(["Deck":"牌库中","Hand":"手牌中"][zone.id] ?? zone.label)
+                        if zone.showsTotal { Text(String(zone.total)).monospacedDigit() }
+                        Image(systemName:open ? "chevron.down" : "chevron.up").font(.system(size:9))
+                        Spacer(minLength:0)
+                    }.font(FSFont.ui(13,weight:.semibold)).foregroundStyle(theme.text)
+                    .padding(.leading,3).frame(height:theme.headingHeight).contentShape(Rectangle())
+                } else {
                 ZStack {
                     Text(zone.showsTotal ? "\(zone.label) (\(zone.total))" : zone.label)
                         .font(FSFont.ui(14)).foregroundStyle(theme.accent)
                     HStack { Spacer(); Image(systemName: open ? "chevron.down" : "chevron.up").font(.system(size: 9, weight: .bold)).foregroundStyle(theme.accent) }
-                }.frame(height: 27).background(theme.panel)
+                }.frame(height: theme.headingHeight).background(theme.panel)
+                }
             }.buttonStyle(.plain)
             if open {
                 ForEach(zone.cards) { card in
@@ -1223,11 +1299,14 @@ private struct TrackerCardRowView: View {
     private var isLegendary: Bool { (ref?.rarity ?? "").lowercased() == "legendary" }
     var body: some View {
         ZStack(alignment: .trailing) {
-            if card.name == "Unknown card" {
+            if card.name == "Unknown card" && theme == .arena && rowKey.hasPrefix("Deck|") {
+                Text("\(card.count) 张未知卡牌").font(FSFont.ui(13)).foregroundStyle(theme.text)
+                    .frame(maxWidth:.infinity,minHeight:theme.rowHeight,alignment:.leading).padding(.leading,3)
+            } else if card.name == "Unknown card" {
                 unknownRow
             } else {
                 FirestoneDeckCardRow(artID: card.cardID ?? ref?.id, cost: card.cost, name: card.name + (card.originLabel.map { " · " + $0 } ?? ""), count: card.count,
-                                     isLegendary: isLegendary, rarity: ref?.rarity, height: 26, tintName: SettingsCenterBackend.shared.flag("overlayShowRarityColors",false),
+                                     isLegendary: isLegendary, rarity: ref?.rarity, height: theme.rowHeight, tintName: SettingsCenterBackend.shared.flag("overlayShowRarityColors",false),
                                      highlighted: highlighted, onHoverChange: { inside in onHover(rowKey, card.name, inside) },
                                      forceHover: focused, marker:card.mark)
             }
@@ -1240,12 +1319,13 @@ private struct TrackerCardRowView: View {
     private var unknownRow: some View {
         HStack(spacing: 0) {
             Text("?").font(FSFont.ui(15, weight: .bold)).foregroundStyle(theme.accent)
-                .frame(width: 30, height: 26).background(theme == .arena ? theme.cell : Color(hex: 0x303352))
-            Text("未知卡牌").font(FSFont.ui(13, weight: .medium)).foregroundStyle(FS.accent)
+                .frame(width: theme == .arena ? 26 : 30, height: theme.rowHeight).background(theme == .arena ? Color.gray : Color(hex: 0x303352))
+            Text("未知卡牌").font(FSFont.ui(13, weight: .medium)).foregroundStyle(theme == .arena ? theme.text : FS.accent)
                 .padding(.leading, 10)
             Spacer()
             if card.count > 1 {
-                FirestoneDeckBadge { Text("\(card.count)").font(FSFont.ui(15, weight: .bold)).foregroundStyle(theme.accent) }
+                if theme == .arena { Text("×\(card.count)").font(FSFont.ui(12,weight:.bold)).foregroundStyle(theme.text) }
+                else { FirestoneDeckBadge { Text("\(card.count)").font(FSFont.ui(15, weight: .bold)).foregroundStyle(theme.accent) } }
             }
         }
         .frame(height: 26).background(theme == .arena ? theme.rate : Color(hex: 0x141931))

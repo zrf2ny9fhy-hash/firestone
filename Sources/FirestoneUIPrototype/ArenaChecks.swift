@@ -101,6 +101,37 @@ enum ArenaChecks {
         state.arenaCount += 2
         store.consume(state,catalog:[:])
         precondition(store.current?.cards.count == 31 && store.current?.counts["A"] == 1)
+        let poolHeader = "OnChoicesAndContents - Draft Deck ID: 44, Hero Card = HERO_01"
+        let lines = [poolHeader] + Array(repeating:"Draft deck contains card CS1_113",count:27)
+            + ["Client chooses: New (A)", "Client chooses: New (B)", "Client chooses: New (C)", "Client chooses: New (D)"]
+        state.arenaMessages = lines.map { .init(time:"23:10:03",event:.draft($0)) }
+        state.arenaCount += lines.count
+        store.consume(state,catalog:[:])
+        precondition(store.current?.cards.count == 35 && store.current?.counts["A"] == 2 && store.book.editing)
+        state.arenaMessages = []
+        func edit(_ id:String,_ copies:UInt8) {
+            let code = Data([0,1,1,1,7,1,8,0,1,9,copies,0]).base64EncodedString()
+            for line in ["Finished Editing Deck:", "### ", "# Deck ID: " + id, code] {
+                state.decks.consume("I 23:11:01.0000000 " + line)
+            }
+            store.consume(state,catalog:[:])
+        }
+        edit("123",29)
+        edit("42",28)
+        precondition(store.book.editing)
+        edit("42",29)
+        let final = ["EX1_350":29,"CS1_113":1]
+        precondition(!store.book.redrafting && store.book.replacements.isEmpty && store.current?.counts == final)
+        let resumed = ArenaStore(root:root)
+        resumed.consume(state,catalog:[:])
+        precondition(resumed.current?.counts == final && !resumed.book.editing)
+        precondition(state.decks.decks.isEmpty && state.decks.queues.isEmpty)
+        state.arenaMessages = [.init(time:"23:20:00",event:.draft("Got new redraft deck with ID: 45")),
+                               .init(time:"23:20:01",event:.draft("Client chooses: New (EX1_350)"))]
+        state.arenaCount += 2
+        store.consume(state,catalog:[:])
+        precondition(store.current?.cards.count == 31 && store.current?.counts["EX1_350"] == 30 && store.book.redrafting)
+        print("PASS 27 + duplicate copies + 5 picks → 35 → 30, edit validation and next redraft")
         print("PASS Arena 32-card snapshot, anonymous launch, ID and size validation, replay, redraft")
     }
 
@@ -123,12 +154,28 @@ enum ArenaChecks {
             precondition(layer.values.count == 3 && layer.chosenHero != nil)
             for i in 0..<3 {
                 let r = layer.rect(i,in:size)
-                precondition(abs(r.midX - (318 + CGFloat(i)*176)) < 5 && abs(r.midY-411) < 6)
+                if index == 0 {
+                    precondition(abs(r.midX - (318 + CGFloat(i)*176)) < 5 && abs(r.midY-411) < 6)
+                } else {
+                    precondition(abs(r.midX - (309.5 + CGFloat(i)*179.86)) < 1 && abs(r.midY-407.32) < 1)
+                }
                 precondition(r.width < scan.spacing*size.width && r.maxY < layer.bar(in:size).minY)
             }
             if index == 2 { precondition(scan.stabilized(after:last,size:size).progress == 2) }
             last = scan
         }
+        let reference = scanner.classify(joined,aspect:1512/897,contentTop:28/897)
+        for prompt in [normal,split,joined,[line("Draft a new card (3/5)",200,480)]] {
+            let scan = scanner.classify(prompt,aspect:1512/897,contentTop:28/897,redrafting:true)
+            precondition(scan.anchors == reference.anchors && scan.spacing == reference.spacing)
+            precondition(abs(scan.anchors[1].y*1794-1097) < 2 && abs(scan.spacing*3024*0.77-354) < 1)
+        }
+        var partial = reference, prior = reference
+        prior.ids = ["A","B",nil]
+        partial.ids = ["A",nil,"C"]
+        precondition(partial.stabilized(after:prior,size:size).ids == ["A","B","C"])
+        partial.progress = 3
+        precondition(partial.stabilized(after:prior,size:size).ids == partial.ids)
         let sample = ArenaMetrics(pickRate:82,pr6:70,highWinPickRate:0)
         precondition(sample.draftPick == 0 && sample.keptPct == nil && sample.mulliganWR == nil)
         precondition(ArenaMetrics(pickRate:20,pr6:60).draftPick == 20)
@@ -233,6 +280,18 @@ enum ArenaChecks {
         checkDraftGeometry()
         try await checkFeed()
         try checkArenaLaunch()
+        let prefix = "arena/Underground/warrior/"
+        var f = StatFrame()
+        f.rows = [prefix+"all/game":[3,7],prefix+"all/deck":[2,2],prefix+"A/deck":[2,2]]
+        func metric() -> ArenaMetrics { StatSlice(frame:f,prefix:prefix,source:"fixture").arena("A") }
+        precondition(metric().deckImpact == nil)
+        f.rows[prefix+"all/deck"] = [6,10]
+        f.rows[prefix+"A/deck"] = [4,5]
+        f.rows[prefix+"A/draw"] = [1,3]
+        precondition(metric().deckImpact == 20 && metric().drawnImpact == nil)
+        f.rows[prefix+"A/deck"] = [6,10]
+        precondition(metric().deckImpact == nil)
+        print("PASS Arena impact cohort, percentage points, sample and control guards")
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at:root) }
         let store = ArenaStore(root:root)
@@ -332,7 +391,7 @@ enum ArenaChecks {
         computed.local = ArenaLocalStats(book:book,aliases:[:])
         let positive = computed.metrics("A",run:finished), negative = computed.metrics("B",run:finished)
         precondition(positive.deckImpact == 40 && positive.drawnImpact == 40)
-        precondition(negative.deckImpact == -60 && negative.drawnImpact == -60)
+        precondition(negative.deckImpact == nil && negative.drawnImpact == nil)
         precondition(positive.pr6 == 100 && computed.heroMetrics("Mage").pr6 == 100)
         precondition(computed.heroMetrics("Mage").pickRate == 100)
         book.season = "new"
@@ -441,7 +500,9 @@ enum ArenaChecks {
         let partial = empty.classify([title]+ribbons,aspect:1.7)
         precondition(partial.stage == .hero && partial.ids == ["Demon Hunter",nil,"Death Knight"])
         for (label,stage) in [("选择一张卡牌",ArenaStage.pick),("为你的套牌选择一张新卡牌 (2/5)",.redraft),("包含的卡牌",.package),("从套牌中移除5张牌",.discard),("选择英雄",.idle)] {
-            let scan = empty.classify([.init(text:label,box:.init(x:0.35,y:0.18,width:0.2,height:0.03))],aspect:1.77)
+            let scan = empty.classify([.init(text:label,box:.init(x:0.35,y:0.18,width:0.2,height:0.03)),
+                .init(text:"32 / 30",box:.init(x:0.71,y:0.87,width:0.05,height:0.03))],aspect:1.77)
+            precondition(scan.editingCount == (stage == .discard ? 32 : nil))
             precondition(scan.stage == stage)
             if stage == .redraft { precondition(scan.progress == 2) }
         }

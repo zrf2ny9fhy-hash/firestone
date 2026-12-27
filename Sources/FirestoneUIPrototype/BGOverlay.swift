@@ -203,7 +203,7 @@ struct BGHeroSelectionWindow: View {
           Text("平均位次")
           Text(bgNum(pick.average)).bold().foregroundStyle(.white)
           Text(pick.impact.map { String(format:"(%+.2f)",$0) } ?? "(–)")
-            .font(FSFont.ui(10)).foregroundStyle(BGInk.gold).help("本局种族影响")
+            .font(FSFont.ui(10)).foregroundStyle(BGInk.gold).help("可用种族的平均名次差，负值更好。各族分别计算，不代表组合预测。")
         }.lineLimit(1).minimumScaleFactor(0.75)
         HStack(spacing:4) {
           Text("选取率").help(IndependentStats.shared.independent ? IndependentStats.shared.bg(game.duos).detail(id) : store.selectionLabel(duo:game.duos))

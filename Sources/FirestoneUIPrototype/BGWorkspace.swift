@@ -555,7 +555,7 @@ struct BGWorkspace: View {
     if tab == "meta-cards" {
       BGCardCatalogView(query:query, tribes:cardType == "Spells" ? [] : cardTribes,
         tiers:cardTiers, patch:patch, cardType:cardType, duos:mode == "Battlegrounds Duos",
-        external:includeMeta && turns == "All turns" && minimumRating == 0 ? store.external : BGImport(),games:games,turns:turns)
+        external:includeMeta && turns == "All turns" && region == "All regions" && tribe == "All tribes" ? store.external : BGImport(),games:games,turns:turns)
     } else {
       BGTable(
         tab: tab, category: section, query: query, sort: sort, games: games,

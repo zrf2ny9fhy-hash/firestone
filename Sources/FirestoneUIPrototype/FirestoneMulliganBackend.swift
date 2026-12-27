@@ -7,6 +7,17 @@ struct FirestoneMulliganCardStat: Decodable {
     let keptInMulligan: Int
     let inHandAfterMulligan: Int
     let inHandAfterMulliganThenWin: Int
+
+    func rate(baseline:Double?) -> TrackerStatDatabase.OpeningRate? {
+        guard drawnBeforeMulligan > 0, (0...drawnBeforeMulligan).contains(keptInMulligan) else { return nil }
+        let keep = Double(keptInMulligan) / Double(drawnBeforeMulligan) * 100
+        let impact:Double? = baseline.flatMap { rate in
+            guard (0...1).contains(rate), inHandAfterMulligan > 0,
+                  (0...inHandAfterMulligan).contains(inHandAfterMulliganThenWin) else { return nil }
+            return (Double(inHandAfterMulliganThenWin) / Double(inHandAfterMulligan) - rate) * 100
+        }
+        return .init(games:drawnBeforeMulligan,kept:keep,impact:impact)
+    }
 }
 
 struct FirestoneMulliganArchetype: Decodable {
@@ -85,14 +96,7 @@ final class FirestoneMulliganBackend: ObservableObject {
             if let baseline, (0...1).contains(baseline) { winrateLabel = String(format:"%.1f%%",100*baseline) }
             var out = [String: TrackerStatDatabase.OpeningRate]()
             for c in selected.cardsData ?? [] {
-                guard c.drawnBeforeMulligan > 0, (0...c.drawnBeforeMulligan).contains(c.keptInMulligan) else { continue }
-                let keep = Double(c.keptInMulligan) / Double(c.drawnBeforeMulligan) * 100
-                let impact: Double? = baseline.flatMap { rate in
-                    guard (0...1).contains(rate), c.inHandAfterMulligan > 0,
-                          (0...c.inHandAfterMulligan).contains(c.inHandAfterMulliganThenWin) else { return nil }
-                    return (Double(c.inHandAfterMulliganThenWin) / Double(c.inHandAfterMulligan) - rate) * 100
-                }
-                out[c.cardId] = .init(games: c.drawnBeforeMulligan, kept: keep, impact: impact)
+                out[c.cardId] = c.rate(baseline:baseline)
             }
             rates = out
         } catch {

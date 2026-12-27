@@ -21,9 +21,11 @@ struct BGTable: View {
         (entry.duos ?? false) == duos && (region == "All regions" || entry.region == region)
       }
     }
+    if cards { result = result.filter { ($0.duos ?? false) == duos && ($0.games ?? 0) > 0 } }
     if !leaders && result.isEmpty {
+      let cohort = cards ? BGCardCatalogView.comparableGames(games,turn:nil,duos:duos) : games
       var samples = [String: [Int]]()
-      for g in games {
+      for g in cohort {
         if cards {
           guard let place = g.placement else { continue }
           for id in Set(g.rounds.flatMap { $0.mine.map(\.card) }) {
@@ -35,10 +37,10 @@ struct BGTable: View {
           samples[key, default: []].append(metric)
         }
       }
-      let base = bgAvg(games.compactMap(\.placement))
+      let base = bgAvg(cohort.compactMap(\.placement))
       for (id, values) in samples {
         let avg = bgAvg(values)
-        let diff = cards && games.count > values.count ? (base ?? 0) - (avg ?? 0) : nil
+        let diff = cards ? BGCardCatalogView.impact(samples:values,baseline:base,count:cohort.count) : nil
         let tier = lib.minions.first { $0.id == id }?.tier
         result.append(
           .init(
@@ -294,9 +296,9 @@ struct BGSettings: View {
       if let err = curveStore.lastError { Text(err).font(.caption).foregroundStyle(FS.loss) }
       else { Text(curveStore.status).font(.caption).foregroundStyle(FS.textDim) }
       Divider()
-      Text("Local result").font(.headline)
-      Picker("Game", selection: $game) {
-        Text("Select a match").tag("")
+      Text("本机战绩").font(.headline)
+      Picker("对局", selection: $game) {
+        Text("选择对局").tag("")
         ForEach(store.games) { g in Text(g.start.formatted() + " · " + g.hero).tag(g.id) }
       }.onChange(of: game) { id in
         guard let g = store.games.first(where: { $0.id == id }) else { return }
@@ -307,13 +309,13 @@ struct BGSettings: View {
         region = g.region ?? "Unknown"
       }
       HStack {
-        TextField("MMR before", text: $before)
-        TextField("MMR after", text: $after)
-        Picker("Place", selection: $place) {
+        TextField("赛前积分", text: $before)
+        TextField("赛后积分", text: $after)
+        Picker("名次", selection: $place) {
           Text("–").tag(0)
-          ForEach(1...8, id: \.self) { Text("#\($0)").tag($0) }
+          ForEach(1...(store.games.first { $0.id == game }?.duos == true ? 4 : 8), id: \.self) { Text("#\($0)").tag($0) }
         }
-        Picker("Region", selection: $region) {
+        Picker("地区", selection: $region) {
           ForEach(["Unknown", "China", "Americas", "Europe", "Asia"], id: \.self) { Text($0) }
         }
       }
@@ -328,8 +330,11 @@ struct BGSettings: View {
       }
       HStack {
         Spacer()
-        Button("Close") { dismiss() }
-        Button("Save") {
+        if let a = Int(after), let b = Int(before), (0...30000).contains(a), (0...30000).contains(b) {
+          Text("积分变化 " + bgDelta(a-b)).monospacedDigit()
+        }
+        Button("取消") { dismiss() }
+        Button("保存") {
           guard var g = store.games.first(where: { $0.id == game }) else { return }
           if g.before != Int(before) || g.after != Int(after) { g.resultDelta = nil }
           g.before = Int(before)
@@ -388,7 +393,14 @@ struct BGCardCatalogView: View {
     return BGStore.tribe(first)
   }
   private var turn: Int? { Int(turns.replacingOccurrences(of:"Turn ",with:"")) }
-  private var localSamples: [String: [Int]] {
+  static func comparableGames(_ games:[BGGame],turn:Int?,duos:Bool) -> [BGGame] {
+    games.filter { game in
+      guard game.ended, game.duos == duos, let p = game.placement, (1...(duos ? 4 : 8)).contains(p) else { return false }
+      guard let turn else { return true }
+      return game.rounds.contains { $0.id == turn } || game.spellsByTurn?[turn] != nil
+    }
+  }
+  private func localSamples(_ games:[BGGame]) -> [String: [Int]] {
     var out = [String: [Int]]()
     for game in games {
       guard let place = game.placement else { continue }
@@ -407,10 +419,15 @@ struct BGCardCatalogView: View {
   }
 
   var body: some View {
-    let statsByID = Dictionary((external.cards ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a,_ in a })
-    let places = games.compactMap(\.placement)
+    let imported = (external.cards ?? []).filter {
+      turn == nil && ($0.duos ?? false) == duos && ($0.games ?? 0) > 0
+        && abs($0.impact ?? 0) <= (duos ? 3 : 7)
+    }
+    let statsByID = Dictionary(imported.map { ($0.id, $0) }, uniquingKeysWith: { a,_ in a })
+    let cohort = Self.comparableGames(games,turn:turn,duos:duos)
+    let places = cohort.compactMap(\.placement)
     let baseAvg = bgAvg(places)
-    let localSamples = self.localSamples
+    let localSamples = self.localSamples(cohort)
     let impactSort: (RefMinion) -> Double? = { m in
       if let row = statsByID[m.id] { return row.impact }
       return Self.impact(samples:localSamples[m.id] ?? [],baseline:baseAvg,count:places.count)
@@ -430,9 +447,9 @@ struct BGCardCatalogView: View {
     }
     VStack(spacing: 0) {
       HStack {
-        Text("影响 = 总体平均名次 − 使用该牌时的平均名次").help("优先显示导入的影响值。缺少可比较样本时显示短横线。").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
+        Text("单卡影响（正值更好） · 本机按同模式、同回合的可比对局计算").help("本机用可比对局平均名次减去记录到该牌的平均名次。Firestone 用其他组平均名次减去使用组平均名次。缺少对照时显示横线。").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
         Spacer()
-        Text("卡牌 " + String(list.count) + " · 本机对局 " + String(games.count)).font(FSFont.ui(11)).foregroundStyle(FS.textDim)
+        Text("卡牌 " + String(list.count) + " · 本机对局 " + String(cohort.count)).font(FSFont.ui(11)).foregroundStyle(FS.textDim)
       }.padding(.bottom, 8).background(FS.background).zIndex(20)
       ZStack {
         HStack {
@@ -511,6 +528,7 @@ struct BGCardCatalogView: View {
       Spacer(minLength: 0)
       if let impact = shownImpact {
         Text(bgNum(impact)).foregroundStyle(impact < 0 ? FS.loss : FS.win).frame(width: 120, alignment: .trailing)
+          .help(statsByID[m.id] == nil ? "本机 · 可比对局平均名次减去含该牌对局平均名次" : "外部来源 · 按来源的对照组计算")
       } else {
         Text("–").foregroundStyle(FS.textDim).frame(width: 120, alignment: .trailing)
       }

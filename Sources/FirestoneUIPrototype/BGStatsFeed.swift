@@ -178,8 +178,9 @@ enum BGStatsFeed {
         catch { ok = false }
         if ok, let cards = try? JSONDecoder().decode(CardResponse.self, from:cd), !cards.cardStats.isEmpty {
           snapshot.cardFetched = Date()
-          snapshot.stats.cards = cards.cardStats.map { c in
-            let impact = c.averagePlacement.flatMap { a in c.averagePlacementOther.map { $0 - a } }
+          snapshot.stats.cards = cards.cardStats.compactMap { c -> BGImport.Stat? in
+            guard c.totalPlayed > 0, let average = c.averagePlacement, (1...8).contains(average) else { return nil }
+            let impact = c.averagePlacementOther.flatMap { (1...8).contains($0) ? $0 - average : nil }
             return BGImport.Stat(id:c.cardId, games:c.totalPlayed, average:c.averagePlacement, impact:impact)
           }
         }

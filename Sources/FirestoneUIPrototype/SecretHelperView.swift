@@ -174,6 +174,11 @@ private struct SecretActiveRowMidYKey: PreferenceKey {
 }
 
 struct SecretHelperOverlay: View {
+    @Environment(\.trackerTheme) private var theme
+    static func height(count:Int,folded:Bool) -> CGFloat {
+        let style = TrackerTheme.constructed
+        return folded ? 36 : min(620,61+(style.rowHeight+style.rowGap)*CGFloat(max(1,count)))
+    }
     @EnvironmentObject private var refLib: ReferenceLibraryBackend
     let context: SecretContext
     let secretCount: Int
@@ -195,12 +200,12 @@ struct SecretHelperOverlay: View {
     var body: some View {
         let items = candidates
         let active = items.first(where: { $0.id == activeId })
-        VStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .leading, spacing: theme.rowGap) {
             header
             if !collapsed {
                 if items.isEmpty {
                     Text("\(context.mode.label)暂无匹配的奥秘")
-                        .font(FSFont.ui(10)).foregroundStyle(TrackerColors.blue).padding(6)
+                        .font(FSFont.ui(10)).foregroundStyle(theme.text).padding(6)
                 } else {
                     ForEach(items) { candidate in
                         candidateRow(candidate)
@@ -209,10 +214,10 @@ struct SecretHelperOverlay: View {
                 }
             }
         }
-        .padding(.horizontal, 4).padding(.top, 4).padding(.bottom, 5)
-        .frame(width: 227, alignment: .leading)
+        .padding(.horizontal, theme.inset).padding(.top, 4).padding(.bottom, 5)
+        .frame(width: 247, alignment: .leading)
         .animation(.easeOut(duration: 0.15), value: collapsed)
-        .background(Color(hex: 0x07081F).opacity(0.90))
+        .background(theme.surface,in:RoundedRectangle(cornerRadius:theme.inset))
         .coordinateSpace(name: "secretHelper")
         .onPreferenceChange(SecretActiveRowMidYKey.self) { y in
             if y > 0 { activeRowMidY = y }
@@ -240,11 +245,11 @@ struct SecretHelperOverlay: View {
         HStack(spacing: 0) {
             Text("奥秘助手").font(FSFont.ui(13, weight: .medium)).foregroundStyle(.white)
             Spacer(minLength: 0)
-            Text(context.mode.label).font(FSFont.ui(10)).foregroundStyle(TrackerColors.blue).padding(.horizontal,6)
-            Text("\(secretCount) 个奥秘").font(FSFont.ui(10)).foregroundStyle(TrackerColors.blue.opacity(0.8))
+            Text(context.mode.label).font(FSFont.ui(10)).foregroundStyle(theme.text).padding(.horizontal,6)
+            Text("\(secretCount) 个奥秘").font(FSFont.ui(10)).foregroundStyle(theme.text.opacity(0.8))
             Button { toggleMinimized() } label: {
                 Image(systemName: collapsed ? "plus" : "minus").font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(TrackerColors.blue)
+                    .foregroundStyle(theme.text)
                     .frame(width: 26, height: 26).contentShape(Rectangle())
             }.buttonStyle(.plain)
             .help(collapsed ? "展开奥秘助手" : "收起奥秘助手")
@@ -273,7 +278,7 @@ struct SecretHelperOverlay: View {
         let focused = activeId == candidate.id
         return FirestoneDeckCardRow(artID: candidate.id, cost: candidate.cost, name: candidate.name, count: 1,
                                     isLegendary: (candidate.rarity ?? "").lowercased() == "legendary",
-                                    rarity: candidate.rarity, height: 25, secretHint: rowHint(candidate), highlighted: focused,
+                                    rarity: candidate.rarity, height: theme.rowHeight, secretHint: rowHint(candidate), highlighted: focused,
                                     onHoverChange: { inside in
             guard pinnedId == nil else { return }
             if inside { hoveredId = candidate.id }
@@ -301,7 +306,7 @@ struct SecretHelperOverlay: View {
         return HStack(spacing: 4) {
             Text("可能 \(items.count - invalid.count) 个").font(FSFont.ui(9, weight: .semibold)).foregroundStyle(TrackerColors.win)
             if invalid.isEmpty {
-                Text("· 暂无排除").font(FSFont.ui(9)).foregroundStyle(TrackerColors.blue.opacity(0.75))
+                Text("· 暂无排除").font(FSFont.ui(9)).foregroundStyle(theme.text.opacity(0.75))
             } else {
                 Text("· 已排除 \(invalid.count) 个").font(FSFont.ui(9)).foregroundStyle(TrackerColors.loss)
             }

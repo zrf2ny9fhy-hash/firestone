@@ -75,6 +75,7 @@ struct FirestoneDeckBadge<Content: View>: View {
 /// blurred gradient + crisp right image, 30px #303352 mana-cost chip, 13px #ffe3ba name,
 /// and double-border quantity / legendary-star badges. Hover mirrors `transform: scale(1.1)`.
 struct FirestoneDeckCardRow: View {
+    @Environment(\.trackerTheme) private var theme
     @ObservedObject private var settings = SettingsCenterBackend.shared
     let artID: String?
     let cost: Int
@@ -94,7 +95,7 @@ struct FirestoneDeckCardRow: View {
             default: break
             }
         }
-        return Color(hex:0xFFE3BA)
+        return theme == .arena ? DraftStyle.ink : Color(hex:0xFFE3BA)
     }
     var compactArena = false
     var secretHint: String? = nil
@@ -113,7 +114,7 @@ struct FirestoneDeckCardRow: View {
 
     var body: some View {
         ZStack(alignment: .leading) {
-            Color(hex: 0x101530)
+            theme == .arena ? theme.rate : Color(hex: 0x101530)
             if let artID {
                 if settings.flag("useNewCardTileStyle") {
                     DeckbuilderTileBanner(cardID: artID)
@@ -136,14 +137,14 @@ struct FirestoneDeckCardRow: View {
             }
             HStack(spacing: 0) {
                 Text(verbatim: "\(cost)").font(FSFont.ui(compactArena ? 12 : 16, weight: .bold)).monospacedDigit().foregroundStyle(firestoneManaCostForeground(rarity))
-                    .frame(width: compactArena ? 23 : 30, height: height).background(firestoneManaCostBackground(rarity))
+                    .frame(width: compactArena ? 23 : theme == .arena ? height : 30, height: height).background(firestoneManaCostBackground(rarity))
                 Text(displayName).font(FSFont.ui(compactArena ? 10.5 : 13)).foregroundStyle(titleColor).lineLimit(1)
                     .shadow(color: .black.opacity(0.85), radius: 0.4, x: 0, y: 0)
-                    .padding(.leading, compactArena ? 6 : 10)
+                    .padding(.leading, compactArena || theme == .arena ? 6 : 10)
                 if let secretHint {
                     Text(secretHint).font(FSFont.ui(9,weight:.medium)).lineLimit(1).fixedSize()
-                        .foregroundStyle(TrackerColors.blue).padding(.horizontal,3).padding(.vertical,1)
-                        .background(Color(hex:0x07081F).opacity(0.82),in:RoundedRectangle(cornerRadius:3))
+                        .foregroundStyle(theme.text).padding(.horizontal,3).padding(.vertical,1)
+                        .background(theme.panel.opacity(0.85),in:RoundedRectangle(cornerRadius:3))
                         .padding(.leading,4)
                 }
                 Spacer(minLength: 4)
@@ -156,7 +157,11 @@ struct FirestoneDeckCardRow: View {
                         }
                     }.padding(.trailing,3)
                 }
-                if isLegendary {
+                if theme == .arena && (count > 1 || isLegendary) {
+                    Text(count > 1 ? "×\(count)" : "★").font(FSFont.ui(12,weight:.bold))
+                        .foregroundStyle(count > 1 ? Color.white : DraftStyle.gold)
+                        .frame(minWidth:22,minHeight:height).background(Color.black.opacity(0.76))
+                } else if isLegendary {
                     FirestoneDeckBadge { FirestoneLegendaryStar() }
                 } else if count > 1 {
                     FirestoneDeckBadge {

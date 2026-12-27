@@ -14,14 +14,14 @@ private struct ArenaCounts {
         runs += 1
         if run.wins >= 6 { six += 1 }
     }
-    func metrics(baseline:Double? = nil) -> ArenaMetrics {
+    func metrics(baseline:Double? = nil,baseGames:Int = 0) -> ArenaMetrics {
         let deck = ArenaMetrics.rate(won,games)
         let drawn = ArenaMetrics.rate(drawWins,draws)
         var m = ArenaMetrics(pickRate:ArenaMetrics.rate(selected,offered),
                              pr6:ArenaMetrics.rate(six,runs),deckWinRate:deck,drawnWinRate:drawn)
         if let baseline {
-            m.deckImpact = deck.map { $0-baseline }
-            m.drawnImpact = drawn.map { $0-baseline }
+            if games >= 5 && games < baseGames { m.deckImpact = deck.map { $0-baseline } }
+            if draws >= 5 && draws < baseGames { m.drawnImpact = drawn.map { $0-baseline } }
         }
         return m
     }
@@ -35,6 +35,7 @@ struct ArenaLocalStats {
 
     init() {}
     init(book:DraftBook, aliases:[String:String]) {
+        var seen = Set<String>()
         var classes = [String:ArenaCounts]()
         var samples = [String:[String:ArenaCounts]]()
         func root(_ id:String) -> String { aliases[id] ?? id }
@@ -53,7 +54,7 @@ struct ArenaLocalStats {
                 samples[hero,default:[:]][root(pick.selected),default:.init()].selected += 1
             }
             for game in run.games {
-                guard let won = game.won, let deck = game.deck, deck.count == 30 else { continue }
+                guard let won = game.won, let deck = game.deck, deck.count == 30, !deck.contains(""), !game.key.isEmpty, seen.insert(game.key).inserted else { continue }
                 let ids = Set(deck.map(root))
                 included.formUnion(ids)
                 let draws = Set((game.draws ?? []).map(root)).intersection(ids)
@@ -75,7 +76,7 @@ struct ArenaLocalStats {
         heroes = classes.mapValues { $0.metrics() }
         for (scope,counts) in samples {
             let baseline = heroes[scope]?.winRate
-            cards[scope] = counts.mapValues { $0.metrics(baseline:baseline) }
+            cards[scope] = counts.mapValues { $0.metrics(baseline:baseline,baseGames:classes[scope]?.games ?? 0) }
         }
     }
 }
