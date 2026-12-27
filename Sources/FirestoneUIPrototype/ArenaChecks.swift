@@ -295,7 +295,95 @@ enum ArenaChecks {
         try data.write(to:URL(fileURLWithPath:path),options:.withoutOverwriting)
     }
 
+    private static func checkOpening() throws {
+        let leaders = ["WW_815","TTN_092","END_036"]
+        let screen = ArenaScan(stage:.legendary,ids:leaders,deckCount:0)
+        let opening = ArenaOpening(leaders:leaders)
+        let rows = opening.rows(for:"Hunter")
+        precondition(rows.count == 12 && rows[0] == leaders[0] && rows[4] == leaders[1] && rows[8] == leaders[2])
+        precondition(opening.rows(for:"Mage") == leaders)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:root) }
+        var store = ArenaStore(root:root)
+        var state = LiveSnapshot(scene:"DRAFT",session:"/fixture/Hearthstone_2026_11_10_23_00_00")
+        func lines(_ events:[String]) {
+            state.arenaMessages = events.map { .init(time:"23:02:10",event:.draft($0)) }
+            state.arenaCount += events.count
+            store.consume(state,catalog:[:])
+        }
+        let header = "DraftManager.OnChoicesAndContents - Draft Deck ID: 42, Hero Card = HERO_05"
+        lines([header])
+        for id in [leaders[2],leaders[2],leaders[2],leaders[0],leaders[1]] {
+            store.observe(screen)
+            lines(["Client chooses: preview (\(id))"])
+            store.observe(.init(stage:.package,ids:ArenaOpening.hunter[id]!))
+            precondition(store.current?.cards.isEmpty == true && store.current?.first == nil && store.current?.picks == nil)
+        }
+        store = ArenaStore(root:root)
+        store.consume(state,catalog:[:])
+        precondition(store.book.opening?.contents.count == 3 && store.current?.cards.isEmpty == true)
+        let team = Array(rows[4..<8])
+        store.observe(.init(stage:.pick,deckCount:0))
+        precondition(store.current?.cards.isEmpty == true)
+        store.observe(.init(stage:.pick,deckCount:4,deckRows:[team[0]]))
+        store.observe(.init(stage:.pick,deckCount:4,deckRows:team))
+        precondition(store.current?.cards == team && store.current?.picks == [.init(offered:leaders,selected:team[0])])
+        let confirmed = [header] + team.map { "Draft deck contains card " + $0 }
+        lines(confirmed)
+        lines(confirmed)
+        precondition(store.current?.cards == team && store.current?.picks?.count == 1)
+        for _ in 0..<2 {
+            store.observe(.init(stage:.pick,ids:["A","B","C"]))
+            lines(["Client chooses: duplicate (A)"])
+        }
+        precondition(store.current?.counts["A"] == 2 && store.current?.cards.count == 6 && store.current?.picks?.count == 3)
+        var legacy = DraftBook()
+        legacy.start("legacy",date:Date())
+        legacy.runs[0].cards = Array(repeating:leaders[2],count:3)
+        legacy.runs[0].first = leaders[2]
+        legacy.runs[0].picks = Array(repeating:.init(offered:leaders,selected:leaders[2]),count:2)
+        legacy.observedOffer = leaders
+        var upgrade = legacy
+        precondition(!upgrade.repairRepeatedPreviews(isLegendary:{ _ in false }))
+        precondition(upgrade.repairRepeatedPreviews(isLegendary:leaders.contains))
+        precondition(upgrade.current?.cards.isEmpty == true && upgrade.current?.picks == nil)
+        precondition(!upgrade.repairRepeatedPreviews(isLegendary:leaders.contains))
+        var mismatch = screen
+        mismatch.deckCount = 4
+        precondition(!legacy.observeOpening(mismatch,index:0) && legacy.current?.cards.count == 3)
+        precondition(legacy.observeOpening(screen,index:0))
+        precondition(legacy.current?.cards.isEmpty == true && legacy.current?.first == nil && legacy.current?.picks == nil)
+        legacy.start("other",date:Date())
+        precondition(legacy.opening == nil)
+        let other = ArenaScan(stage:.legendary,ids:["X","Y","Z"],deckCount:0)
+        _ = legacy.observeOpening(other,index:0)
+        legacy.apply(.draft("Client chooses: preview (Y)"),date:Date(),catalog:[:])
+        _ = legacy.observeOpening(.init(stage:.package,ids:["D","D","F"]),index:0)
+        precondition(legacy.opening?.rows(for:"Mage") == ["X","Y","D","D","F","Z"])
+        _ = legacy.observeOpening(.init(stage:.pick,deckCount:4,deckRows:["X","T"]),index:0)
+        precondition(legacy.current?.cards.isEmpty == true)
+        _ = legacy.observeOpening(.init(stage:.pick,deckCount:4,deckRows:["X","T","T","U"]),index:0)
+        precondition(legacy.current?.counts["T"] == 2 && legacy.current?.first == "X")
+        precondition(!ArenaScan(stage:.legendary,ids:["A",nil,"C"]).needsRetry(after:.init(stage:.package)))
+
+        let vision = ArenaVision(catalog:[:])
+        for size in [CGSize(width:1512,height:895),CGSize(width:1920,height:1080),CGSize(width:1024,height:768)] {
+            var previous = [CGRect]()
+            for h in [0.019,0.026,0.022] {
+                let label = ArenaVision.Line(text:"包含卡牌：",box:CGRect(x:0.46,y:0.25,width:0.065,height:h))
+                let scan = vision.classify([label],aspect:size.width/size.height,contentTop:size.width == 1512 ? 28/895 : 0)
+                let layer = ArenaMetricLayer(scan:scan,stats:ArenaStatsFile(),run:legacy.current!,choices:[])
+                let frames = scan.anchors.indices.map { layer.rect($0,in:size) }
+                precondition(frames.count == 3 && (previous.isEmpty || previous == frames))
+                precondition(frames[0].maxY < frames[1].minY && frames[1].maxY < frames[2].minY)
+                previous = frames
+            }
+        }
+        print("PASS Arena legendary preview, repeated clicks, team changes, resume, legacy repair, confirmed copies and stable row geometry")
+    }
+
     static func run(_ paths:[String]) async throws {
+        try checkOpening()
         checkRecap()
         checkTrackerClasses()
         var scoreRun = DraftRun(id:"score",season:"test",mode:"Underground")
@@ -490,6 +578,10 @@ enum ArenaChecks {
         old.arenaMessages = [.init(time:"23:02:05",event:.draft("Client chooses: First (B)"))]
         old.arenaCount += 1
         restored.consume(old,catalog:[:])
+        precondition(restored.current?.first == nil && restored.book.opening?.preview == "B")
+        old.arenaMessages = ([header]+["B","X","Y","Z"].map { card+$0 }).map { .init(time:"23:02:06",event:.draft($0)) }
+        old.arenaCount += old.arenaMessages.count
+        restored.consume(old,catalog:[:])
         precondition(restored.current?.first == "B" && restored.book.replacements.isEmpty)
         restored.observe(ArenaScan(stage:.redraft))
         let valid = ArenaStore(root:prior)
@@ -562,10 +654,23 @@ enum ArenaChecks {
         let library = try JSONDecoder().decode(RefLibrary.self,from:Data(contentsOf:file))
         let catalog = Dictionary((library.cards+ArenaVision.heroes).map { ($0.id,$0) },uniquingKeysWith:{a,_ in a})
         let vision = ArenaVision(catalog:catalog)
+        if paths.count == 2, paths.first == "--opening-preview" {
+            let opening = ArenaOpening(leaders:["WW_815","TTN_092","END_036"])
+            let options = opening.rows(for:"Hunter")
+            precondition(options.allSatisfy { catalog[$0] != nil })
+            await withTaskGroup(of:Void.self) { group in
+                for id in options { group.addTask { @MainActor in _ = await DeckbuilderTileImageCache.shared.load(cardID:id) } }
+            }
+            let run = DraftRun(id:"fixture",season:"test",heroClass:"Hunter")
+            let view = ArenaDeckPanel(run:run,stats:ArenaStatsFile(),catalog:catalog,options:options,leaders:opening.leaders,pickColumn:true,impactColumn:true)
+                .frame(width:226,height:347).environmentObject(ReferenceLibraryBackend()).environment(\.trackerTheme,.arena)
+            try await render(view,size:CGSize(width:226,height:347),path:paths[1])
+            return
+        }
         for (idx,path) in paths.enumerated() {
             guard let cg = NSImage(contentsOfFile:path)?.cgImage(forProposedRect:nil,context:nil,hints:nil) else { throw CocoaError(.fileReadCorruptFile) }
             let scan = vision.read(cg)
-            print("stage",scan.stage,"progress",scan.progress ?? -1,"candidates",scan.ids.map { $0 ?? "–" },"positions",scan.anchors)
+            print("stage",scan.stage,"deck",scan.deckCount ?? -1,"progress",scan.progress ?? -1,"candidates",scan.ids.map { $0 ?? "–" },"positions",scan.anchors)
             if idx == 8 {
                 precondition(scan.isRewards && scan.stage == .idle && scan.metricLayer(for:pending) == nil)
                 continue

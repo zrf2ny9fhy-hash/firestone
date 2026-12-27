@@ -7,7 +7,7 @@ extension ArenaScan {
     func needsRetry(after previous:ArenaScan) -> Bool {
         if isRewards { return false }
         if stage == .idle { return !previous.anchors.isEmpty }
-        return stage == .legendary && previous.stage != .legendary && ids.contains(nil)
+        return stage == .legendary && previous.stage != .legendary && previous.stage != .package && ids.contains(nil)
     }
 
     func stabilized(after previous:ArenaScan, size:CGSize) -> ArenaScan {
@@ -18,7 +18,7 @@ extension ArenaScan {
             stable.ids = zip(ids,previous.ids).map { $0 ?? $1 }
             return stable
         }
-        guard stage == .legendary, previous.stage == stage, progress == previous.progress, !anchors.isEmpty,
+        guard stage == .legendary, previous.stage == stage, progress == previous.progress, deckCount == previous.deckCount, !anchors.isEmpty,
               anchors.count == previous.anchors.count, ids.count == previous.ids.count,
               zip(ids,previous.ids).allSatisfy({ $0 == nil || $0 == $1 }),
               abs(spacing-previous.spacing)*size.width <= 4,
@@ -104,7 +104,14 @@ final class ArenaOverlay {
             return
         }
         display(area,catalog:catalog)
-        guard task == nil,Date().timeIntervalSince(last) > 0.75 else { return }
+        guard task == nil else { return }
+        // Allow one early refresh after a click, without polling OCR faster
+        // throughout a draft or installing a global input monitor.
+        let elapsed = Date().timeIntervalSince(last)
+        let switching = scan.stage == .legendary || scan.stage == .package
+        let clicked = switching && elapsed > 0.16 &&
+            CGEventSource.secondsSinceLastEventType(.combinedSessionState,eventType:.leftMouseUp) < elapsed
+        guard clicked || elapsed > 0.75 else { return }
         if scanner == nil && !catalog.isEmpty { scanner = ArenaVision(catalog:catalog) }
         guard let scanner else { return }
         let expected = token
@@ -220,9 +227,17 @@ final class ArenaOverlay {
             showRecap(area,height:height,catalog:catalog,inGame:false)
         } else { panels[1]?.orderOut(nil) }
         let offered = ArenaMetricLayer.offer(scan,choices:book.choices).compactMap { $0 }
-        let options = prefs.flag("arenaOocTrackerShowCurrentOptions") && [.pick,.legendary,.redraft].contains(stage)
-            && offered.count == 3 ? offered : []
-        if prefs.flag("arenaShowOocTracker") && stage != .hero && !package && (editing || (!run.finished && (!run.cards.isEmpty || !options.isEmpty))) {
+        let opening = stage == .legendary || package ? book.opening : nil
+        let verifying = stage == .pick && book.opening != nil && run.cards.count < 4
+        var options = [String]()
+        if prefs.flag("arenaOocTrackerShowCurrentOptions") {
+            if let opening, opening.leaders.count == 3 {
+                options = opening.rows(for:run.heroClass)
+            } else if [.pick,.legendary,.redraft].contains(stage), offered.count == 3 {
+                options = offered
+            }
+        }
+        if prefs.flag("arenaShowOocTracker") && stage != .hero && (editing || (!run.finished && (!run.cards.isEmpty || !options.isEmpty))) {
             let visible = editing || book.redrafting || !prefs.flag("arenaOocTrackerImpactOnlyOnRedraft",false)
             let pick = visible && prefs.flag("arenaOocTrackerShowPickRate")
             let impact = visible && prefs.flag("arenaOocTrackerShowImpact")
@@ -231,11 +246,11 @@ final class ArenaOverlay {
             let rows = CGFloat(run.counts.count)
             let h = min(height-18,(rows*22+51+extra)*scale)
             let counts = run.counts.map { "\($0.key)=\($0.value)" }.sorted().joined(separator:",")
-            let deckSig = "\(h)|\(IndependentStats.shared.revision)|\(pick)|\(impact)|\(options)|\(scale)|\(run.id)|\(run.heroClass)|\(counts)|\(display.score(run)?.description ?? "-")|\(editing)|\(scan.editingCount ?? -1)"
+            let deckSig = "\(verifying)|\(opening?.leaders ?? [])|\(h)|\(IndependentStats.shared.revision)|\(pick)|\(impact)|\(options)|\(scale)|\(run.id)|\(run.heroClass)|\(counts)|\(display.score(run)?.description ?? "-")|\(editing)|\(scan.editingCount ?? -1)"
             // Reassigning NSHostingView.rootView every poll while a row has hover state
             // made other rows flash; only rebuild when the displayed deck data changed.
             if renderedDeckSig != deckSig || panels[2]?.isVisible != true {
-                let view = ArenaDeckPanel(run:run,stats:display,catalog:catalog,options:options,pickColumn:pick,impactColumn:impact,editingCount:editing ? scan.editingCount : nil)
+                let view = ArenaDeckPanel(run:run,stats:display,catalog:catalog,options:options,leaders:opening?.leaders ?? [],verifyingOpening:verifying,pickColumn:pick,impactColumn:impact,editingCount:editing ? scan.editingCount : nil)
                     .frame(width:w/scale,height:h/scale).scaleEffect(scale)
                     .frame(width:w,height:h)   // layout size must be the scaled size, or NSHostingView grows the window back
                 show(2,frame:deckFrame(area:area,w:w,h:h),view:view)

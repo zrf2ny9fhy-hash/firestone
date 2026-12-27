@@ -1,5 +1,7 @@
 # Firestone for macOS
 
+v0.10.11 [separates legendary team previews from confirmed Arena picks and aligns companion card metrics](docs/releases/v0.10.11.md).
+
 v0.10.10 [shows class crests on both Arena trackers, matches the season recap to the Arena palette, and fixes deck counts after transformations](docs/releases/v0.10.10.md).
 
 v0.10.9 [prefers Chinese official card images, fills circular counter portraits and stabilizes the mulligan header](docs/releases/v0.10.9.md).

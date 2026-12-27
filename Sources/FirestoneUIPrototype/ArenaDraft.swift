@@ -229,6 +229,7 @@ struct DraftBook: Codable {
     var completedRedraftGame:String?
     var choices = [String]()
     var observedOffer:[String]?
+    var opening:ArenaOpening?
     var current:DraftRun? { runs.first { $0.id == active } }
     var editing:Bool { redrafting && ((current?.cards.count ?? 0) >= 35 || ((current?.cards.count ?? 0) > 30 && replacements.count >= 5)) }
     var awaitingRedraft:Bool {
@@ -249,6 +250,7 @@ struct DraftBook: Codable {
     mutating func start(_ id:String, date:Date) {
         guard !id.isEmpty, active != id else { return }
         active = id
+        opening = nil
         redraftStarted = nil
         completedRedraftGame = nil
         observedOffer = nil
@@ -274,6 +276,7 @@ struct DraftBook: Codable {
             }
             if line.contains("SetDraftMode - NO_ACTIVE_DRAFT") {
                 active = nil
+                opening = nil
                 observedOffer = nil
                 choices = []
                 redrafting = false
@@ -288,6 +291,7 @@ struct DraftBook: Codable {
             if let raw = after("Got new redraft deck with ID:") {
                 if active == nil { start(identifier(raw),date:date) }
                 redrafting = true
+                opening = nil
                 observedOffer = nil
                 redraftID = identifier(raw)
                 redraftStarted = date
@@ -307,6 +311,10 @@ struct DraftBook: Codable {
                 }
             }
             guard let i = runs.firstIndex(where:{$0.id == active}) else { return }
+            if line.contains("SetDraftMode - DRAFTING"), runs[i].cards.isEmpty,
+               !redrafting, runs[i].games.isEmpty, opening == nil {
+                opening = ArenaOpening()
+            }
             if snapshot != nil {
                 runs[i].setHero(after("Hero Card = ").map(identifier) ?? "")
                 runs[i].cards = []
@@ -321,6 +329,22 @@ struct DraftBook: Codable {
                 guard !id.isEmpty else { return }
                 if id.hasPrefix("HERO_") { runs[i].setHero(id); choices = []; return }
                 let offered = choices.count == 3 ? choices : observedOffer ?? []
+                let legendary = catalog[id]?.rarity?.uppercased() == "LEGENDARY"
+                if !redrafting, runs[i].games.isEmpty, runs[i].cards.isEmpty,
+                   opening?.hasEnteredPicks != true,
+                   opening?.leaders.contains(id) == true || legendary || (opening != nil && catalog[id] == nil) {
+                    if opening == nil { opening = ArenaOpening(leaders:offered) }
+                    if offered.count == 3 && offered.contains(id) { opening?.leaders = offered }
+                    opening?.preview = id
+                    return
+                }
+                // A missing opening is not a one-card deck. Hold off until
+                // the authoritative game snapshot restores the full list.
+                if opening != nil && !redrafting && runs[i].cards.count < 4 {
+                    opening?.hasEnteredPicks = true
+                    return
+                }
+                if opening != nil { finishOpening(index:i) }
                 if offered.count == 3, offered.contains(id) {
                     if runs[i].picks == nil { runs[i].picks = [] }
                     runs[i].picks?.append(.init(offered:offered,selected:id))
@@ -439,20 +463,26 @@ final class ArenaStore: ObservableObject {
     func observe(_ scan:ArenaScan) {
         guard let i = book.runs.firstIndex(where:{$0.id == book.active}), !book.runs[i].finished else { return }
         let ids = scan.ids.compactMap { $0 }
-        var changed = false
+        let oldCards = book.runs[i].cards
+        var changed = book.observeOpening(scan,index:i)
+        if oldCards != book.runs[i].cards {
+            stats.local = ArenaLocalStats(book:book,aliases:stats.aliases ?? [:])
+            book.runs[i].score = provider.score(book.runs[i])
+        }
         if scan.stage == .hero && ids.count == 3 && book.runs[i].hero.isEmpty && book.runs[i].heroOffer != ids {
             book.runs[i].heroOffer = ids
             changed = true
         }
         if (scan.stage == .redraft || scan.stage == .discard) && !book.redrafting && (book.completedRedraftGame == nil || book.completedRedraftGame != book.current?.games.last?.key) {
             book.runs[i].mode = "Underground"
+            book.opening = nil
             book.redrafting = true
             book.redraftStarted = Date()
             book.replacements = []
             changed = true
         }
         if scan.stage == .legendary || scan.stage == .pick || scan.stage == .redraft {
-            let offer = ids.count == 3 ? ids : nil
+            let offer = scan.stage == .legendary ? book.opening?.leaders : (ids.count == 3 ? ids : nil)
             if book.observedOffer != offer {
                 book.observedOffer = offer
                 changed = true
@@ -532,7 +562,8 @@ final class ArenaStore: ObservableObject {
         let records = state.decks.arenaRecords
         let changed = records.last != lastRecord || state.session != book.session
         lastRecord = records.last
-        if !messages.isEmpty || (changed && !records.isEmpty) {
+        let repaired = book.repairRepeatedPreviews { catalog[$0]?.rarity?.uppercased() == "LEGENDARY" }
+        if repaired || !messages.isEmpty || (changed && !records.isEmpty) {
             var next = book
             if next.session != state.session {
                 next.session = state.session
@@ -594,6 +625,7 @@ final class ArenaStore: ObservableObject {
                         }
                     }
                 }
+                next.finishOpening(index:i)
                 if next.runs[i].first == nil, !next.redrafting, next.runs[i].cards.count <= 5 {
                     next.runs[i].first = next.runs[i].cards.first { catalog[$0]?.rarity?.uppercased() == "LEGENDARY" }
                 }

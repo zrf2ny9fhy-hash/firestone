@@ -11,6 +11,8 @@ struct ArenaScan:Equatable {
     var spacing:CGFloat = 0
     var heading = CGPoint.zero
     var isRewards = false
+    var deckCount:Int?
+    var deckRows = [String]()
 }
 
 struct ArenaVision {
@@ -208,6 +210,24 @@ struct ArenaVision {
         return scan
     }
 
+    // Read only the game deck on the right. A fraction in prompt or card
+    // text cannot confirm a choice. A partial row list is not a deck snapshot.
+    private func openingDeck(_ lines:[Line],aspect:CGFloat,contentTop:CGFloat,scan:inout ArenaScan) {
+        let field = min(1-contentTop,aspect*0.75)
+        let center = 0.5 + field*0.485/aspect
+        let right = lines.filter { abs($0.box.midX-center) < field*0.145/aspect }
+        let counts = Set(right.compactMap { line -> Int? in
+            guard line.box.midY > 0.79 else { return nil }
+            let t = line.text.precomposedStringWithCompatibilityMapping.filter { !$0.isWhitespace }
+            guard t.hasSuffix("/30"), let n = Int(t.dropLast(3)), (0...30).contains(n) else { return nil }
+            return n
+        })
+        if counts.count == 1 { scan.deckCount = counts.first }
+        guard scan.deckCount == 4 else { return }
+        let rows = right.filter { (0.08...0.36).contains($0.box.midY) && $0.name.contains(where:\.isLetter) }
+        scan.deckRows = rows.sorted { $0.box.midY < $1.box.midY }.compactMap { lookup($0.name) }
+    }
+
     func classify(_ lines:[Line],aspect:CGFloat,contentTop:CGFloat = 0,redrafting:Bool = false) -> ArenaScan {
         var result = ArenaScan()
         let top = lines.filter { $0.box.midY < 0.55 }
@@ -223,17 +243,22 @@ struct ArenaVision {
         if let h = find(["includedcards","包含的卡牌","包含卡牌","附带卡牌","包含以下卡牌","包含的牌","配套卡牌"]) {
             result.stage = .package
             let b = h.box
-            let pitch = h.name.first?.isASCII == true ? b.width*aspect*0.265 : b.height*2.12
-            let rows = lines.filter { l in
-                l.box.midY > b.midY+pitch && l.box.midY < b.midY+pitch*6.9 &&
-                abs(l.box.midX-b.midX) < pitch/aspect*1.85 && l.name.count >= 2 &&
-                l.name.contains(where:\.isLetter)
-            }.sorted { $0.box.midY < $1.box.midY }
+            // The package list is centered on the board. Shadow, animation
+            // and hover change the OCR bounding box, not the three slots.
+            let field = min(1-contentTop,aspect*0.75)
+            let full = abs(b.midX-0.5) < 0.045 && abs(b.midY-(0.5+contentTop/2-field*0.255)) < 0.045
+            let pitch = full ? field*0.0464 : (h.name.first?.isASCII == true ? b.width*aspect*0.265 : b.height*2.12)
+            let x = full ? 0.5+field*0.299/aspect : b.midX+pitch/aspect*6.38
+            let y = full ? (1+contentTop)/2-field*0.198 : b.midY+pitch*1.31
             result.spacing = pitch
-            for row in rows {
-                if let last = result.anchors.last, row.box.midY-last.y < pitch*0.58 { continue }
-                result.anchors.append(CGPoint(x:b.midX+pitch/aspect*6.38,y:row.box.midY))
-                result.ids.append(lookup(row.name))
+            for slot in 0..<3 {
+                let cy = y + CGFloat(slot)*pitch
+                let row = lines.filter {
+                    abs($0.box.midY-b.midY-pitch*(1.30+CGFloat(slot))) < pitch*0.46 && abs($0.box.midX-b.midX) < pitch/aspect*1.85 &&
+                    $0.name.contains(where:\.isLetter)
+                }.sorted { $0.box.minX < $1.box.minX }
+                result.anchors.append(.init(x:x,y:cy))
+                result.ids.append(row.isEmpty ? nil : lookup(row.map(\.name).joined()))
             }
             return result
         }
@@ -250,7 +275,9 @@ struct ArenaVision {
             return result
         }
         if let h = find(["传说团队","傳說團隊","legendarygroup","legendaryteam","legendarypackage"]) {
-            return legendaryScan(h,lines:lines,aspect:aspect)
+            var legend = legendaryScan(h,lines:lines,aspect:aspect)
+            openingDeck(lines,aspect:aspect,contentTop:contentTop,scan:&legend)
+            return legend
         }
         let redraftKeys = ["draftanewcard","补选","重新选牌","选取新卡牌","选择新卡牌","选择一张新","选择新的卡牌"]
         let redraftLines = top.filter { l in
@@ -267,6 +294,7 @@ struct ArenaVision {
         let pickHeading = find(["chooseacard","挑选一张牌","选择一张卡牌","选择一张牌","选择卡牌","选择一张卡","挑选卡牌","选取一张牌","为你的套牌选择","为你的套牌选取"])
         guard let h = redraft ?? pickHeading else { return result }
         result.stage = redraft != nil || redrafting ? .redraft : .pick
+        if result.stage == .pick { openingDeck(lines,aspect:aspect,contentTop:contentTop,scan:&result) }
         if redraft != nil {
             if let slashLine = redraftLines.first(where: { $0.text.contains("/") }),
                let slash = slashLine.text.firstIndex(of:"/") {
