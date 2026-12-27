@@ -21,6 +21,8 @@ struct FirestoneMulliganCardStat: Decodable {
 }
 
 struct FirestoneMulliganArchetype: Decodable {
+    var format:String? = nil
+    var heroCardClass:String? = nil
     let id: Int
     let name: String
     let totalGames: Int
@@ -35,9 +37,28 @@ final class FirestoneMulliganBackend: ObservableObject {
     private var loadedCards = [String:Int]()
     private var loadedFormat = ""
     private var generation = 0
+    private var cache = [URL:(Date,[FirestoneMulliganArchetype])]()
+    func reset() {
+        generation += 1
+        loadedKey = ""
+        rates = [:]
+        games = 0
+        loading = false
+        loadError = nil
+        cache.removeAll()
+    }
+    nonisolated static func decode(_ data:Data, format:String, hero:String) throws -> [FirestoneMulliganArchetype] {
+        let list = try JSONDecoder().decode([FirestoneMulliganArchetype].self,from:data)
+        let valid = list.filter {
+            $0.format?.lowercased() == format.lowercased() && $0.heroCardClass?.lowercased() == hero &&
+            $0.totalGames > 0 && $0.cardsData?.isEmpty == false
+        }
+        guard !valid.isEmpty else { throw URLError(.cannotParseResponse) }
+        return valid
+    }
     func applies(to deck:LiveDeck?) -> Bool {
         guard let deck else { return false }
-        return games > 0 && deck.cards == loadedCards && deck.format == loadedFormat
+        return games > 0 && !rates.isEmpty && deck.cards == loadedCards && deck.format == loadedFormat
     }
     @Published private(set) var rates: [String: TrackerStatDatabase.OpeningRate] = [:]
     @Published private(set) var archetype = ""
@@ -62,7 +83,7 @@ final class FirestoneMulliganBackend: ObservableObject {
     func load(format: String, classSlug: String, deckCards: [String: Int]) async {
         guard FirestoneAccess.constructed.enabled, StatFrame.classes.contains(classSlug), ["Standard","Wild"].contains(format) else { return }
         let key = format + "|" + classSlug + "|" + deckCards.keys.sorted().map { "\($0):\(deckCards[$0] ?? 0)" }.joined(separator:",")
-        guard key != loadedKey || (!loading && (loadError != nil || Date().timeIntervalSince(fetched) >= 1800)) else { return }
+        guard key != loadedKey || (!loading && Date().timeIntervalSince(fetched) >= (loadError == nil ? 1800 : 60)) else { return }
         generation += 1
         let token = generation
         loadedCards = deckCards
@@ -80,12 +101,20 @@ final class FirestoneMulliganBackend: ObservableObject {
         loading = true
         defer { if token == generation { loading = false } }
         do {
-            let (data, response) = try await URLSession.shared.data(for:URLRequest(url:url,timeoutInterval:16))
-            guard token == generation else { return }
-            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
-            let list = try JSONDecoder().decode([FirestoneMulliganArchetype].self, from: data)
-            guard !list.isEmpty else { loadError = "Firestone 无数据"; return }
-            fetched = Date()
+            let list:[FirestoneMulliganArchetype]
+            if let hit = cache[url], Date().timeIntervalSince(hit.0) < 1800 {
+                list = hit.1
+                fetched = hit.0
+            } else {
+                list = try await Task.detached(priority:.utility) {
+                    let (data,_) = try await FirestoneFeed.shared.read(url)
+                    return try Self.decode(data,format:fmt,hero:classSlug)
+                }.value
+                guard token == generation, FirestoneAccess.constructed.enabled else { return }
+                fetched = Date()
+                if cache.count >= 4, let oldest = cache.min(by:{ $0.value.0 < $1.value.0 }) { cache[oldest.key] = nil }
+                cache[url] = (fetched,list)
+            }
             guard let selected = Self.match(list,deck:deckCards) else {
                 loadError = "没有匹配的套牌类型"
                 return
@@ -98,9 +127,14 @@ final class FirestoneMulliganBackend: ObservableObject {
             for c in selected.cardsData ?? [] {
                 out[c.cardId] = c.rate(baseline:baseline)
             }
+            guard out.keys.contains(where:{ deckCards[$0] != nil }) else {
+                games = 0
+                loadError = "当前牌表没有匹配的起手样本"
+                return
+            }
             rates = out
         } catch {
-            if token == generation { loadError = error.localizedDescription }
+            if token == generation { fetched = Date(); loadError = "留牌统计暂不可用" }
         }
     }
 }

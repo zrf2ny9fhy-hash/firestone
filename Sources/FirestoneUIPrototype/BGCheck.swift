@@ -632,6 +632,12 @@ enum BGCheck {
       let stat = BGImport.Stat(id:"a",games:100,average:3.8,pickRate:Double(n),conservative:3.87)
       return .init(config:.init(),fetched:Date(),updated:Date(timeIntervalSince1970:seconds),stats:BGImport(heroes:[stat]),cutoffs:[100:0])
     }
+    await testStore.refreshHeroes(duo:false) { _ in
+      testStore.sourcesChanged()
+      return sample(91,1)
+    }
+    precondition(testStore.heroSnapshot(duo:false) == nil && testStore.heroRequests.isEmpty)
+    print("PASS discarded in-flight Battlegrounds result on source switch")
     await testStore.refreshHeroes(duo:false) { key in
       precondition(key.url.absoluteString == BGStatsFeed.standard)
       return sample(40,1)

@@ -1,7 +1,8 @@
 import SwiftUI
 
 struct ArenaTierListView: View {
-    @AppStorage("stats.source") private var source = StatsChoice.auto.rawValue
+    @ObservedObject private var hub = IndependentStats.shared
+    private var source:String { hub.source(.arena).rawValue }
     @EnvironmentObject private var backend: ArenaTierListBackend
 
     @State private var expanded: String?

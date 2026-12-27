@@ -242,6 +242,19 @@ private struct FirestoneOpeningTable:View {
                         }.padding(8).background(FS.surface)
                     }
                 }
+            } else if let source = model.independentOpening, let deck = model.selected {
+                Text((feed.loadError ?? "暂无匹配数据") + " · 备用来源 " + source.label)
+                ScrollView {
+                    ForEach(deck.cards.keys.sorted(),id:\.self) { id in
+                        HStack {
+                            Text(OfficialCardCatalog.shared.name(id) ?? id)
+                            Spacer()
+                            if let rate = source.opening(id) {
+                                Text(String(format:"起手 %d 次 · 留牌 %.1f%%",rate.games,rate.kept))
+                            } else { Text("暂无样本") }
+                        }.padding(8).background(FS.surface)
+                    }
+                }
             } else { Text(model.openingRequest.isEmpty ? "请选中标准或狂野套牌并恢复默认留牌筛选" : feed.loadError ?? "没有匹配的套牌数据") }
             Spacer()
         }.frame(maxWidth:.infinity,alignment:.leading).foregroundStyle(FS.text)

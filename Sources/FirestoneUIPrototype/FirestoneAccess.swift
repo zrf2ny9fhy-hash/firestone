@@ -2,13 +2,29 @@ import Foundation
 
 // Written display grant for desktop and overlay aggregates only. Recheck on
 // any upstream policy or Mac release change. No ingestion or training use.
-enum FirestoneAccess:Hashable {
+enum FirestoneAccess:String,Hashable {
     case constructed, arena, battlegrounds, brawl, highWins, legendaryBuckets
     private static let granted:Set<Self> = [.constructed,.arena,.battlegrounds]
-    static var selected:Bool { UserDefaults.standard.string(forKey:"stats.source") == StatsChoice.firestone.rawValue }
-    var enabled:Bool { Self.selected && Self.granted.contains(self) }
+    static let modes:[Self] = [.arena,.constructed,.battlegrounds]
+    var preferenceKey:String { "stats.source." + rawValue }
+    var title:String {
+        switch self {
+        case .arena: return "竞技场"
+        case .constructed: return "构筑"
+        case .battlegrounds: return "酒馆战棋"
+        default: return rawValue
+        }
+    }
+    func allows(_ choice:StatsChoice) -> Bool {
+        Self.granted.contains(self) && (choice == .auto || choice == .firestone)
+    }
+    func preference(in defaults:UserDefaults = .standard) -> StatsChoice {
+        let saved = defaults.string(forKey:preferenceKey) ?? defaults.string(forKey:"stats.source")
+        return saved.flatMap(StatsChoice.init(rawValue:)) ?? .auto
+    }
+    var enabled:Bool { allows(preference()) }
     static var available:Bool { !granted.isEmpty }
-    static var pending:String { selected ? "此统计不在当前展示授权范围内" : "未启用此项 Firestone 统计" }
+    static let pending = "未启用该项统计或不在展示授权范围内"
 
     static func permits(_ url:URL) -> Bool {
         guard ["static.zerotoheroes.com","static.firestoneapp.com"].contains(url.host?.lowercased() ?? "") else { return true }

@@ -26,7 +26,10 @@ final class Offline:URLProtocol {
       return
     }
     client?.urlProtocol(self,didReceive:HTTPURLResponse(url:url,statusCode:200,httpVersion:nil,headerFields:nil)!,cacheStoragePolicy:.notAllowed)
-    client?.urlProtocol(self,didLoad:Data(data.utf8))
+    let now = Date()
+    let input = data.replacingOccurrences(of:"2026-01-02T00:00:00Z",with:now.ISO8601Format())
+                    .replacingOccurrences(of:"2026-01-01T00:00:00Z",with:now.addingTimeInterval(-3600).ISO8601Format())
+    client?.urlProtocol(self,didLoad:Data(input.utf8))
     client?.urlProtocolDidFinishLoading(self)
   }
   override func stopLoading() {}

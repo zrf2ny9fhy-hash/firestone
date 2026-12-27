@@ -28,7 +28,7 @@ struct BGHeroSelectionWindow: View {
       .onDisappear { if hovered == id { hovered = nil } }
   }
   private var stats: [BGImport.Stat] {
-    if IndependentStats.shared.independent { return store.selectionStats(duo:game.duos) }
+    if store.usingFallback(duo:game.duos) { return store.selectionStats(duo:game.duos) }
     return (store.selectionStats(duo:game.duos)).filter { row in
       if ratingOnly, (store.external.heroes ?? []).contains(where:{ $0.rating != nil }), let score = game.before, (row.rating.map { abs(score-$0) <= 1000 } != true) { return false }
       if tribesOnly, !game.tribes.isEmpty {
@@ -52,7 +52,7 @@ struct BGHeroSelectionWindow: View {
       guard let d = stat.distribution, (d.count == 8 || d.count == 4), d.reduce(0,+) > 0 else { return [] }
       return d
     }
-    if IndependentStats.shared.independent || store.firestoneHeroes { return [] }
+    if store.usingFallback(duo:game.duos) || store.firestoneHeroes { return [] }
     let places = localPlaces(id)
     if places.isEmpty { return [] }
     return (1...8).map { rank in 100.0 * Double(places.filter { $0 == rank }.count) / Double(places.count) }
@@ -98,7 +98,7 @@ struct BGHeroSelectionWindow: View {
         Text(titles[page] ?? page).font(FSFont.ui(17,weight:.semibold)).foregroundStyle(BGInk.gold)
         Spacer()
         if page == "Hero selection" {
-          if IndependentStats.shared.independent {
+          if store.usingFallback(duo:game.duos) {
             Text("每位候选满 3 场再比较").foregroundStyle(BGInk.light).help("用 5 场中间名次校正小样本，领先至少 0.1 名才标记优选。")
           } else {
           Toggle("分数筛选",isOn:$ratingOnly).toggleStyle(.switch).controlSize(.small)
@@ -173,7 +173,7 @@ struct BGHeroSelectionWindow: View {
       history:store.complete.filter { $0.duos == game.duos },tribes:game.tribes,dataSource:store.recommendationSource(duo:game.duos))
     let strategy = s?.strategy.map { refPlainText($0) } ?? strategyStore.tips[id] ?? ""
     let tint = BGHeroScale.color(pick.grade)
-    let preferred = IndependentStats.shared.independent && BGHeroRecommendation.best(game.offers,stats:stats,duo:game.duos) == id
+    let preferred = store.usingFallback(duo:game.duos) && BGHeroRecommendation.best(game.offers,stats:stats,duo:game.duos) == id
     return VStack(spacing:4) {
       Text((preferred ? "★ 优选  " : "")+lib.bgName(id)).font(FSFont.ui(12,weight:.semibold)).foregroundStyle(BGInk.gold)
         .lineLimit(1).minimumScaleFactor(0.65).padding(.horizontal,19).frame(maxWidth:.infinity,minHeight:20)
@@ -186,7 +186,7 @@ struct BGHeroSelectionWindow: View {
         BGHeroMedals(places:places,duo:game.duos)
       }
       VStack(spacing:5) {
-        Text(IndependentStats.shared.independent ? "名次 "+String(pick.matches ?? 0)+" 场 · 提供 "+String(s?.totalOffered ?? 0)+" 次" : "名次分布").foregroundStyle(BGInk.gold).padding(.top,3)
+        Text(store.usingFallback(duo:game.duos) ? "名次 "+String(pick.matches ?? 0)+" 场 · 提供 "+String(s?.totalOffered ?? 0)+" 次" : "名次分布").foregroundStyle(BGInk.gold).padding(.top,3)
           .help((pick.dataSource ?? (pick.imported ? store.selectionLabel(duo:game.duos) : "本机战绩")) + " · 样本 " + (pick.matches.map(BGTable.comma) ?? "–"))
         rule
         HStack(alignment:.bottom,spacing:10) {
@@ -206,7 +206,7 @@ struct BGHeroSelectionWindow: View {
             .font(FSFont.ui(10)).foregroundStyle(BGInk.gold).help("可用种族的平均名次差，负值更好。各族分别计算，不代表组合预测。")
         }.lineLimit(1).minimumScaleFactor(0.75)
         HStack(spacing:4) {
-          Text("选取率").help(IndependentStats.shared.independent ? IndependentStats.shared.bg(game.duos).detail(id) : store.selectionLabel(duo:game.duos))
+          Text("选取率").help(store.usingFallback(duo:game.duos) ? IndependentStats.shared.bg(game.duos).detail(id) : store.selectionLabel(duo:game.duos))
           Text(pick.pick.map { bgNum($0,1)+"%" } ?? "–").bold().foregroundStyle(.white)
         }
         HStack(spacing:4) {

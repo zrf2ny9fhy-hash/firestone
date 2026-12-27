@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 struct BGWorkspace: View {
   let tab: String
   @ObservedObject private var hub = IndependentStats.shared
-  private var sharedHeroes:Bool { hub.independent && tab == "personal-heroes" }
+  private var sharedHeroes:Bool { tab == "personal-heroes" && (hub.independent || (scope != nil && boardData == nil)) }
   private var duo:Bool { mode == "Battlegrounds Duos" }
   @ObservedObject private var store = BGStore.shared
   @EnvironmentObject var lib: ReferenceLibraryBackend
@@ -62,7 +62,7 @@ struct BGWorkspace: View {
     return includeMeta ? store.external.heroes ?? [] : []
   }
   private var boardSource:String {
-    if sharedHeroes { return hub.bg(duo).label+" · "+String(hub.heroes(duo).reduce(0) { $0+($1.games ?? 0) })+" 场 · 满 3 场分级" }
+    if sharedHeroes { return (scope == nil ? "" : (refreshing ? "加载中 · " : "备用 · ")) + hub.bg(duo).label+" · "+String(hub.heroes(duo).reduce(0) { $0+($1.games ?? 0) })+" 场 · 满 3 场分级" }
     guard let scope else { return includeMeta ? store.statsLabel : "本机战绩" }
     let issue = scope.isLatest ? store.heroIssue(duo:scope.duo) : rankings.issue
     guard let data = boardData else { return issue.isEmpty ? "正在获取英雄统计…" : issue }
@@ -173,7 +173,7 @@ struct BGWorkspace: View {
           FSFilterMenu(selection: $time, options: ["All time","Past 30 days","Past 7 days","Past 3 days"], width: 128)
         } else if tab == "personal-heroes" {
           FSFilterMenu(selection: $mode, options: ["Battlegrounds", "Battlegrounds Duos"], width: 178)
-          if sharedHeroes {
+          if hub.independent {
             Text("全部历史 · 不限分段").foregroundStyle(BGInk.light)
             Button { hub.reload() } label:{ Image(systemName:"arrow.clockwise") }.disabled(hub.busy)
           } else if scope != nil {

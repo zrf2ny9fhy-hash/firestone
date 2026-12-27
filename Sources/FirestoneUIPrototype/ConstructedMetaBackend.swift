@@ -87,17 +87,21 @@ final class ConstructedMetaBackend: ObservableObject {
     private var customURL:String {
         (UserDefaults.standard.string(forKey:Self.apiURLKey) ?? "").trimmingCharacters(in:.whitespacesAndNewlines)
     }
-    var custom:Bool { !customURL.isEmpty }
+    var custom:Bool {
+        !customURL.isEmpty && FirestoneAccess.constructed.preference() == .legacy
+    }
+    private var fallback = false
     var scope:String {
         let period = ["过去 3 天":"past-3","过去 7 天":"past-7","过去 20 天":"past-20"][patch] ?? "last-patch"
         return [format == "狂野模式" || format == "Wild" ? "wild" : "standard",rank == "钻石" ? "diamond" : "legend", period].joined(separator:"/")
     }
     private var loadedScope:String?
     private var usingFixtures = false
-    var personal:Bool { !usingFixtures && !custom && !FirestoneAccess.constructed.enabled }
+    var personal:Bool { !usingFixtures && !custom && (fallback || !FirestoneAccess.constructed.enabled) }
     func highlights(_ group:[MetaDeckRow]) -> MetaHighlights { MetaHighlights(group) { index[$0.id] ?? $0.cardIDs } }
 
     func loadPersonal(_ games:[LocalGame]) {
+        fallback = true
         var seen = Set<String>()
         let fmt = scope.hasPrefix("wild/") ? "Wild" : "Standard"
         let ranked = games.filter { $0.type == "GT_RANKED" && $0.deck.format == fmt && $0.won != nil && seen.insert($0.id).inserted }
@@ -175,15 +179,21 @@ final class ConstructedMetaBackend: ObservableObject {
 
     func loadScope(force:Bool = false) async {
         if custom {
-            if force || rows.isEmpty || loadedScope != nil { await refreshFromAPI() }
+            if loadedScope != nil {
+                rows = []; index = [:]; cardOptions = []; sourceLabel = ""
+                loadedScope = nil
+            }
+            if force || rows.isEmpty { await refreshFromAPI() }
             if autoTimer == nil { startAutoRefreshIfConfigured() }
             return
         }
-        if personal { loadPersonal(LocalHistory.shared.games); return }
+        if !FirestoneAccess.constructed.enabled { loadPersonal(LocalHistory.shared.games); return }
+        let wasLocal = fallback
+        fallback = false
         let key = scope
         let token = UUID()
         ticket = token
-        if loadedScope != key {
+        if loadedScope != key || wasLocal {
             rows = []; index = [:]; cardOptions = []
             sourceLabel = ""
             loadedScope = key
@@ -195,17 +205,25 @@ final class ConstructedMetaBackend: ObservableObject {
         let file = "constructed-v2-" + key.replacingOccurrences(of:"/",with:"-")
         guard let url = URL(string:"https://static.zerotoheroes.com/api/constructed/stats/decks/\(key)/overview-from-hourly.gz.json") else { return }
         do {
-            let (snapshot,stale) = try await Task.detached(priority:.utility) {
-                try await CommunityCache.read(url:url,key:file,refresh:force) { data in
-                    try Self.decodeOverview(data,key:key)
+            let cards = OfficialCardCatalog.shared.byID
+            let (snapshot,stale,lookup) = try await Task.detached(priority:.utility) {
+                let (result,old) = try await CommunityCache.read(url:url,key:file,refresh:force) { data in
+                    let overview = try Self.decodeOverview(data,key:key)
+                    guard overview.dataPoints > 0, !overview.deckStats.isEmpty,
+                          FirestoneFeed.recent(overview.lastUpdated) else { throw URLError(.cannotParseResponse) }
+                    return overview
                 }
+                let decks = Self.convert(result,catalog:cards)
+                guard !decks.decks.isEmpty else { throw URLError(.cannotParseResponse) }
+                let lookup = Dictionary(uniqueKeysWithValues:decks.decks.map { ($0.id,$0.cardIDs) })
+                return (decks,old,lookup)
             }.value
             guard !personal, ticket == token, scope == key, !custom, !Task.isCancelled else { return }
-            apply(convert(snapshot),suffix:stale ? "Firestone · 刷新失败，显示缓存" : "Firestone")
+            apply(snapshot,suffix:stale ? "Firestone · 刷新失败，显示缓存" : "Firestone",lookup:lookup)
         } catch {
             guard ticket == token, scope == key, !Task.isCancelled else { return }
-            if rows.isEmpty { loadError = "未能获取此分段和时间范围的套牌，点击刷新重试" }
-            else { sourceLabel = "更新失败，保留上次结果" }
+            loadPersonal(LocalHistory.shared.games)
+            sourceLabel = "Firestone 暂不可用 · " + sourceLabel
         }
     }
 
@@ -221,9 +239,9 @@ final class ConstructedMetaBackend: ObservableObject {
         autoTimer = t
     }
 
-    private func apply(_ snapshot: MetaDeckSnapshot, suffix: String) {
+    private func apply(_ snapshot: MetaDeckSnapshot, suffix: String, lookup:[String:Set<String>]? = nil) {
         let valid = snapshot.decks.filter { $0.games > 0 && (0...100).contains($0.winrate) }
-        index = Dictionary(valid.map { ($0.id,$0.cardIDs) },uniquingKeysWith:{ first,_ in first })
+        index = lookup ?? Dictionary(valid.map { ($0.id,$0.cardIDs) },uniquingKeysWith:{ first,_ in first })
         let ids = Set(index.values.flatMap { $0 })
         selectedCards.formIntersection(ids)
         heroClasses.formIntersection(valid.map(\.heroClass))
@@ -240,6 +258,7 @@ final class ConstructedMetaBackend: ObservableObject {
     /// Optional HTTP(S) API: GET a MetaDeckSnapshot-shaped JSON
     /// (source,lastUpdated,dataPoints,decks[]). The URL is set in Settings → 数据.
     func refreshFromAPI() async {
+        guard custom else { return }
         let raw = (UserDefaults.standard.string(forKey: Self.apiURLKey) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard let url = URL(string: raw), FirestoneAccess.permits(url), let scheme = url.scheme, ["http","https"].contains(scheme) else {
             loadError = "未配置环境套牌 API URL"; return
@@ -254,14 +273,14 @@ final class ConstructedMetaBackend: ObservableObject {
             let code = (response as? HTTPURLResponse)?.statusCode ?? -1
             guard code == 200 else { throw URLError(.badServerResponse) }
             let snapshot = try JSONDecoder().decode(MetaDeckSnapshot.self, from: data)
-            guard ticket == token, customURL == raw else { return }
+            guard custom, ticket == token, customURL == raw else { return }
             loadedScope = nil
             try data.write(to: Self.cacheURL, options: .atomic)
             UserDefaults.standard.set(raw,forKey:"lastConstructedMetaCacheSource")
             apply(snapshot, suffix: "自定义接口")
             loadError = nil
         } catch {
-            guard ticket == token, customURL == raw else { return }
+            guard custom, ticket == token, customURL == raw else { return }
             if UserDefaults.standard.string(forKey:"lastConstructedMetaCacheSource") == raw,
                let data = try? Data(contentsOf:Self.cacheURL), let old = try? JSONDecoder().decode(MetaDeckSnapshot.self,from:data), old.source != "Firestone constructed meta decks API (static.zerotoheroes.com)" {
                 apply(old,suffix:"自定义接口不可用，显示缓存")
@@ -311,9 +330,11 @@ struct FirestoneMetaDeckStat: Decodable {
 
 extension ConstructedMetaBackend {
     func convert(_ ov:FirestoneMetaOverview) -> MetaDeckSnapshot {
+        Self.convert(ov,catalog:OfficialCardCatalog.shared.byID)
+    }
+    nonisolated static func convert(_ ov:FirestoneMetaOverview,catalog:[String:ArenaOfficialCard]) -> MetaDeckSnapshot {
         var converted: [MetaDeckRow] = []
         var seen = Set<String>()
-        let catalog = OfficialCardCatalog.shared.byID
         for st in ov.deckStats {
             guard st.totalGames > 0, st.format.lowercased() == ov.format,
                   st.totalWins.map({ (0...st.totalGames).contains($0) }) ?? true,

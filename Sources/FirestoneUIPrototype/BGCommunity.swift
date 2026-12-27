@@ -151,19 +151,23 @@ enum CommunityCache {
     }
     if !refresh, let modified, Date().timeIntervalSince(modified) < 3600, let value = cached() { return (value,false) }
     do {
-      let config = URLSessionConfiguration.ephemeral
-      config.httpShouldSetCookies = false
-      config.urlCredentialStorage = nil
-      config.timeoutIntervalForResource = 50
-      let session = URLSession(configuration:config)
-      defer { session.invalidateAndCancel() }
-      let request = URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:35)
       let (data,response):(Data,URLResponse)
-      do {
-        (data,response) = try await session.data(for:request)
-      } catch let problem as URLError where [.timedOut,.networkConnectionLost].contains(problem.code) {
-        try Task.checkCancellation()
-        (data,response) = try await session.data(for:request)
+      if url.host == "static.zerotoheroes.com", url.path.hasPrefix("/api/") {
+        (data,response) = try await FirestoneFeed.shared.read(url,force:refresh)
+      } else {
+        let config = URLSessionConfiguration.ephemeral
+        config.httpShouldSetCookies = false
+        config.urlCredentialStorage = nil
+        config.timeoutIntervalForResource = 50
+        let session = URLSession(configuration:config)
+        defer { session.invalidateAndCancel() }
+        let request = URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:35)
+        do {
+          (data,response) = try await session.data(for:request)
+        } catch let problem as URLError where [.timedOut,.networkConnectionLost].contains(problem.code) {
+          try Task.checkCancellation()
+          (data,response) = try await session.data(for:request)
+        }
       }
       try Task.checkCancellation()
       guard let http = response as? HTTPURLResponse, http.statusCode == 200,

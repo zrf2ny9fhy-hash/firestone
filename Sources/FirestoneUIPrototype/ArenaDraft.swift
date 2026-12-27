@@ -436,13 +436,20 @@ final class ArenaStore: ObservableObject {
     @Published private(set) var error:String?
     func displayStats(_ run:DraftRun) -> ArenaStatsFile {
         let hub = IndependentStats.shared
-        guard hub.choice != .legacy else { return stats }
+        guard hub.source(.arena) != .legacy else { return stats }
         var out = ArenaStatsFile()
         let initial = run.games.isEmpty && run.mode == "Arena"
         let mode = initial ? (UserDefaults.standard.string(forKey:"stats.draftMode") ?? "Arena") : run.mode
-        if hub.uses(.arena) { return FirestoneDraft.shared.current(mode:mode,hero:run.heroClass) }
-        guard hub.independentFor(.arena) else { return stats }
-        out.independent = hub.arena(mode,run.heroClass)
+        if hub.uses(.arena) {
+            out = FirestoneDraft.shared.current(mode:mode,hero:run.heroClass)
+            if out.cards?.isEmpty != false {
+                out.independent = hub.arena(mode,run.heroClass)
+            }
+            if !out.independentHeroes.isEmpty { return out }
+        } else {
+            guard hub.independentFor(.arena) else { return stats }
+            out.independent = hub.arena(mode,run.heroClass)
+        }
         for hero in StatFrame.classes {
             let slice = hub.arena(mode,hero)
             let key = slice.prefix+"all/hero"

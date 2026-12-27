@@ -2,7 +2,8 @@ import AppKit
 import SwiftUI
 
 struct MetaFilters:View {
-    @AppStorage("stats.source") private var source = StatsChoice.auto.rawValue
+    @ObservedObject private var hub = IndependentStats.shared
+    private var source:String { hub.source(.constructed).rawValue }
     @EnvironmentObject private var backend:ConstructedMetaBackend
     private static let heroClassPairs: [(String, String)] = [
         ("Paladin", "圣骑士"), ("Druid", "德鲁伊"), ("Demon Hunter", "恶魔猎手"), ("Warrior", "战士"),

@@ -1,5 +1,7 @@
 # Firestone for macOS
 
+v0.10.16 [selects authorized statistics by game mode with local fallback](docs/releases/v0.10.16.md). Automatic mode now checks the available Firestone display feeds on demand. Selecting a source never enables uploads.
+
 v0.10.15 [reduces idle deck selection scans and avoids redrawing all trackers on each board click](docs/releases/v0.10.15.md).
 
 v0.10.14 [tracks shuffled cards and repeated deathrattles, separates attack markers from the deck, and improves Chinese Arena recognition](docs/releases/v0.10.14.md).
@@ -28,7 +30,7 @@ v0.10.3 updates [Arena draft, redraft and starting-hand overlays](docs/releases/
 
 v0.10.2 keeps the [Chinese Arena season recap](docs/releases/v0.10.2.md) visible during hero selection and localizes the draft overlay.
 
-v0.10.1 adds [opt-in Firestone aggregate display and source labels](docs/releases/v0.10.1.md). Community and local data remain the default. Upstream aggregates are never added to community or AI datasets.
+v0.10.1 adds [opt-in Firestone aggregate display and source labels](docs/releases/v0.10.1.md). Community and local data were the default in that version. Upstream aggregates are never added to community or AI datasets.
 
 v0.10.0 adds [personal accounts, opt-in backups, missing-record restore and developer community reports](docs/136-ACCOUNTS.md). Save the login code in a password manager. Email recovery is unavailable.
 

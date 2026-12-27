@@ -159,7 +159,7 @@ struct OpeningGuide: View {
             } else if hub.uses(.constructed) {
               totals("Firestone · 套牌类型",games:fsActive ? firestone.games : nil,rate:fsActive ? firestone.winrateLabel : nil)
                 .help("匹配到的套牌类型汇总，覆盖同类型不同牌表")
-            } else if hub.choice == .legacy, let exact = model.exactMeta {
+            } else if hub.source(.constructed) == .legacy, let exact = model.exactMeta {
               totals("自定义 · 相同牌表",games:exact.games,rate:exact.winrateLabel)
             }
             let personal = model.previewTotals

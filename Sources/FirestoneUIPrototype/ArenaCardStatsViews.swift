@@ -72,16 +72,17 @@ struct ArenaCardStatsView: View {
             }.allowsHitTesting(false)
         }
         .onPreferenceChange(LegendDetailAnchorKey.self) { legendDetailAnchor = $0 }
-        .onChange(of:hub.choice) { _ in subtab = hub.independentFor(.arena) ? "Independent" : "Stats" }
+        .onChange(of:hub.source(.arena)) { _ in subtab = hub.independentFor(.arena) ? "Independent" : "Stats" }
         .onChange(of:backend.query) { _ in legendDetailID = nil; legendActiveKey = nil }
         .task { await library.loadIfNeeded() }
-        .task(id: "\(library.cards.count)|\(subtab)|\(backend.arenaType)|\(backend.patchFilter)|\(backend.classFilter)") {
+        .task(id: "\(hub.source(.arena).rawValue)|\(library.cards.count)|\(subtab)|\(backend.arenaType)|\(backend.patchFilter)|\(backend.classFilter)") {
             legendActiveKey = nil
             legendDetailID = nil
             discoverPinnedCard = nil
             discoverHoveredCard = nil
             guard !library.cards.isEmpty else { return }
             backend.attachCards(library.cards)
+            guard FirestoneAccess.arena.enabled else { return }
             if subtab == "Stats" || subtab == "Discover" {
                 await backend.loadFirestoneStatsIfNeeded()
                 return

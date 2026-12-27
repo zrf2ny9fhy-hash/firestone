@@ -71,12 +71,16 @@ final class ArenaCardStatsBackend: ObservableObject {
     private var cardsByID: [String: RefCard] = [:]
     private var subscription: AnyCancellable?
 
+    private let overlayOnly:Bool
     private let readFeed:(URLRequest) async throws -> (Data,URLResponse)
-    init(fixtures: Bool = false,readFeed:@escaping (URLRequest) async throws -> (Data,URLResponse) = { request in
+    init(fixtures: Bool = false,overlayOnly:Bool = false,readFeed:@escaping (URLRequest) async throws -> (Data,URLResponse) = { request in
         guard FirestoneAccess.arena.enabled else { throw URLError(.noPermissionsToReadFile) }
-        return try await URLSession.shared.data(for:request)
+        guard let url = request.url else { throw URLError(.badURL) }
+        return try await FirestoneFeed.shared.read(url)
     }) {
         self.readFeed = readFeed
+        self.overlayOnly = overlayOnly
+        if overlayOnly { return }
         if fixtures { rows = MockArenaCardData.rows; localGames = 553255; totalCardsDrafted = 940833; return }
         rebuild()
         subscription = ArenaStore.shared.$book.sink { [weak self] book in self?.rebuild(book) }
@@ -202,7 +206,21 @@ final class ArenaCardStatsBackend: ObservableObject {
         return classFilter.lowercased().replacingOccurrences(of: " ", with: "")
     }
 
-    static func matches(_ returned:String,context:String) -> Bool {
+    nonisolated private static func draft(_ data:Data,context:String) async -> FirestoneArenaDraftResponse? {
+        guard let feed = try? JSONDecoder().decode(FirestoneArenaDraftResponse.self,from:data),
+              matches(feed.context,context:context), FirestoneFeed.recent(feed.lastUpdateDate),
+              feed.stats.contains(where:{ ($0.statsByWins["0"]?.offered ?? 0) > 0 }),
+              Set(feed.stats.map(\.cardId)).count == feed.stats.count else { return nil }
+        return feed
+    }
+    nonisolated private static func matchesFeed(_ data:Data,context:String) async -> FirestoneArenaCardResponse? {
+        guard let feed = try? JSONDecoder().decode(FirestoneArenaCardResponse.self,from:data),
+              matches(feed.context,context:context), FirestoneFeed.recent(feed.lastUpdated),
+              feed.stats?.isEmpty == false else { return nil }
+        return feed
+    }
+
+    nonisolated static func matches(_ returned:String,context:String) -> Bool {
         let key = returned.lowercased()
         return key == context || (context != "global" && key.hasPrefix(context+"-hero_"))
     }
@@ -225,13 +243,13 @@ final class ArenaCardStatsBackend: ObservableObject {
             played = cached.played
             return
         }
-        rebuild()
+        if !overlayOnly { rebuild() }
         let path = ArenaCommunity.path(mode:arenaType,patch:patchFilter)
         let context = firestoneContext
         guard let url = URL(string: "https://static.zerotoheroes.com/api/arena/stats/draft/\(path)/\(context).gz.json?v=6") else { return }
         guard let (data, res) = try? await readFeed(URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData)),
               (res as? HTTPURLResponse)?.statusCode == 200,
-              let response = try? JSONDecoder().decode(FirestoneArenaDraftResponse.self, from: data), Self.matches(response.context,context:context), !response.stats.isEmpty else {
+              let response = await Self.draft(data,context:context) else {
             return
         }
         guard request == ticket, !Task.isCancelled else { return }
@@ -245,10 +263,11 @@ final class ArenaCardStatsBackend: ObservableObject {
         if let cu = URL(string: "https://static.zerotoheroes.com/api/arena/stats/cards/\(path)/\(context).gz.json?v=6"),
            let (cd, http) = try? await readFeed(URLRequest(url:cu,cachePolicy:.reloadIgnoringLocalCacheData)),
            (http as? HTTPURLResponse)?.statusCode == 200,
-           let cResp = try? JSONDecoder().decode(FirestoneArenaCardResponse.self, from: cd), Self.matches(cResp.context,context:context) {
+           let cResp = await Self.matchesFeed(cd,context:context) {
             cardStamp = dateLabel(cResp.lastUpdated)
             for row in cResp.stats ?? [] { if let n = row.stats { cardStats[row.cardId] = n } }
         }
+        guard request == ticket, !Task.isCancelled else { return }
         guard request == ticket, !Task.isCancelled else { return }
         played = cardStats.compactMapValues(\.played)
         var pickedSum = 0
@@ -259,10 +278,10 @@ final class ArenaCardStatsBackend: ObservableObject {
             pickedSum += picked
             let rate = ArenaCommunity.rate(picked,offered)
             let high = ArenaCommunity.rate(b6?.picked,b6?.offered)
-            let c = OfficialCardCatalog.shared.reference(st.cardId,fallback:cardsByID[st.cardId])
+            let c = overlayOnly ? nil : OfficialCardCatalog.shared.reference(st.cardId,fallback:cardsByID[st.cardId])
             let n = cardStats[st.cardId]
             return ArenaCardStatRow(id: st.cardId,
-                name: OfficialCardCatalog.shared.name(st.cardId) ?? c?.name ?? st.cardId,
+                name: overlayOnly ? st.cardId : OfficialCardCatalog.shared.name(st.cardId) ?? c?.name ?? st.cardId,
                 cost: c?.cost ?? 0, totalDrawn: n?.drawn ?? 0,
                 drawnWR: ArenaCommunity.rate(n?.drawnThenWin,n?.drawn),
                 pickDelta: (high ?? 0) - (rate ?? 0), totalOffered: offered, pickRate: rate, pickRate6Plus: high,

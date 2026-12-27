@@ -7,6 +7,16 @@ app=dist/Firestone.app
 codesign --verify --deep --strict "$app"
 codesign -dv "$app" 2>&1 | grep 'Signature size' >/dev/null
 [[ "$(codesign -dv "$app" 2>&1 | grep TeamIdentifier)" == "$(codesign -dv "$installed" 2>&1 | grep TeamIdentifier)" ]]
+# The player can start another match during the build and release checks.
+while pgrep -x Hearthstone >/dev/null; do
+    log=$(ls -t /Applications/Hearthstone/Logs/Hearthstone_*/LoadingScreen.log 2>/dev/null | head -1 || true)
+    mode=$(sed -n 's/.*currMode=\([A-Z_]*\).*/\1/p' "$log" 2>/dev/null | tail -1 || true)
+    case "$mode" in
+        GAMEPLAY|GAMEPLAY_LOADING|LOADING) echo "Waiting for Hearthstone to leave $mode before replacing Firestone"; sleep 15 ;;
+        "") echo "Cannot confirm Hearthstone scene, keeping installed app running" >&2; exit 1 ;;
+        *) break ;;
+    esac
+done
 stage=$(mktemp -d /Applications/.firestone-update.XXXXXX)
 ditto "$app" "$stage/Firestone.app"
 codesign --verify --deep --strict "$stage/Firestone.app"

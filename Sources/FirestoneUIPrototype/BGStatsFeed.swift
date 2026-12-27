@@ -57,17 +57,6 @@ enum BGStatsFeed {
     let heroStats:[Hero]
     let dataPoints:Int
   }
-  private struct CardResponse: Decodable {
-    struct Card: Decodable {
-      let cardId:String
-      let totalPlayed:Int
-      let averagePlacement:Double?
-      let averagePlacementOther:Double?
-    }
-    let cardStats:[Card]
-    let lastUpdateDate:String
-    let dataPoints:Int
-  }
   static let tribes = [11:"Undead",14:"Murlocs",15:"Demons",17:"Mechs",18:"Elementals",
                                20:"Beasts",23:"Pirates",24:"Dragons",43:"Quilboar",92:"Naga",126:"Aberrations"]
   enum Failure: Error { case invalid, unavailable, older }
@@ -84,7 +73,7 @@ enum BGStatsFeed {
       let iso = ISO8601DateFormatter()
       iso.formatOptions = [.withInternetDateTime,.withFractionalSeconds]
       date = iso.date(from:raw.lastUpdateDate) ?? ISO8601DateFormatter().date(from:raw.lastUpdateDate)
-      guard date != nil, raw.dataPoints > 0 else { throw Failure.invalid }
+      guard let stamp = date, FirestoneFeed.recent(stamp,now:now), raw.dataPoints > 0 else { throw Failure.invalid }
       let rows = try raw.heroStats.map { row -> BGImport.Stat in
         func points(_ entries:[Response.Turn]?, _ field: KeyPath<Response.Turn,Double?>, maxValue:Double) -> [Int:Double] {
           var result = [Int:Double]()
@@ -149,6 +138,9 @@ enum BGStatsFeed {
 
   static func fetch(_ config:Config) async throws -> Snapshot {
     guard let url = config.url, FirestoneAccess.permits(url) else { throw Failure.invalid }
+    if config.source == .firestone {
+      return try await BGHeroScope(duo:false,rank:"不限分段",time:"最新补丁").fetch()
+    }
     let options = URLSessionConfiguration.ephemeral
     options.httpShouldSetCookies = false
     options.urlCredentialStorage = nil
@@ -165,34 +157,14 @@ enum BGStatsFeed {
       guard data.count < limit else { throw Failure.invalid }
       data.append(byte)
     }
-    var snapshot = try decode(data,config:config)
-    if config.source == .firestone,
-       let cu = URL(string: url.absoluteString.replacingOccurrences(of:"/hero-stats/", with:"/card-stats/")) {
-      var cr = URLRequest(url:cu,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:20)
-      cr.setValue("application/json",forHTTPHeaderField:"Accept")
-      if let (stream, response) = try? await client.bytes(for:cr),
-         let http = response as? HTTPURLResponse, http.statusCode == 200 {
-        var cd = Data()
-        var ok = true
-        do { for try await byte in stream { guard cd.count < limit else { ok = false; break }; cd.append(byte) } }
-        catch { ok = false }
-        if ok, let cards = try? JSONDecoder().decode(CardResponse.self, from:cd), !cards.cardStats.isEmpty {
-          snapshot.cardFetched = Date()
-          snapshot.stats.cards = cards.cardStats.compactMap { c -> BGImport.Stat? in
-            guard c.totalPlayed > 0, let average = c.averagePlacement, (1...8).contains(average) else { return nil }
-            let impact = c.averagePlacementOther.flatMap { (1...8).contains($0) ? $0 - average : nil }
-            return BGImport.Stat(id:c.cardId, games:c.totalPlayed, average:c.averagePlacement, impact:impact)
-          }
-        }
-      }
-    }
-    return snapshot
+    return try decode(data,config:config)
   }
 }
 
 struct BGStatsSettings: View {
   @ObservedObject var store: BGStore
   @State private var draft = BGStatsFeed.Config()
+  @ObservedObject private var hub = IndependentStats.shared
   var body: some View {
     VStack(alignment:.leading,spacing:12) {
       Text("战棋数据来源").font(.headline)
@@ -205,15 +177,25 @@ struct BGStatsSettings: View {
         TextField("https://…",text:$draft.address).textFieldStyle(.roundedBorder)
         Text("使用公开 HTTPS 地址，按 BGImport 格式返回 JSON。请勿填写密钥。").font(.caption)
       } else if draft.source == .firestone {
-        Text("Firestone · 最新补丁 · 英雄榜与选将每 5 分钟检查，卡牌每 6 小时检查").font(.caption)
+        Text("Firestone · 最新补丁 · 英雄榜与选将按需读取，5 分钟内复用缓存").font(.caption)
       }
       Divider()
-      Text(store.statsLabel).font(.callout)
+      Text("选将数据 · " + hub.source(.battlegrounds).rawValue + "　" + store.selectionLabel(duo:false)).font(.callout)
       if !store.statsError.isEmpty { Text(store.statsError).foregroundStyle(.orange).font(.caption) }
       HStack {
         Spacer()
         Button(store.fetchingStats ? "更新中…" : (draft.url == nil ? "应用" : "应用并更新")) {
-          Task { await store.refreshStats(draft) }
+          let value = draft
+          let choice:StatsChoice = value.source == .firestone ? .firestone : value.source == .local ? .local : .legacy
+          Task {
+            if value.source == .firestone && !hub.uses(.battlegrounds) {
+              hub.select(choice,for:.battlegrounds)
+            }
+            await store.refreshStats(value)
+            if value.source != .firestone && store.statsError.isEmpty && hub.source(.battlegrounds) != choice {
+              hub.select(choice,for:.battlegrounds)
+            }
+          }
         }.disabled(store.fetchingStats || (draft.source == .custom && draft.url == nil))
       }
     }.padding(18).frame(width:425).onAppear { draft = store.statsConfig }

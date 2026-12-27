@@ -120,7 +120,13 @@ enum ArenaCommunity {
     static func fetch<T: Decodable>(_ type: T.Type, path: String, refresh: Bool) async throws -> (T,Bool) {
         let url = URL(string:"https://static.zerotoheroes.com/api/arena/stats/\(path)/overview.gz.json")!
         return try await CommunityCache.read(url:url, key:"arena-"+path.replacingOccurrences(of:"/",with:"-"),refresh:refresh) { data in
-            try JSONDecoder().decode(type, from:data)
+            let value = try JSONDecoder().decode(type, from:data)
+            if let batch = value as? Classes {
+                guard FirestoneFeed.recent(batch.lastUpdated), !batch.ranked().isEmpty else {
+                    throw URLError(.cannotParseResponse)
+                }
+            }
+            return value
         }
     }
 }

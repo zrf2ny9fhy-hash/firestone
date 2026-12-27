@@ -502,7 +502,7 @@ struct BGAPMView: View {
       if heroPanel.mode == .minimized {
         let stats = store.selectionStats(duo:game.duos)
         let grading = BGHeroScale(stats)
-        let preferred = IndependentStats.shared.independent ? BGHeroRecommendation.best(game.offers,stats:stats,duo:game.duos) : nil
+        let preferred = store.usingFallback(duo:game.duos) ? BGHeroRecommendation.best(game.offers,stats:stats,duo:game.duos) : nil
         let history = store.complete.filter { $0.duos == game.duos }
         for (slot,id) in game.offers.prefix(4).enumerated() {
           var value = BGHeroRecommendation.resolve(id:id,stat:stats.first { $0.id == id },

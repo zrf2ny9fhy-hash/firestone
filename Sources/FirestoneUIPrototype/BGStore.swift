@@ -170,6 +170,18 @@ struct BGImport: Codable {
   @Published private var heroIssues = [Bool:String]()
   @Published private(set) var heroRequests = Set<Bool>()
   private var pickRefreshID:String?
+  private var sourceGeneration = 0
+  private var adjustedHeroes = [Bool:(Date,[BGImport.Stat])]()
+  func sourcesChanged() {
+    sourceGeneration += 1
+    heroRequests.removeAll()
+    adjustedHeroes.removeAll()
+    heroIssues.removeAll()
+    useStats()
+    if let game = live?.game, !game.ended, !game.offers.isEmpty, game.rounds.isEmpty {
+      Task { await self.refreshHeroes(duo:game.duos) }
+    }
+  }
   private var overrideSolo:BGStatsFeed.Snapshot?
   private let heroFixtures:Bool
   var firestoneHeroes:Bool {
@@ -177,21 +189,31 @@ struct BGImport: Codable {
   }
   func heroSnapshot(duo:Bool) -> BGStatsFeed.Snapshot? {
     guard firestoneHeroes else { return nil }
-    if !duo && statsConfig.source != .firestone { return overrideSolo }
-    return duo ? duoSnapshot : (snapshot?.config == statsConfig ? snapshot : nil)
+    let result = duo ? duoSnapshot : (statsConfig.source != .firestone ? overrideSolo : snapshot)
+    guard let result, result.config.source == .firestone,
+          heroFixtures || FirestoneFeed.recent(result.updated ?? .distantPast) else { return nil }
+    return result
   }
   func heroIssue(duo:Bool) -> String { heroIssues[duo] ?? "" }
+  func usingFallback(duo:Bool) -> Bool {
+    IndependentStats.shared.independent || (IndependentStats.shared.uses(.battlegrounds) && heroSnapshot(duo:duo) == nil)
+  }
   func selectionStats(duo:Bool) -> [BGImport.Stat] {
-    if IndependentStats.shared.independent { return IndependentStats.shared.heroes(duo) }
+    if usingFallback(duo:duo) { return IndependentStats.shared.heroes(duo) }
     guard firestoneHeroes else { return duo ? [] : external.heroes ?? [] }
-    return BGHeroScope.adjusted(heroSnapshot(duo:duo)?.stats.heroes ?? [],conservative:true,tribes:[])
+    guard let latest = heroSnapshot(duo:duo) else { return [] }
+    if let hit = adjustedHeroes[duo], hit.0 == latest.fetched { return hit.1 }
+    let rows = BGHeroScope.adjusted(latest.stats.heroes ?? [],conservative:true,tribes:[])
+    adjustedHeroes[duo] = (latest.fetched,rows)
+    return rows
   }
   func recommendationSource(duo:Bool) -> String? {
     IndependentStats.shared.independent || firestoneHeroes ? selectionLabel(duo:duo) : nil
   }
   func selectionLabel(duo:Bool) -> String {
-    if IndependentStats.shared.independent {
-      return IndependentStats.shared.bg(duo).label + (duo ? " · 双人" : " · 单人")
+    if usingFallback(duo:duo) {
+      let reason = firestoneHeroes ? (heroRequests.contains(duo) ? "加载中 · " : "备用 · ") : ""
+      return reason + IndependentStats.shared.bg(duo).label + (duo ? " · 双人" : " · 单人")
     }
     guard firestoneHeroes else { return duo ? "双打 · 本机战绩" : statsLabel }
     let date = heroSnapshot(duo:duo).map { ($0.updated ?? $0.fetched).formatted(date:.numeric,time:.shortened) }
@@ -204,23 +226,25 @@ struct BGImport: Codable {
       fetch:(BGHeroScope) async throws -> BGStatsFeed.Snapshot = { try await $0.fetch() }) async {
     guard IndependentStats.shared.legacy, firestoneHeroes, !heroRequests.contains(duo),
           Date().timeIntervalSince(heroSnapshot(duo:duo)?.fetched ?? .distantPast) >= age else { return }
+    let generation = sourceGeneration
     heroRequests.insert(duo)
-    defer { heroRequests.remove(duo) }
+    defer { if generation == sourceGeneration { heroRequests.remove(duo) } }
     do {
-      var next = try await fetch(BGHeroScope(duo:duo,rank:"不限分段",time:"最新补丁"))
-      guard firestoneHeroes, !Task.isCancelled, next.config.source == .firestone else { return }
+      let next = try await fetch(BGHeroScope(duo:duo,rank:"不限分段",time:"最新补丁"))
+      guard generation == sourceGeneration, firestoneHeroes, !Task.isCancelled, next.config.source == .firestone else { return }
       if let prior = heroSnapshot(duo:duo) {
         guard (next.updated ?? next.fetched) >= (prior.updated ?? prior.fetched) else { throw BGStatsFeed.Failure.older }
-        next.stats.cards = prior.stats.cards
-        next.cardFetched = prior.cardFetched
       }
       if !duo && statsConfig.source != .firestone { overrideSolo = next; heroIssues[duo] = nil; objectWillChange.send(); return }
-      try JSONEncoder().encode(next).write(to:duo ? duoFile : cacheFile,options:.atomic)
+      let file = duo ? duoFile : cacheFile
+      let bytes = try await Task.detached(priority:.utility) { try JSONEncoder().encode(next) }.value
+      guard generation == sourceGeneration, !Task.isCancelled else { return }
+      try? bytes.write(to:file,options:.atomic)
       if duo { duoSnapshot = next }
       else { snapshot = next; useStats() }
       heroIssues[duo] = nil
     } catch {
-      if !Task.isCancelled {
+      if generation == sourceGeneration && !Task.isCancelled {
         heroIssues[duo] = heroSnapshot(duo:duo) == nil ? "获取失败" : "更新失败，显示缓存"
       }
     }
@@ -235,13 +259,13 @@ struct BGImport: Codable {
     case .file: external = imported; statsLabel = "手动导入 · battlegrounds.json"
     case .local: external = BGImport(); statsLabel = "本机战绩"
     case .firestone, .custom:
-      if let value = snapshot, value.config == statsConfig {
+      if let value = snapshot, value.config == statsConfig,
+         statsConfig.source != .firestone || heroFixtures || FirestoneFeed.recent(value.updated ?? .distantPast) {
         external = value.stats
         // Keep imported categories unless a live aggregate is available.
         if statsConfig.source == .firestone {
           var base = imported
           base.heroes = value.stats.heroes
-          base.cards = value.stats.cards ?? base.cards
           external = base
         }
         statsLabel = value.label
@@ -256,17 +280,12 @@ struct BGImport: Codable {
     guard scheduler == nil else { return }
     scheduler = Task { [weak self] in
       while !Task.isCancelled {
-        if let self, self.firestoneHeroes {
-          for duo in [false,true] {
-            Task { await self.refreshHeroes(duo:duo) }
-          }
-        }
-        if let self, IndependentStats.shared.legacy, self.statsConfig.url != nil,
-           self.statsConfig.source != .firestone || self.firestoneHeroes {
-          let date = self.statsConfig.source == .firestone ? self.snapshot?.cardFetched : self.snapshot?.fetched
-          if self.snapshot?.config != self.statsConfig || Date().timeIntervalSince(date ?? .distantPast) >= 21600 {
-            await self.refreshStats(self.statsConfig)
-          }
+        // Firestone heroes load when opening the leaderboard or picking a hero.
+        // Never poll both modes or refresh a hidden card feed during a battle.
+        if let self, IndependentStats.shared.source(.battlegrounds) == .legacy,
+           self.statsConfig.source == .custom, self.statsConfig.url != nil,
+           self.snapshot?.config != self.statsConfig || Date().timeIntervalSince(self.snapshot?.fetched ?? .distantPast) >= 21600 {
+          await self.refreshStats(self.statsConfig)
         }
         do { try await Task.sleep(for:.seconds(300)) } catch { return }
       }
@@ -280,19 +299,17 @@ struct BGImport: Codable {
     fetchingStats = true
     defer { fetchingStats = false }
     let prior = statsConfig
+    let generation = sourceGeneration
     do {
       var choice = config
       if choice.source != .custom { choice.address = "" }
       if choice.source == .firestone || choice.source == .custom {
-        var value = try await fetch(choice)
-        guard prior == statsConfig, value.config == choice else { return }
+        let value = try await fetch(choice)
+        guard generation == sourceGeneration, prior == statsConfig, value.config == choice else { return }
         if snapshot?.config == choice, let last = snapshot?.updated, let next = value.updated, next < last {
           throw BGStatsFeed.Failure.older
         }
-        if choice.source == .firestone, snapshot?.config == choice, value.stats.cards == nil {
-          value.stats.cards = snapshot?.stats.cards
-          value.cardFetched = snapshot?.cardFetched
-        }
+        if choice.source == .firestone && !FirestoneAccess.battlegrounds.enabled { return }
         try JSONEncoder().encode(value).write(to:cacheFile,options:.atomic)
         snapshot = value
       }
@@ -302,6 +319,7 @@ struct BGImport: Codable {
       statsError = ""
       useStats()
     } catch {
+      guard generation == sourceGeneration else { return }
       statsError = "更新失败，继续使用上方数据。请检查网络、接口地址及格式。"
     }
   }
@@ -681,7 +699,7 @@ struct BGImport: Codable {
     let g = frame.game
     if scheduler != nil, !g.ended, !g.offers.isEmpty, g.rounds.isEmpty, pickRefreshID != g.id {
       pickRefreshID = g.id
-      Task { await self.refreshHeroes(duo:g.duos,age:0) }
+      Task { await self.refreshHeroes(duo:g.duos) }
     }
     let tracking = live?.game.id == g.id
     if settlementVisibleID != nil && settlementVisibleID != g.id { settlementVisibleID = nil }

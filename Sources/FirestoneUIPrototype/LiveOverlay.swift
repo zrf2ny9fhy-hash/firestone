@@ -269,7 +269,8 @@ final class LiveOverlay: ObservableObject {
     }
     var independentOpening:StatSlice? {
         let hub = IndependentStats.shared
-        guard hub.independentFor(.constructed), openingScope == OpeningScope(), let deck = selected else { return nil }
+        guard openingScope == OpeningScope(), let deck = selected,
+              hub.independentFor(.constructed) || (hub.uses(.constructed) && !FirestoneMulliganBackend.shared.applies(to:deck)) else { return nil }
         return hub.slice("deck/"+deck.format+"/"+openingHero+"/")
     }
     private func refreshOpening() {

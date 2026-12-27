@@ -14,15 +14,28 @@ struct StatisticsSettings:View {
                 Text("数据与统计").font(FSFont.ui(19,weight:.semibold)).foregroundStyle(SC.gold)
                 section("客户端与浮窗") {
                     HStack {
-                        Text("统计数据来源")
+                        Text("统一设置三个模式")
                         Spacer()
                         FSFilterMenu(selection:Binding(get:{hub.choice.rawValue},set:{hub.choice = StatsChoice(rawValue:$0) ?? .auto}),
                                      options:StatsChoice.selectable.map(\.rawValue),width:155)
                     }
-                    Text("默认「自动选择」优先使用自建社区，缺少对应模式或职业时回退到本机。只有手动选择 Firestone 才会请求原版汇总。原有来源保留导入和自定义设置。")
+                    ForEach(FirestoneAccess.modes,id:\.self) { mode in
+                        HStack {
+                            Text(mode.title)
+                            Spacer()
+                            FSFilterMenu(selection:Binding(
+                                get:{ hub.overrides[mode]?.rawValue ?? "跟随统一设置" },
+                                set:{ hub.select(StatsChoice(rawValue:$0),for:mode) }),
+                                options:["跟随统一设置"] + StatsChoice.selectable.map(\.rawValue),width:155)
+                        }
+                    }
+                    Text("自动选择优先使用 Firestone 授权汇总。加载中、无法连接或没有匹配样本时，推荐按模式回退到自建社区或本机。手选 Firestone 时备用来源仅限本机。")
+                        .foregroundStyle(SC.dim)
+                    Text("更改统一设置会重置三个模式的单独选择。仅本机和自建社区不请求 Firestone，原有来源保留导入和自定义设置。")
                         .foregroundStyle(SC.dim)
                     HStack {
-                        Text(hub.choice == .firestone ? "Firestone · 已选用授权汇总" : "Firestone · 未启用").foregroundStyle(SC.gold)
+                        let names = FirestoneAccess.modes.filter { hub.uses($0) }.map(\.title)
+                        Text(names.isEmpty ? "Firestone · 未启用" : "Firestone · 按需读取 " + names.joined(separator:"、")).foregroundStyle(SC.gold)
                         Spacer()
                         Link("开发者说明",destination:URL(string:"https://www.firestoneapp.com/docs/developer-resources")!)
                     }
@@ -38,12 +51,12 @@ struct StatisticsSettings:View {
                     }
                     Text("只用于初次选牌推荐。对局日志确认模式后自动跟随，不改写历史记录。").foregroundStyle(SC.dim)
                     HStack {
-                        Text("自动刷新")
+                        Text("社区刷新")
                         FSFilterMenu(selection:Binding(get:{hub.minutes == 0 ? "仅手动" : "\(hub.minutes) 分钟"},
                                      set:{hub.minutes = Int($0.prefix(while:{ $0.isNumber })) ?? 0}),
                                      options:["仅手动","5 分钟","15 分钟","30 分钟","60 分钟"],width:108)
                         Spacer()
-                        action(hub.busy ? "刷新中…" : "立即刷新") { hub.reload() }.disabled(hub.busy)
+                        action(hub.busy ? "刷新中…" : "刷新本机和社区") { hub.reload() }.disabled(hub.busy)
                         action("清除社区缓存") { hub.clear() }
                     }
                     if !hub.message.isEmpty { Text(hub.message).foregroundStyle(SC.gold) }

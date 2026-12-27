@@ -335,10 +335,10 @@ struct SettingsCenterView: View {
         if let e = poolUpdater.lastError { Text(e).font(FSFont.ui(10)).foregroundStyle(FS.loss) }
 
         Divider().overlay(SC.line).padding(.vertical, 3)
-        Text("环境套牌数据 API（可选）").font(FSFont.ui(13, weight: .semibold))
+        Text("环境套牌数据 API（构筑选择「原有来源」后启用）").font(FSFont.ui(13, weight: .semibold))
         TextField("Constructed meta API URL (MetaDeckSnapshot JSON)", text: $metaAPIURL).textFieldStyle(.roundedBorder).font(FSFont.ui(11))
         HStack(spacing: 10) {
-          Button("从 API 刷新环境套牌") { Task { await metaDecks.refreshFromAPI() } }
+          Button("从 API 刷新环境套牌") { Task { await metaDecks.refreshFromAPI() } }.disabled(!metaDecks.custom)
             .buttonStyle(.plain).padding(.horizontal, 10).frame(height: 26).background(SC.panel2).overlay(Rectangle().stroke(SC.line, lineWidth: 1))
           Text(metaDecks.loadError ?? metaDecks.sourceLabel).font(FSFont.ui(11)).foregroundStyle(SC.dim).lineLimit(2)
           Spacer(minLength: 0)

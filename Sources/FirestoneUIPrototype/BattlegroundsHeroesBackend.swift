@@ -24,13 +24,8 @@ struct BGHeroScope: Equatable {
   }
   func fetch() async throws -> BGStatsFeed.Snapshot {
     guard FirestoneAccess.battlegrounds.enabled else { throw BGStatsFeed.Failure.unavailable }
-    let request = URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:35)
-    let session = URLSession(configuration:.ephemeral)
-    defer { session.invalidateAndCancel() }
-    let (data,response) = try await session.data(for:request)
-    guard (response as? HTTPURLResponse)?.statusCode == 200, response.url?.scheme == "https" else {
-      throw BGStatsFeed.Failure.unavailable
-    }
+    let (data,_) = try await FirestoneFeed.shared.read(url)
+    try Task.checkCancellation()
     return try BGStatsFeed.decode(data,config:.init())
   }
   static func adjusted(_ rows:[BGImport.Stat], conservative:Bool, tribes:Set<String>) -> [BGImport.Stat] {
@@ -62,11 +57,12 @@ struct BGHeroScope: Equatable {
     let current = generation
     issue = ""
     loading = false
-    if data != nil && scope != key { data = nil }
+    if data != nil && (scope != key || !FirestoneFeed.recent(data?.updated ?? .distantPast)) { data = nil }
     scope = key
     guard let key else { return }
     if let bytes = try? Data(contentsOf:key.cache),
-       let cached = try? JSONDecoder().decode(BGStatsFeed.Snapshot.self,from:bytes) {
+       let cached = try? JSONDecoder().decode(BGStatsFeed.Snapshot.self,from:bytes),
+       FirestoneFeed.recent(cached.updated ?? .distantPast) {
       data = cached
       if !force, Date().timeIntervalSince(cached.fetched) < 300 { return }
     }

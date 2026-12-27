@@ -11,7 +11,19 @@ import SwiftUI
         defer { defaults.removePersistentDomain(forName:suite) }
         let hub = IndependentStats(defaults:defaults)
         precondition(!hub.consent && hub.choice == .auto && hub.minutes == 30)
+        precondition(FirestoneAccess.modes.allSatisfy { $0.allows(hub.source($0)) })
+        hub.select(.local,for:.arena)
+        hub.select(.firestone,for:.constructed)
+        let restored = IndependentStats(defaults:defaults)
+        precondition(restored.source(.arena) == .local && restored.source(.constructed) == .firestone)
+        precondition(restored.source(.battlegrounds) == .auto && !restored.consent)
+        precondition(!FirestoneAccess.arena.allows(FirestoneAccess.arena.preference(in:defaults)))
+        hub.select(nil,for:.arena)
+        precondition(hub.source(.arena) == .auto && hub.source(.constructed) == .firestone)
         hub.choice = .community
+        precondition(hub.overrides.isEmpty && FirestoneAccess.modes.allSatisfy { !$0.allows($0.preference(in:defaults)) })
+        precondition(FirestoneFeed.recent(Date()) && !FirestoneFeed.recent(Date().addingTimeInterval(-172801)))
+        precondition(!FirestoneFeed.recent("not a timestamp") && !FirestoneFeed.recent(Date().addingTimeInterval(3600)))
         precondition(hub.bg(false).source == "自建社区" && hub.bg(false).heroes().isEmpty)
         hub.choice = .auto
         precondition(hub.bg(false).source == "本机")
@@ -35,10 +47,14 @@ import SwiftUI
         for path in ["constructed/stats/decks/","constructed/stats/archetypes/standard/legend/last-patch/mulligan-mage.gz.json","bgs/hero-stats/","bgs/duo/hero-stats/","arena/stats/classes/","arena/stats/cards/","arena/stats/draft/"] {
             precondition(FirestoneAccess.permits(URL(string:"https://static.zerotoheroes.com/api/"+path)!))
         }
-        for path in ["bgs/leaderboards/","bgs/bgs-perfect-games.json","arena/stats/decks/","arena/stats/legendary-buckets/","tavern-brawl/"] {
+        for path in ["bgs/card-stats/","bgs/leaderboards/","bgs/bgs-perfect-games.json","arena/stats/decks/","arena/stats/legendary-buckets/","tavern-brawl/"] {
             precondition(!FirestoneAccess.permits(URL(string:"https://static.zerotoheroes.com/api/"+path)!))
         }
         UserDefaults.standard.set(StatsChoice.auto.rawValue,forKey:"stats.source")
+        for path in ["constructed/stats/decks/", "bgs/hero-stats/", "arena/stats/draft/"] {
+            precondition(FirestoneAccess.permits(URL(string:"https://static.zerotoheroes.com/api/"+path)!))
+        }
+        UserDefaults.standard.set(StatsChoice.local.rawValue,forKey:"stats.source")
         for path in ["constructed/stats/decks/", "bgs/hero-stats/", "arena/stats/draft/", "tavern-brawl/"] {
             precondition(!FirestoneAccess.permits(URL(string:"https://static.zerotoheroes.com/api/"+path)!))
         }
@@ -68,7 +84,7 @@ import SwiftUI
             detail:MetaDeckDetail(format:"Standard",coreCards:[core],removedCards:[],addedCards:[]))
         precondition(meta.highlights(converted+[withCore]).label == "核心卡")
         precondition(SetArtwork.urls.count == 63 && Set(SetArtwork.urls.values).count == 63)
-        print("PASS scoped Firestone display and default-off feeds, local deduplication, exact wins, missing core, deck coverage, mulligan matching and artwork map")
+        print("PASS scoped automatic Firestone display, mode overrides, offline fallback, stale rejection, local deduplication, exact wins, missing core, deck coverage, mulligan matching and artwork map")
         if CommandLine.arguments.contains("--audit-cache") {
             let url = SetArtwork.directory.deletingLastPathComponent().appendingPathComponent("community/constructed-v2-standard-legend-last-patch.json")
             let batch = try ConstructedMetaBackend.decodeOverview(Data(contentsOf:url),key:scope)

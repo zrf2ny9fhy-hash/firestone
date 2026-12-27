@@ -189,14 +189,28 @@ enum StatsChoice:String,CaseIterable {
 
 @MainActor final class IndependentStats:ObservableObject {
     static let shared = IndependentStats()
+    @Published private(set) var overrides = [FirestoneAccess:StatsChoice]()
     @Published var choice:StatsChoice {
         didSet {
             defaults.set(choice.rawValue,forKey:"stats.source")
-            if started {
-                FirestoneDraft.shared.reset()
-                reload()
-            }
+            for mode in FirestoneAccess.modes { defaults.removeObject(forKey:mode.preferenceKey) }
+            overrides = [:]
+            sourceChanged(nil)
         }
+    }
+    func source(_ mode:FirestoneAccess) -> StatsChoice { overrides[mode] ?? choice }
+    func select(_ value:StatsChoice?, for mode:FirestoneAccess) {
+        guard FirestoneAccess.modes.contains(mode), overrides[mode] != value else { return }
+        defaults.set(value?.rawValue,forKey:mode.preferenceKey)
+        overrides[mode] = value
+        sourceChanged(mode)
+    }
+    private func sourceChanged(_ mode:FirestoneAccess?) {
+        guard started else { return }
+        if mode == nil || mode == .arena { FirestoneDraft.shared.reset() }
+        if (mode == nil || mode == .constructed) && !uses(.constructed) { FirestoneMulliganBackend.shared.reset() }
+        if mode == nil || mode == .battlegrounds { BGStore.shared.sourcesChanged() }
+        reload()
     }
     @Published var minutes:Int { didSet { defaults.set(minutes,forKey:"stats.minutes") } }
     @Published private(set) var consent:Bool
@@ -223,12 +237,17 @@ enum StatsChoice:String,CaseIterable {
         choice = StatsChoice.selectable.contains(saved) ? saved : .auto
         let stored = defaults.object(forKey:"stats.minutes") as? Int ?? 30
         minutes = [0,5,15,30,60].contains(stored) ? stored : 30
+        for mode in FirestoneAccess.modes where defaults.string(forKey:mode.preferenceKey) != nil {
+            overrides[mode] = mode.preference(in:defaults)
+        }
     }
-    func uses(_ scope:FirestoneAccess) -> Bool { started && choice == .firestone && scope.enabled }
-    func independentFor(_ scope:FirestoneAccess) -> Bool { started && choice != .legacy && !uses(scope) }
+    func uses(_ scope:FirestoneAccess) -> Bool { started && scope.allows(source(scope)) }
+    func independentFor(_ scope:FirestoneAccess) -> Bool { started && source(scope) != .legacy && !uses(scope) }
     var independent:Bool { independentFor(.battlegrounds) }
     var legacy:Bool { !independent }
     func slice(_ prefix:String) -> StatSlice {
+        let mode:FirestoneAccess = prefix.hasPrefix("bg/") ? .battlegrounds : prefix.hasPrefix("arena/") ? .arena : .constructed
+        let choice = source(mode)
         let useRemote = choice == .community || (choice == .auto && remote.contains(prefix))
         return StatSlice(frame:useRemote ? remote : local,prefix:prefix,source:(useRemote ? "自建社区" : "本机") + (prefix.hasPrefix("arena/") ? (prefix.hasPrefix("arena/Arena/") ? "普通" : "地下") : ""))
     }
@@ -298,7 +317,6 @@ enum StatsChoice:String,CaseIterable {
         generation += 1
         let ticket = generation
         network?.cancel()
-        if uses(.arena) { FirestoneDraft.shared.reset() }
         lastAttempt = Date()
         busy = true
         changed()
@@ -321,7 +339,7 @@ enum StatsChoice:String,CaseIterable {
                 } catch { if ticket == generation { sharing = remove ? "删除失败，请重试" : "贡献失败，下次刷新重试" } }
             }
             guard ticket == generation else { return }
-            if choice == .auto || choice == .community {
+            if FirestoneAccess.modes.contains(where:{ [.auto,.community].contains(source($0)) }) {
                 do {
                     let frame = try await CommunityAPI.read()
                     guard ticket == generation else { return }
@@ -331,12 +349,7 @@ enum StatsChoice:String,CaseIterable {
                 } catch {
                     if ticket == generation { message = remote.rows.isEmpty ? "社区连接失败" : "社区更新失败，显示上次结果" }
                 }
-            } else if choice == .firestone {
-                message = "Firestone · 仅用于已授权模式，其他模式使用本机记录"
-                if uses(.battlegrounds) {
-                    for duo in [false,true] { await BGStore.shared.refreshHeroes(duo:duo,age:0) }
-                }
-            } else { message = choice == .local ? "推荐仅使用本机记录" : "使用导入文件或原有设置" }
+            } else { message = "已按各模式设置更新统计" }
         }
     }
 }

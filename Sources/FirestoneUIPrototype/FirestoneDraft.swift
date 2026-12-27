@@ -28,7 +28,13 @@ import Foundation
             let path = ArenaCommunity.path(mode:pool,patch:"最近补丁")
             let classes = try? await ArenaCommunity.fetch(ArenaCommunity.Classes.self,path:"classes/"+path,refresh:false)
             guard !Task.isCancelled, key == token else { return }
-            let cards = ArenaCardStatsBackend()
+            if let classes, !classes.0.stats.isEmpty, StatFrame.classes.contains(slug) {
+                display = Self.adapt(label:label,classes:classes.0.ranked(),
+                                     classDate:String(classes.0.lastUpdated.prefix(10)) + (classes.1 ? " · 缓存" : ""),
+                                     cards:[],offersDate:"",gamesDate:"")
+                IndependentStats.shared.draftReady()
+            }
+            let cards = ArenaCardStatsBackend(overlayOnly:true)
             if StatFrame.classes.contains(slug) {
                 cards.arenaType = pool
                 cards.classFilter = ArenaCommunity.hero(slug)

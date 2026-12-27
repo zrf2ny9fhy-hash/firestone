@@ -123,7 +123,8 @@ final class ArenaTierListBackend: ObservableObject {
             if stale { status = "更新失败，显示缓存" }
         } catch {
             guard request == ticket, key == filter, !Task.isCancelled else { return }
-            status = "公开数据暂时不可用，请刷新或切换本机"
+            community = false
+            status = "Firestone 暂不可用，已回退本机"
         }
     }
 }
