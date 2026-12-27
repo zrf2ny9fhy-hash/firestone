@@ -1,7 +1,7 @@
 import Foundation
 
 @MainActor enum PartnerChecks {
-    static func run(_ verify:(Bool,String)throws -> Void) throws {
+    static func run(_ verify:(Bool,String)throws -> Void) async throws {
         let source = PartnerFeed.decks
         let main = Data([0,1,2,1,7,0,15] + Array(UInt8(11)...25) + [0])
         let normal = main.base64EncodedString()
@@ -63,6 +63,51 @@ import Foundation
         let output = try PartnerExport.collection([item])?.data ?? Data()
         let collection = try JSONSerialization.jsonObject(with:output) as? [[String:Any]]
         try verify(collection?.first?.count == 3 && !String(decoding:output,as:UTF8.self).contains("Private"),"collection allowlist")
+        try verify(PartnerAccess.busy("GAMEPLAY") && PartnerAccess.busy("LOADING") &&
+                   PartnerAccess.busy("GAMEPLAY_LOADING") && !PartnerAccess.busy("BACON"),"partner pause")
+        let twenty = Data([0,1,2,1,7,2,10,231,216,7,9] + Array(UInt8(11)...19) + [0,0])
+        try verify(PartnerDeck(code:twenty.base64EncodedString())?.count == 20,"special deck size")
+        let short = Data([0,1,2,1,7,0,10] + Array(UInt8(11)...20) + [0,0])
+        try verify(PartnerDeck(code:short.base64EncodedString()) == nil,"ordinary short deck")
+        let document = try PartnerDocument.parse("<input value=\"\(normal)\"> \(normal)\n\(code)")
+        try verify(document.map(\.code) == [normal,code],"offline page import and deduplication")
+        let post = """
+        [{"link":"https://hearthstone-decks.net/test/","date_gmt":"2026-01-01T12:00:00",
+        "title":{"rendered":"A &amp; B"},"content":{"rendered":"<p>\(code)</p>"}}]
+        """
+        let primary = try await source.fetch { url in
+            guard url == PartnerFeed.deckPosts else { throw URLError(.badURL) }
+            return Data(post.utf8)
+        }
+        try verify(!primary.fallback && primary.articles.first?.deck?.code == code &&
+                   primary.articles.first?.title == "A & B","partner public post")
+        let fallback = try await source.fetch { url in
+            url == source.url ? Data(xml.utf8) : Data("[]".utf8)
+        }
+        try verify(fallback.fallback && fallback.articles.count == 1,"partner RSS fallback")
+        let prior = PartnerAccess.cache[source]
+        PartnerAccess.cache[source] = primary
+        defer { PartnerAccess.cache[source] = prior }
+        try verify(PartnerAccess.recent(source,now:primary.readAt.addingTimeInterval(299)) != nil &&
+                   PartnerAccess.recent(source,now:primary.readAt.addingTimeInterval(300)) == nil,"partner cache age")
+        match.events = [.init(turn:1,player:2,action:"Draw",card:"Private"),
+                        .init(turn:1,player:2,action:"Play",card:cards[0].id)]
+        let now = Date()
+        match.startDate = now.addingTimeInterval(-3600)
+        var series = (0..<10).map { LocalGame(.init(key:"Private\($0)",match:match,deck:nil),deck:saved) }
+        let plays = try PartnerExport.publicPlays(series)?.data ?? Data()
+        try verify(!plays.isEmpty && !String(decoding:plays,as:UTF8.self).contains("Private"),"public plays only")
+        func draft(_ games:[LocalGame]) -> String? {
+            PartnerSubmission.build([saved],history:games,now:now).first?.copyText
+        }
+        try verify(draft(series) == nil,"no inferred ranks")
+        series[0].after = .init(format:"Standard",rank:"Legend #501")
+        try verify(draft(series) == nil,"legend cut")
+        series[0].after = .init(format:"Standard",rank:"Legend #500")
+        try verify(draft(Array(series.prefix(9))) == nil && draft(series)?.contains("10-0") == true &&
+                   draft(series)?.contains("Private") == false,"manual submission threshold and privacy")
+        try verify(PartnerSubmission.build([saved],history:series,now:now.addingTimeInterval(31*86400)).first?.games == 0,"stale games")
+        print("PASS partner read fallback, gameplay pause, file import, submission and privacy")
         print("PASS partner feeds, deck exchange and local exports")
     }
 }

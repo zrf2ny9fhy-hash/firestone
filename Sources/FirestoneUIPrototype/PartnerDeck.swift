@@ -1,7 +1,8 @@
 import Foundation
 
 /// Separate from the live log reader: clipboard input is untrusted and must be complete.
-struct PartnerDeck {
+struct PartnerDeck:Identifiable {
+    var id:String { code }
     let code: String
     let hero: String
     let format: String
@@ -11,6 +12,8 @@ struct PartnerDeck {
     var label: String { (format == "Standard" ? "标准" : "狂野") + " · " + arenaClassZh(hero) + " · \(count) 张" }
 
     private static let heroes = [7,1066,930,671,31,274,893,637,813,56550,78065]
+
+    static let pattern = #"(?<![a-zA-Z0-9+/])AAE[A-Za-z0-9+/]{8,2045}={0,2}(?![a-zA-Z0-9+/=])"#
 
     static func extract(_ text: String) -> PartnerDeck? {
         guard text.utf8.count <= 65536 else { return nil }
@@ -22,7 +25,6 @@ struct PartnerDeck {
             guard values.count == 1, let value = values.first?.value else { return nil }
             return PartnerDeck(code:value)
         }
-        let pattern = #"(?<![a-zA-Z0-9+/])AAE[A-Za-z0-9+/]{8,2045}={0,2}(?![a-zA-Z0-9+/=])"#
         guard let regex = try? NSRegularExpression(pattern:pattern) else { return nil }
         var result: PartnerDeck?
         for match in regex.matches(in:input,range:NSRange(input.startIndex...,in:input)) {
@@ -71,7 +73,9 @@ struct PartnerDeck {
                                        rarity:card?.rarity ?? "",isLegendary:card?.rarity == "LEGENDARY"))
                 }
             }
-            guard side ? total > 0 : [30,40].contains(total) else { return nil }
+            // Azalina supplies the remaining cards only once the match starts.
+            let mainSizeOK = mainIDs.contains(126055) ? total == 20 : [30,40].contains(total)
+            guard side ? total > 0 : mainSizeOK else { return nil }
             return cards.sorted { ($0.cost,$0.name) < ($1.cost,$1.name) }
         }
         guard let main = group(side:false) else { return nil }

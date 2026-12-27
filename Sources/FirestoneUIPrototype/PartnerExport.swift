@@ -55,3 +55,34 @@ struct PartnerExport {
                          data:encode(rows))
     }
 }
+
+extension PartnerExport {
+    /// Local review sample. Not a replay, a vendor schema or a delivery queue.
+    static func publicPlays(_ games:[LocalGame]) throws -> Self? {
+        struct Game:Encodable {
+            let format, hero, opponent:String
+            let won:Bool
+            let ownPlays, opponentPlays:[String:Int]
+        }
+        let classes = Set((1...11).compactMap { DraftRun.classForHero(String(format:"HERO_%02d",$0)) })
+        let index = ZhCardIndex.shared
+        var rows = [Game]()
+        for game in games where game.type == "GT_RANKED" {
+            guard let won = game.won, [1,2].contains(game.me), ["Standard","Wild"].contains(game.deck.format),
+                  classes.contains(game.deck.heroClass), classes.contains(game.opponent) else { continue }
+            var mine = [String:Int](), theirs = [String:Int]()
+            for event in game.events where event.action == "Play" && index.cards[event.card] != nil {
+                if event.player == game.me { mine[event.card,default:0] += 1 }
+                if event.player == 3-game.me { theirs[event.card,default:0] += 1 }
+            }
+            if mine.isEmpty && theirs.isEmpty { continue }
+            rows.append(Game(format:game.deck.format,hero:game.deck.heroClass,opponent:game.opponent,
+                             won:won,ownPlays:mine,opponentPlays:theirs))
+            if rows.count == 50 { break }
+        }
+        guard !rows.isEmpty else { return nil }
+        return try .init(file:"Firestone-Played-Cards.json",
+                         summary:"\(rows.count) 场天梯样本，含模式、双方职业、胜负和已打出卡牌的次数。无玩家名或手牌。请勿公开分享个人记录。",
+                         data:encode(rows))
+    }
+}

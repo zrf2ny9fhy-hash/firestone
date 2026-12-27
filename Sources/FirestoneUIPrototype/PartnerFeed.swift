@@ -15,7 +15,66 @@ enum PartnerFeed: String, CaseIterable {
         let deck: PartnerDeck?
     }
 
-    func fetch() async throws -> [Article] {
+    static let deckPosts = URL(string:"https://hearthstone-decks.net/wp-json/wp/v2/posts?per_page=36&_fields=link,date_gmt,title,content")!
+
+    struct Snapshot {
+        let articles:[Article]
+        let source:URL
+        let readAt:Date
+        var fallback:Bool { source.host == PartnerFeed.decks.rawValue && source != PartnerFeed.deckPosts }
+    }
+
+    func fetch(read:(URL) async throws -> Data = PartnerFeed.download) async throws -> Snapshot {
+        if self == .decks {
+            do {
+                let posts = try parsePosts(try await read(Self.deckPosts))
+                try Task.checkCancellation()
+                return Snapshot(articles:posts,source:Self.deckPosts,readAt:Date())
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                try Task.checkCancellation()
+            }
+        }
+        let articles = try parse(try await read(url))
+        return Snapshot(articles:articles,source:url,readAt:Date())
+    }
+
+    private struct Post:Decodable {
+        struct Field:Decodable { let rendered:String }
+        let title, content:Field
+        let link, date_gmt:String
+    }
+
+    func parsePosts(_ data:Data) throws -> [Article] {
+        guard self == .decks, data.count <= Self.limit else { throw URLError(.cannotParseResponse) }
+        let posts = try JSONDecoder().decode([Post].self,from:data)
+        let date = ISO8601DateFormatter()
+        var seen = Set<URL>()
+        var articles = [Article]()
+        for post in posts.prefix(36) {
+            try Task.checkCancellation()
+            guard let url = Self.articleURL(post.link,host:rawValue), seen.insert(url).inserted,
+                  !post.title.rendered.isEmpty, post.title.rendered.utf8.count <= 1024 else { continue }
+            let title = ["&#8211;":"–","&#8217;":"’","&#039;":"'","&#038;":"&","&quot;":"\"","&amp;":"&"]
+                .reduce(post.title.rendered) { $0.replacingOccurrences(of:$1.key,with:$1.value) }
+            // Never render publisher HTML, execute scripts, or follow embedded image links.
+            let deck = PartnerDeck.extract(post.content.rendered)
+            articles.append(.init(id:url,title:title,date:date.date(from:post.date_gmt+"Z"),deck:deck))
+        }
+        guard articles.contains(where: { $0.deck != nil }) else { throw URLError(.cannotParseResponse) }
+        return articles
+    }
+
+    static func articleURL(_ link:String,host:String) -> URL? {
+        guard link.utf8.count < 2048, let url = URL(string:link), url.scheme == "https", url.host == host,
+              url.port == nil, url.user == nil, url.password == nil else { return nil }
+        return url
+    }
+
+    private static func download(_ url:URL) async throws -> Data {
+        guard await !PartnerAccess.inGame else { throw CancellationError() }
+        guard url == deckPosts || allCases.contains(where:{ $0.url == url }) else { throw URLError(.badURL) }
         let options = URLSessionConfiguration.ephemeral
         options.httpShouldSetCookies = false
         options.httpCookieStorage = nil
@@ -34,7 +93,7 @@ enum PartnerFeed: String, CaseIterable {
             data.append(byte)
         }
         try Task.checkCancellation()
-        return try parse(data)
+        return data
     }
 
     func parse(_ data:Data) throws -> [Article] {
@@ -83,9 +142,22 @@ private final class RSSReader:NSObject, XMLParserDelegate {
         let link = value("link")
         let title = value("title")
         guard !title.isEmpty, title.utf8.count < 1024, link.utf8.count < 2048,
-              let url = URL(string:link), url.scheme == "https", url.host == host,
-              url.port == nil, url.user == nil, url.password == nil, seen.insert(url).inserted else { return }
+              let url = PartnerFeed.articleURL(link,host:host), seen.insert(url).inserted else { return }
         entries.append(.init(id:url,title:title,date:date.date(from:value("pubDate")),
                              deck:PartnerDeck.extract(value("description"))))
+    }
+}
+
+/// Only invoked from a user-opened sheet. No timer or subscriptions to the overlay.
+@MainActor enum PartnerAccess {
+    static func busy(_ scene:String) -> Bool {
+        ["GAMEPLAY","GAMEPLAY_LOADING","LOADING"].contains(scene)
+    }
+    static var inGame:Bool { busy(LiveOverlay.shared.state.scene) }
+    static let paused = "对局中暂停读取，回到大厅后可重试。"
+    static var cache = [PartnerFeed:PartnerFeed.Snapshot]()
+    static func recent(_ feed:PartnerFeed, now:Date = Date()) -> PartnerFeed.Snapshot? {
+        guard let snapshot = cache[feed], (0..<300).contains(now.timeIntervalSince(snapshot.readAt)) else { return nil }
+        return snapshot
     }
 }

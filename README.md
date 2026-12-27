@@ -1,5 +1,7 @@
 # Firestone for macOS
 
+v0.10.18 [expands deck imports and adds a manual submission check](docs/releases/v0.10.18.md). See the [partner access checklist](docs/partner-access.md) for tested endpoints and outstanding permissions.
+
 v0.10.17 [adds on-demand public article feeds, deck import and sharing, and local JSON exports](docs/releases/v0.10.17.md). Third-party accounts remain disconnected.
 
 v0.10.16 [selects authorized statistics by game mode with local fallback](docs/releases/v0.10.16.md). Automatic mode now checks the available Firestone display feeds on demand. Selecting a source never enables uploads.

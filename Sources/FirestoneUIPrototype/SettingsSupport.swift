@@ -142,7 +142,7 @@ extension SettingsCenterBackend {
       q.isEmpty || label.localizedCaseInsensitiveContains(q) || tr(label).localizedCaseInsensitiveContains(q)
     }
     let all = hit(page.title) || hit(page.group) || hit(page.id) ||
-      (page.id == "general-third-parties" && hit("Vicious Syndicate vS Out of Games Out of Cards HSGuru Hearthstone-Decks Hearthpwn 周报 RSS 导入套牌 代码 投稿 导出 收藏 天梯"))
+      (page.id == "general-third-parties" && hit("Vicious Syndicate vS Out of Games Out of Cards HSGuru Hearthstone-Decks Hearthpwn 周报 RSS 导入套牌 代码 投稿 导出 收藏 天梯 合作授权 申请 导入网页 出牌样本"))
     if page.id == "general-third-parties" && !all { return nil }
     var result = page
     result.sections = page.sections.compactMap { section in

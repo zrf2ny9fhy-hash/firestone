@@ -2,7 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 private enum ExchangeSheet:String, Identifiable {
-    case reports, decks, paste, ranked, collection, share
+    case reports, decks, paste, ranked, collection, share, files, submit, permissions, plays, guru
     var id:String { rawValue }
 }
 
@@ -14,28 +14,39 @@ struct ThirdPartySettings:View {
             Text("第三方").font(FSFont.ui(18,weight:.semibold)).foregroundStyle(SC.gold).padding(.vertical,8)
             ScrollView {
                 VStack(alignment:.leading,spacing:12) {
-                    Text("点按读取时才访问公开订阅。导入和导出均由你确认，五个平台均未绑定账号，不会自动发送战绩、回放或收藏。")
+                    Text("仅按需读取，进入对局后暂停新请求。五个平台均未绑定账号，导出仅在本机保存，投稿需你在网站确认。")
                         .foregroundStyle(SC.dim).lineSpacing(3).fixedSize(horizontal:false,vertical:true)
                     HStack {
                         action("导入套牌代码", "square.and.arrow.down", .paste)
                         action("分享我的套牌", "doc.on.doc", .share)
+                        action("合作授权", "envelope", .permissions)
+                    }
+                    partner("HSGuru","suit.spade.fill",0x6D739A,"手动交换",
+                            "可导入已保存网页中的套牌。复制自己的套牌码后，前往网站粘贴。回放和收藏直传待授权。") {
+                        action("导入网页","doc",.files)
+                        action("分享套牌","doc.on.doc",.guru)
+                        website("浏览套牌","https://www.hsguru.com/decks")
                     }
                     partner("Vicious Syndicate","chart.line.uptrend.xyaxis",0xAD3B36,"公开周报",
                             "读取环境周报和更新。天梯导出只统计本机的职业对局胜负，暂不直传 vS。") {
-                        action("读取周报","newspaper",.reports)
-                        action("导出天梯汇总","square.and.arrow.up",.ranked)
-                        website("贡献说明","https://www.vicioussyndicate.com/data-collection/")
+                        VStack(alignment:.leading,spacing:10) {
+                            HStack(spacing:10) {
+                                action("读取周报","newspaper",.reports)
+                                action("导入网页","doc",.files)
+                                website("套牌库","https://www.vicioussyndicate.com/deck-library/")
+                            }
+                            HStack(spacing:10) {
+                                action("天梯汇总","square.and.arrow.up",.ranked)
+                                action("出牌样本","doc.text",.plays)
+                                website("贡献说明","https://www.vicioussyndicate.com/data-collection/")
+                            }
+                        }
                     }
                     partner("Hearthstone-Decks","square.stack.3d.up.fill",0xAC6A20,"公开套牌",
                             "查看高分段套牌资讯。带代码的文章可直接预览，投稿时请自行粘贴代码并提交。") {
                         action("读取套牌","rectangle.stack",.decks)
-                        action("复制套牌","doc.on.doc",.share)
+                        action("准备投稿","square.and.pencil",.submit)
                         website("打开投稿页","https://hearthstone-decks.net/submit/")
-                    }
-                    partner("HSGuru","suit.spade.fill",0x6D739A,"手动导入",
-                            "在网站找到套牌后，复制代码到这里导入。暂不支持回放和收藏同步。") {
-                        action("导入套牌","square.and.arrow.down",.paste)
-                        website("浏览套牌","https://www.hsguru.com/decks")
                     }
                     partner("Out of Games","sparkles",0x985988,"本机导出",
                             "可以导出已导入本机的卡牌收藏。网站账号关联和收藏同步尚未接入。") {
@@ -59,7 +70,11 @@ struct ThirdPartySettings:View {
             case .decks: PartnerReader(feed:.decks)
             case .paste: PartnerDeckSheet()
             case .share: ShareDeckSheet()
-            case .ranked,.collection: ExportSheet(collection:route == .collection)
+            case .guru: ShareDeckSheet(guru:true)
+            case .files: PartnerFileSheet()
+            case .submit: PartnerSubmissionSheet()
+            case .permissions: PartnerRequestSheet()
+            case .ranked,.collection,.plays: ExportSheet(route:route)
             }
         }
     }
@@ -87,7 +102,7 @@ struct ThirdPartySettings:View {
     }
 }
 
-private extension View {
+extension View {
     func partnerButton() -> some View {
         font(FSFont.ui(13)).foregroundStyle(SC.gold).padding(.horizontal,10).frame(height:30)
             .background(SC.panel2,in:RoundedRectangle(cornerRadius:5))
@@ -100,7 +115,7 @@ private extension View {
     }
 }
 
-private struct PanelTitle:View {
+struct PanelTitle:View {
     let text:String
     @Environment(\.dismiss) private var dismiss
     var body:some View {
@@ -121,6 +136,8 @@ private struct PartnerReader:View {
     @State private var loading = true
     @State private var status = ""
     @State private var onlyCodes = false
+    @State private var source:URL?
+    @State private var cached = false
 
     var body:some View {
         VStack(alignment:.leading,spacing:12) {
@@ -151,24 +168,41 @@ private struct PartnerReader:View {
                     }
                 }
             }
-            Link(feed.url.absoluteString,destination:feed.url).foregroundStyle(SC.dim)
+            HStack {
+                if let source {
+                    Text(source == PartnerFeed.deckPosts ? "公开文章接口" : (feed == .decks ? "备用 RSS · 部分文章缺少代码" : "公开 RSS"))
+                    if cached { Text("· 5 分钟内缓存") }
+                }
+                Spacer()
+                Link("访问原站 ↗",destination:feed.url.deletingLastPathComponent()).foregroundStyle(SC.gold)
+            }.foregroundStyle(SC.dim)
         }.partnerPanel()
-        .task(id:generation) {
+        .task(id:generation,priority:.utility) {
             loading = true
             defer { loading = false }
             do {
-                let updated = try await feed.fetch()
-                try Task.checkCancellation()
-                rows = updated
-                let count = updated.filter { $0.deck != nil }.count
+                let snapshot:PartnerFeed.Snapshot
+                if generation == 0, let latest = PartnerAccess.recent(feed) {
+                    snapshot = latest
+                    cached = true
+                } else {
+                    guard !PartnerAccess.inGame else { status = PartnerAccess.paused; return }
+                    snapshot = try await feed.fetch()
+                    try Task.checkCancellation()
+                    PartnerAccess.cache[feed] = snapshot
+                    cached = false
+                }
+                source = snapshot.source
+                rows = snapshot.articles
+                let count = rows.filter { $0.deck != nil }.count
                 if count == 0 { onlyCodes = false }
                 status = "\(rows.count) 篇" + (feed == .decks ? " · \(count) 套含代码" : "") +
-                    " · " + Date().formatted(date:.omitted,time:.shortened)
+                    " · " + snapshot.readAt.formatted(date:.omitted,time:.shortened)
             } catch {
-                status = rows.isEmpty ? "未能读取订阅，请重试或访问原站。" : "刷新失败，已保留上次内容。"
+                if !Task.isCancelled { status = rows.isEmpty ? "读取失败，请重试或访问原站。" : "刷新失败，已保留上次内容。" }
             }
         }
-        .sheet(item:$selected) { PartnerDeckSheet(article:$0) }
+        .sheet(item:$selected) { PartnerDeckSheet(deck:$0.deck,title:$0.title) }
     }
 }
 
@@ -179,10 +213,10 @@ struct PartnerDeckSheet:View {
     @State private var notice = ""
     private let fromFeed:Bool
 
-    init(article:PartnerFeed.Article? = nil) {
-        _preview = State(initialValue:article?.deck)
-        _name = State(initialValue:article?.title ?? "")
-        fromFeed = article != nil
+    init(deck:PartnerDeck? = nil,title:String = "") {
+        _preview = State(initialValue:deck)
+        _name = State(initialValue:title)
+        fromFeed = deck != nil
     }
     var body:some View {
         VStack(alignment:.leading,spacing:12) {
@@ -224,7 +258,7 @@ struct PartnerDeckSheet:View {
                     Spacer()
                     Button {
                         guard let deck = PartnerDeck.extract(input) else {
-                            notice = "请检查是否只有一段完整的 30 或 40 张套牌代码。"
+                            notice = "请粘贴一套完整的标准或狂野套牌代码。"
                             return
                         }
                         let title = input.split(whereSeparator:\.isNewline).first { $0.hasPrefix("### ") }
@@ -256,11 +290,12 @@ struct PartnerDeckSheet:View {
 }
 
 private struct ShareDeckSheet:View {
+    var guru = false
     @State private var decks = [DeckSummary]()
     @State private var notice = ""
     var body:some View {
         VStack(alignment:.leading,spacing:12) {
-            PanelTitle(text:"分享我的套牌")
+            PanelTitle(text:guru ? "分享套牌至 HSGuru" : "分享我的套牌")
             Text("仅将所选套牌的代码复制到剪贴板。名称、账号和战绩不会一同复制。")
             if decks.isEmpty { Text("暂无可分享的套牌。请先导入或保存一套完整套牌。").foregroundStyle(SC.dim) }
             ScrollView {
@@ -282,11 +317,16 @@ private struct ShareDeckSheet:View {
             HStack {
                 Text(notice)
                 Spacer()
-                Link("前往 Hearthstone-Decks 投稿 ↗",destination:URL(string:"https://hearthstone-decks.net/submit/")!)
-                    .foregroundStyle(SC.gold)
+                if guru {
+                    Link("前往 HSGuru 粘贴 ↗",destination:URL(string:"https://www.hsguru.com/")!).foregroundStyle(SC.gold)
+                } else {
+                    Link("前往 Hearthstone-Decks 投稿 ↗",destination:URL(string:"https://hearthstone-decks.net/submit/")!)
+                        .foregroundStyle(SC.gold)
+                }
             }
         }.partnerPanel()
         .task {
+            guard !PartnerAccess.inGame else { notice = PartnerAccess.paused; return }
             let saved = MyDecksStore.shared.load() ?? []
             decks = await Task.detached(priority:.utility) { saved.filter { PartnerDeck.shareCode($0) != nil } }.value
         }
@@ -294,12 +334,13 @@ private struct ShareDeckSheet:View {
 }
 
 private struct ExportSheet:View {
-    let collection:Bool
+    let route:ExchangeSheet
+    private var collection:Bool { route == .collection }
     @State private var export:PartnerExport?
     @State private var notice = "正在准备本机数据…"
     var body:some View {
         VStack(alignment:.leading,spacing:12) {
-            PanelTitle(text:collection ? "导出本机收藏" : "导出天梯汇总")
+            PanelTitle(text:collection ? "导出本机收藏" : (route == .plays ? "本机出牌样本 · 最多 50 场" : "导出天梯汇总"))
             Text("仅保存到你指定的位置。使用本应用的 JSON 格式，网站可能无法直接导入。")
                 .fixedSize(horizontal:false,vertical:true).foregroundStyle(SC.dim)
             if let export {
@@ -324,6 +365,7 @@ private struct ExportSheet:View {
             Text(notice).foregroundStyle(SC.gold).fixedSize(horizontal:false,vertical:true)
         }.partnerPanel()
         .task {
+            guard !PartnerAccess.inGame else { notice = PartnerAccess.paused; return }
             do {
                 if collection {
                     export = try await Task.detached(priority:.utility) {
@@ -332,7 +374,10 @@ private struct ExportSheet:View {
                     }.value
                 } else {
                     let games = LocalHistory.shared.games
-                    export = try await Task.detached(priority:.utility) { try PartnerExport.ranked(games) }.value
+                    let plays = route == .plays
+                    export = try await Task.detached(priority:.utility) {
+                        try plays ? PartnerExport.publicPlays(games) : PartnerExport.ranked(games)
+                    }.value
                 }
                 notice = export != nil ? "" : (collection ? "暂无可导出的卡牌，请先在收藏页导入卡牌数据。" : "暂无已知职业与胜负的标准或狂野天梯记录。")
             } catch { notice = "无法读取本机记录，未生成文件。" }
