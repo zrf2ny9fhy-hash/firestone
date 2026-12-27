@@ -74,6 +74,7 @@ extension ArenaScan {
 final class ArenaOverlay {
     private var panels = [Int:OverlayPanel]()
     private var scanner:ArenaVision?
+    private var indexedMembers = Set<String>()
     private var scan = ArenaScan()
     private var scanCursor = -1
     private var scanSize = CGSize.zero
@@ -110,7 +111,7 @@ final class ArenaOverlay {
         return event
     }
 
-    func invalidate() { scanner = nil; key = "" }
+    func invalidate() { scanner = nil; indexedMembers = []; key = "" }
     func hide() {
         if task != nil { task?.cancel(); task = nil; token = UUID() }
         panels.values.forEach { if $0.isVisible { $0.orderOut(nil) } }
@@ -127,6 +128,7 @@ final class ArenaOverlay {
         self.locked = locked
         let identity = state.session+"|"+(store.current?.id ?? "")+(state.drafting ? "|draft" : state.gameKey)
         if key != identity {
+            if !indexedMembers.isEmpty { invalidate() }
             hide()
             key = identity
             closed = false
@@ -157,8 +159,10 @@ final class ArenaOverlay {
         let changed = scanCursor != store.book.cursor || scanSize != area.size
         let delay = missedPick || store.book.opening != nil ? 0.75 : scan.recognitionDelay
         guard clicked || changed || elapsed > delay else { return }
-        if scanner == nil && !catalog.isEmpty { scanner = ArenaVision(catalog:catalog) }
-        guard let scanner else { return }
+        guard !catalog.isEmpty else { return }
+        let members = Set(store.book.opening?.contents.values.flatMap { $0 } ?? [])
+        let existing = members.isSubset(of:indexedMembers) ? scanner : nil
+        let allMembers = indexedMembers.union(members)
         let expected = token
         DeckSelectOCR.requestPermissionIfNeeded()
         last = Date()
@@ -168,6 +172,16 @@ final class ArenaOverlay {
         let verifyOpening = store.book.opening != nil
         let redrafting = store.book.redrafting || store.book.awaitingRedraft
         task = Task { [weak self] in
+            let scanner:ArenaVision
+            if let existing { scanner = existing }
+            else {
+                scanner = await Task.detached(priority:.utility) {
+                    ArenaVision(catalog:catalog,members:allMembers,supplemental:ZhCardIndex.shared.cards,art:ArenaDraftArt())
+                }.value
+                guard !Task.isCancelled, let self, self.token == expected else { return }
+                self.scanner = scanner
+                self.indexedMembers = allMembers
+            }
             for attempt in 0...1 {
                 guard !Task.isCancelled else { return }
                 let value = await Task.detached(priority:.utility) {

@@ -222,6 +222,41 @@ enum ArenaChecks {
         let tie = ArenaVision(catalog:[archer.id:archer,other.id:other])
         precondition(tie.classify(rows,aspect:16/9).ids[2] == nil)
         precondition(tie.classify([title,line(archer.name,0.554,0.384)],aspect:16/9).ids[2] == archer.id)
+        let wrongCost = line("6",0.507,0.25)
+        precondition(vision.classify(rows+[wrongCost],aspect:16/9).ids[2] == nil)
+        let archived = fixture("archived","奎尔多雷造箭师",effect,arena:false)
+        let broad = ArenaVision(catalog:[archived.id:archived])
+        precondition(broad.classify(rows,aspect:16/9).ids[2] == archived.id)
+        let companion = fixture("RLK_827","奎尔多雷造箭师",effect,arena:false)
+        let team = ArenaVision(catalog:[companion.id:companion,archived.id:archived])
+        precondition(team.classify(rows,aspect:16/9).ids[2] == companion.id)
+        let dynamic = ArenaVision(catalog:[other.id:other,archived.id:archived],members:[archived.id])
+        precondition(dynamic.classify(rows,aspect:16/9).ids[2] == nil)
+        let extra = ArenaOfficialCard(id:"extra",dbfId:301,name:archer.name,cost:1,type:"MINION",text:effect)
+        precondition(ArenaVision(catalog:[:],supplemental:[extra.id:extra]).classify(rows,aspect:16/9).ids[2] == extra.id)
+        var official = OfficialChineseCardSource.Result()
+        official.cards[301] = .init(name:"国服卡名",text:"国服卡牌描述")
+        let resolved = official.localize([extra])
+        precondition(resolved.first?.name == "国服卡名" && resolved.first?.text == "国服卡牌描述")
+        official.cards[301] = .init(name:"国服卡名",text:"造成 点伤害。每攻击一次都会提升！")
+        precondition(official.localize([extra]).first?.text == effect)
+        func sampleFrame(_ red:CGFloat,_ blue:CGFloat) -> CGImage {
+            let ctx = CGContext(data:nil,width:404,height:558,bitsPerComponent:8,bytesPerRow:0,
+                space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.noneSkipLast.rawValue)!
+            ctx.setFillColor(red:red,green:0,blue:blue,alpha:1)
+            ctx.fill(CGRect(x:0,y:0,width:404,height:558))
+            return ctx.makeImage()!
+        }
+        let frame = sampleFrame(1,0)
+        let warm = ArenaArtSample(face:frame)!, cool = ArenaArtSample(face:sampleFrame(0,1))!
+        func matchArt(_ choices:[String:ArenaArtSample]) -> String? {
+            ArenaArtSample.match(choices,frame:frame,x:0.5,ribbon:0.5,pitch:0.3)
+        }
+        precondition(matchArt(["A":warm,"B":cool]) == "A")
+        precondition(matchArt(["A":warm,"B":warm]) == nil && matchArt(["B":cool]) == nil)
+        precondition(ArenaArtSample(face:sampleFrame(0,0)) == nil)
+        print("PASS Arena art comparison rejects ties, mismatches and blank frames")
+        print("PASS Arena CN preference, incomplete text, mana conflict, team and full zhCN fallback")
         print("PASS Arena Chinese title recovery: same-card rules, ambiguous and missing evidence, exact title priority")
     }
 

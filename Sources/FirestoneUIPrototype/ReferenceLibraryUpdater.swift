@@ -27,6 +27,26 @@ enum OfficialChineseCardSource {
     struct Entry: Sendable { let name: String; let text: String }
     struct Result: Sendable {
         var cards: [Int: Entry] = [:]
+
+        // Join by DBF ID, never by localized title. A few browser entries
+        // contain unresolved values ("造成 点伤害"). Keep the complete field
+        // in that case, without giving up the official name or card art.
+        mutating func localize(_ source:[ArenaOfficialCard]) -> [ArenaOfficialCard] {
+            source.map { input in
+                guard let id = input.dbfId else { return input }
+                var card = input
+                if let entry = cards[id] {
+                    let name = entry.name.trimmingCharacters(in:.whitespacesAndNewlines)
+                    if !name.isEmpty { card.name = name }
+                    let text = entry.text.trimmingCharacters(in:.whitespacesAndNewlines)
+                    let incomplete = text.contains("造成 点伤害") || text.contains("造成了 点伤害")
+                    if !text.isEmpty && (!incomplete || card.text?.isEmpty != false) { card.text = text }
+                }
+                if !card.name.isEmpty { cards[id] = Entry(name:card.name,text:card.text ?? "") }
+                return card
+            }
+        }
+
         var tavern: [Int: BGTavernCard] = [:]
         var art: [Int: OfficialArt] = [:]
         /// Normalized English set name (letters/numbers only) -> Chinese set name.
@@ -344,7 +364,7 @@ enum ReferencePoolBuilder {
             "minions": minions.count, "minionsCurrent": minions.filter { $0.isBaconPool }.count
         ]
         let meta = RefMeta(
-            source: "zhCN 全关系卡牌 + 官方中文卡牌库补全 · @firestone-hs/reference-data@\(version)",
+            source: "国服官方中文优先 · zhCN 补全 · @firestone-hs/reference-data@\(version)",
             cardsJsonSha256: digest,
             cardsUrl: "https://webapi.blizzard.cn/hs-cards-api-server/api/web/cards/{constructed,tavern}",
             generated: formatter.string(from: Date()),
@@ -353,7 +373,7 @@ enum ReferencePoolBuilder {
                 "hero": "set=Battlegrounds, type=Hero, battlegroundsHeroSkin falsy, battlegroundsHero truthy",
                 "trinket": "set=Battlegrounds, type=Battleground_trinket; slot from spellSchool LESSER_TRINKET/GREATER_TRINKET",
                 "minion": "set=Battlegrounds, type=Minion, with techLevel (isBaconPool marks current pool)",
-                "chinese": "cards_zhCN.gz.json by dbfId, supplemented by Blizzard China; structure from @firestone-hs/reference-data"
+                "chinese": "Blizzard China by dbfId, supplemented by cards_zhCN.gz.json; structure from @firestone-hs/reference-data"
             ],
             counts: counts, standardSets: layout.standard, arenaSets: layout.arena,
             wildSets: layout.wild)
@@ -397,7 +417,7 @@ final class ReferenceLibraryAutoUpdater: ObservableObject {
     static let shared = ReferenceLibraryAutoUpdater()
     static let checkInterval: TimeInterval = 24 * 60 * 60
     private static let enabledKey = "referenceAutoUpdate.enabled"
-    private static let lastCheckedKey = "referenceAutoUpdate.lastChecked"
+    private static let lastCheckedKey = "referenceAutoUpdate.cnFirst.lastChecked"
     private static let lastUpdatedKey = "referenceAutoUpdate.lastUpdated"
 
     @Published var enabled: Bool {
@@ -513,16 +533,13 @@ final class ReferenceLibraryAutoUpdater: ObservableObject {
         let cardsURL = URL(string: "https://static.zerotoheroes.com/data/cards/cards_enUS.gz.json")!
         let cardsData = try await get(cardsURL)
         let zhData = try? await get(URL(string:"https://static.zerotoheroes.com/data/cards/cards_zhCN.gz.json")!)
-        let localized = zhData.flatMap(ZhCardIndex.validated)
-        var chinese = (try? await OfficialChineseCardSource.load()) ?? .init()
-        // Keep the Chinese API's set names, tavern details and any missing text.
-        let primary = localized ?? Array(ZhCardIndex.shared.cards.values)
-        for card in primary {
-            guard let id = card.dbfId, !card.name.isEmpty else { continue }
-            let text = card.text.flatMap { $0.isEmpty ? nil : $0 } ?? chinese.cards[id]?.text ?? ""
-            chinese.cards[id] = .init(name:card.name,text:text)
-        }
-        guard !chinese.cards.isEmpty else { throw ReferenceUpdateError.officialChinese("empty Chinese card list") }
+        // Do not replace a verified snapshot with a third-party-only one
+        // on an outage. An old full zhCN cache can still supply tokens.
+        var chinese = try await OfficialChineseCardSource.load()
+        guard !chinese.art.isEmpty else { throw ReferenceUpdateError.officialChinese("empty Chinese card list") }
+        let fallback = zhData.flatMap(ZhCardIndex.validated)
+            ?? (try? Data(contentsOf:ZhCardIndex.cache)).flatMap(ZhCardIndex.validated)
+        let localized = chinese.localize(fallback ?? Array(ZhCardIndex.shared.cards.values))
         let library = try ReferencePoolBuilder.build(cardsData: cardsData, setsJS: setsJS,
                                                       version: version, existingSetNames: existingSetNames,
                                                       chinese: chinese)

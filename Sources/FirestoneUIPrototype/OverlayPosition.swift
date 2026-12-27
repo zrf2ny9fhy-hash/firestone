@@ -178,7 +178,7 @@ final class OverlayPanel: NSPanel {
       target.size.height = height
     }
     if !key.isEmpty { target = OverlayPosition.clamp(target, in:moveBounds) }
-    // Keep the timer and attack counts clear of the deck, without rewriting saved offsets.
+    // Keep the timer and grouped counters clear of the deck, without rewriting saved offsets.
     if let deck, target.integral.intersects(deck) {
       if deck.minX - target.width - 5 >= area.minX { target.origin.x = deck.minX - target.width - 5 }
       else if deck.maxX + target.width + 5 <= area.maxX { target.origin.x = deck.maxX + 5 }
@@ -286,10 +286,14 @@ struct HUDMarker: ViewModifier {
   let point: CGPoint
   let size: CGSize
   @GestureState private var movement = CGSize.zero
+  @MainActor static func center(key:String,point:CGPoint,size:CGSize) -> CGPoint {
+    let d = OverlayPosition.shared.delta(key,in:size)
+    return CGPoint(x:min(size.width - 16,max(16,point.x + d.x)),
+                   y:min(size.height - 12,max(12,point.y + d.y)))
+  }
   func body(content: Content) -> some View {
-    let d = layout.delta(key, in: size)
-    let cx = min(size.width - 16, max(16, point.x + d.x))
-    let cy = min(size.height - 12, max(12, point.y + d.y))
+    let p = Self.center(key:key,point:point,size:size)
+    let cx = p.x, cy = p.y
     return content.overlay {
       if layout.editing {
         Rectangle().fill(Color.orange.opacity(0.16)).border(Color.orange)

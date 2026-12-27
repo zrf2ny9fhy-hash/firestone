@@ -151,6 +151,11 @@ struct LiveEntity: Equatable {
     var enteredDuringMulligan = false
     var opponentDecision:OpponentHandEntry.Decision?
     var knownReturn = false
+    // A replacement entity is not a second original draw. Keep the inference
+    // deck-only so a hidden hand or a later reveal always uses the real log.
+    var createdDuringBattle = false
+    var inferredDeckCard: String?
+    var deckIdentity: String { card.isEmpty && zone == "DECK" ? inferredDeckCard ?? "" : card }
     // A raw CardID alone is not proof that the opponent's hand was revealed.
     var publicHandIdentity = false
     var openingDraw = false, openingCreation = false
@@ -164,7 +169,7 @@ struct LiveEntity: Equatable {
     // current form is generated, but the original already left a real deck.
     var originalDeckOwner: Int?
     func countsAgainstDeck(of player:Int) -> Bool {
-        wasMine && (!generated || originalDeckOwner == player) && isCard && !original.isEmpty &&
+        wasMine && !createdDuringBattle && (!generated || originalDeckOwner == player) && isCard && !original.isEmpty &&
             ["HAND","PLAY","SECRET","GRAVEYARD","REMOVEDFROMGAME","SETASIDE"].contains(zone)
     }
     var generated = false, concealed = false
@@ -189,7 +194,7 @@ struct LiveMatch {
     }
     func revealedStarterCards(_ player:Int) -> [String] {
         entities.values.compactMap { card in
-            guard card.owner == player, card.isCard, !card.generated, !card.wasMine,
+            guard card.owner == player, card.isCard, !card.generated, !card.createdDuringBattle, !card.wasMine,
                   !card.concealed, card.transformedFrom == nil, !card.card.isEmpty,
                   card.card != "GAME_005", ["PLAY","GRAVEYARD"].contains(card.zone)
             else { return nil }
@@ -228,6 +233,32 @@ struct LiveMatch {
     var classes = [Int:String]()
     var startDate: Date?
     var activePlayer: Int? { firstPlayer.map { turn % 2 == 1 ? $0 : 3-$0 } }
+    // A self-shuffle (e.g. Adaptive Amalgam) can briefly put the old
+    // entity in DECK, then replace it with a hidden one. Match only direct
+    // children of that effect, never an enclosing play or sibling trigger.
+    private struct ReturnTrigger {
+        let source:Int
+        let card:String
+        let destination:Int
+        let copyToOpponent:Bool
+        var created = [Int]()
+        var sourceEnteredDeck = false
+        var shuffled = false
+    }
+    private var returnsByDepth = [Int:ReturnTrigger]()
+    private mutating func finishReturn() {
+        guard let trigger = returnsByDepth.removeValue(forKey:blockDepth), trigger.shuffled,
+              trigger.copyToOpponent || (trigger.sourceEnteredDeck &&
+                entities[trigger.source]?.zone == "GRAVEYARD") else { return }
+        let candidates = trigger.created.filter {
+            guard let e = entities[$0] else { return false }
+            return e.zone == "DECK" && e.owner == trigger.destination && e.isCard
+        }
+        guard candidates.count == 1, let id = candidates.first,
+              let card = entities[id]?.card, card.isEmpty || card == trigger.card else { return }
+        if card.isEmpty { entities[id]?.inferredDeckCard = trigger.card }
+    }
+
     private var blockDepth = 0
     private var playID: Int?
     private var blockSourceCard: String?
@@ -442,9 +473,24 @@ struct LiveMatch {
                 beginSecretTest(source:id,target:blockTarget(s),attack:true)
             }
             blockDepth += 1
+            if s.hasPrefix("BLOCK_START BlockType=TRIGGER "),
+               let source = entity(s.components(separatedBy:" Target=").first ?? s),
+               let e = entities[source], !e.card.isEmpty, !e.concealed, [1,2].contains(e.owner) {
+                let copy = e.card == "TIME_875t" && e.zone == "DECK"
+                if copy || (phase == .battle && s.contains(" TriggerKeyword=DEATHRATTLE")) {
+                    returnsByDepth[blockDepth] = ReturnTrigger(source:source,card:e.card,
+                        destination:copy ? 3-e.owner : e.owner,copyToOpponent:copy)
+                }
+            }
+            return
+        }
+        if s.hasPrefix("SHUFFLE_DECK "), let owner = number(s,"PlayerID="),
+           returnsByDepth[blockDepth]?.destination == owner {
+            returnsByDepth[blockDepth]?.shuffled = true
             return
         }
         if s == "BLOCK_END" {
+            if !returnsByDepth.isEmpty { finishReturn() }
             blockDepth = max(0,blockDepth-1)
             if blockDepth == 0 { completePlay(); finishSecretTest(); blockSourceCard = nil }
             return
@@ -459,6 +505,10 @@ struct LiveMatch {
             guard let id = number(s, "Creating ID=") ?? entity(s) else { return }
             focus = id
             var e = entities[id] ?? LiveEntity()
+            if s.hasPrefix("FULL_ENTITY - Creating ID="), entities[id] == nil {
+                e.createdDuringBattle = phase == .battle
+                if !returnsByDepth.isEmpty { returnsByDepth[blockDepth]?.created.append(id) }
+            }
             if e.owner == 0 { e.owner = number(s," player=") ?? 0 }
             if s.hasPrefix("CHANGE_ENTITY") || s.hasPrefix("SHOW_ENTITY") { e.inferredCoin = false }
             if let c = s.range(of: "CardID=", options: .backwards) {
@@ -469,6 +519,7 @@ struct LiveMatch {
                         e.transformedFrom = e.card
                     } else if e.concealed { e.transformedFrom = nil }
                     e.publicHandIdentity = s.hasPrefix("SHOW_ENTITY")
+                    e.inferredDeckCard = nil
                     e.card = value
                     e.concealed = false
                     if e.pendingSummon, e.type == "MINION", e.owner > 0, e.zone == "PLAY" {
@@ -484,13 +535,6 @@ struct LiveMatch {
                         pendingArgusPortalDeck.remove(id)
                         argusPortalShuffles[e.owner, default: 0] += 1
                     }
-                } else if s.hasPrefix("FULL_ENTITY"), blockSourceCard == "TIME_875t" {
-                    // 莱恩国王 (TIME_875t) shuffles a hidden copy into the opponent's deck with
-                    // an empty CardID (e.g. 10:27:02 id74). It is only revealed later when drawn.
-                    // Use the trigger block's source card so the deck row shows 莱恩国王, not
-                    // Unknown. Do not do this for other hidden cards: the log truly lacks IDs.
-                    e.card = "TIME_875t"
-                    if e.original.isEmpty { e.original = "TIME_875t" }
                 }
             }
             entities[id] = e
@@ -588,6 +632,10 @@ struct LiveMatch {
         switch tag {
         case "ZONE":
             if value != e.zone {
+                if oldZone == "DECK" { e.inferredDeckCard = nil; e.knownReturn = false }
+                if value == "DECK", returnsByDepth[blockDepth]?.source == id {
+                    returnsByDepth[blockDepth]?.sourceEnteredDeck = true
+                }
                 if oldZone == "DECK", !e.generated, e.owner > 0, e.originalDeckOwner == nil {
                     e.originalDeckOwner = e.owner
                 }
@@ -673,7 +721,11 @@ struct LiveMatch {
         case "QUEST_PROGRESS": e.progress = Int(value) ?? 0
         case "REVEALED":
             if e.zone == "HAND" { e.publicHandIdentity = value == "1" }
-            if value == "1" && e.zone == "DECK" && e.owner == me { e.knownReturn = true }
+            // Publicly shown shuffled copies (e.g. 星辰的学生) are hidden again before SHUFFLE_DECK. Only keep the
+            // deck identity, never the position or a hidden hand identity.
+            if value == "1", e.zone == "DECK", e.owner == me || (e.createdDuringBattle && e.publicHandIdentity) {
+                e.knownReturn = true
+            }
         case "CLASS": e.heroClass = value
         case "CARDTYPE":
             e.type = value
@@ -739,6 +791,8 @@ struct LiveMatch {
             tracked.curses[e.owner] = max(tracked.curses[e.owner] ?? 0,n)
         }
         if oldOwner != 0 && oldOwner != e.owner {
+            e.inferredDeckCard = nil
+            e.knownReturn = false
             e.inferredCoin = false
             e.enteredDuringMulligan = false
             e.opponentDecision = nil
@@ -836,8 +890,8 @@ struct LiveMatch {
     /// shuffled into the opponent's deck via our own TIME_875t trigger). Used to show the
     /// known part of the opponent's deck list; unknown hidden cards are still counted as Unknown.
     static func knownDeckCounts(in deck: [LiveEntity]) -> [String: Int] {
-        Dictionary(grouping: deck.filter { !$0.card.isEmpty && !$0.concealed },
-                   by: \.card).mapValues(\.count)
+        Dictionary(grouping: deck.filter { !$0.deckIdentity.isEmpty && (!$0.concealed || $0.knownReturn) },
+                   by: \.deckIdentity).mapValues(\.count)
     }
 
     func visible(_ player: Int, _ zone: String) -> [String] {
@@ -848,27 +902,28 @@ struct LiveMatch {
     func remaining(_ deck: LiveDeck) -> [String:Int]? {
         guard let me, format.isEmpty || deck.format == format else { return nil }
         let library = cards(me, "DECK")
-        if library.allSatisfy({ !$0.card.isEmpty && (!$0.concealed || $0.knownReturn) }) {
-            return Dictionary(grouping: library, by: \.card).mapValues(\.count)
+        if library.allSatisfy({ !$0.deckIdentity.isEmpty && (!$0.concealed || $0.knownReturn) }) {
+            return Dictionary(grouping: library, by: \.deckIdentity).mapValues(\.count)
         }
         // Never invent a card from a conflicting deck selection.
         var counts = deck.cards
         for e in entities.values where e.countsAgainstDeck(of:me) {
             if let n = counts[e.original], n > 0 { counts[e.original] = n-1 }
         }
-        // Extra cards can be shuffled into the deck (e.g. 第二道阿古斯传送门 TIME_020t3,
-        // 或 generated copies). They are not in deck.cards, so a strict equality used to
-        // return nil and turn the WHOLE deck listing into Unknown. Fold in any known library
-        // cards, then allow unknown leftovers (shown as Unknown) instead of discarding counts.
-        let deckCount = library.count
-        if counts.values.reduce(0,+) < deckCount {
-            let known = Dictionary(grouping: library.filter { !$0.card.isEmpty }, by: \.card).mapValues(\.count)
-            for (card,n) in known { counts[card] = max(counts[card] ?? 0, n) }
+        // New entities are additions even if CREATOR is missing or an
+        // unseen starting copy has exactly the same name. A returning
+        // original is already in counts, so it must not be added twice.
+        let known = library.filter { !$0.deckIdentity.isEmpty && (!$0.concealed || $0.knownReturn || $0.generated) }
+        for e in known where e.createdDuringBattle || (e.generated && e.originalDeckOwner == nil) ||
+            (e.originalDeckOwner != nil && e.originalDeckOwner != me) {
+            counts[e.deckIdentity,default:0] += 1
         }
-        // Do not turn the whole deck into Unknown when the recorded run count is
-        // slightly out of sync with the in-game deck (seen after an Underground
-        // redraft: run.cards 32 vs deck 27). Show the best-effort known counts;
-        // the zone header still shows the actual deck total.
+        let confirmed = Dictionary(grouping:known,by: \.deckIdentity).mapValues(\.count)
+        for (card,n) in confirmed { counts[card] = max(counts[card] ?? 0,n) }
+        // If the selected list conflicts with the actual zone, never display
+        // more cards than exist or arbitrarily discard a particular name.
+        let unknownAdditions = library.filter { $0.createdDuringBattle && $0.deckIdentity.isEmpty }.count
+        if counts.values.reduce(0,+) > library.count - unknownAdditions { return confirmed }
         return counts.filter { $0.value > 0 }
     }
 }

@@ -40,6 +40,67 @@ enum BoardOrderLayout {
     }
 }
 
+// Use full game coordinates for layout and drag persistence, but only allocate
+// a transparent AppKit surface covering the visible markers during combat.
+struct BattleMarkerViewport: Equatable {
+    let size:CGSize
+    let crop:CGRect // top-left game coordinates
+
+    var offset:CGSize {
+        CGSize(width:size.width/2-crop.midX,height:size.height/2-crop.midY)
+    }
+
+    @MainActor static func make(area:CGRect,title:CGFloat,match:LiveMatch) -> Self? {
+        guard match.phase == .battle, let me = match.me, !OverlayPosition.shared.editing else { return nil }
+        let prefs = SettingsCenterBackend.shared
+        let content = CGSize(width:area.width,height:area.height-title)
+        var box = CGRect.null
+        func include(_ p:CGPoint, radius:CGFloat) {
+            box = box.union(CGRect(x:p.x-radius,y:p.y-radius,width:2*radius,height:2*radius))
+        }
+        if prefs.flag("dectrackerShowOpponentTurnDraw") {
+            let n = match.opponentHand.count
+            // Include the classic Coin extending below its badge.
+            let radius = 6 + 25 * prefs.factor("decktrackerOpponentHandScale")
+            for i in 0..<n {
+                let corner = OpponentHandLayout.corner(index:i,count:n,size:content)
+                let p = HUDMarker.center(key:"opponent.hand.\(i)",point:corner,size:content)
+                include(CGPoint(x:p.x,y:p.y+title),radius:radius)
+            }
+        }
+        if prefs.flag("decktrackerShowMinionPlayOrderOnBoard") {
+            let scale = prefs.factor("decktrackerMinionPlayOrderScale")
+            let weapon = prefs.flag("decktrackerShowWeaponPlayOrderOnBoard",false)
+            for seat in [me,3-me] {
+                let cards = match.cards(seat,"PLAY")
+                let board = cards.filter { $0.type == "MINION" || $0.type == "LOCATION" }
+                for i in board.indices {
+                    let p = BoardOrderLayout.center(index:i,count:board.count,own:seat == me,size:content,scale:scale)
+                    include(CGPoint(x:p.x,y:p.y+title),radius:5+13*scale)
+                }
+                if weapon && cards.contains(where: { $0.type == "WEAPON" }) {
+                    let point = CGPoint(x:area.width/2-content.height*0.17,y:title+content.height*(seat == me ? 0.69 : 0.13))
+                    include(HUDMarker.center(key:seat == me ? "weapon.me" : "weapon.them",point:point,size:area.size),radius:5+13*scale)
+                }
+            }
+        }
+        let crop = box.integral.intersection(CGRect(origin:.zero,size:area.size))
+        return Self(size:area.size,crop:crop.isEmpty ? .zero : crop)
+    }
+}
+
+struct BoardOrderBadge:View {
+    @Environment(\.trackerTheme) private var theme
+    let value:Int
+    var body:some View {
+        Text(String(value)).monospacedDigit().foregroundStyle(theme.text)
+            .frame(width:BoardOrderLayout.diameter,height:BoardOrderLayout.diameter)
+            .background(theme.panel,in:Circle())
+            .overlay(Circle().stroke(theme == .arena ? theme.border : theme.text,
+                                     lineWidth:theme == .arena ? 0.6 : 1.5))
+    }
+}
+
 struct LiveSettlement {
     let totals: TrackerStatTotals?
     let rankLabel: String
@@ -53,6 +114,7 @@ final class LiveOverlay: ObservableObject {
     private let bgPanels = BGOverlay()
     private let arenaPanels = ArenaOverlay()
     @Published var state = LiveSnapshot()
+    @Published private(set) var markerViewport:BattleMarkerViewport?
     @Published private(set) var gameTitleHeight: CGFloat = 0
     @Published var rates = [String:TrackerStatDatabase.OpeningRate]()
     @Published var matchup: TrackerStatTotals?
@@ -943,7 +1005,18 @@ final class LiveOverlay: ObservableObject {
                     rect = CGRect(x:area.maxX-w-width-5,y:area.midY-width*0.47,width:width,height:width*0.47)
                 }
             }
-            if slot == 3 { rect = area }
+            if slot == 3 {
+                let viewport = BattleMarkerViewport.make(area:area,title:gameTitleHeight,match:state.match)
+                if markerViewport != viewport { markerViewport = viewport }
+                rect = area
+                if let crop = viewport?.crop {
+                    guard !crop.isEmpty else {
+                        if let panel = panels[slot], panel.isVisible { panel.orderOut(nil) }
+                        continue
+                    }
+                    rect = CGRect(x:area.minX+crop.minX,y:area.maxY-crop.maxY,width:crop.width,height:crop.height)
+                }
+            }
             if attackDisc && arenaHUD {
                 rect = Self.arenaAttackFrame(in:area,title:gameTitleHeight,opponent:slot == 4)
             } else if attackDisc {
@@ -1078,7 +1151,8 @@ final class LiveOverlay: ObservableObject {
                 let edge = min(54,max(34,rect.width * 0.30))
                 rect = CGRect(x:rect.minX,y:rect.maxY-edge,width:edge,height:edge)
             }
-            let avoidDeck = (attackDisc || ((compactTrackers || arenaHUD) && [9,30].contains(slot)))
+            // Attack discs follow the board and their own saved offsets only.
+            let avoidDeck = (compactTrackers || arenaHUD) && [9,30].contains(slot)
                 && panels[0]?.isVisible == true && OverlayPosition.shared.snapshot[key] == nil
             // Reserve the deck's horizontal lane as its content grows or collapses.
             let reserved = panels[0].map { CGRect(x:$0.frame.minX,y:area.minY,width:$0.frame.width,height:area.height) }
@@ -1086,7 +1160,7 @@ final class LiveOverlay: ObservableObject {
             let aspect = slot == 30 ? counterAspect
                 : compactColumn && !minimizedColumn && slot == 0 ? playerListHeight/247 : 0
             window.place(key,base:rect.zoomed(scale,in:area,alignTop:topAnchored),in:area,pass:locked || slot == 3,
-                         freeMove:attackDisc, alignTop:topAnchored, avoiding:avoidDeck ? reserved : (attackDisc && panels[0]?.isVisible == true ? panels[0]?.frame : nil),
+                         freeMove:attackDisc, alignTop:topAnchored, avoiding:avoidDeck ? reserved : nil,
                          contentAspect:aspect,
                          cardOverflow:(compactColumn && !minimizedColumn) || slot == 6, fixedSize:attackDisc || guide, opacity:opacity,
                          offsetSpace:attackDisc && arenaHUD ? arenaAttackSpace(area:area) : nil)
@@ -1251,6 +1325,30 @@ final class LiveOverlay: ObservableObject {
             return abs(panel.trackerFrame.width-left.trackerFrame.width*SettingsCenterBackend.shared.factor("secretsHelperScale")) <= 2
         }
         guard alignedSecrets() else { print("Constructed secret width failed"); return false }
+        func independentAttackFrames() -> Bool {
+            let positions = OverlayPosition.shared
+            let saved = positions.snapshot
+            defer { positions.restore(saved); present(bounds,library:library) }
+            let key = state.match.isArena ? "arena.battle.compact.0" : "constructed.mulligan.0"
+            let prefix = state.match.isArena ? "arena.attack." : "constructed.attack."
+            for custom in [false,true] {
+                var values = saved
+                for side in ["opponent","player"] {
+                    values[prefix+side] = custom ? [-0.025,0.015] : nil
+                }
+                values[key] = nil
+                positions.restore(values)
+                present(bounds,library:library)
+                let frames = [upper.frame,lower.frame]
+                let delta = CGPoint(x:upper.frame.midX-right.frame.midX,y:0)
+                positions.save(key,delta:delta,in:bounds.size)
+                present(bounds,library:library)
+                guard right.frame.minX < frames[0].midX, right.frame.maxX > frames[0].midX,
+                      frames == [upper.frame,lower.frame] else { return false }
+            }
+            return true
+        }
+        guard independentAttackFrames() else { print("Constructed attack moved with deck"); return false }
         let constructedCountersWidth = counters.frame.width
         print("PASS shared compact timer, counters, attack markers and situational secrets")
         for size in [CGSize(width:1024,height:768), CGSize(width:1512,height:896), CGSize(width:2560,height:1080)] {
@@ -1273,6 +1371,7 @@ final class LiveOverlay: ObservableObject {
             state.match.type = mode
             refreshWidgets()
             present(bounds,library:library)
+            guard independentAttackFrames() else { print("Arena attack moved with deck"); return false }
             guard state.match.compactTrackers, alignedSecrets(),
                   Set(panels.filter { $0.value.isVisible }.keys) == [0,1,3,4,5,6,9,30],
                   panels[0] === right, panels[1] === left, panels[9] === timer, panels[30] === counters,
@@ -1285,6 +1384,7 @@ final class LiveOverlay: ObservableObject {
         state.match.type = "GT_RANKED"
         refreshWidgets()
         present(bounds,library:library)
+        print("PASS independent attack placement across deck drags in Constructed and both Arena modes")
         print("PASS Arena and Underground compact columns, shared timer and single effect panel")
         let sampleHover = CounterHover()
         sampleHover.area = bounds
@@ -1481,7 +1581,11 @@ struct LiveWidget: View {
                 LiveCounterPanel(counters:model.groupedCounters,layout:layout,folding:model.counterFold,toggle:model.toggleCounters)
                     .hudWidth(layout.width).simultaneousGesture(drag)
             } else if slot == 3 {
-                markers.task(id:match.phase == .mulligan && match.constructed ? model.openingRequest : "") {
+                markers
+                    .frame(width:model.markerViewport?.size.width,height:model.markerViewport?.size.height)
+                    .offset(model.markerViewport?.offset ?? .zero)
+                    .frame(width:model.markerViewport?.crop.width,height:model.markerViewport?.crop.height)
+                    .task(id:match.phase == .mulligan && match.constructed ? model.openingRequest : "") {
                     if match.phase == .mulligan && match.constructed { await model.loadOpeningStats() }
                 }
             }
@@ -1972,8 +2076,7 @@ struct LiveWidget: View {
     }
     private func clock(_ n:Int) -> String { String(format:"%02d:%02d",n/60,n%60) }
     private func orderMarker(_ value:Int) -> some View {
-        Text(String(value)).monospacedDigit().frame(width:BoardOrderLayout.diameter,height:BoardOrderLayout.diameter).background(TrackerColors.panel,in:Circle())
-            .overlay(Circle().stroke(TrackerColors.blue,lineWidth:1.5))
+        BoardOrderBadge(value:value)
             .opacity(prefs.factor("decktrackerMinionPlayOrderOpacity"))
             .scaleEffect(prefs.factor("decktrackerMinionPlayOrderScale"))
     }

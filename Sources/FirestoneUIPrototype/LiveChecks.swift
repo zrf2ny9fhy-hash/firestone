@@ -364,6 +364,23 @@ enum LiveChecks {
         tag(21,"CONTROLLER","2")
         tag(21,"ZONE_POSITION","2")
         tag(21,"ZONE","HAND")
+        if SettingsCenterBackend.shared.flag("dectrackerShowOpponentTurnDraw"), !OverlayPosition.shared.editing {
+            for area in [CGRect(x:0,y:0,width:1512,height:895),CGRect(x:-1920,y:0,width:1920,height:1080)] {
+                let title:CGFloat = area.minX < 0 ? 0 : 28
+                let size = CGSize(width:area.width,height:area.height-title)
+                let viewport = BattleMarkerViewport.make(area:area,title:title,match:m)!
+                precondition(!viewport.crop.isEmpty && viewport.crop.height < area.height)
+                for i in 0..<2 {
+                    let p = OpponentHandLayout.corner(index:i,count:2,size:size)
+                    let center = HUDMarker.center(key:"opponent.hand.\(i)",point:p,size:size)
+                    let location = CGPoint(x:center.x,y:center.y+title)
+                    precondition(viewport.crop.contains(location))
+                    precondition(viewport.crop.midX + viewport.offset.width == area.width/2)
+                    precondition(viewport.crop.midY + viewport.offset.height == area.height/2)
+                }
+            }
+            print("PASS Battle markers: reduced window retains hand coordinates and title inset")
+        }
         precondition(m.opponentHand.map(\.round) == [1,2])
         precondition(m.opponentHand.map { $0.fromMulligan == true } == [true,false])
         tag(21,"ZONE_POSITION","1")
@@ -544,6 +561,82 @@ enum LiveChecks {
         print("PASS: transformed originals remain deducted and generated copies stay separate")
     }
 
+    static func checkDeckShuffles() {
+        for mode in ["GT_RANKED","GT_ARENA","GT_UNDERGROUND_ARENA"] {
+            var m = LiveMatch()
+            func send(_ s:String) { m.consume("D 00:00:00.0000000 GameState.DebugPrintPower() - " + s) }
+            func make(_ id:Int,_ card:String,_ zone:String = "DECK",owner:Int = 1) {
+                send("FULL_ENTITY - Creating ID=\(id) CardID=\(card)")
+                send("tag=ZONE value=\(zone)")
+                send("tag=CONTROLLER value=\(owner)")
+            }
+            func move(_ id:Int,_ zone:String) { send("TAG_CHANGE Entity=\(id) tag=ZONE value=\(zone)") }
+            func trigger(_ source:Int) {
+                send("BLOCK_START BlockType=TRIGGER Entity=\(source) TriggerKeyword=DEATHRATTLE")
+            }
+            func shuffle(_ owner:Int = 1) {
+                send("SHUFFLE_DECK PlayerID=\(owner)")
+                send("BLOCK_END")
+            }
+            send("CREATE_GAME")
+            m.type = mode; m.me = 1
+            let deck = LiveDeck(name:"return",code:"",cards:["VAC_958":2,"A":1],format:"Standard")
+            func check(_ copies:Int,_ unknown:Int = 0) {
+                let expected = copies == 0 ? ["A":1] : ["A":1,"VAC_958":copies]
+                precondition(m.remaining(deck) == expected)
+                precondition(m.cards(1,"DECK").count == copies + 1 + unknown)
+            }
+            make(10,"VAC_958"); make(11,""); make(12,"")
+            send("TAG_CHANGE Entity=GameEntity tag=STEP value=MAIN_READY")
+            move(10,"HAND"); move(10,"DECK"); check(2)
+            move(10,"HAND"); check(1)
+            var source = 10
+            for round in 0..<4 {
+                let id = 40 + round * 2
+                move(source,"PLAY"); move(source,"GRAVEYARD")
+                if round > 0 { send("BLOCK_START BlockType=PLAY Entity=\(source)") }
+                trigger(source)
+                make(id,""); make(id+1,"","SETASIDE"); move(id+1,"PLAY")
+                move(source,"DECK"); move(source,"SETASIDE"); move(source,"GRAVEYARD")
+                shuffle()
+                if round > 0 { send("BLOCK_END") }
+                check(2)
+                precondition(m.entities[id]?.deckIdentity == "VAC_958" && m.entities[id+1]?.card == "")
+                send("SHOW_ENTITY - Updating Entity=\(id) CardID=VAC_958")
+                check(2)
+                move(id,"HAND"); check(1)
+                source = id
+            }
+            // An extra copy with or without CREATOR is never charged to
+            // the second original still hidden in the library.
+            make(60,"VAC_958"); check(2)
+            make(61,"VAC_958"); send("tag=CREATOR value=10"); check(3)
+            move(60,"HAND"); move(61,"HAND"); check(1)
+            // An unrelated child, conflicting owner or multiple candidates
+            // must remain unknown until actually shown.
+            move(source,"GRAVEYARD")
+            trigger(source)
+            send("BLOCK_START BlockType=POWER Entity=10"); make(70,""); send("BLOCK_END")
+            make(71,""); make(72,""); move(source,"DECK"); move(source,"GRAVEYARD"); shuffle()
+            check(1,3)
+            trigger(source); make(73,""); move(source,"DECK"); move(source,"GRAVEYARD"); shuffle(2)
+            check(1,4)
+            trigger(source); make(74,""); shuffle(); check(1,5)
+            send("SHOW_ENTITY - Updating Entity=70 CardID=B")
+            precondition(m.remaining(deck) == ["A":1,"VAC_958":1,"B":1])
+            make(80,"TTN_482","GRAVEYARD",owner:2)
+            trigger(80); make(81,"",owner:2)
+            send("SHOW_ENTITY - Updating Entity=81 CardID=TTN_482")
+            send("tag=REVEALED value=1")
+            send("HIDE_ENTITY - Entity=81 tag=ZONE value=DECK")
+            shuffle(2)
+            precondition(LiveMatch.knownDeckCounts(in:m.cards(2,"DECK")) == ["TTN_482":1])
+            move(81,"HAND")
+            precondition(m.visible(2,"HAND").isEmpty && m.entities[81]?.knownReturn == false)
+        }
+        print("PASS deck shuffles: original, nested replacement, redraw, same-name copies, public reveals and ambiguous evidence in three modes")
+    }
+
     static func checkArgusPortalCounter() {
         var m = LiveMatch(); m.me = 1
         func send(_ s: String) { m.consume("D 00:00:00.0000000 GameState.DebugPrintPower() - " + s) }
@@ -668,6 +761,7 @@ enum LiveChecks {
         checkTimerProgress()
         checkCounterAttribution()
         checkDeckCountAfterControlChange()
+        checkDeckShuffles()
         checkHiddenKingLlaneInDeck()
         checkArgusPortalCounter()
         checkReplayCardNames()

@@ -38,64 +38,113 @@ struct ArenaVision {
         let id:String
         let title:[Character]
         let rules:String
+        let cost:Int?
     }
-    private let draftLabels:[Int:[DraftLabel]]
-    init(catalog:[String:RefCard]) {
+    private let preferred:[Int:[DraftLabel]]
+    private let fallback:[Int:[DraftLabel]]
+    private let art:ArenaDraftArt?
+    private let byLength:[Int:[String:String]]
+    private let byEnding:[String:[String:String]]
+
+    init(catalog:[String:RefCard],members:Set<String> = [],
+         supplemental:[String:ArenaOfficialCard] = [:],art:ArenaDraftArt? = nil) {
+        self.art = art
+        // Package membership is recognition evidence only. It must not change
+        // the collectible pool, the draft ledger, or any statistics.
+        let team = members.union(ArenaOpening.hunter.values.flatMap { $0 })
         var index = [String:String]()
         for card in catalog.values.sorted(by:{$0.id < $1.id}) where card.type.uppercased() != "ENCHANTMENT" {
             for label in [card.name,card.nameEN].compactMap({$0}) {
                 let key = Self.normalize(label)
-                if index[key] == nil || card.isArena { index[key] = card.id }
+                guard !key.isEmpty else { continue }
+                if let previous = index[key], !team.contains(card.id),
+                   !card.isArena || team.contains(previous) { continue }
+                index[key] = card.id
             }
         }
         names = index
-        // Keep fallback matching off the full card/token library. Reprints
-        // use the same preferred ID as an exact title lookup.
-        var labels = [Int:[DraftLabel]]()
-        for card in catalog.values where card.isArena {
-            let title = Self.normalize(card.name)
-            guard index[title] == card.id, title.count >= 4, !title.allSatisfy(\.isASCII) else { continue }
-            let rules = Self.normalize(refPlainText(card.text))
-            guard rules.count >= 6 else { continue }
-            labels[title.count,default:[]].append(.init(id:card.id,title:Array(title),rules:rules))
+        var lengths = [Int:[String:String]](), endings = [String:[String:String]]()
+        for (key,id) in index where key.count >= 3 {
+            lengths[key.count,default:[:]][key] = id
+            endings[String(key.suffix(3)),default:[:]][key] = id
         }
-        draftLabels = labels
+        byLength = lengths
+        byEnding = endings
+        var primary = [Int:[DraftLabel]](), rest = [Int:[DraftLabel]]()
+        func add(_ id:String,_ title:String,_ text:String?,_ cost:Int?,_ priority:Bool) {
+            guard title.count >= 3, !title.allSatisfy(\.isASCII) else { return }
+            let label = DraftLabel(id:id,title:Array(title),rules:Self.normalize(refPlainText(text)),cost:cost)
+            if priority { primary[title.count,default:[]].append(label) }
+            else { rest[title.count,default:[]].append(label) }
+        }
+        let types = Set(["MINION","SPELL","LOCATION","WEAPON","HERO"])
+        for card in catalog.values where types.contains(card.type.uppercased()) {
+            let title = Self.normalize(card.name)
+            guard index[title] == card.id else { continue }
+            add(card.id,title,card.text,card.cost,card.isArena || team.contains(card.id))
+        }
+        // A newer Chinese feed can include playable cards missing from the
+        // reference snapshot. Never let its tokens replace a collectible ID.
+        for card in supplemental.values where catalog[card.id] == nil &&
+            types.contains(card.type?.uppercased() ?? "") && !card.id.hasPrefix("BG") {
+            let title = Self.normalize(card.name)
+            guard index[title] == nil, card.cost != nil else { continue }
+            add(card.id,title,card.text,card.cost,team.contains(card.id))
+        }
+        preferred = primary
+        fallback = rest
     }
 
-    // Only for cards with visible rules. Never borrow evidence from another
-    // slot, the deck list or the tracker. Reuse this frame's Vision lines.
-    private func draftCard(_ label:Line, lines:[Line], x:CGFloat, pitch:CGFloat, aspect:CGFloat) -> String? {
+    // Compare only text and art belonging to this slot. A cost is a veto
+    // for a fuzzy result, never sufficient evidence to infer a card.
+    private func draftCard(_ label:Line, lines:[Line], x:CGFloat, pitch:CGFloat, aspect:CGFloat, frame:CGImage?) -> String? {
         let key = label.name
         if let exact = names[key] { return exact }
         let title = Array(key.drop(while: { $0.isNumber }))
-        if let candidates = draftLabels[title.count], !title.allSatisfy(\.isASCII) {
-            let nearby = candidates.filter { card in
+        guard title.count >= 3, !title.allSatisfy(\.isASCII) else { return lookup(key) }
+        if let exact = names[String(title)] { return exact }
+        let height = pitch*aspect
+        let costs = Set(lines.compactMap { row -> Int? in
+            guard abs(row.box.midX-(x-pitch*0.32)) < pitch*0.10,
+                  (0.41...0.66).contains((label.box.midY-row.box.midY)/height),
+                  let cost = Int(row.text), (0...30).contains(cost) else { return nil }
+            return cost
+        })
+        let mana = costs.count == 1 ? costs.first : nil
+        let text = lines.filter {
+            abs($0.box.midX-x) < pitch*0.35 &&
+            (0.13...0.46).contains(($0.box.midY-label.box.midY)/height)
+        }.sorted { $0.box.midY < $1.box.midY }.map(\.name)
+        let body = text.joined()
+        var shortlist = [String]()
+        var conflict = false
+        for pool in [preferred,fallback] {
+            guard let candidates = pool[title.count] else { continue }
+            var matches = [String]()
+            for card in candidates {
                 var differences = 0
+                let limit = min(3,max(1,title.count-4))
                 for i in title.indices where title[i] != card.title[i] {
                     differences += 1
-                    if differences > min(3,max(1,title.count-4)) { return false }
+                    if differences > limit { break }
                 }
-                return true
+                guard differences <= limit else { continue }
+                if let mana, let cost = card.cost, mana != cost { conflict = true; continue }
+                shortlist.append(card.id)
+                guard card.rules.count >= 6 else { continue }
+                let sameRules = card.rules.count < 10 ? body == card.rules :
+                    body.contains(card.rules) || text.contains(where:{ $0.count >= 9 && card.rules.contains($0) })
+                if sameRules { matches.append(card.id) }
             }
-            if !nearby.isEmpty {
-                let rows = lines.filter {
-                    abs($0.box.midX-x) < pitch*0.35 &&
-                    (0.13...0.46).contains(($0.box.midY-label.box.midY)/(pitch*aspect))
-                }.sorted { $0.box.midY < $1.box.midY }
-                let text = rows.map(\.name)
-                let body = text.joined()
-                let matches = nearby.filter { card in
-                    // Short effects must match in full. On longer ones allow
-                    // a broken line if a distinctive run of text survives.
-                    if card.rules.count < 10 { return body == card.rules }
-                    if body.contains(card.rules) { return true }
-                    return text.contains { $0.count >= 9 && card.rules.contains($0) }
-                }
-                if matches.count == 1 { return matches[0].id }
-                if !matches.isEmpty { return nil }
+            if matches.count == 1 { return matches[0] }
+            if matches.count > 1 {
+                guard let frame else { return nil }
+                return art?.resolve(matches,frame:frame,x:x,ribbon:label.box.midY,pitch:pitch)
             }
         }
-        return lookup(key)
+        if !conflict, let match = lookup(key) { return match }
+        guard let frame else { return nil }
+        return art?.resolve(shortlist,frame:frame,x:x,ribbon:label.box.midY,pitch:pitch)
     }
     func lookup(_ key:String) -> String? {
         if let exact = names[key] { return exact }
@@ -106,11 +155,11 @@ struct ArenaVision {
         while let f = stripped.first, f.isNumber { stripped.removeFirst() }
         if let exact = names[stripped] { return exact }
         if stripped.count >= 3 {
-            let suffix = names.lazy.filter { $0.key.hasSuffix(stripped) }.prefix(2).map(\.value)
+            let suffix = (byEnding[String(stripped.suffix(3))] ?? [:]).lazy.filter { $0.key.hasSuffix(stripped) }.prefix(2).map(\.value)
             if suffix.count == 1 { return suffix.first }
         }
         if stripped.count >= 4 {
-            let fuzzy = names.lazy.filter { k,_ in
+            let fuzzy = (byLength[stripped.count] ?? [:]).lazy.filter { k,_ in
                 k.count == stripped.count && zip(k,stripped).filter { $0 != $1 }.count == 1
             }.prefix(2).map(\.value)
             if fuzzy.count == 1 { return fuzzy.first }   // 蒸汔守卫 → 蒸汽守卫 TTN_468
@@ -129,7 +178,7 @@ struct ArenaVision {
             }
         }
         guard key.count >= 9 else { return nil }
-        let matches = names.lazy.filter { k,_ in
+        let matches = (byLength[key.count] ?? [:]).lazy.filter { k,_ in
             k.count == key.count && zip(k,key).filter { $0 != $1 }.count == 1
         }.prefix(2).map(\.value)
         return matches.count == 1 ? matches.first : nil
@@ -146,7 +195,7 @@ struct ArenaVision {
             let b = o.boundingBox
             return Line(text:t.string,box:.init(x:b.minX,y:1-b.maxY,width:b.width,height:b.height))
         }
-        var scan = classify(lines,aspect:CGFloat(cg.width)/CGFloat(cg.height),contentTop:contentTop,redrafting:redrafting,verifyOpening:verifyOpening)
+        var scan = classify(lines,aspect:CGFloat(cg.width)/CGFloat(cg.height),contentTop:contentTop,redrafting:redrafting,verifyOpening:verifyOpening,frame:cg)
         if scan.stage == .legendary {
             let pitch = scan.spacing*CGFloat(cg.width)
             for i in scan.anchors.indices {
@@ -283,7 +332,7 @@ struct ArenaVision {
         scan.deckRows = rows.sorted { $0.box.midY < $1.box.midY }.compactMap { lookup($0.name) }
     }
 
-    func classify(_ lines:[Line],aspect:CGFloat,contentTop:CGFloat = 0,redrafting:Bool = false,verifyOpening:Bool = true) -> ArenaScan {
+    func classify(_ lines:[Line],aspect:CGFloat,contentTop:CGFloat = 0,redrafting:Bool = false,verifyOpening:Bool = true,frame:CGImage? = nil) -> ArenaScan {
         var result = ArenaScan()
         let top = lines.filter { $0.box.midY < 0.55 }
         func find(_ keys:[String]) -> Line? {
@@ -384,7 +433,7 @@ struct ArenaVision {
                 let candidates = lines.filter {
                     abs($0.box.midX-x) < pitch*0.32 && abs($0.box.midY-ribbon) < pitch*aspect*0.14
                 }.sorted { abs($0.box.midY-ribbon) < abs($1.box.midY-ribbon) }
-                result.ids.append(candidates.lazy.compactMap { draftCard($0,lines:lines,x:x,pitch:pitch,aspect:aspect) }.first)
+                result.ids.append(candidates.lazy.compactMap { draftCard($0,lines:lines,x:x,pitch:pitch,aspect:aspect,frame:frame) }.first)
             }
             return result
         }
@@ -405,7 +454,7 @@ struct ArenaVision {
                         abs($0.box.midX-x) < pitch*0.32 &&
                         (0.70...1.01).contains(($0.box.midY-b.midY)/(pitch*aspect))
                     }.sorted { abs($0.box.midY-rowY) < abs($1.box.midY-rowY) }
-                    let match = candidates.lazy.compactMap { line in draftCard(line,lines:lines,x:x,pitch:pitch,aspect:aspect).map { ($0,line.box.midY) } }.first
+                    let match = candidates.lazy.compactMap { line in draftCard(line,lines:lines,x:x,pitch:pitch,aspect:aspect,frame:frame).map { ($0,line.box.midY) } }.first
                     result.ids.append(match?.0)
                     if let match { names.append(match.1) }
                 }
@@ -431,7 +480,7 @@ struct ArenaVision {
                 }
                 return score(u) < score(v)
             }
-            result.ids.append(candidates.lazy.compactMap { lookup($0.name) }.first)
+            result.ids.append(candidates.lazy.compactMap { draftCard($0,lines:lines,x:x,pitch:gap,aspect:aspect,frame:frame) }.first)
             result.anchors.append(CGPoint(x:x,y:y))
         }
         return result
