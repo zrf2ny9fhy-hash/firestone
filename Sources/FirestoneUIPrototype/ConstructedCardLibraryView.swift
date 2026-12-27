@@ -145,25 +145,10 @@ struct ConstructedCardLibraryView: View {
     }
 
     private func assembleCard(_ card: RefCard) -> some View {
-        AsyncImage(url: URL(string: "https://art.hearthstonejson.com/v1/render/latest/zhCN/256x/\(card.id).png")) { phase in
-            switch phase {
-            case .success(let image):
-                image.resizable().aspectRatio(contentMode: .fit)
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
-                    .shadow(color: .black.opacity(0.45), radius: 8, y: 3)
-            case .failure:
-                VStack(spacing: 8) {
-                    Text(card.name).font(FSFont.ui(17, weight: .bold)).foregroundStyle(FS.textBright)
-                    Text("卡图加载失败").font(FSFont.ui(12)).foregroundStyle(FS.textDim)
-                }.frame(maxWidth: .infinity, maxHeight: .infinity)
-            default:
-                VStack(spacing: 12) {
-                    ProgressView().controlSize(.small)
-                    Text(card.name).font(FSFont.ui(15, weight: .semibold)).foregroundStyle(FS.textBright)
-                    Text(cleanCardText(card.text)).font(FSFont.ui(11)).foregroundStyle(FS.textDim).lineLimit(3)
-                }.padding(12).frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-        }
+        HearthstoneCardRender(cardID:card.id)
+            .clipShape(RoundedRectangle(cornerRadius:10))
+            .shadow(color:.black.opacity(0.45),radius:8,y:3)
+            .help(card.name + " · " + cleanCardText(card.text))
         .aspectRatio(256.0 / 388.0, contentMode: .fit)
         .frame(maxWidth: .infinity)
         .padding(7)
@@ -317,13 +302,19 @@ final class ConstructedCardArtCache {
     private var inflight: [String: Task<NSImage?, Never>] = [:]
 
     func cached(_ id: String) -> NSImage? {
+        if let url = OfficialArt.url(id, face:false) { return OfficialArt.cached(url) }
+        return fallback(id)
+    }
+
+    private func fallback(_ id: String) -> NSImage? {
         if let i = cache.object(forKey: id as NSString) { return i }
         if let i = MetaCardArtStore.image(id) { cache.setObject(i, forKey: id as NSString); return i }
         return nil
     }
 
     func load(_ id: String) async -> NSImage? {
-        if let c = cached(id) { return c }
+        if let url = OfficialArt.url(id, face:false), let image = await OfficialArt.image(url) { return image }
+        if let c = fallback(id) { return c }
         if let t = inflight[id] { return await t.value }
         let task = Task<NSImage?, Never> {
             guard let url = URL(string: "https://static.zerotoheroes.com/hearthstone/cardart/256x/\(id).jpg") else { return nil }
@@ -358,7 +349,10 @@ struct DiscoverArtStrip: View {
         .clipShape(RoundedRectangle(cornerRadius: 2))
         .task(id: cardID) {
             image = ConstructedCardArtCache.shared.cached(cardID)
-            if image == nil { image = await ConstructedCardArtCache.shared.load(cardID) }
+            if image == nil {
+                let result = await ConstructedCardArtCache.shared.load(cardID)
+                if !Task.isCancelled { image = result }
+            }
         }
     }
 }

@@ -1082,13 +1082,13 @@ final class LiveOverlay: ObservableObject {
                 && panels[0]?.isVisible == true && OverlayPosition.shared.snapshot[key] == nil
             // Reserve the deck's horizontal lane as its content grows or collapses.
             let reserved = panels[0].map { CGRect(x:$0.frame.minX,y:area.minY,width:$0.frame.width,height:area.height) }
-            let topAnchored = compactColumn || slot == 30 || slot == 6
+            let topAnchored = guide || compactColumn || slot == 30 || slot == 6
             let aspect = slot == 30 ? counterAspect
                 : compactColumn && !minimizedColumn && slot == 0 ? playerListHeight/247 : 0
             window.place(key,base:rect.zoomed(scale,in:area,alignTop:topAnchored),in:area,pass:locked || slot == 3,
                          freeMove:attackDisc, alignTop:topAnchored, avoiding:avoidDeck ? reserved : (attackDisc && panels[0]?.isVisible == true ? panels[0]?.frame : nil),
                          contentAspect:aspect,
-                         cardOverflow:(compactColumn && !minimizedColumn) || slot == 6, fixedSize:attackDisc, opacity:opacity,
+                         cardOverflow:(compactColumn && !minimizedColumn) || slot == 6, fixedSize:attackDisc || guide, opacity:opacity,
                          offsetSpace:attackDisc && arenaHUD ? arenaAttackSpace(area:area) : nil)
             if slot == 30 {
                 let hover = CounterHover.shared

@@ -22,6 +22,7 @@ struct RefLibrary: Codable {
     var minions: [RefMinion]
     var tavernSpells: [TavernSpell]? = nil
     var bgOfficial: [String:BGTavernCard]? = nil
+    var officialArt: [String:OfficialArt]? = nil
 }
 struct RefCard: Codable, Identifiable, Hashable {
     let id: String
@@ -112,6 +113,7 @@ final class ReferenceLibraryBackend: ObservableObject {
     private(set) var bgSpells = [TavernSpell]()
 
     private func install(_ library: RefLibrary) {
+        OfficialArt.install(library.officialArt, tavern: library.bgOfficial)
         var library = library
         // Older cached reference libraries only kept prices on the token cards.
         if library.minions.contains(where: { $0.timewarped && $0.timewarpedCost == nil }) {

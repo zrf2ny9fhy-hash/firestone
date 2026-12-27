@@ -106,11 +106,38 @@ enum OverlayChecks {
       for n in [0, 15, 20, 30, 40] {
         for lobby in [false, true] {
           let f = OpeningLayout.frame(in: area, lobby: lobby, count: n, title: 28)
+          let base = OpeningLayout.frame(in:area,lobby:lobby,count:0,title:28)
+          for factor:CGFloat in [0.85, 1, 1.3] {
+            let zoomed = f.zoomed(factor,in:area,alignTop:true)
+            let reference = base.zoomed(factor,in:area,alignTop:true)
+            precondition(zoomed.width == reference.width && (!lobby || abs(zoomed.maxY-reference.maxY) < 0.001))
+          }
           precondition(area.contains(f) && (lobby ? f.midX > area.midX : f.midX < area.midX))
         }
       }
     }
     print("PASS 40 guide geometry cases, normalized positions, phase isolation and reset")
+    for id in ["WW_001", "BE_013"] {
+      let face = OfficialArt.url(id,face:true)
+      let tile = OfficialArt.url(id,face:false)
+      precondition(face?.host == "hs.res.netease.com" && tile?.host == face?.host && tile != face)
+    }
+    precondition(OfficialArt(["image":"https://example.org/card.png"]) == nil)
+    precondition(OfficialArt(["crop_image":"https://hs.res.netease.com/8a60b28b4a9bb70748ce68815582bbde7a0c2ebfdf70988adb51da88c5d655fc.jpg"]) == nil)
+    for (x,y) in [(0,24),(38,5),(0,0)] {
+      let ctx = CGContext(data:nil,width:256,height:256,bitsPerComponent:8,bytesPerRow:0,
+                          space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!
+      ctx.setFillColor(NSColor.white.cgColor)
+      ctx.fill(CGRect(x:0,y:0,width:256,height:256))
+      ctx.setFillColor(NSColor.blue.cgColor)
+      ctx.fill(CGRect(x:x,y:y,width:256-2*x,height:256-2*y))
+      let input = NSImage(cgImage:ctx.makeImage()!,size:.zero)
+      let icon = CounterPortrait.filled(input)
+      precondition(icon.size.width <= CGFloat(256-2*x) && icon.size.height <= CGFloat(256-2*y))
+      precondition(CounterPortrait.filled(input) === icon)
+      if x == 0 && y == 0 { precondition(input === icon) }
+    }
+    print("PASS stable opening guide scaling, Chinese official image routing and counter padding")
     let dir = URL(fileURLWithPath: "/tmp/Hearthstone_2026_12_21_10_00_00")
     var power = BGPower()
     func event(_ s: String, playback: Bool = false) {

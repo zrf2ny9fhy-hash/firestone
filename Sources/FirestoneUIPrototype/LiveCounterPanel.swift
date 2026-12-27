@@ -182,6 +182,63 @@ struct LiveCounterPanel:View {
     }
 }
 
+// Card art can be padded inside the bitmap. Aspect-fill alone also scales
+// those margins. Inspect a small thumbnail only when the source is loaded.
+@MainActor
+enum CounterPortrait {
+    private static let cache: NSCache<NSImage, NSImage> = {
+        let result = NSCache<NSImage, NSImage>()
+        result.countLimit = 96
+        return result
+    }()
+
+    static func filled(_ source: NSImage) -> NSImage {
+        if let cached = cache.object(forKey: source) { return cached }
+        guard let image = source.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return source }
+        let result: NSImage
+        if let rect = contentRect(image), let cropped = image.cropping(to: rect) {
+            result = NSImage(cgImage: cropped, size: .zero)
+        } else {
+            result = source
+        }
+        cache.setObject(result, forKey: source)
+        return result
+    }
+
+    private static func contentRect(_ image: CGImage) -> CGRect? {
+        let n = 96
+        let format = CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
+        guard let context = CGContext(data: nil, width: n, height: n, bitsPerComponent: 8,
+                                      bytesPerRow: n * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: format), let data = context.data else { return nil }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: n, height: n))
+        let pixels = data.assumingMemoryBound(to: UInt8.self)
+        // Ignore corners and tolerate small JPEG artifacts along white borders.
+        func margin(_ index: (Int, Int) -> Int) -> Int {
+            for depth in 0..<(n / 3) {
+                var ink = 0
+                for i in (n / 4)..<(3 * n / 4) {
+                    let p = index(depth, i) * 4
+                    if pixels[p+3] > 220 && min(pixels[p], pixels[p+1], pixels[p+2]) < 239 {
+                        ink += 1
+                        if ink >= 4 { return depth == 0 ? 0 : depth + 2 }
+                    }
+                }
+            }
+            return 0
+        }
+        let left = margin { $1 * n + $0 }
+        let right = margin { $1 * n + n - 1 - $0 }
+        let top = margin { $0 * n + $1 }
+        let bottom = margin { (n - 1 - $0) * n + $1 }
+        guard left + right + top + bottom > 0 else { return nil }
+        let dx = CGFloat(image.width) / CGFloat(n), dy = CGFloat(image.height) / CGFloat(n)
+        let x = ceil(CGFloat(left) * dx), y = ceil(CGFloat(top) * dy)
+        return CGRect(x: x, y: y, width: floor(CGFloat(n-right) * dx) - x,
+                      height: floor(CGFloat(n-bottom) * dy) - y)
+    }
+}
+
 private struct CounterCardArt:View {
     let id:String
     let fixedPortrait:Bool
@@ -189,23 +246,28 @@ private struct CounterCardArt:View {
     var body:some View {
         Group {
             if let art {
-                // Some square portraits contain a 3:4 illustration with white
-                // side gutters. Fill the circle from its center, leaving wide tiles alone.
                 Image(nsImage:art).resizable().interpolation(.high).scaledToFill()
-                    .scaleEffect(fixedPortrait && abs(art.size.width-art.size.height) <= 1 ? (id == "BE_013" ? 1.52 : 1.42) : 1)
             } else {
                 Image(systemName:"circle.hexagongrid").foregroundStyle(TrackerColors.blue)
             }
         }.task(id:id) {
-            if let cached = ConstructedCardArtCache.shared.cached(id) { art = cached; return }
-            if fixedPortrait, let portrait = await ConstructedCardArtCache.shared.load(id) {
-                art = portrait
-                return
+            if let source = await loadArt(), !Task.isCancelled {
+                art = CounterPortrait.filled(source)
             }
-            if let url = URL(string:"https://art.hearthstonejson.com/v1/tiles/\(id).png"),
-               let (data,_) = try? await URLSession.shared.data(for:URLRequest(url:url,timeoutInterval:5)),
-               let tile = NSImage(data:data) { art = tile }
-            else if !fixedPortrait && !Task.isCancelled { art = await ConstructedCardArtCache.shared.load(id) }
         }
+    }
+
+    private func loadArt() async -> NSImage? {
+        // The two fixed minion icons use the illustration inside the CN card
+        // face. Its portrait is taller and sharper than the 64px deck strip.
+        if fixedPortrait, let url = OfficialArt.url(id, face:true),
+           let face = await BGCardFaces.shared.load(url), face.width * 558 == face.height * 404 {
+            let unit = CGFloat(face.width) / 404
+            let bounds = CGRect(x:115*unit, y:85*unit, width:157*unit, height:157*unit)
+            if let portrait = face.cropping(to:bounds) { return NSImage(cgImage:portrait,size:.zero) }
+        }
+        if !Task.isCancelled, let portrait = await ConstructedCardArtCache.shared.load(id) { return portrait }
+        guard !Task.isCancelled else { return nil }
+        return await DeckbuilderTileImageCache.shared.load(cardID:id)
     }
 }

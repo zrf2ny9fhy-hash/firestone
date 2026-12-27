@@ -48,21 +48,19 @@ enum MetaCardArtStore {
 struct CardArtView: View {
     let cardID: String
     var height: CGFloat = 62
+    @State private var loaded: (id:String, image:NSImage)?
 
     var body: some View {
         ZStack {
             LinearGradient(colors: [Color(hex: 0x34485e), FS.surfaceRaised], startPoint: .topLeading, endPoint: .bottomTrailing)
-            if let local = MetaCardArtStore.image(cardID) {
-                Image(nsImage: local).resizable().interpolation(.high).scaledToFill()
-            } else if let url = URL(string: "https://static.zerotoheroes.com/hearthstone/cardart/256x/\(cardID).jpg") {
-                AsyncImage(url: url) { phase in
-                    if let image = phase.image { image.resizable().scaledToFill() }
-                    else if phase.error != nil { Image(systemName: "photo").font(.system(size: 22)).foregroundStyle(FS.accent.opacity(0.75)) }
-                    else { ProgressView().controlSize(.small) }
-                }
-            } else {
-                Image(systemName: "photo").font(.system(size: 22)).foregroundStyle(FS.accent.opacity(0.75))
+            if let loaded, loaded.id == cardID {
+                Image(nsImage:loaded.image).resizable().interpolation(.high).scaledToFill()
             }
+        }
+        .task(id:cardID) {
+            guard !cardID.isEmpty, let image = await ConstructedCardArtCache.shared.load(cardID),
+                  !Task.isCancelled else { return }
+            loaded = (cardID, image)
         }
         .frame(maxWidth: .infinity)
         .frame(height: height)
@@ -151,10 +149,12 @@ final class HearthstoneCardImageCache {
     private var loading = [String: Task<NSImage?, Never>]()
 
     func cached(cardID: String, size: String) -> NSImage? {
-        images.object(forKey: "\(size)|\(cardID)" as NSString)
+        if let url = OfficialArt.url(cardID, face:true) { return OfficialArt.cached(url) }
+        return images.object(forKey: "\(size)|\(cardID)" as NSString)
     }
 
     func load(cardID: String, size: String) async -> NSImage? {
+        if let url = OfficialArt.url(cardID, face:true), let image = await OfficialArt.image(url) { return image }
         let key = "\(size)|\(cardID)"
         if let hit = images.object(forKey: key as NSString) { return hit }
         if let running = loading[key] { return await running.value }
@@ -220,9 +220,13 @@ final class DeckbuilderTileImageCache {
     private let images = NSCache<NSString, NSImage>()
     private var loading = [String: Task<NSImage?, Never>]()
 
-    func cached(cardID: String) -> NSImage? { images.object(forKey: cardID as NSString) }
+    func cached(cardID: String) -> NSImage? {
+        if let url = OfficialArt.url(cardID, face:false) { return OfficialArt.cached(url) }
+        return images.object(forKey:cardID as NSString)
+    }
 
     func load(cardID: String) async -> NSImage? {
+        if let url = OfficialArt.url(cardID, face:false), let image = await OfficialArt.image(url) { return image }
         if let hit = images.object(forKey: cardID as NSString) { return hit }
         if let running = loading[cardID] { return await running.value }
         guard let url = URL(string: "https://static.zerotoheroes.com/hearthstone/cardart/tiles/\(cardID).png") else { return nil }
@@ -252,7 +256,9 @@ struct DeckbuilderTileBanner: View {
         }
         .task(id: cardID) {
             if let hit = DeckbuilderTileImageCache.shared.cached(cardID: cardID) { image = hit; return }
-            image = await DeckbuilderTileImageCache.shared.load(cardID: cardID)
+            image = nil
+            let result = await DeckbuilderTileImageCache.shared.load(cardID: cardID)
+            if !Task.isCancelled { image = result }
         }
     }
 }

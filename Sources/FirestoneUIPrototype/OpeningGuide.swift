@@ -122,7 +122,7 @@ struct OpeningGuide: View {
 
   var body: some View {
     GeometryReader { geo in
-      let scale = geo.size.width / 240
+      let scale = max(1,geo.size.width) / 240
       VStack(spacing: 0) {
         header.frame(height: lobby ? 119 : 106)
         HStack(spacing: 0) {
@@ -178,11 +178,11 @@ struct OpeningGuide: View {
   }
 
   private var header: some View {
-    VStack(spacing: 5) {
+    VStack(spacing: 3) {
       HStack(spacing:5) {
         Text("卡牌起手调度总览").font(FSFont.ui(12, weight: .semibold)).foregroundStyle(TrackerColors.gold)
         if let deck { TrackerRunes(deck:deck,catalog:model.catalog) }
-      }
+      }.frame(height:17)
       if lobby {
         Menu {
           Button("自动识别") { model.manualCode = nil }
@@ -214,68 +214,76 @@ struct OpeningGuide: View {
         }
         .help(deck?.name ?? "选择套牌")
         HStack(spacing:4) {
-          if let r = model.ladder { SmallLadderMedal(rank:r.rank,mode:r.format) }
+          ZStack {
+            if let r = model.ladder { SmallLadderMedal(rank:r.rank,mode:r.format) }
+          }.frame(width:23,height:23)
           Text(model.ladder?.localized ?? "段位识别中…").foregroundStyle(TrackerColors.gold)
-        }
+            .font(FSFont.ui(10)).monospacedDigit().frame(width:112,alignment:.leading)
+        }.frame(height:23)
       } else {
         Text(deck?.name ?? "起手牌").foregroundStyle(TrackerColors.gold).font(FSFont.ui(12))
+          .frame(width:222,height:22).truncationMode(.middle)
       }
-      filters
+      filters.frame(height:32)
       let format = model.ladder?.format ?? deck?.format ?? model.state.match.format
-      if let source = model.independentOpening {
-        Text(source.source+" · 天梯职业汇总 · "+String(source.games)+" 场 · "+source.time())
-          .font(FSFont.ui(9)).help(source.label)
-      } else if fsActive {
-        Text("\(LadderReading(format:format,rank:nil).localized) · Firestone · \(firestone.archetype) · \(firestone.games) 场").font(
-          FSFont.ui(9))
-      } else {
-        Text("\(LadderReading(format:format,rank:nil).localized) · 本机 · \(model.openingGames) 场对战").font(
-          FSFont.ui(9))
-      }
-    }.lineLimit(1).minimumScaleFactor(0.75)
+      Group {
+        if let source = model.independentOpening {
+          Text(source.source+" · 天梯职业汇总 · "+String(source.games)+" 场 · "+source.time())
+            .font(FSFont.ui(9)).help(source.label)
+        } else if fsActive {
+          Text("\(LadderReading(format:format,rank:nil).localized) · Firestone · \(firestone.archetype) · \(firestone.games) 场").font(
+            FSFont.ui(9))
+        } else {
+          Text("\(LadderReading(format:format,rank:nil).localized) · 本机 · \(model.openingGames) 场对战").font(
+            FSFont.ui(9))
+        }
+      }.frame(width:232,height:13).truncationMode(.middle)
+    }.frame(width:240).lineLimit(1)
+      .transaction { $0.animation = nil }
       .environment(\.colorScheme, .dark)
+  }
+
+  // Keep AppKit menu metrics out of the layout as the overlay changes focus.
+  private func filterMenu<Items:View>(_ title:String, width:CGFloat,
+                                      @ViewBuilder items: () -> Items) -> some View {
+    Menu(content:items) { Text(title) }
+      .frame(width:width,height:14)
+      .overlay {
+        Text(title).underline().font(FSFont.ui(9.5)).foregroundStyle(TrackerColors.blue)
+          .frame(maxWidth:.infinity,maxHeight:.infinity).background(TrackerColors.panel)
+          .allowsHitTesting(false).accessibilityHidden(true)
+      }
   }
 
   private var filters: some View {
     VStack(spacing: 3) {
       HStack(spacing: 4) {
-        Menu {
+        filterMenu(fsActive ? "传说" : rankName(model.openingScope.rank), width:58) {
           ForEach(LocalGame.ranks, id: \.self) { rank in
             Button(rankName(rank)) { model.openingScope.rank = rank }
           }
-        } label: {
-          Text(fsActive ? "传说" : rankName(model.openingScope.rank)).underline()
         }
         Text("·")
-        Menu {
+        filterMenu("对战 " + (model.openingScope.opponent.isEmpty ? "所有职业" : model.openingScope.opponent), width:88) {
           Button("所有职业") { model.openingScope.opponent = "" }
           ForEach(opponents, id: \.self) { op in Button(op) { model.openingScope.opponent = op } }
-        } label: {
-          Text("对战 " + (model.openingScope.opponent.isEmpty ? "所有职业" : model.openingScope.opponent))
-            .underline()
         }
         Text("·")
-        Menu {
+        filterMenu(fsActive ? "最近补丁" : period(model.openingScope.time), width:54) {
           ForEach(["All time", "Past 7 days", "Past 30 days"], id: \.self) { t in
             Button(period(t)) { model.openingScope.time = t }
           }
-        } label: {
-          Text(fsActive ? "最近补丁" : period(model.openingScope.time)).underline()
         }
       }
       HStack(spacing: 5) {
-        Menu {
+        filterMenu(model.openingScope.first.map { $0 ? "先攻" : "后攻" } ?? "先后手", width:45) {
           Button("先后手") { model.openingScope.first = nil }
           Button("先攻") { model.openingScope.first = true }
           Button("后攻") { model.openingScope.first = false }
-        } label: {
-          Text(model.openingScope.first.map { $0 ? "先攻" : "后攻" } ?? "先后手").underline()
         }
-        Menu {
+        filterMenu(model.independentOpening?.source ?? (fsActive ? "Firestone" : "本机套牌"), width:78) {
           Button(hub.independentFor(.constructed) ? "跟随数据与统计 · 职业汇总" : (hub.uses(.constructed) ? "Firestone · 传说 · 最近补丁" : "本机 · 当前套牌")) { model.openingScope = OpeningScope() }
           Button("仅使用本机对局") { model.openingScope.personalOnly = true }
-        } label: {
-          Text(model.independentOpening?.source ?? (fsActive ? "Firestone" : "本机套牌")).underline()
         }.help(hub.independentFor(.constructed) ? "默认按天梯模式和职业汇总。选择段位、时间、对手、先后手后改用当前套牌的本机对局。" : fsActive ? "按套牌类型匹配。影响为换牌后在手胜率相对该类型平均胜率的变化。" :
           "使用本机样本。筛选职业、时间、段位或先后手时仅统计本机战绩。选择社区可重置筛选。")
       }

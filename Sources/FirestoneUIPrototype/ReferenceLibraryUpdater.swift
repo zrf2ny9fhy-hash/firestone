@@ -28,6 +28,7 @@ enum OfficialChineseCardSource {
     struct Result: Sendable {
         var cards: [Int: Entry] = [:]
         var tavern: [Int: BGTavernCard] = [:]
+        var art: [Int: OfficialArt] = [:]
         /// Normalized English set name (letters/numbers only) -> Chinese set name.
         var setNames: [String: String] = [:]
     }
@@ -91,6 +92,9 @@ enum OfficialChineseCardSource {
             var pageNo = 1
             while true {
                 let (list, total) = try await page("constructed", body: constructedBody(page: pageNo, set: set))
+                for item in list {
+                    if let dbf = item["id"] as? Int, let art = OfficialArt(item) { out.art[dbf] = art }
+                }
                 add(list, to: &out.cards)
                 if pageNo * 200 >= total || list.isEmpty { break }
                 pageNo += 1
@@ -359,12 +363,16 @@ enum ReferencePoolBuilder {
             let zh = c.dbfId.flatMap { chinese.cards[$0] }
             return TavernSpell(id:c.id,name:zh?.name ?? name,tier:tier,cost:c.cost ?? 0,text:zh?.text ?? c.text)
         }
+        var artwork = [String:OfficialArt]()
+        for (dbf, value) in chinese.art {
+            if let card = byDbf[dbf] { artwork[card.id] = value }
+        }
         var official = [String:BGTavernCard]()
         for (dbf, value) in chinese.tavern {
             if let card = byDbf[dbf] { official[card.id] = value }
         }
         return RefLibrary(meta: meta, setNames: setNames, cards: cards, heroes: heroes,
-                          trinkets: trinkets, minions: minions,tavernSpells:spells,bgOfficial:official)
+                          trinkets: trinkets, minions: minions,tavernSpells:spells,bgOfficial:official,officialArt:artwork)
     }
 }
 
