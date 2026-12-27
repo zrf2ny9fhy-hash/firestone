@@ -51,6 +51,10 @@ final class ArenaRunsBackend: ObservableObject {
             self?.runs = book.runs.map { run in
                 var w = 0, l = 0
                 let matches = run.games.map { g in
+                    if let score = run.confirmedScore, !score.precedesCheckpoint(g.key) {
+                        w = max(w,score.wins)
+                        l = max(l,score.losses)
+                    }
                     let before = "\(w) - \(l)"
                     if g.won == true { w += 1 } else if g.won == false { l += 1 }
                     return ArenaRunMatch(id:g.key,opponent:g.won.map { $0 ? "Win" : "Loss" } ?? "Tie",
@@ -58,7 +62,7 @@ final class ArenaRunsBackend: ObservableObject {
                 }
                 let age = Calendar.current.dateComponents([.day],from:run.created,to:Date()).day ?? 0
                 return ArenaRunRow(id:run.id,dateGroup:run.created.formatted(date:.abbreviated,time:.omitted),
-                    heroClass:run.heroClass,region:"Local",wins:w,losses:l,daysAgo:age,matches:matches,rewards:[],mode:run.mode,patch:run.patch,season:run.season)
+                    heroClass:run.heroClass,region:"Local",wins:run.wins,losses:run.losses,daysAgo:age,matches:matches,rewards:[],mode:run.mode,patch:run.patch,season:run.season)
             }
         }
     }

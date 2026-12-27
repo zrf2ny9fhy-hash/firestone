@@ -143,8 +143,38 @@ struct DraftRun: Identifiable, Codable, Equatable {
     var cards = [String]()
     var score:Double?
     var games = [ArenaOutcome]()
-    var wins:Int { games.filter { $0.won == true }.count }
-    var losses:Int { games.filter { $0.won == false }.count }
+    // A score seen before a game is evidence for the run total only.
+    // Keep it out of game events, opponent breakdowns and training samples.
+    struct ConfirmedScore:Codable,Equatable {
+        let beforeGame:String
+        let wins:Int
+        let losses:Int
+        func precedesCheckpoint(_ key:String) -> Bool {
+            // Session directories sort by date and time. Within a session
+            // the clock rolls over at midnight, just like LiveFeed ordering.
+            guard let split = beforeGame.lastIndex(of:"-") else { return key < beforeGame }
+            let session = beforeGame[..<split]
+            guard key.hasPrefix(session + "-") else { return key < beforeGame }
+            let start = session.suffix(8).replacingOccurrences(of:"_",with:":")
+            let time = String(key.dropFirst(session.count+1))
+            let boundary = String(beforeGame[beforeGame.index(after:split)...])
+            return (time < start ? 1 : 0,time) < (boundary < start ? 1 : 0,boundary)
+        }
+    }
+    var confirmedScore:ConfirmedScore?
+    private func total(won:Bool) -> Int {
+        var observed = 0, earlier = 0
+        for game in games where game.won == won {
+            observed += 1
+            if confirmedScore?.precedesCheckpoint(game.key) == true { earlier += 1 }
+        }
+        guard let score = confirmedScore else { return observed }
+        return observed + max(0,(won ? score.wins : score.losses) - earlier)
+    }
+    var wins:Int { total(won:true) }
+    var losses:Int { total(won:false) }
+    var hasScore:Bool { !games.isEmpty || confirmedScore != nil }
+    var includesCorrection:Bool { wins + losses > games.filter { $0.won != nil }.count }
     var finished:Bool { mode == "Underground" ? wins >= 12 || losses >= 3 : wins >= 5 || losses >= 2 }
     // Keep the raw snapshot for recovery. Never trim an invalid list to 30.
     var awaitingDeckConfirmation:Bool { mode == "Arena" && cards.count > 30 }
@@ -363,6 +393,23 @@ final class ArenaStore: ObservableObject {
     private var modified:Date?
     var url:URL { root.appendingPathComponent("arena-runs.json") }
     var current:DraftRun? { book.current }
+    func adjustScore(runID:String,before key:String,adding win:Bool?) {
+        guard !key.isEmpty, book.active == runID,
+              let i = book.runs.firstIndex(where:{$0.id == runID}) else { return }
+        let run = book.runs[i]
+        guard !run.games.contains(where:{$0.key == key}) else { return }
+        if let win {
+            let wins = run.wins + (win ? 1 : 0)
+            let losses = run.losses + (win ? 0 : 1)
+            // The player is already playing another game in this run.
+            guard wins < (run.mode == "Underground" ? 12 : 5),
+                  losses < (run.mode == "Underground" ? 3 : 2) else { return }
+            book.runs[i].confirmedScore = .init(beforeGame:key,wins:wins,losses:losses)
+        } else {
+            book.runs[i].confirmedScore = nil
+        }
+        save()
+    }
     func observe(_ scan:ArenaScan) {
         guard let i = book.runs.firstIndex(where:{$0.id == book.active}), !book.runs[i].finished else { return }
         let ids = scan.ids.compactMap { $0 }

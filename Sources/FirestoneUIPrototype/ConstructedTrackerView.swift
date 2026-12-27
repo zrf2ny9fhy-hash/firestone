@@ -11,6 +11,25 @@ enum TrackerColors {
     static let gold = Color(hex: 0xFFB948)
 }
 
+enum TrackerTheme:Sendable {
+    case constructed, arena
+    var text:Color { self == .arena ? DraftStyle.ink : TrackerColors.blue }
+    var accent:Color { self == .arena ? DraftStyle.gold : TrackerColors.blue }
+    var panel:Color { self == .arena ? DraftStyle.surface : TrackerColors.panel }
+    var surface:Color { self == .arena ? DraftStyle.surface : Color(hex:0x0A0B22).opacity(0.86) }
+    var header:Color { self == .arena ? Color(hex:0x301914) : Color(hex:0x11162E) }
+    var cell:Color { self == .arena ? Color(hex:0x40251C) : Color(hex:0x1A2140).opacity(0.95) }
+    var border:Color { self == .arena ? DraftStyle.rule : Color(hex:0x46537E) }
+    var rate:Color { self == .arena ? Color(hex:0x25120E) : Color(hex:0x121733) }
+}
+private struct TrackerThemeKey:EnvironmentKey { static let defaultValue = TrackerTheme.constructed }
+extension EnvironmentValues {
+    var trackerTheme:TrackerTheme {
+        get { self[TrackerThemeKey.self] }
+        set { self[TrackerThemeKey.self] = newValue }
+    }
+}
+
 @MainActor
 enum TrackerArt {
     static let boardImage: NSImage? = {
@@ -860,6 +879,7 @@ private struct TrackerBattleView: View {
 }
 
 struct TrackerRateRow: View {
+    @Environment(\.trackerTheme) private var theme
     let label:String
     let rate:Double?
     let wins:Int?
@@ -867,19 +887,19 @@ struct TrackerRateRow: View {
 
     var body:some View {
         HStack(spacing:4) {
-            Text(label).font(FSFont.ui(11)).foregroundStyle(TrackerColors.blue)
+            Text(label).font(FSFont.ui(11)).foregroundStyle(theme.text)
                 .truncationMode(.tail).help(label)
             Spacer(minLength:0)
             Text(rate.map { String(format:"%.1f%%",$0) } ?? "—")
                 .font(FSFont.ui(12,weight:.semibold)).foregroundStyle(.white).fixedSize()
             HStack(spacing:0) {
                 Text(wins.map(String.init) ?? "—").foregroundStyle(TrackerColors.win)
-                Text(" / ").foregroundStyle(TrackerColors.blue)
+                Text(" / ").foregroundStyle(theme.text)
                 Text(losses.map(String.init) ?? "—").foregroundStyle(TrackerColors.loss)
             }.font(FSFont.ui(11,weight:.semibold)).fixedSize().frame(minWidth:42,alignment:.trailing)
         }
         .lineLimit(1).minimumScaleFactor(0.8).monospacedDigit()
-        .padding(.horizontal,5).frame(height:23).background(Color(hex:0x121733))
+        .padding(.horizontal,5).frame(height:23).background(theme.rate)
     }
 }
 
@@ -888,9 +908,12 @@ struct TrackerActions {
     let settings: () -> Void
     let minimize: () -> Void
     let close: () -> Void
+    var correctArenaScore:((Bool?) -> Void)?
+    var includesCorrection = false
 }
 
 struct TrackerColumnView: View {
+    @Environment(\.trackerTheme) private var theme
     @EnvironmentObject private var refLib: ReferenceLibraryBackend
     let side: TrackerSideSeed
     let isPlayer: Bool
@@ -926,12 +949,21 @@ struct TrackerColumnView: View {
             let showMatch = matchup && (!deckRate || inspectingRate)
             let wins = showMatch ? side.matchupWins : record?.wins
             let losses = showMatch ? side.matchupLosses : record?.losses
-            TrackerRateRow(label:showMatch ? side.matchupLabel ?? "对局胜率" : "Deck winrate",
-                           rate:showMatch ? side.matchupWinRate : record.flatMap { $0.games > 0 ? $0.winRate : nil },
-                           wins:wins, losses:losses)
+            let label = theme == .arena ? (actions?.includesCorrection == true ? "本轮胜率 · 含补记" : "本轮胜率") : "套牌胜率"
+            let row = TrackerRateRow(label:showMatch ? side.matchupLabel ?? "对局胜率" : label,
+                                     rate:showMatch ? side.matchupWinRate : record.flatMap { $0.games > 0 ? $0.winRate : nil },
+                                     wins:wins, losses:losses)
                 .contentShape(Rectangle())
                 .onHover { inspectingRate = $0 }
-                .help("\(showMatch ? side.matchupLabel ?? "对局" : "套牌") · \(wins ?? 0) 胜 / \(losses ?? 0) 负")
+            if let adjust = actions?.correctArenaScore {
+                row.contextMenu {
+                    Button("本轮此前漏记 1 胜") { adjust(true) }
+                    Button("本轮此前漏记 1 负") { adjust(false) }
+                    if actions?.includesCorrection == true { Button("撤销本轮全部补记") { adjust(nil) } }
+                }.help("右键补记本轮遗漏的胜负。仅校正战绩，不生成回放或对手数据。")
+            } else {
+                row.help("\(showMatch ? side.matchupLabel ?? "对局" : "套牌") · \(wins ?? 0) 胜 / \(losses ?? 0) 负")
+            }
         }
     }
 
@@ -942,10 +974,10 @@ struct TrackerColumnView: View {
             if prefs.flag("overlayShowTitleBar") { trackerIdentityRow }
             if !runes.isEmpty {
                 HStack {
-                    Text("符文").font(FSFont.ui(11)).foregroundStyle(TrackerColors.blue)
+                    Text("符文").font(FSFont.ui(11)).foregroundStyle(theme.text)
                     Spacer()
                     TrackerRuneIcons(runes:runes)
-                }.padding(.horizontal,5).frame(height:23).background(Color(hex:0x121733))
+                }.padding(.horizontal,5).frame(height:23).background(theme.rate)
             }
             if isPlayer && compact {
                 compactRate
@@ -960,14 +992,14 @@ struct TrackerColumnView: View {
                 TrackerZoneBlock(zone: zone, highlightedNames: highlightedNames, focusRowKey: focusRowKey, onHover: onHover, onTap: onTap)
             }
         }
-        .background(Color(hex: 0x0A0B22).opacity(0.86))
+        .background(theme.surface)
     }
 
     private var trackerIdentityRow: some View {
         // Three bordered cells, like the reference top bar: identity+copy | hand | deck.
         HStack(spacing: 0) {
             HStack(spacing: 4) {
-                Text(topName).font(FSFont.ui(12, weight: .semibold)).foregroundStyle(TrackerColors.blue)
+                Text(topName).font(FSFont.ui(12, weight: .semibold)).foregroundStyle(theme.text)
                     .lineLimit(1).minimumScaleFactor(0.75).help(topName)
                 Spacer(minLength: 0)
                 let payload = copyContent
@@ -977,7 +1009,7 @@ struct TrackerColumnView: View {
                     copied = NSPasteboard.general.setString(payload.text, forType:.string)
                 } label: {
                     Image(systemName:copied ? "checkmark" : "doc.on.doc")
-                        .font(.system(size:11,weight:.semibold)).foregroundStyle(copied ? TrackerColors.win : TrackerColors.blue)
+                        .font(.system(size:11,weight:.semibold)).foregroundStyle(copied ? TrackerColors.win : theme.text)
                         .frame(width:20,height:25).contentShape(Rectangle())
                 }.buttonStyle(.plain).disabled(payload == nil)
                  .help(copied ? "已复制" : payload?.hint ?? "暂无可复制的卡牌")
@@ -989,23 +1021,23 @@ struct TrackerColumnView: View {
             }
             .padding(.horizontal, 5).frame(maxWidth: .infinity, alignment: .leading)
             .frame(height: 27)
-            .background(Color(hex: 0x1A2140).opacity(0.95))
-            .overlay(Rectangle().stroke(Color(hex: 0x46537E), lineWidth: 1))
+            .background(theme.cell)
+            .overlay(Rectangle().stroke(theme.border, lineWidth: 1))
 
             HStack(spacing: 3) {
-                Image(systemName: "rectangle.stack.fill").font(.system(size: 11)).foregroundStyle(TrackerColors.blue)
+                Image(systemName: "rectangle.stack.fill").font(.system(size: 11)).foregroundStyle(theme.text)
                 Text("\(side.handCount)").font(FSFont.ui(12, weight: .bold)).monospacedDigit().foregroundStyle(.white)
             }.frame(width: 52, height: 27)
-            .background(Color(hex: 0x1A2140).opacity(0.95))
-            .overlay(Rectangle().stroke(Color(hex: 0x46537E), lineWidth: 1))
+            .background(theme.cell)
+            .overlay(Rectangle().stroke(theme.border, lineWidth: 1))
             .help("手牌 · \(side.handCount) 张")
 
             HStack(spacing: 3) {
-                Image(systemName: "square.stack.3d.up.fill").font(.system(size: 11)).foregroundStyle(TrackerColors.blue)
+                Image(systemName: "square.stack.3d.up.fill").font(.system(size: 11)).foregroundStyle(theme.text)
                 Text("\(side.deckCount)").font(FSFont.ui(12, weight: .bold)).monospacedDigit().foregroundStyle(.white)
             }.frame(width: 52, height: 27)
-            .background(Color(hex: 0x1A2140).opacity(0.95))
-            .overlay(Rectangle().stroke(Color(hex: 0x46537E), lineWidth: 1))
+            .background(theme.cell)
+            .overlay(Rectangle().stroke(theme.border, lineWidth: 1))
             .help("牌库 · \(side.deckCount) 张")
         }
         .frame(height: 27)
@@ -1013,8 +1045,8 @@ struct TrackerColumnView: View {
 
     private func localDatabaseRow(_ record: TrackerStatRecord) -> some View {
         HStack(spacing: 4) {
-            Image(systemName: "externaldrive.fill.badge.checkmark").font(.system(size: 10)).foregroundStyle(TrackerColors.blue)
-            Text("Local DB · \(record.mode) · \(record.rank)").font(FSFont.ui(11)).foregroundStyle(TrackerColors.blue)
+            Image(systemName: "externaldrive.fill.badge.checkmark").font(.system(size: 10)).foregroundStyle(theme.text)
+            Text("Local DB · \(record.mode) · \(record.rank)").font(FSFont.ui(11)).foregroundStyle(theme.text)
             Spacer(minLength: 0)
             Text("\(record.winRateLabel) · \(record.wins) / \(record.losses)").font(FSFont.ui(11, weight: .semibold)).monospacedDigit().foregroundStyle(.white)
         }
@@ -1034,9 +1066,9 @@ struct TrackerColumnView: View {
                 HStack(spacing: 4) {
                     if arena { ArenaEmblem(underground:record.mode == "Underground",size:21) }
                     else { SmallLadderMedal(rank:deck.rank,mode:deck.format) }
-                    Text(arena ? "套牌评分" : "段位").font(FSFont.ui(11)).foregroundStyle(TrackerColors.blue)
+                    Text(arena ? "套牌评分" : "段位").font(FSFont.ui(11)).foregroundStyle(theme.text)
                     Spacer(minLength: 0)
-                    Text(arena ? record.rank : deck.rankLabel).font(FSFont.ui(11, weight: .semibold)).foregroundStyle(TrackerColors.blue)
+                    Text(arena ? record.rank : deck.rankLabel).font(FSFont.ui(11, weight: .semibold)).foregroundStyle(theme.text)
                 }.padding(.horizontal, 5).frame(height: 21).background(Color(hex: 0x0E122B))
             }
         }
@@ -1044,6 +1076,7 @@ struct TrackerColumnView: View {
 }
 
 private struct TrackerWindowBar: View {
+    @Environment(\.trackerTheme) private var theme
     let actions: TrackerActions?
     @State private var confirming = false
     @State private var hover = ""
@@ -1052,7 +1085,7 @@ private struct TrackerWindowBar: View {
         Button(action:action) {
             Image(systemName:icon).font(.system(size:11,weight:.semibold))
                 .frame(width:20,height:24).contentShape(Rectangle())
-                .foregroundStyle(hover == icon ? Color.white : TrackerColors.blue)
+                .foregroundStyle(hover == icon ? Color.white : theme.text)
                 .background(hover == icon ? Color.white.opacity(0.14) : .clear)
         }.buttonStyle(.plain).help(title).accessibilityLabel(title)
          .onHover { if $0 { hover = icon } else if hover == icon { hover = "" } }
@@ -1070,7 +1103,7 @@ private struct TrackerWindowBar: View {
                 if let logo = FSIconStore.image("firestone_logo_no_text") {
                     Image(nsImage:logo).resizable().scaledToFit().frame(width:15,height:17)
                 }
-                Text("Firestone").font(FSFont.ui(12, weight:.medium)).padding(.leading,5)
+                Text("Firestone").font(FSFont.ui(12, weight:.medium)).foregroundStyle(theme.accent).padding(.leading,5)
                 Spacer(minLength:0)
                 if let actions {
                     control("ladybug.fill","反馈问题 · 在浏览器中打开 GitHub") {
@@ -1082,8 +1115,8 @@ private struct TrackerWindowBar: View {
                 }
             }
         }
-        .buttonStyle(.plain).foregroundStyle(TrackerColors.blue)
-        .padding(.horizontal,5).frame(height:24).background(Color(hex:0x11162E))
+        .buttonStyle(.plain).foregroundStyle(theme.text)
+        .padding(.horizontal,5).frame(height:24).background(theme.header)
     }
 }
 
@@ -1135,6 +1168,7 @@ func trackerCardDisplayOrder(_ a: TrackerCardSeed, _ b: TrackerCardSeed) -> Bool
 }
 
 struct TrackerZoneBlock: View {
+    @Environment(\.trackerTheme) private var theme
     @EnvironmentObject private var refLib: ReferenceLibraryBackend
     let zone: TrackerZoneSeed
     let highlightedNames: Set<String>
@@ -1148,9 +1182,9 @@ struct TrackerZoneBlock: View {
             Button { open.toggle() } label: {
                 ZStack {
                     Text(zone.showsTotal ? "\(zone.label) (\(zone.total))" : zone.label)
-                        .font(FSFont.ui(14)).foregroundStyle(TrackerColors.blue)
-                    HStack { Spacer(); Image(systemName: open ? "chevron.down" : "chevron.up").font(.system(size: 9, weight: .bold)).foregroundStyle(TrackerColors.blue) }
-                }.frame(height: 27).background(TrackerColors.panel)
+                        .font(FSFont.ui(14)).foregroundStyle(theme.accent)
+                    HStack { Spacer(); Image(systemName: open ? "chevron.down" : "chevron.up").font(.system(size: 9, weight: .bold)).foregroundStyle(theme.accent) }
+                }.frame(height: 27).background(theme.panel)
             }.buttonStyle(.plain)
             if open {
                 ForEach(zone.cards) { card in
@@ -1176,6 +1210,7 @@ struct TrackerZoneBlock: View {
 }
 
 private struct TrackerCardRowView: View {
+    @Environment(\.trackerTheme) private var theme
     let card: TrackerCardSeed
     let ref: RefCard?
     let rowKey: String
@@ -1204,16 +1239,16 @@ private struct TrackerCardRowView: View {
 
     private var unknownRow: some View {
         HStack(spacing: 0) {
-            Text("?").font(FSFont.ui(15, weight: .bold)).foregroundStyle(TrackerColors.blue)
-                .frame(width: 30, height: 26).background(Color(hex: 0x303352))
+            Text("?").font(FSFont.ui(15, weight: .bold)).foregroundStyle(theme.accent)
+                .frame(width: 30, height: 26).background(theme == .arena ? theme.cell : Color(hex: 0x303352))
             Text("未知卡牌").font(FSFont.ui(13, weight: .medium)).foregroundStyle(FS.accent)
                 .padding(.leading, 10)
             Spacer()
             if card.count > 1 {
-                FirestoneDeckBadge { Text("\(card.count)").font(FSFont.ui(15, weight: .bold)).foregroundStyle(TrackerColors.blue) }
+                FirestoneDeckBadge { Text("\(card.count)").font(FSFont.ui(15, weight: .bold)).foregroundStyle(theme.accent) }
             }
         }
-        .frame(height: 26).background(Color(hex: 0x141931))
+        .frame(height: 26).background(theme == .arena ? theme.rate : Color(hex: 0x141931))
     }
 }
 

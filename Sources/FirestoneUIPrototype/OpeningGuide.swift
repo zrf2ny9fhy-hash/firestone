@@ -339,6 +339,7 @@ struct OpeningGuide: View {
 }
 
 struct OpeningTimer: View {
+  @Environment(\.trackerTheme) private var theme
   @ObservedObject var model: LiveOverlay
   private func clock(_ seconds:Int) -> String {
     String(format:"%02d:%02d",seconds/60,seconds%60)
@@ -365,7 +366,7 @@ struct OpeningTimer: View {
                 let active = match.activePlayer == seat
                 let elapsed = active ? max(0,Int(ctx.date.timeIntervalSince(match.started))) : 0
                 VStack(spacing:4) {
-                  Text(active ? clock(elapsed) : "–").foregroundStyle(active ? .white : TrackerColors.blue)
+                  Text(active ? clock(elapsed) : "–").foregroundStyle(active ? .white : theme.text)
                   Text(clock((match.elapsed[seat] ?? 0)+elapsed)).font(FSFont.ui(13))
                 }.monospacedDigit()
               }
@@ -375,6 +376,6 @@ struct OpeningTimer: View {
       }
     }.font(FSFont.ui(15)).lineLimit(1).padding(6)
       .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.top)
-      .background(TrackerColors.panel.opacity(0.94), in: RoundedRectangle(cornerRadius: 7))
+      .background(theme.panel.opacity(0.94), in: RoundedRectangle(cornerRadius: 7))
   }
 }

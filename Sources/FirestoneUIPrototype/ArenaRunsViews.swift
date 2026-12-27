@@ -101,6 +101,7 @@ struct ArenaRunsView: View {
             Text(arenaClassZh(run.heroClass)).font(FSFont.ui(14)).foregroundStyle(FS.text)
             if let r = arena.book.runs.first(where:{$0.id == run.id}) {
                 Text(r.mode == "Underground" ? "地下竞技场" : "竞技场").foregroundStyle(FS.textDim)
+                if r.includesCorrection { Text("含补记").foregroundStyle(FS.accent).help("补记仅校正本轮战绩，不生成对局明细。") }
                 if let id = r.first {
                     BGRoundArt(size: 28) { CardArtView(cardID: id, height: 28) }
                     Text(OfficialCardCatalog.shared.name(id) ?? library.data?.cards.first(where:{$0.id == id})?.name ?? id).lineLimit(1)

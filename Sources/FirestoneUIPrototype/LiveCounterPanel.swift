@@ -23,6 +23,7 @@ extension TrackerCountersSeed {
 }
 
 struct LiveCounterPanel:View {
+    @Environment(\.trackerTheme) private var theme
     let counters:TrackerCountersSeed
     let layout:CounterPanelLayout
     @Binding var folded:Bool
@@ -59,7 +60,7 @@ struct LiveCounterPanel:View {
         .padding(layout.inset)
         .frame(width:layout.width)
         .frame(maxHeight:layout.height(rows:counters.rowCount,folded:folded),alignment:.top)
-        .background(TrackerColors.panel.opacity(0.94),in:RoundedRectangle(cornerRadius:7))
+        .background(theme.panel.opacity(0.94),in:RoundedRectangle(cornerRadius:7))
     }
 
     @ViewBuilder private func cell(_ items:[TrackerCounterSeed],_ index:Int,own:Bool) -> some View {
@@ -117,7 +118,7 @@ struct LiveCounterPanel:View {
             Image(nsImage:image).resizable().scaledToFill()
         } else {
             let symbol = item.icon.flatMap { $0.hasPrefix("sf.") ? String($0.dropFirst(3)) : nil } ?? (item.icon == "dig" ? "hammer.fill" : "number")
-            Image(systemName:symbol).font(.system(size:layout.expanded ? 17 : 14)).foregroundStyle(TrackerColors.blue)
+            Image(systemName:symbol).font(.system(size:layout.expanded ? 17 : 14)).foregroundStyle(theme.text)
         }
     }
 }

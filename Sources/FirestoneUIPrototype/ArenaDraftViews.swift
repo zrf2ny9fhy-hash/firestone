@@ -409,8 +409,8 @@ struct ArenaRecapSummary {
         return String(format:"%.2f",Double(completed.map(\.wins).reduce(0,+))/Double(completed.count))
     }
     init(book:DraftBook,allTime:Bool) {
-        runs = book.runs.filter { (allTime || $0.season == book.season) && (!$0.games.isEmpty || !$0.cards.isEmpty) }
-        completed = runs.filter { $0.finished || ($0.id != book.active && !$0.games.isEmpty) }
+        runs = book.runs.filter { (allTime || $0.season == book.season) && ($0.hasScore || !$0.cards.isEmpty) }
+        completed = runs.filter { $0.finished || ($0.id != book.active && $0.hasScore) }
     }
 }
 
@@ -433,7 +433,7 @@ struct ArenaRecap:View {
         HStack(spacing:5) {
             badge(run.wins).overlay(alignment:.bottomTrailing) { ArenaEmblem(underground:run.mode == "Underground",size:12).offset(x:3,y:2) }
             HStack(spacing:1) {
-                if run.games.isEmpty { Text("–") }
+                if !run.hasScore { Text("–") }
                 else {
                     Text("\(run.wins)").foregroundStyle(arenaGreen)
                     Text("-")

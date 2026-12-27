@@ -166,8 +166,70 @@ enum ArenaChecks {
         print("PASS Arena recap: hero visibility, manual close, settings, groups, completed and active runs, seasons")
     }
 
+    private static var trackerPreview:some View {
+        let record = TrackerStatRecord(deckID:"fixture",deckName:"战士",mode:"Underground",rank:"–",wins:0,losses:1,lastRecognized:Date())
+        let deck:[TrackerCardSeed] = [
+            .init(name:"斩杀",cost:1,count:1,marker:nil,cardID:"CORE_CS2_108"),
+            .init(name:"针岩图腾",cost:2,count:2,marker:nil,cardID:"DEEP_008"),
+            .init(name:"岩肤护甲商",cost:2,count:1,marker:nil,cardID:"TTN_469"),
+            .init(name:"蒸汽守卫",cost:3,count:2,marker:nil,cardID:"TTN_468")
+        ]
+        let hidden = [TrackerCardSeed(name:"Unknown card",cost:0,count:4,marker:nil)]
+        return HStack(alignment:.top,spacing:20) {
+            ForEach([false,true],id:\.self) { own in
+                let zones = [
+                    TrackerZoneSeed(id:"Deck",label:"牌库",total:own ? 6 : 4,cards:own ? deck : hidden,shaded:false,showTotal:true),
+                    TrackerZoneSeed(id:"Hand",label:"手牌",total:own ? 1 : 4,cards:own ? [deck[0]] : hidden,shaded:false,showTotal:true)
+                ]
+                let side = TrackerSideSeed(handCount:zones[1].total,deckCount:zones[0].total,matchupLabel:nil,matchupWinRate:nil,
+                                           matchupWins:nil,matchupLosses:nil,globalEffects:[],zones:zones)
+                TrackerColumnView(side:side,isPlayer:own,deck:nil,record:own ? record : nil,topName:own ? "地下竞技场 · 战士" : "对手",
+                    highlightedNames:[],focusRowKey:nil,onHover:{ _,_,_ in },onTap:{ _,_ in },compact:true,
+                    actions:TrackerActions(deckCode:nil,settings:{},minimize:{},close:{},includesCorrection:true))
+                    .frame(width:247)
+            }
+        }.environmentObject(ReferenceLibraryBackend()).environment(\.trackerTheme,.arena)
+            .frame(width:546,height:410,alignment:.top).padding(.top,12)
+    }
+
+    private static func render<V:View>(_ view:V,size:CGSize,path:String) async throws {
+        // ImageRenderer omits the AppKit-backed scroll view containing
+        // the recent runs. Exercise the same hosting path as the overlay.
+        let rect = CGRect(x:-12000,y:-12000,width:size.width,height:size.height)
+        let panel = NSPanel(contentRect:rect,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
+        let host = NSHostingView(rootView:view.preferredColorScheme(.dark))
+        host.sizingOptions = []
+        panel.contentView = host
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.ignoresMouseEvents = true
+        panel.orderFrontRegardless()
+        defer { panel.orderOut(nil) }
+        try await Task.sleep(nanoseconds:400_000_000)
+        host.layoutSubtreeIfNeeded()
+        guard let bitmap = host.bitmapImageRepForCachingDisplay(in:host.bounds)
+            else { throw CocoaError(.fileWriteUnknown) }
+        host.cacheDisplay(in:host.bounds,to:bitmap)
+        guard let data = bitmap.representation(using:.png,properties:[:])
+            else { throw CocoaError(.fileWriteUnknown) }
+        try data.write(to:URL(fileURLWithPath:path),options:.withoutOverwriting)
+    }
+
     static func run(_ paths:[String]) async throws {
         checkRecap()
+        var scoreRun = DraftRun(id:"score",season:"test",mode:"Underground")
+        let session = "Hearthstone_2026_11_10_23_00_00-"
+        let next = session + "00:10:00.0000000"
+        scoreRun.confirmedScore = .init(beforeGame:next,wins:0,losses:1)
+        precondition(scoreRun.includesCorrection && scoreRun.losses == 1 && scoreRun.games.isEmpty)
+        scoreRun.games.append(.init(key:next,won:false,opponent:"Mage"))
+        scoreRun = try JSONDecoder().decode(DraftRun.self,from:JSONEncoder().encode(scoreRun))
+        precondition(scoreRun.wins == 0 && scoreRun.losses == 2 && !scoreRun.finished && scoreRun.games.count == 1)
+        scoreRun.games.append(.init(key:session+"23:45:00.0000000",won:false,opponent:"Hunter"))
+        precondition(!scoreRun.includesCorrection && scoreRun.losses == 2)
+        scoreRun.games.append(.init(key:session+"00:20:00.0000000",won:true,opponent:"Warrior"))
+        precondition(scoreRun.wins == 1 && scoreRun.losses == 2)
+        print("PASS Arena score checkpoint, midnight, persistence and late result deduplication")
         checkDraftGeometry()
         try await checkFeed()
         try checkArenaLaunch()
@@ -384,6 +446,10 @@ enum ArenaChecks {
             if stage == .redraft { precondition(scan.progress == 2) }
         }
         print("PASS Arena: snapshots, first pick, duplicate weighting, missing data, two five-card redrafts, persisted record, seasons, isolation, Chinese prompts")
+        if paths.count == 2, paths.first == "--tracker-preview" {
+            try await render(trackerPreview,size:CGSize(width:546,height:410),path:paths[1])
+            return
+        }
         if paths.count == 2, paths.first == "--recap-preview" {
             var book = DraftBook()
             var example = DraftRun(id:"example",season:book.season,mode:"Underground",heroClass:"Mage")
@@ -392,26 +458,7 @@ enum ArenaChecks {
             }
             book.runs = [example]
             let view = ArenaRecap(book:book,catalog:[:],close:{}).frame(width:194,height:460)
-            // ImageRenderer omits the AppKit-backed scroll view containing
-            // the recent runs. Exercise the same hosting path as the overlay.
-            let rect = CGRect(x:-12000,y:-12000,width:194,height:460)
-            let panel = NSPanel(contentRect:rect,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
-            let host = NSHostingView(rootView:view.preferredColorScheme(.dark))
-            host.sizingOptions = []
-            panel.contentView = host
-            panel.isOpaque = false
-            panel.backgroundColor = .clear
-            panel.ignoresMouseEvents = true
-            panel.orderFrontRegardless()
-            defer { panel.orderOut(nil) }
-            try await Task.sleep(nanoseconds:400_000_000)
-            host.layoutSubtreeIfNeeded()
-            guard let bitmap = host.bitmapImageRepForCachingDisplay(in:host.bounds)
-                else { throw CocoaError(.fileWriteUnknown) }
-            host.cacheDisplay(in:host.bounds,to:bitmap)
-            guard let data = bitmap.representation(using:.png,properties:[:])
-                else { throw CocoaError(.fileWriteUnknown) }
-            try data.write(to:URL(fileURLWithPath:paths[1]),options:.withoutOverwriting)
+            try await render(view,size:CGSize(width:194,height:460),path:paths[1])
             return
         }
         guard !paths.isEmpty else { return }
