@@ -176,6 +176,38 @@ enum ArenaChecks {
         precondition(partial.stabilized(after:prior,size:size).ids == ["A","B","C"])
         partial.progress = 3
         precondition(partial.stabilized(after:prior,size:size).ids == partial.ids)
+        for size in [size,CGSize(width:1512,height:894),CGSize(width:1024,height:768),CGSize(width:2560,height:1080)] {
+            let top:CGFloat = size.height == 894 ? 28/894 : 0
+            let aspect = size.width/size.height
+            let field = min(1-top,aspect*0.75)
+            let x = 0.5-field*0.164/aspect, y = (1+top)/2-field*0.34
+            var stable:ArenaScan?
+            for jitter:CGFloat in [0,0.009,-0.012,0.004] {
+                let prompt = ArenaVision.Line(text:"为你的套牌选择一张牌",box:.init(x:x-0.08+jitter,y:y-0.01,width:0.16+jitter,height:0.02+jitter))
+                var value = scanner.classify([prompt],aspect:aspect,contentTop:top)
+                precondition(value.stage == .pick && value.anchors.count == 3)
+                value.deckCount = 5
+                value.ids = ["A","B","C"]
+                if let stable {
+                    value.ids[1] = nil
+                    value.deckRows = ["D"]
+                    let merged = value.stabilized(after:stable,size:size)
+                    precondition(merged.metricLayer(for:DraftBook()) == stable.metricLayer(for:DraftBook()))
+                    precondition(stable.afterPick().ids == [nil,nil,nil] && stable.afterPick().anchors == stable.anchors)
+                    precondition(value.stabilized(after:stable.afterPick(),size:size).ids == value.ids)
+                    value.deckCount = nil
+                    precondition(value.stabilized(after:stable,size:size).ids == stable.ids)
+                    value.ids[2] = "X"
+                    precondition(value.stabilized(after:stable,size:size).ids == value.ids)
+                    value.ids[2] = "C"
+                    value.deckCount = 6
+                    precondition(value.stabilized(after:stable,size:size).ids == value.ids)
+                    let exit = scanner.classify([line("做好准备",100,180)],aspect:aspect)
+                    precondition(!exit.needsRetry(after:stable) && exit.metricLayer(for:DraftBook()) == nil)
+                } else { stable = value }
+            }
+        }
+        print("PASS Arena normal picks: stable slots across title jitter, partial OCR, changed offers, counts and exit")
         let sample = ArenaMetrics(pickRate:82,pr6:70,highWinPickRate:0)
         precondition(sample.draftPick == 0 && sample.keptPct == nil && sample.mulliganWR == nil)
         precondition(ArenaMetrics(pickRate:20,pr6:60).draftPick == 20)
@@ -323,6 +355,22 @@ enum ArenaChecks {
         store.consume(state,catalog:[:])
         precondition(store.book.opening?.contents.count == 3 && store.current?.cards.isEmpty == true)
         let team = Array(rows[4..<8])
+        var skipped = store.book
+        skipped.observedOffer = ["A","B","C"]
+        skipped.apply(.draft("Client chooses: next (A)"),date:Date(),catalog:[:])
+        precondition(skipped.current?.cards == team + ["A"] && skipped.current?.picks?.count == 2)
+        skipped.apply(.draft("Client chooses: duplicate (A)"),date:Date(),catalog:[:])
+        precondition(skipped.current?.cards == team + ["A","A"] && skipped.opening == nil)
+        var incomplete = store.book
+        incomplete.opening?.contents = [:]
+        incomplete.apply(.draft("Client chooses: next (A)"),date:Date(),catalog:[:])
+        precondition(incomplete.current?.cards.isEmpty == true && incomplete.opening?.followups == ["A"])
+        _ = incomplete.observeOpening(.init(stage:.pick,deckCount:5,deckRows:team + ["B"]),index:0)
+        precondition(incomplete.current?.cards.isEmpty == true)
+        _ = incomplete.observeOpening(.init(stage:.pick,deckCount:5,deckRows:team + ["A"]),index:0)
+        precondition(incomplete.current?.cards == team + ["A"] && incomplete.opening == nil)
+        print("PASS Arena skipped 4/30, normal duplicate, no static team inference, conflicting and confirmed 5/30")
+
         store.observe(.init(stage:.pick,deckCount:0))
         precondition(store.current?.cards.isEmpty == true)
         store.observe(.init(stage:.pick,deckCount:4,deckRows:[team[0]]))

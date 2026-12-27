@@ -1,5 +1,7 @@
 # Firestone for macOS
 
+v0.10.12 [keeps Arena draft panels in place and recovers picks made after a missed legendary team confirmation](docs/releases/v0.10.12.md).
+
 v0.10.11 [separates legendary team previews from confirmed Arena picks and aligns companion card metrics](docs/releases/v0.10.11.md).
 
 v0.10.10 [shows class crests on both Arena trackers, matches the season recap to the Arena palette, and fixes deck counts after transformations](docs/releases/v0.10.10.md).

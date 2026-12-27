@@ -289,7 +289,7 @@ struct ArenaDeckPanel:View {
     let stats:ArenaStatsFile
     let catalog:[String:RefCard]
     var mulligan = false
-    var options:[String] = []
+    var options:[String?] = []
     var leaders:[String] = []
     var verifyingOpening = false
     var pickColumn:Bool? = nil
@@ -370,7 +370,13 @@ struct ArenaDeckPanel:View {
                 if !options.isEmpty {
                     Text("当前选项").foregroundStyle(DraftStyle.gold).frame(maxWidth:.infinity,alignment:.leading).padding(.leading,8).frame(height:22)
                     VStack(spacing:1) {
-                        ForEach(options.indices,id:\.self) { index in draftRow(options[index],count:1,height:21,companion:!leaders.isEmpty && !leaders.contains(options[index])) }
+                        ForEach(options.indices,id:\.self) { index in
+                            if let id = options[index] {
+                                draftRow(id,count:1,height:21,companion:!leaders.isEmpty && !leaders.contains(id))
+                            } else {
+                                Text("待识别").foregroundStyle(.secondary).frame(height:21)
+                            }
+                        }
                     }
                     Rectangle().fill(DraftStyle.rule).frame(height:0.6).padding(.top,8)
                 }

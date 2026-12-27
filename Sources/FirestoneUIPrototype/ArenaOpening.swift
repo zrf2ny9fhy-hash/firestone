@@ -7,6 +7,9 @@ struct ArenaOpening: Codable, Equatable {
     var preview: String?
     var contents = [String:[String]]()
     var hasEnteredPicks = false
+    // Confirmed clicks after the preview, pending an identifiable team.
+    // Optional for books saved before 0.10.12.
+    var followups: [String]?
 
     // Verified in the Chinese Hunter draft. These are display hints only.
     // Never insert a static package into a deck or use it as pick evidence.
@@ -44,6 +47,50 @@ extension DraftBook {
         return true
     }
 
+    // Replay only the already consumed tail of the same empty draft. Older
+    // builds advanced the cursor even when the first normal pick was dropped.
+    mutating func recoverOpening(from consumed:ArraySlice<ArenaMessage>, catalog:[String:RefCard]) {
+        guard let pending = opening, pending.hasEnteredPicks, pending.followups == nil,
+              let leader = pending.preview, pending.leaders.count == 3,
+              !redrafting, let run = current, run.cards.isEmpty, run.games.isEmpty, !run.hasScore,
+              let head = consumed.lastIndex(where: {
+                  if case .draft(let line) = $0.event { return line.contains("OnChoicesAndContents - Draft Deck ID:") }
+                  return false
+              }), case .draft(let header) = consumed[head].event,
+              header.contains("Draft Deck ID: " + run.id + ",") else { return }
+        var tail = [String]()
+        for message in consumed[(head+1)...] {
+            guard case .draft(let line) = message.event else { return }
+            if line.contains("SetDraftMode - DRAFTING") { continue }
+            guard line.contains("Client chooses: "), let open = line.lastIndex(of:"("),
+                  let end = line.lastIndex(of:")"), open < end else { return }
+            let id = String(line[line.index(after:open)..<end])
+            if pending.leaders.contains(id) { tail = [id] }
+            else if !tail.isEmpty {
+                guard let card = catalog[id], card.rarity?.uppercased() != "LEGENDARY",
+                      !id.hasPrefix("HERO_") else { return }
+                tail.append(id)
+            }
+        }
+        guard tail.first == leader, (2...27).contains(tail.count),
+              let i = runs.firstIndex(where:{ $0.id == active }) else { return }
+        opening?.followups = Array(tail.dropFirst())
+        resolveTeam(index:i)
+    }
+
+    // A normal pick proves the preview phase ended. Only use companions
+    // observed for this leader in this run, never the display-only hints.
+    mutating func resolveTeam(index i:Int) {
+        guard runs[i].cards.isEmpty, let pending = opening,
+              let leader = pending.preview, pending.leaders.contains(leader),
+              let members = pending.contents[leader], members.count == 3,
+              !members.contains(leader), let extra = pending.followups, !extra.isEmpty,
+              extra.count <= 26 else { return }
+        runs[i].cards = [leader] + members + extra
+        runs[i].first = leader
+        finishOpening(index:i)
+    }
+
     // A legacy preview can have fewer picks than cards if OCR missed an
     // offer. Only repair a live, empty opening with no other deck evidence.
     mutating func observeOpening(_ scan:ArenaScan, index i:Int) -> Bool {
@@ -66,22 +113,36 @@ extension DraftBook {
             if opening == nil { opening = ArenaOpening() }
             opening?.leaders = offered
             opening?.hasEnteredPicks = false
+            opening?.followups = nil
         } else if scan.stage == .package, let id = opening?.preview,
                   ids.count == 3, scan.ids.count == 3, runs[i].cards.isEmpty {
             opening?.contents[id] = ids
         } else if scan.stage == .pick, let pending = opening {
-            // A card selection screen with an actual four-card deck confirms
-            // the package. Prefer the visible deck over any preview.
-            if let count = scan.deckCount, count >= 4 { opening?.hasEnteredPicks = true }
-            if runs[i].cards.isEmpty && scan.deckCount == 4 {
+            if let count = scan.deckCount, (4...30).contains(count), runs[i].cards.isEmpty {
+                opening?.hasEnteredPicks = true
                 let leaders = pending.leaders.filter(scan.deckRows.contains)
-                if scan.deckRows.count == 4, leaders.count == 1, let leader = leaders.first {
-                    runs[i].cards = scan.deckRows
-                    runs[i].first = leader
-                } else if let id = pending.preview, let companions = pending.contents[id],
-                          scan.deckRows.contains(id), scan.deckRows.allSatisfy({ $0 == id || companions.contains($0) }) {
-                    runs[i].cards = [id] + companions
-                    runs[i].first = id
+                if leaders.count == 1, let leader = leaders.first {
+                    let extra = pending.followups ?? []
+                    if count == 4 + extra.count {
+                        // Check multiplicities, not just membership. A partial
+                        // list can validate a known team but cannot supply one.
+                        func includes(_ cards:[String], _ subset:[String]) -> Bool {
+                            var rest = cards
+                            for id in subset {
+                                guard let index = rest.firstIndex(of:id) else { return false }
+                                rest.remove(at:index)
+                            }
+                            return true
+                        }
+                        if scan.deckRows.count == count && includes(scan.deckRows,[leader] + extra) {
+                            runs[i].cards = scan.deckRows
+                            runs[i].first = leader
+                        } else if let companions = pending.contents[leader], companions.count == 3,
+                                  !companions.contains(leader), includes([leader] + companions + extra,scan.deckRows) {
+                            runs[i].cards = [leader] + companions + extra
+                            runs[i].first = leader
+                        }
+                    }
                 }
             }
             if runs[i].cards.count >= 4 { finishOpening(index:i) }

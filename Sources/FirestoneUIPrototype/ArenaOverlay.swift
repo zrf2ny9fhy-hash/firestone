@@ -5,17 +5,29 @@ extension ArenaScan {
     // Confirm a dropped frame before tearing down a visible overlay. A
     // recognized navigation event (including rewards) takes effect at once.
     func needsRetry(after previous:ArenaScan) -> Bool {
-        if isRewards { return false }
+        if isRewards || leftSelection { return false }
         if stage == .idle { return !previous.anchors.isEmpty }
         return stage == .legendary && previous.stage != .legendary && previous.stage != .package && ids.contains(nil)
     }
 
+    // A click invalidates the card identities immediately. Keep only the
+    // empty panel positions during the animation between ordinary picks.
+    func afterPick() -> ArenaScan {
+        guard stage == .pick, anchors.count == 3 else { return ArenaScan() }
+        return ArenaScan(stage:.pick,anchors:anchors,ids:[nil,nil,nil],spacing:spacing)
+    }
+
     func stabilized(after previous:ArenaScan, size:CGSize) -> ArenaScan {
-        if stage == .redraft, previous.stage == stage, progress != nil, progress == previous.progress,
+        let samePick = stage == .pick && anchors == previous.anchors && spacing == previous.spacing &&
+            (deckCount == previous.deckCount || deckCount == nil || previous.deckCount == nil) &&
+            zip(ids,previous.ids).contains(where: { $0 != nil && $0 == $1 })
+        let sameRedraft = stage == .redraft && progress != nil && progress == previous.progress
+        if previous.stage == stage, samePick || sameRedraft,
            ids.count == 3, previous.ids.count == 3,
            zip(ids,previous.ids).allSatisfy({ $0 == nil || $1 == nil || $0 == $1 }) {
             var stable = self
             stable.ids = zip(ids,previous.ids).map { $0 ?? $1 }
+            if samePick { stable.deckCount = deckCount ?? previous.deckCount }
             return stable
         }
         guard stage == .legendary, previous.stage == stage, progress == previous.progress, deckCount == previous.deckCount, !anchors.isEmpty,
@@ -33,7 +45,9 @@ extension ArenaScan {
     func metricLayer(for book: DraftBook) -> ArenaScan? {
         guard stage != .idle, stage != .discard, !anchors.isEmpty,
               anchors.count == ids.count else { return nil }
-        var layer = self
+        // Only the geometry and offer affect the panel. OCR metadata belongs
+        // to the ledger and must not invalidate a visible SwiftUI tree.
+        var layer = ArenaScan(stage:stage,anchors:anchors,ids:ids,spacing:spacing)
         if stage == .pick && (book.redrafting || book.awaitingRedraft) {
             layer.stage = .redraft
         }
@@ -46,6 +60,8 @@ final class ArenaOverlay {
     private var panels = [Int:OverlayPanel]()
     private var scanner:ArenaVision?
     private var scan = ArenaScan()
+    private var scanCursor = -1
+    private var missedPick = false
     private var renderedMetrics:ArenaMetricLayer?
     private var task:Task<Void,Never>?
     private var token = UUID()
@@ -82,6 +98,8 @@ final class ArenaOverlay {
         if task != nil { task?.cancel(); task = nil; token = UUID() }
         panels.values.forEach { if $0.isVisible { $0.orderOut(nil) } }
         scan = ArenaScan()
+        missedPick = false
+        scanCursor = -1
         renderedMetrics = nil
         key = ""
     }
@@ -103,6 +121,12 @@ final class ArenaOverlay {
             showRecap(area,height:area.height-GameWindowLayout.titleHeight(for:area),catalog:catalog,inGame:true)
             return
         }
+        if scanCursor != store.book.cursor && scan.stage == .pick {
+            scan = scan.afterPick()
+            scanCursor = store.book.cursor
+            missedPick = false
+            last = .distantPast
+        }
         display(area,catalog:catalog)
         guard task == nil else { return }
         // Allow one early refresh after a click, without polling OCR faster
@@ -117,22 +141,38 @@ final class ArenaOverlay {
         let expected = token
         DeckSelectOCR.requestPermissionIfNeeded()
         last = Date()
-        let previous = scan
+        let cursor = store.book.cursor
+        let previous = scanCursor == cursor ? scan : ArenaScan()
         let top = GameWindowLayout.titleHeight(for:area)/area.height
+        let verifyOpening = store.book.opening != nil
         let redrafting = store.book.redrafting || store.book.awaitingRedraft
         task = Task { [weak self] in
             for attempt in 0...1 {
                 guard !Task.isCancelled else { return }
                 let value = await Task.detached(priority:.utility) {
                     guard let cg = await DeckSelectOCR.captureWindow() else { return ArenaScan() }
-                    return scanner.read(cg,contentTop:top,redrafting:redrafting)
+                    return scanner.read(cg,contentTop:top,redrafting:redrafting,verifyOpening:verifyOpening)
                 }.value
                 guard let self,self.token == expected else { return }
-                guard LiveOverlay.gameRect() == area else { hide(); return }
+                guard let currentArea = LiveOverlay.gameRect() else { hide(); return }
+                // A resize or pick while Vision was running invalidates that
+                // capture. Do not tear down all windows or persist an old offer.
+                guard currentArea == area, store.book.cursor == cursor else {
+                    task = nil
+                    last = .distantPast
+                    return
+                }
                 if attempt == 0 && value.needsRetry(after:previous) { continue }
                 task = nil
+                if !missedPick && previous.stage == .pick && value.stage == .idle && value.needsRetry(after:previous) {
+                    missedPick = true
+                    return
+                }
+                missedPick = false
+                scanCursor = cursor
                 scan = value.stabilized(after:previous,size:area.size)
-                store.observe(scan)
+                // A composite assembled from partial OCR is display-only.
+                store.observe(value.stage == .pick ? value : scan)
                 display(area,catalog:catalog)
                 return
             }
@@ -226,10 +266,10 @@ final class ArenaOverlay {
         if Self.showsDraftRecap(enabled:prefs.flag("arenaShowCurrentSessionWidget"),closed:closed) {
             showRecap(area,height:height,catalog:catalog,inGame:false)
         } else { panels[1]?.orderOut(nil) }
-        let offered = ArenaMetricLayer.offer(scan,choices:book.choices).compactMap { $0 }
+        let offered = ArenaMetricLayer.offer(scan,choices:book.choices)
         let opening = stage == .legendary || package ? book.opening : nil
-        let verifying = stage == .pick && book.opening != nil && run.cards.count < 4
-        var options = [String]()
+        let verifying = stage == .pick && (run.cards.isEmpty || (book.opening != nil && run.cards.count < 4))
+        var options = [String?]()
         if prefs.flag("arenaOocTrackerShowCurrentOptions") {
             if let opening, opening.leaders.count == 3 {
                 options = opening.rows(for:run.heroClass)
@@ -237,7 +277,7 @@ final class ArenaOverlay {
                 options = offered
             }
         }
-        if prefs.flag("arenaShowOocTracker") && stage != .hero && (editing || (!run.finished && (!run.cards.isEmpty || !options.isEmpty))) {
+        if prefs.flag("arenaShowOocTracker") && stage != .hero && (editing || (!run.finished && (verifying || !run.cards.isEmpty || !options.isEmpty))) {
             let visible = editing || book.redrafting || !prefs.flag("arenaOocTrackerImpactOnlyOnRedraft",false)
             let pick = visible && prefs.flag("arenaOocTrackerShowPickRate")
             let impact = visible && prefs.flag("arenaOocTrackerShowImpact")

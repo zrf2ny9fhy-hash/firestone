@@ -11,6 +11,7 @@ struct ArenaScan:Equatable {
     var spacing:CGFloat = 0
     var heading = CGPoint.zero
     var isRewards = false
+    var leftSelection = false
     var deckCount:Int?
     var deckRows = [String]()
 }
@@ -80,7 +81,7 @@ struct ArenaVision {
         return matches.count == 1 ? matches.first : nil
     }
 
-    func read(_ cg:CGImage,contentTop:CGFloat = 0,redrafting:Bool = false) -> ArenaScan {
+    func read(_ cg:CGImage,contentTop:CGFloat = 0,redrafting:Bool = false,verifyOpening:Bool = true) -> ArenaScan {
         let request = VNRecognizeTextRequest()
         request.recognitionLanguages = ["zh-Hans","en-US"]
         request.usesLanguageCorrection = false
@@ -91,7 +92,7 @@ struct ArenaVision {
             let b = o.boundingBox
             return Line(text:t.string,box:.init(x:b.minX,y:1-b.maxY,width:b.width,height:b.height))
         }
-        var scan = classify(lines,aspect:CGFloat(cg.width)/CGFloat(cg.height),contentTop:contentTop,redrafting:redrafting)
+        var scan = classify(lines,aspect:CGFloat(cg.width)/CGFloat(cg.height),contentTop:contentTop,redrafting:redrafting,verifyOpening:verifyOpening)
         if scan.stage == .legendary {
             let pitch = scan.spacing*CGFloat(cg.width)
             for i in scan.anchors.indices {
@@ -212,7 +213,7 @@ struct ArenaVision {
 
     // Read only the game deck on the right. A fraction in prompt or card
     // text cannot confirm a choice. A partial row list is not a deck snapshot.
-    private func openingDeck(_ lines:[Line],aspect:CGFloat,contentTop:CGFloat,scan:inout ArenaScan) {
+    private func openingDeck(_ lines:[Line],aspect:CGFloat,contentTop:CGFloat,readRows:Bool,scan:inout ArenaScan) {
         let field = min(1-contentTop,aspect*0.75)
         let center = 0.5 + field*0.485/aspect
         let right = lines.filter { abs($0.box.midX-center) < field*0.145/aspect }
@@ -223,19 +224,19 @@ struct ArenaVision {
             return n
         })
         if counts.count == 1 { scan.deckCount = counts.first }
-        guard scan.deckCount == 4 else { return }
+        guard readRows, let count = scan.deckCount, (4...9).contains(count) else { return }
         let rows = right.filter { (0.08...0.36).contains($0.box.midY) && $0.name.contains(where:\.isLetter) }
         scan.deckRows = rows.sorted { $0.box.midY < $1.box.midY }.compactMap { lookup($0.name) }
     }
 
-    func classify(_ lines:[Line],aspect:CGFloat,contentTop:CGFloat = 0,redrafting:Bool = false) -> ArenaScan {
+    func classify(_ lines:[Line],aspect:CGFloat,contentTop:CGFloat = 0,redrafting:Bool = false,verifyOpening:Bool = true) -> ArenaScan {
         var result = ArenaScan()
         let top = lines.filter { $0.box.midY < 0.55 }
         func find(_ keys:[String]) -> Line? {
             top.first { line in keys.contains { line.name.contains($0) } }
         }
         // Ignore progress fractions and other background labels on rewards.
-        if find(["做好准备","当前奖励等级","currentrewardlevel","getready"]) != nil { return result }
+        if find(["做好准备","当前奖励等级","currentrewardlevel","getready","你已离线","重新连接","disconnected"]) != nil { return ArenaScan(leftSelection:true) }
         if find(["最佳奖励","最佳獎勵","bestrewards","toprewards"]) != nil { return ArenaScan(isRewards:true) }
         if let h = find(["选择英雄","选择一位英雄","选择你的英雄","选择一个英雄","chooseahero","chooseyourhero","choosehero","pickahero"]) {
             return heroScan(h,lines:lines,aspect:aspect)
@@ -276,7 +277,7 @@ struct ArenaVision {
         }
         if let h = find(["传说团队","傳說團隊","legendarygroup","legendaryteam","legendarypackage"]) {
             var legend = legendaryScan(h,lines:lines,aspect:aspect)
-            openingDeck(lines,aspect:aspect,contentTop:contentTop,scan:&legend)
+            openingDeck(lines,aspect:aspect,contentTop:contentTop,readRows:false,scan:&legend)
             return legend
         }
         let redraftKeys = ["draftanewcard","补选","重新选牌","选取新卡牌","选择新卡牌","选择一张新","选择新的卡牌"]
@@ -294,7 +295,7 @@ struct ArenaVision {
         let pickHeading = find(["chooseacard","挑选一张牌","选择一张卡牌","选择一张牌","选择卡牌","选择一张卡","挑选卡牌","选取一张牌","为你的套牌选择","为你的套牌选取"])
         guard let h = redraft ?? pickHeading else { return result }
         result.stage = redraft != nil || redrafting ? .redraft : .pick
-        if result.stage == .pick { openingDeck(lines,aspect:aspect,contentTop:contentTop,scan:&result) }
+        if result.stage == .pick { openingDeck(lines,aspect:aspect,contentTop:contentTop,readRows:verifyOpening,scan:&result) }
         if redraft != nil {
             if let slashLine = redraftLines.first(where: { $0.text.contains("/") }),
                let slash = slashLine.text.firstIndex(of:"/") {
@@ -305,17 +306,24 @@ struct ArenaVision {
         }
         let b = h.box
         result.heading = CGPoint(x:b.midX,y:b.midY)
-        if result.stage == .redraft {
+        let field = min(1-contentTop,aspect*0.75)
+        let boardX = 0.5-field*0.164/aspect
+        // In a full game window the three slots share one board coordinate
+        // system. The title and card-name bounding boxes jitter independently.
+        // Keep the relative fallback below for cropped images.
+        let boardPick = result.stage == .pick && abs(b.midX-boardX) < 0.045 &&
+            abs(b.midY-((1+contentTop)/2-field*0.34)) < 0.06
+        if result.stage == .redraft || boardPick {
             // The ribbon and the panels are fixed in the board viewport. The
             // heading can include the progress suffix or split into three boxes.
-            let field = min(1-contentTop,aspect*0.75)
-            let center = CGPoint(x:0.5-field*0.17/aspect,y:(1+contentTop)/2)
-            let pitch = field*0.2645/aspect
+            let center = CGPoint(x:boardPick ? boardX : 0.5-field*0.17/aspect,y:(1+contentTop)/2)
+            let pitch = field*(boardPick ? 0.26 : 0.2645)/aspect
             let ribbon = center.y-field*0.118
             result.spacing = pitch
             for index in -1...1 {
                 let x = center.x + CGFloat(index)*pitch
-                result.anchors.append(CGPoint(x:x,y:center.y+field*0.099))
+                let y = boardPick ? 0.5+field*0.1 : center.y+field*0.099
+                result.anchors.append(CGPoint(x:x,y:y))
                 let candidates = lines.filter {
                     abs($0.box.midX-x) < pitch*0.32 && abs($0.box.midY-ribbon) < pitch*aspect*0.14
                 }.sorted { abs($0.box.midY-ribbon) < abs($1.box.midY-ribbon) }

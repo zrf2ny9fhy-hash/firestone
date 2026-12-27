@@ -332,25 +332,32 @@ struct DraftBook: Codable {
                 let legendary = catalog[id]?.rarity?.uppercased() == "LEGENDARY"
                 if !redrafting, runs[i].games.isEmpty, runs[i].cards.isEmpty,
                    opening?.hasEnteredPicks != true,
-                   opening?.leaders.contains(id) == true || legendary || (opening != nil && catalog[id] == nil) {
+                   opening?.leaders.contains(id) == true || legendary || (opening != nil && opening?.leaders.count != 3 && catalog[id] == nil) {
                     if opening == nil { opening = ArenaOpening(leaders:offered) }
                     if offered.count == 3 && offered.contains(id) { opening?.leaders = offered }
                     opening?.preview = id
                     return
                 }
-                // A missing opening is not a one-card deck. Hold off until
-                // the authoritative game snapshot restores the full list.
-                if opening != nil && !redrafting && runs[i].cards.count < 4 {
+                let waitingForTeam = opening != nil && !redrafting && runs[i].cards.count < 4
+                let previewOffer = waitingForTeam && offered == opening?.leaders
+                if waitingForTeam, let pending = opening {
+                    // Reopening a team is never an ordinary pick.
+                    if pending.leaders.contains(id) && pending.followups == nil {
+                        opening?.preview = id
+                        return
+                    }
                     opening?.hasEnteredPicks = true
-                    return
-                }
-                if opening != nil { finishOpening(index:i) }
-                if offered.count == 3, offered.contains(id) {
+                    if opening?.followups == nil { opening?.followups = [] }
+                    if (opening?.followups?.count ?? 0) < 26 { opening?.followups?.append(id) }
+                    resolveTeam(index:i)
+                } else if opening != nil { finishOpening(index:i) }
+                if !previewOffer, offered.count == 3, offered.contains(id) {
                     if runs[i].picks == nil { runs[i].picks = [] }
                     runs[i].picks?.append(.init(offered:offered,selected:id))
                 }
                 observedOffer = nil
                 choices = []
+                if waitingForTeam { return } // already buffered or resolved with the four opening cards
                 if redrafting {
                     if replacements.count < 5 { replacements.append(id) }
                 } else if runs[i].first == nil && (runs[i].cards.isEmpty || catalog[id]?.rarity?.uppercased() == "LEGENDARY") {
@@ -582,7 +589,11 @@ final class ArenaStore: ObservableObject {
                    if case .draft(let line) = $0.event { return line.contains("Got new redraft deck with ID: " + id) }
                    return false
                }) { next.redraftStarted = timestamp(begin.time) }
-            for (index,message) in messages.enumerated() where state.arenaCount-messages.count+index >= next.cursor {
+            let offset = state.arenaCount - messages.count
+            if next.cursor > offset {
+                next.recoverOpening(from:messages.prefix(next.cursor-offset),catalog:catalog)
+            }
+            for (index,message) in messages.enumerated() where offset+index >= next.cursor {
                 let date = timestamp(message.time)
                 var deck:[String]?
                 if case .game = message.event, let active = next.active {
