@@ -93,7 +93,7 @@ final class ArenaOverlay {
             guard !closed, state.isArenaRecapPhase, prefs.flag("decktrackerShowArena"),
                   prefs.flag("arenaShowCurrentSessionWidget"), prefs.flag("arenaShowCurrentSessionWidgetInGame",false)
             else { panels[1]?.orderOut(nil); return }
-            showRecap(area,height:area.height-28,catalog:catalog,inGame:true)
+            showRecap(area,height:area.height-GameWindowLayout.titleHeight(for:area),catalog:catalog,inGame:true)
             return
         }
         display(area,catalog:catalog)
@@ -128,7 +128,7 @@ final class ArenaOverlay {
             panels[id] = panel
             panel.isOpaque = false
             panel.backgroundColor = .clear
-            panel.level = .floating
+            panel.level = id == 0 ? .init(rawValue:NSWindow.Level.floating.rawValue-1) : .floating
             panel.hasShadow = false
             panel.animationBehavior = .none
             panel.hidesOnDeactivate = false
@@ -137,8 +137,9 @@ final class ArenaOverlay {
             host.sizingOptions = []
             panel.contentView = host
         } else if let host = panel.contentView as? NSHostingView<V> { host.rootView = view }
-        panel.place(id == 0 ? "" : "arena.panel.\(id)",base:frame,in:lastArea ?? frame,pass:pass || locked)
-        if id == 0 { panel.level = .init(rawValue:NSWindow.Level.floating.rawValue-1) }
+        let key = id == 1 ? recapKey : (id == 0 ? "" : "arena.panel.\(id)")
+        panel.place(key,base:frame,in:lastArea ?? frame,pass:pass || locked,
+                    opacity:id == 1 ? SettingsCenterBackend.shared.factor("arenaSessionWidgetOpacity") : 1)
         if !panel.isVisible {
             // Finish laying out the new content before reusing the window.
             panel.contentView?.layoutSubtreeIfNeeded()
@@ -147,16 +148,22 @@ final class ArenaOverlay {
         }
     }
     private func deckTop(_ area:CGRect) -> CGFloat {
-        let fullscreen = NSScreen.screens.contains { area.contains($0.frame.insetBy(dx:1,dy:1)) }
-        let height = area.height - (fullscreen ? 0 : 28)
+        let height = area.height - GameWindowLayout.trackerInset(for:area)
         return area.minY + height - 9
     }
     private func deckFrame(area:CGRect,w:CGFloat,h:CGFloat) -> CGRect {
         let baseX = area.maxX - w - area.height*0.052, baseY = deckTop(area) - h
         return CGRect(x:baseX,y:baseY,width:w,height:h)
     }
-    private func recapFrame(area:CGRect,w:CGFloat,h:CGFloat) -> CGRect {
-        CGRect(x:area.minX+area.width*0.74,y:deckTop(area)-h,width:w,height:h)
+    // Previously saved offsets are relative to the old right-hand anchor.
+    // Keep their coordinate system so an existing drag never gets applied twice.
+    private var recapKey:String {
+        OverlayPosition.shared.snapshot["arena.panel.1"] == nil ? "arena.recap" : "arena.panel.1"
+    }
+    static func recapFrame(area:CGRect,height:CGFloat,w:CGFloat,h:CGFloat,legacy:Bool) -> CGRect {
+        let x = legacy ? area.minX + area.width * 0.74 : area.minX
+        let inset = legacy ? 9 : min(height * 0.182,max(0,height - h))
+        return CGRect(x:x,y:area.minY+height-inset-h,width:w,height:h)
     }
     private func showRecap(_ area:CGRect,height:CGFloat,catalog:[String:RefCard],inGame:Bool) {
         let prefs = SettingsCenterBackend.shared
@@ -170,12 +177,12 @@ final class ArenaOverlay {
         let view = ArenaRecap(inGame:inGame,book:book,catalog:catalog,close:{ [weak self] in self?.closed = true; self?.panels[1]?.orderOut(nil) })
             .frame(width:194,height:h/scale).scaleEffect(scale)
             .frame(width:194*scale,height:h)
-        show(1,frame:recapFrame(area:area,w:194*scale,h:h),view:view)
-        panels[1]?.alphaValue = prefs.factor("arenaSessionWidgetOpacity") * prefs.factor("globalWidgetOpacity")
+        show(1,frame:Self.recapFrame(area:area,height:height,w:194*scale,h:h,legacy:recapKey == "arena.panel.1"),view:view)
     }
-    // Keep the season recap alongside hero choices, independent of the deck list.
-    static func showsDraftRecap(stage:ArenaStage,ready:Bool,enabled:Bool,closed:Bool) -> Bool {
-        enabled && !closed && !ready && stage != .discard && stage != .package
+    // The recap belongs to the entire draft scene. OCR stages and the
+    // availability of a complete deck only control the other panels.
+    static func showsDraftRecap(enabled:Bool,closed:Bool) -> Bool {
+        enabled && !closed
     }
     private func display(_ area:CGRect,catalog:[String:RefCard]) {
         lastArea = area
@@ -183,12 +190,7 @@ final class ArenaOverlay {
         let book = store.book
         let run = store.current ?? DraftRun(id:"",season:book.season)
         if stage == .idle && book.editing { stage = .discard }
-        // After the final pick, the arena "准备好" screen (wins/losses/开始) is still
-        // the DRAFT scene with scan.stage idle and a complete 30-card deck. Keep showing
-        // the scored deck tracker there too (until the run ends or a game starts).
-        let readyAfterDraft = stage == .idle && !book.redrafting && !run.finished && run.cards.count >= 30
-        let fullscreen = NSScreen.screens.contains { area.contains($0.frame.insetBy(dx:1,dy:1)) }
-        let height = area.height - (fullscreen ? 0 : 28)
+        let height = area.height - GameWindowLayout.trackerInset(for:area)
         let editing = stage == .discard
         let display = store.displayStats(run)
         let package = stage == .package
@@ -205,7 +207,7 @@ final class ArenaOverlay {
             }
         } else { panels[0]?.orderOut(nil) }
         let scale = min(1.35,max(0.54,height/922)) * prefs.factor("arenaOocTrackerScale") * prefs.factor("globalWidgetScale")
-        if Self.showsDraftRecap(stage:stage,ready:readyAfterDraft,enabled:prefs.flag("arenaShowCurrentSessionWidget"),closed:closed) {
+        if Self.showsDraftRecap(enabled:prefs.flag("arenaShowCurrentSessionWidget"),closed:closed) {
             showRecap(area,height:height,catalog:catalog,inGame:false)
         } else { panels[1]?.orderOut(nil) }
         let offered = ArenaMetricLayer.offer(scan,choices:book.choices).compactMap { $0 }

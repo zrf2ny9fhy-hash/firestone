@@ -228,7 +228,7 @@ struct BGCommunityPage:View {
   private var rows:[BGImport.Stat] { source.results[feed]?.rows ?? [] }
   private var highlights:[BGHighlight] { source.results[.perfect]?.games ?? [] }
   private var names:[String:String] {
-    Dictionary(uniqueKeysWithValues:(source.results[.strats]?.rows ?? []).map { ($0.id, $0.name ?? $0.id) })
+    Dictionary(uniqueKeysWithValues:(source.results[.strats]?.rows ?? []).map { ($0.id, $0.compositionTitle) })
   }
   @ViewBuilder private var controls:some View {
     switch feed {
@@ -238,7 +238,7 @@ struct BGCommunityPage:View {
       search("搜索玩家…")
     case .perfect:
       let map = names
-      let options = Set(highlights.compactMap { $0.comp.map { map[$0] ?? $0 } }).sorted()
+      let options = Set(highlights.compactMap { $0.comp.map { map[$0] ?? BGCompositionText.title(id:$0) } }).sorted()
       FSFilterMenu(selection:$hero,options:["所有英雄"]+Set(highlights.map {lib.bgName($0.hero)}).sorted(),width:175)
       MetaMultiFilterMenu(selection:$tribes,options:BGStore.tribes.sorted().map { MetaMultiFilterOption(id:$0,label:$0,icon:BGHeroArtStore.tribeImage($0)) },width:160,menuWidth:210,emptyLabel:"所有种族")
       FSFilterMenu(selection:$ranks,options:["所有分段","5700+","6700+","7800+","9000+"],width:160)
@@ -301,7 +301,7 @@ struct BGCommunityPage:View {
     let list = highlights.filter { game in
       game.rating >= threshold && (hero == "所有英雄" || lib.bgName(game.hero) == hero)
         && tribes.isSubset(of:game.tribes)
-        && (comp == "所有流派" || game.comp.map { map[$0] ?? $0 } == comp)
+        && (comp == "所有流派" || game.comp.map { map[$0] ?? BGCompositionText.title(id:$0) } == comp)
     }
     let groups = Dictionary(grouping:list) { Calendar.current.startOfDay(for:$0.date) }
     return FSPageScroll {
@@ -310,7 +310,7 @@ struct BGCommunityPage:View {
         ForEach(groups.keys.sorted(by:>),id:\.self) { date in
           Text(date.formatted(date:.long,time:.omitted)).font(FSFont.ui(18)).foregroundStyle(FS.accent).padding(.vertical,8)
           ForEach(groups[date] ?? []) { game in
-            gameRow(game,title:game.comp.map { map[$0] ?? $0 } ?? "–")
+            gameRow(game,title:game.comp.map { map[$0] ?? BGCompositionText.title(id:$0) } ?? "–")
           }
         }
       }
@@ -346,7 +346,7 @@ struct BGCommunityPage:View {
       .overlay(alignment:.leading) { Rectangle().fill(FS.win).frame(width:4) }
   }
   private func level(_ row:BGImport.Stat)->String {
-    ["Easy":"简单","Medium":"中等","Hard":"困难"][row.difficulty ?? ""] ?? "–"
+    row.compositionDifficulty
   }
   private func sortHeader(_ title:String)->some View {
     Button(title + (sort == title ? (ascending ? " ▴" : " ▾") : " ↕")) {
@@ -357,11 +357,15 @@ struct BGCommunityPage:View {
     let values = sort == "评级" ? ["S","A","B","C","D"] : ["简单","中等","困难"]
     return values.firstIndex(of:sort == "评级" ? row.tier ?? "" : level(row)) ?? 10
   }
+  private func matchesCard(_ row:BGImport.Stat) -> Bool {
+    let cards = lib.compositionCards(row)
+    return (cards.core + cards.addons).contains { lib.bgName($0).localizedCaseInsensitiveContains(query) }
+  }
   private var strategies:some View {
     let list = rows.filter { r in
       (power == "全部评级" || power == r.tier) && (difficulty == "全部难度" || difficulty == level(r)) &&
-        (query.isEmpty || (r.name ?? r.id).localizedCaseInsensitiveContains(query)
-        || ((r.cards ?? []) + (r.addons ?? [])).contains { lib.bgName($0).localizedCaseInsensitiveContains(query) })
+        (query.isEmpty || r.matchesComposition(query)
+        || matchesCard(r))
     }.sorted { a,b in
       let l = weight(a), r = weight(b)
       return l == r ? a.id < b.id : (ascending ? l < r : l > r)
@@ -387,17 +391,19 @@ struct BGCommunityPage:View {
         LazyVStack(alignment:.leading,spacing:5) {
           if list.isEmpty { Text("无匹配流派").padding(12) }
           ForEach(list) { row in
+            let cards = lib.compositionCards(row)
             Button { expanded = expanded == row.id ? nil : row.id } label: {
               HStack(spacing:12) {
-                Text(row.name ?? row.id).foregroundStyle(FS.accent).frame(width:175,alignment:.leading)
+                Text(row.compositionTitle).foregroundStyle(FS.accent).frame(width:175,alignment:.leading)
                 Text(row.tier ?? "–").frame(width:82).foregroundStyle(FS.textBright)
                 Text(level(row)).foregroundStyle(row.difficulty == "Hard" ? FS.loss : row.difficulty == "Easy" ? FS.win : FS.accent).frame(width:82)
-                pieces(row.cards ?? []).frame(width:330,alignment:.leading)
-                pieces(row.addons ?? []).frame(maxWidth:.infinity,alignment:.leading)
+                pieces(cards.core).frame(width:330,alignment:.leading)
+                pieces(cards.addons).frame(maxWidth:.infinity,alignment:.leading)
               }.padding(10).background(Color.white.opacity(expanded == row.id ? 0.12 : 0.055)).contentShape(Rectangle())
             }.buttonStyle(.plain)
             if expanded == row.id {
-              Text(row.strategy ?? "暂无攻略").fixedSize(horizontal:false,vertical:true).textSelection(.enabled).padding(16)
+              if cards.incomplete { Text("已隐藏未在当前战棋卡池核实的卡牌").foregroundStyle(FS.textDim) }
+              BGCompositionGuide(entry:row).id(row.id).textSelection(.enabled).padding(16)
             }
           }
         }
@@ -406,7 +412,7 @@ struct BGCommunityPage:View {
   }
   private func pieces(_ ids:[String])->some View {
     HStack(spacing:3) {
-      ForEach(Array(ids.enumerated()),id:\.offset) { i,id in
+      ForEach(Array(ids.enumerated()),id:\.element) { i,id in
         Group {
           if let card = lib.minions.first(where:{$0.id == id}) {
             BGPiece(unit:BGUnit(card,id:i),size:48)

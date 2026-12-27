@@ -142,6 +142,27 @@ enum BGCheck {
     let stats = [BGImport.Stat(id:"a",average:3.2,totalOffered:4,totalPicked:1),BGImport.Stat(id:"b",average:4.7)]
     let rec = BGHeroRecommendation.resolve(id:"a",stat:stats.first,scale:BGHeroScale(stats),history:[],tribes:[])
     precondition(rec.grade == "B" && rec.pick == 25 && rec.imported)
+    let low = BGLiveBudget(memory:8 << 30,cores:8,powerSaving:false)
+    precondition(low.constrained && low.defaultTrials == 5000)
+    precondition(BGLiveBudget(memory:16 << 30,cores:8,powerSaving:false).defaultTrials == 15000)
+    precondition(BGLiveBudget(memory:32 << 30,cores:10,powerSaving:false).defaultTrials == 49999)
+    precondition(BGLiveBudget(memory:32 << 30,cores:10,powerSaving:true).constrained)
+    let guide = BGImport.Stat(id:"one",cards:["a","a","unknown","b"],addons:["b"," c ","c"])
+    let verified = BGCompositionCards(guide) { ["a","b","c"].contains($0) }
+    let other = BGCompositionCards(BGImport.Stat(id:"two",cards:["c"],addons:["a"])) { _ in true }
+    precondition(verified.core == ["a","b"] && verified.addons == ["c"] && verified.incomplete)
+    precondition(other.core == ["c"] && other.addons == ["a"] && !other.incomplete)
+    print("PASS live simulation budgets and composition card identity, priority and filtering")
+    let apm = BGImport.Stat(id:"murloc_apm",name:"Murloc_APM",strategy:"Cycle cards")
+    precondition(apm.matchesComposition("鱼人") && apm.matchesComposition("murloc apm"))
+    precondition(apm.compositionNote?.contains("铜须") == true)
+    precondition(BGCompositionText.title(id:"x",name:"Beast Goldrinn’s Blessing") == "野兽 · 戈德林的祝福")
+    precondition(BGCompositionText.title(id:"unknown",name:"自定义阵容") == "自定义阵容")
+    precondition(BGImport.Stat(id:"mech_automaton",strategy:"中文攻略").compositionNote == "中文攻略")
+    for (id,item) in BGCompositionText.glossary {
+      precondition(BGCompositionText.title(id:id) == item.title && BGCompositionText.hasChinese(item.note))
+    }
+    print("PASS Chinese BG compositions, search aliases and imported guide priority")
     let area = CGRect(x:0,y:0,width:1512,height:864)
     for count in [2,4] {
       let slots = (0..<count).map { BGOfferLayout.frame(in:area,slot:$0,count:count,percent:150) }
@@ -149,6 +170,25 @@ enum BGCheck {
       precondition(abs(slots.first!.midX+slots.last!.midX-area.width)<0.01)
       precondition(!slots[0].intersects(slots[1]))
     }
+    for (w,h) in [(640,480),(800,900),(1024,768),(1280,720),(1512,866),(1512,949),(1920,1080),(2560,1080)] {
+      let box = CGRect(x:-1300,y:73,width:w,height:h)
+      let field = min(box.height,box.width * 0.75)
+      for count in 1...4 {
+        for percent in [50.0,100,150] {
+          for zoom:CGFloat in [0.6,1,2] {
+            var last = box.minX
+            for slot in 0..<count {
+              let hdr = BGOfferLayout.header(in:box,slot:slot,count:count,percent:percent,zoom:zoom)
+              let row = BGOfferLayout.frame(in:box,slot:slot,count:count,percent:percent,zoom:zoom)
+              precondition(box.contains(hdr) && box.contains(row) && hdr.minX >= last)
+              precondition(abs(hdr.midX-row.midX) < 0.01 && hdr.minY > box.midY + 0.203*field)
+              last = hdr.maxX
+            }
+          }
+        }
+      }
+    }
+    print("PASS BG hero headers and medals: 8 viewports, 1–4 slots, independent and global scales")
     var panel = BGHeroPanelState()
     panel.enter(gameID:"first",picking:true,autoOpen:true)
     precondition(panel.mode == .expanded)

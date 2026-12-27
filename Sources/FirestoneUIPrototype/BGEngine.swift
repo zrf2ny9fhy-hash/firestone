@@ -1,6 +1,22 @@
 import Foundation
 import JavaScriptCore
 
+/// Only live odds compete with the game for CPU. Leave the offline simulator
+/// and explicitly selected trial counts alone.
+struct BGLiveBudget {
+  let constrained:Bool
+  let defaultTrials:Double
+  init(memory:UInt64, cores:Int, powerSaving:Bool) {
+    constrained = powerSaving || memory <= (8 << 30) || cores <= 4
+    defaultTrials = constrained ? 5000 : memory <= (16 << 30) ? 15000 : 49999
+  }
+  static var current:Self {
+    let info = ProcessInfo.processInfo
+    return Self(memory:info.physicalMemory,cores:info.activeProcessorCount,
+      powerSaving:info.isLowPowerModeEnabled || info.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue)
+  }
+}
+
 // Load the separately installed package on a worker. Never evaluate log text,
 // imported statistics or downloaded card JSON as JavaScript.
 actor BGEngine {
@@ -77,7 +93,7 @@ actor BGEngine {
   // useful odds quickly and check for a stage change between batches.
   func run(
     _ round: BGRound, me: Int, tribes: [String] = [], trials: Int = BGEngine.limit, maxSeconds: Double = 12,
-    partners: BGRound? = nil, allowBasic: Bool = true,
+    partners: BGRound? = nil, allowBasic: Bool = true, liveBudget:BGLiveBudget? = nil,
     progress: (@Sendable (BGForecast) async -> Void)? = nil
   ) async -> BGForecast {
     let budget = min(Self.limit, max(0, trials))
@@ -105,15 +121,17 @@ actor BGEngine {
     }
     var total = BGForecast()
     let start = ProcessInfo.processInfo.systemUptime
+    let constrained = liveBudget?.constrained == true
+    var lastUpdate:Double?
     var attempted = 0
     while attempted < budget && !Task.isCancelled
       && ProcessInfo.processInfo.systemUptime - start < maxSeconds
     {
-      let n = min(attempted == 0 ? 512 : 4096, budget - attempted)
+      let n = min(attempted == 0 ? 512 : (constrained ? 1024 : 4096), budget - attempted)
       input["options"] =
         [
           "numberOfSimulations": n, "engine": "typescript", "includeOutcomeSamples": false,
-          "intermediateResults": 0, "maxAcceptableDuration": 620, "skipInfoLogs": true,
+          "intermediateResults": 0, "maxAcceptableDuration": constrained ? 240 : 620, "skipInfoLogs": true,
           "explicitCap": round.cap, "applyDamageCap": round.cap > 0, "applyIceBlock": true,
         ] as [String: Any]
       js.exception = nil
@@ -145,7 +163,15 @@ actor BGEngine {
         total.takenMax = max(total.takenMax, range["max"] ?? 0)
       }
       total.engine = "Firestone " + (result["simulatorVersion"] as? String ?? "")
-      if !Task.isCancelled, let progress { await progress(total) }
+      let now = ProcessInfo.processInfo.systemUptime
+      if !Task.isCancelled, let progress,
+         liveBudget == nil || lastUpdate.map({ now - $0 >= 0.4 }) ?? true {
+        await progress(total)
+        lastUpdate = now
+      }
+      if liveBudget != nil, attempted < budget {
+        try? await Task.sleep(nanoseconds:constrained ? 60_000_000 : 12_000_000)
+      }
     }
     return total
   }

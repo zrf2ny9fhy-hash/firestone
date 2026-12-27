@@ -108,6 +108,7 @@ final class ReferenceLibraryBackend: ObservableObject {
     private(set) var secretCards = [String:RefCard]()
     private(set) var bgOfficial = BGTavernCard.bundled
     private(set) var bgNames = [String:String]()
+    private(set) var bgPoolIDs = Set<String>()
     private(set) var bgSpells = [TavernSpell]()
 
     private func install(_ library: RefLibrary) {
@@ -139,6 +140,8 @@ final class ReferenceLibraryBackend: ObservableObject {
             index[spell.id] = value.name
             return value
         }.sorted { ($0.tier,$0.id) < ($1.tier,$1.id) }
+        bgPoolIDs = Set(library.minions.lazy.filter { $0.isBaconPool && self.bgOfficial[$0.id]?.kind == 4 }.map(\.id))
+        bgPoolIDs.formUnion(bgSpells.lazy.filter { self.bgOfficial[$0.id]?.kind == 42 }.map(\.id))
         bgNames = index
         var resolved = library
         resolved.tavernSpells = bgSpells

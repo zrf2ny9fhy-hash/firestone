@@ -708,10 +708,11 @@ struct BGImport: Codable {
       return
     }
     odds = BGForecast()
-    let count = Int(min(49999,max(700,settings.amount("bgsSimulatorNumberOfSims",49999))))
+    let budget = BGLiveBudget.current
+    let count = Int(min(49999,max(700,settings.amount("bgsSimulatorNumberOfSims",budget.defaultTrials))))
     let seconds = min(20,max(2,settings.amount("bgsSimulatorMaxDurationInMillis",12000)/1000))
-    simulation = Task {
-      let result = await BGEngine.shared.run(r, me:g.me, tribes:g.tribes,trials:count,maxSeconds:seconds,partners:r.reserves,allowBasic:!g.duos) { partial in
+    simulation = Task(priority:.utility) {
+      let result = await BGEngine.shared.run(r, me:g.me, tribes:g.tribes,trials:count,maxSeconds:seconds,partners:r.reserves,allowBasic:!g.duos,liveBudget:budget) { partial in
         await self.publish(partial,key:key)
       }
       if !Task.isCancelled && self.recentKey == key {

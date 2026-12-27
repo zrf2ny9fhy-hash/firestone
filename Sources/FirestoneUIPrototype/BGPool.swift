@@ -396,6 +396,17 @@ struct BGPool: View {
       .frame(maxWidth:.infinity).poolRegion(id)
       .accessibilityHint(refPlainText(text))
   }
+  private func compositionRows(_ title:String,_ ids:[String]) -> some View {
+    VStack(spacing:0) {
+      Text(title).foregroundStyle(BGInk.gold).padding(3)
+      if ids.isEmpty { Text("暂无已核实卡牌").foregroundStyle(BGInk.muted).padding(4) }
+      ForEach(ids,id:\.self) { id in
+        let level = lib.bgOfficial[id]?.tier ?? 0
+        let fade = prefs.flag("bgsMinionsListCompositionsFadeHigherTierCards",false) && currentTier > 0 && level > currentTier
+        row(id,lib.bgName(id),[],nil,lib.bgText(id,fallback:nil)).opacity(fade ? 0.4 : 1)
+      }
+    }
+  }
   @ViewBuilder private var comps: some View {
     let online = store.statsConfig.source == .firestone
     let entries = (online ? community.results[.strats]?.rows : nil) ?? store.external.comps ?? []
@@ -403,26 +414,28 @@ struct BGPool: View {
     if online && community.failed.contains(.strats) {
       Button("流派更新失败 · 重试") { Task { await community.load(.strats,refresh:true) } }.foregroundStyle(BGInk.gold).padding(5)
     }
+    // One stable child per composition in the lazy stack. Nested positional
+    // IDs can otherwise reuse the first rows of a different expanded guide.
     ForEach(entries) { entry in
-      Button {
-        expanded = expanded == entry.id ? "" : entry.id
-      } label: {
-        HStack {
-          Text(entry.tier ?? "").foregroundStyle(BGInk.gold)
-          Text(entry.name ?? entry.id).lineLimit(1)
-          Spacer()
-          Image(systemName: expanded == entry.id ? "chevron.up" : "chevron.down")
-        }.padding(6).background(BGInk.base).contentShape(Rectangle())
-      }
-      if expanded == entry.id {
-        if let tip = entry.strategy, !tip.isEmpty { Text(refPlainText(tip)).fixedSize(horizontal:false,vertical:true).padding(5) }
-        Text("核心卡牌").foregroundStyle(BGInk.gold).padding(3)
-        let core = entry.cards ?? []
-        ForEach(Array((core + (entry.addons ?? [])).enumerated()),id:\.offset) { i,id in
-          if i == core.count { Text("补充卡牌").foregroundStyle(BGInk.gold).padding(3) }
-          let level = lib.bgOfficial[id]?.tier ?? lib.minions.first { $0.id == id }?.tier ?? 0
-          let fade = prefs.flag("bgsMinionsListCompositionsFadeHigherTierCards",false) && currentTier > 0 && level > currentTier
-          row(id,lib.bgName(id),[],nil,lib.bgText(id,fallback:nil)).opacity(fade ? 0.4 : 1)
+      VStack(spacing:0) {
+        Button {
+          expanded = expanded == entry.id ? "" : entry.id
+        } label: {
+          HStack {
+            Text(entry.tier ?? "").foregroundStyle(BGInk.gold)
+            Text(entry.compositionTitle).lineLimit(1).minimumScaleFactor(0.78)
+            Spacer()
+            Image(systemName: expanded == entry.id ? "chevron.up" : "chevron.down")
+          }.padding(6).background(BGInk.base).contentShape(Rectangle())
+        }
+        if expanded == entry.id {
+          let cards = lib.compositionCards(entry,duos:store.live?.game.duos)
+          VStack(spacing:0) {
+            BGCompositionGuide(entry:entry).padding(5)
+            compositionRows("核心卡牌",cards.core)
+            if !cards.addons.isEmpty { compositionRows("补充卡牌",cards.addons) }
+            if cards.incomplete { Text("已隐藏未核实或模式不符的卡牌").foregroundStyle(BGInk.muted).padding(4) }
+          }.id(entry.id)
         }
       }
     }

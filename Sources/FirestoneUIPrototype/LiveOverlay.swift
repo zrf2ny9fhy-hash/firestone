@@ -5,6 +5,28 @@ private extension LiveMatch {
     var compactTrackers: Bool { constructed && (phase == .mulligan || phase == .battle) }
 }
 
+enum GameWindowLayout {
+    // On a notched Mac the fullscreen Space can end just below the camera.
+    // Allow one extra point for the menu bar separator, but never subtract
+    // the Dock or the ordinary menu bar on an external display.
+    static func fillsScreen(_ area: CGRect, frame: CGRect, safeTop: CGFloat) -> Bool {
+        let top = safeTop > 0 ? safeTop + 1 : 1
+        return abs(area.minX-frame.minX) <= 1 && abs(area.maxX-frame.maxX) <= 1
+            && abs(area.minY-frame.minY) <= 1 && area.maxY <= frame.maxY + 1
+            && area.maxY >= frame.maxY - top
+    }
+
+    // Side trackers have saved positions relative to the original anchor.
+    // Only indicators attached to game elements use the camera-safe content rect.
+    @MainActor static func trackerInset(for area:CGRect) -> CGFloat {
+        NSScreen.screens.contains { area.contains($0.frame.insetBy(dx:1,dy:1)) } ? 0 : 28
+    }
+
+    @MainActor static func titleHeight(for area: CGRect) -> CGFloat {
+        NSScreen.screens.contains { fillsScreen(area, frame:$0.frame, safeTop:$0.safeAreaInsets.top) } ? 0 : 28
+    }
+}
+
 // Game-content coordinates, excluding the macOS title bar. Keep the entire
 // marker above the portrait, including the border at the user's chosen scale.
 enum BoardOrderLayout {
@@ -290,7 +312,7 @@ final class LiveOverlay: ObservableObject {
     }
     var selected: LiveDeck? {
         if state.scene == "GAMEPLAY", state.match.isArena {
-            guard let run = ArenaStore.shared.current else { return nil }
+            guard let run = ArenaStore.shared.current, !run.awaitingDeckConfirmation else { return nil }
             return LiveDeck(name:run.mode+" · "+run.heroClass,code:"",cards:run.counts,format:state.match.format)
         }
         if state.scene == "TOURNAMENT", let code = manualCode ?? ocrCode {
@@ -369,9 +391,12 @@ final class LiveOverlay: ObservableObject {
                     refreshWidgets()
                     objectWillChange.send()
                 }
-                let area = enabled && (!state.phase.isEmpty || state.drafting) ? Self.gameRect() : nil
                 let isBG = state.scene=="BACON" || (state.scene=="GAMEPLAY" && state.battleground != nil)
-                bgPanels.update(enabled && (isBG || bgPanels.reconnectPending) ? Self.gameRect():nil,scene:state.scene,library:library,locked:locked)
+                let needsArea = !state.phase.isEmpty || state.drafting
+                let needsBG = isBG || bgPanels.reconnectPending
+                let gameRect = enabled && (needsArea || needsBG) ? Self.gameRect() : nil
+                let area = needsArea ? gameRect : nil
+                bgPanels.update(needsBG ? gameRect : nil,scene:state.scene,library:library,locked:locked)
                 arenaPanels.update(area:(state.drafting || state.isArenaRecapPhase) ? area : nil,state:state,catalog:catalog,locked:locked)
                 present(area, library: library)
                 // Retry any writes that failed before present.
@@ -765,6 +790,8 @@ final class LiveOverlay: ObservableObject {
         if !allowed || !prefs.flag("overlayShowTooltipsOnHover") || area == nil || locked || state.phase.isEmpty || (detailSlot == 6 && state.match.secretIDs().isEmpty) || detailSlot.map({hidden.contains($0)}) == true { detail?.orderOut(nil) }
         if let area {
             lastArea = area
+            let title = GameWindowLayout.titleHeight(for:area)
+            if gameTitleHeight != title { gameTitleHeight = title }
             let phaseKey = "\(state.scene)|\(state.match.phase.rawValue)"
             if phaseKey != lastFitPhaseKey { detail?.orderOut(nil); detailSlot = nil; lastFitPhaseKey = phaseKey; phaseFitPending = true }
             if state.scene == "TOURNAMENT" {
@@ -808,6 +835,7 @@ final class LiveOverlay: ObservableObject {
         let secretContext = playing && prefs.flag("secretsHelper") ? SecretContext(match:state.match,catalog:catalog) : nil
         if secretContext == nil { secretsFolded = false }
         var lobbyFitChanged = false
+        let trackerInset = area.map { GameWindowLayout.trackerInset(for:$0) } ?? 0
         for slot in current.sorted() {
             let battle = state.match.phase == .battle && state.scene == "GAMEPLAY"
             let mulligan = state.match.phase == .mulligan && state.scene == "GAMEPLAY"
@@ -831,19 +859,18 @@ final class LiveOverlay: ObservableObject {
             var rect = CGRect(x:slot == 0 ? area.maxX-w-8 : area.minX+8, y:area.midY+defaultH/2-h, width:w,height:h)
             if playing && slot < 2 {
                 rect.origin.x = slot == 0 ? area.maxX-w : area.minX
-                rect.origin.y = area.maxY-gameTitleHeight-area.height*(slot == 0 ? 0.04 : 0.067)-h
+                rect.origin.y = area.maxY-trackerInset-area.height*(slot == 0 ? 0.04 : 0.067)-h
             }
             if slot == 1 && !battle {
                 rect.size.width = state.match.isArena ? min(272,area.width*0.206) : min(330,area.width*0.28)
-                if state.match.isArena { rect.origin.y = area.maxY-gameTitleHeight-10-h }
+                if state.match.isArena { rect.origin.y = area.maxY-trackerInset-10-h }
             }
             let guide = (slot == 0 && state.scene == "TOURNAMENT") || (slot == 8 && opening)
             let compactColumn = compactTrackers && slot < 2
             if guide {
-                let full = NSScreen.screens.contains { area.contains($0.frame.insetBy(dx:1,dy:1)) }
-                rect = OpeningLayout.frame(in:area,lobby:slot == 0,count:selected?.cards.count ?? 0,title:full ? 0 : 28)
+                rect = OpeningLayout.frame(in:area,lobby:slot == 0,count:selected?.cards.count ?? 0,title:trackerInset)
             } else if compactColumn {
-                let title:CGFloat = NSScreen.screens.contains { area.contains($0.frame.insetBy(dx:1,dy:1)) } ? 0 : 28
+                let title = trackerInset
                 let width = area.width * 0.095
                 // Start with room for layout. The measured column includes all zones,
                 // including new Other rows, generated cards and collapsed sections.
@@ -865,14 +892,9 @@ final class LiveOverlay: ObservableObject {
                     rect = CGRect(x:area.maxX-w-width-5,y:area.midY-width*0.47,width:width,height:width*0.47)
                 }
             }
-            if slot == 3 {
-                rect = area
-                let fullscreen = NSScreen.screens.contains { area.contains($0.frame.insetBy(dx:1,dy:1)) }
-                let inset: CGFloat = fullscreen ? 0 : 28
-                if gameTitleHeight != inset { gameTitleHeight = inset }
-            }
+            if slot == 3 { rect = area }
             if attackDisc {
-                let field = area.height - (NSScreen.screens.contains { area.contains($0.frame.insetBy(dx:1,dy:1)) } ? 0 : 28)
+                let field = area.height - gameTitleHeight
                 let width = min(58,max(34,field * 0.05))
                 let height = width * 70/58
                 let x = area.midX + min(field * 0.466,area.width * 0.36)
@@ -904,7 +926,7 @@ final class LiveOverlay: ObservableObject {
             }
             let window: OverlayPanel
             if extras.contains(slot) && !guide {
-                let title:CGFloat = NSScreen.screens.contains { area.contains($0.frame.insetBy(dx:1,dy:1)) } ? 0 : 28
+                let title = trackerInset
                 let width = area.width * (slot == 9 ? 0.073 : expanded ? 0.18 : 0.12)
                 let height = width * (slot == 9 ? 0.64 : counterAspect)
                 let left = area.minX + (slot == 9 ? 0.853 : 0.642)*area.width
@@ -916,7 +938,7 @@ final class LiveOverlay: ObservableObject {
                 window = OverlayPanel(contentRect: rect, styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
                 window.isOpaque = false
                 window.backgroundColor = .clear
-                window.level = .floating
+                window.level = slot == 3 ? .init(rawValue:NSWindow.Level.floating.rawValue-1) : .floating
                 window.hasShadow = false
                 window.hidesOnDeactivate = false
                 window.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary,.ignoresCycle]
@@ -971,7 +993,6 @@ final class LiveOverlay: ObservableObject {
             else if attackDisc { key = (state.match.isArena ? "arena.attack." : "constructed.attack.") + (slot == 4 ? "opponent" : "player") }
             else if compactTrackers && (slot == 9 || slot == 30) { key = "constructed.mulligan." + String(slot) }
             else { key = slot == 3 ? "" : mode + "." + String(slot) }
-            if slot == 3 { window.level = .init(rawValue:NSWindow.Level.floating.rawValue-1) }
             var scale:CGFloat = 1
             var opacity:CGFloat = 1
             if guide || (slot == 0 && mulligan && state.match.isArena) {
@@ -1015,8 +1036,7 @@ final class LiveOverlay: ObservableObject {
             window.place(key,base:rect.zoomed(scale,in:area,alignTop:topAnchored),in:area,pass:locked || slot == 3,
                          freeMove:attackDisc, alignTop:topAnchored, avoiding:avoidDeck ? reserved : (attackDisc && panels[0]?.isVisible == true ? panels[0]?.frame : nil),
                          contentAspect:aspect,
-                         cardOverflow:compactColumn && !minimizedColumn, fixedSize:attackDisc)
-            window.alphaValue *= opacity
+                         cardOverflow:compactColumn && !minimizedColumn, fixedSize:attackDisc, opacity:opacity)
             if !window.isVisible { window.orderFrontRegardless() }
             if slot == 1, let box = window.contentView as? TrackerWindowContainer { box.grip?.isHidden = opening || minimizedColumn }
             if guide || compactColumn || minimizedColumn { continue }
@@ -1220,12 +1240,12 @@ final class LiveOverlay: ObservableObject {
         state.match.format = "Wild"
         present(bounds,library:library)
         let n = run.counts.count
-        let want = min(max(120, CGFloat(n) * 20 + 24), bounds.height - 12)
+        let want = min(max(120, CGFloat(n) * 22 + 51), bounds.height - 12)
         guard let p0 = panels[0], let p1 = panels[1] else { return false }
         guard abs(p1.frame.height - want) < 1.5 else { print("arena mulligan left height",p1.frame.height,"want",want,"n",n); return false }
         guard abs(p0.frame.height - (bounds.height - 12)) < 1.5 else { print("arena mulligan right height",p0.frame.height); return false }
-        // No per-card Pick rate/Impact marker overlay above the arena starting-hand cards.
-        guard panels[3]?.isVisible != true else { print("arena mulligan slot3 marker still visible"); return false }
+        let expected = SettingsCenterBackend.shared.flag("arenaShowMulliganCardImpact")
+        guard (panels[3]?.isVisible == true) == expected else { print("arena mulligan marker setting mismatch"); return false }
         return true
     }
 }
@@ -1673,7 +1693,7 @@ struct LiveWidget: View {
                     + (TrackerArt.relatedNames[card.nameEN ?? ""] ?? [])).map { $0.lowercased() })
     }
 
-    private func zone(_ name:String, _ counts:[String:Int], total:Int, shaded:Bool = false, generated: Set<String> = []) -> TrackerZoneSeed {
+    private func zone(_ name:String, _ counts:[String:Int], total:Int, shaded:Bool = false, generated: Set<String> = [], showUnknown:Bool) -> TrackerZoneSeed {
         var rows = counts.map { id,n in
             let ref = model.cardReference(id)
             return TrackerCardSeed(name:OfficialCardCatalog.shared.name(id) ?? ref?.name ?? id,cost:ref?.cost ?? 0,count:n,
@@ -1684,33 +1704,36 @@ struct LiveWidget: View {
             rows = rows.filter { names.contains($0.name) } + rows.filter { !names.contains($0.name) }
         }
         let unknown = total-counts.values.reduce(0,+)
-        if unknown > 0 && prefs.flag("overlayShowUnknownCards") { rows.append(.init(name:"Unknown card",cost:0,count:unknown,marker:nil)) }
-        return TrackerZoneSeed(id:name,label:name,total:total,cards:rows,shaded:shaded,showTotal:true)
+        if unknown > 0 && showUnknown { rows.append(.init(name:"Unknown card",cost:0,count:unknown,marker:nil)) }
+        return TrackerZoneSeed(id:name,label:name == "Deck" ? "牌库" : name,total:total,cards:rows,shaded:shaded,showTotal:true)
     }
 
     private var zones:[TrackerZoneSeed] {
+        trackerZones(grouped:prefs.flag(own ? "overlayGroupByZone" : "opponentOverlayGroupByZone"),
+                     showUnknown:prefs.flag("overlayShowUnknownCards"))
+    }
+
+    func trackerZones(grouped:Bool, showUnknown:Bool) -> [TrackerZoneSeed] {
         if lobby || match.phase == .ended {
             guard let deck = model.selected else { return [] }
-            return [zone("Deck",deck.cards,total:deck.cards.values.reduce(0,+))]
+            return [zone("Deck",deck.cards,total:deck.cards.values.reduce(0,+),showUnknown:showUnknown)]
         }
         guard let player else { return [] }
         var result = [TrackerZoneSeed]()
         let remaining = own && !prefs.flag("decktrackerNoDeckMode",false) ? model.selected.flatMap { match.remaining($0) } : nil
         let deckEntities = match.cards(player,"DECK")
-        let generatedInDeck = Set(deckEntities.filter { $0.generated }.map(\.card))
+        let generatedInDeck = Set(deckEntities.filter { $0.generated && (own || !$0.concealed) }.map(\.card))
         // The opponent's deck is mostly unknown to us, but some cards are known (for
         // example a 莱恩国王 shuffled into it by our TIME_875t trigger). Show those by
         // name and count only the rest as Unknown.
-        let opponentKnown = match.knownDeckCounts(player)
-        let deckCounts = own ? (remaining ?? [:]) : opponentKnown
-        result.append(zone("Deck",deckCounts,total:deckEntities.count, generated: generatedInDeck))
+        let deckCounts = own ? (remaining ?? [:]) : LiveMatch.knownDeckCounts(in:deckEntities)
+        result.append(zone("Deck",deckCounts,total:deckEntities.count, generated: generatedInDeck,showUnknown:showUnknown))
         let prefix = own ? "overlay" : "opponentOverlay"
-        let grouped = prefs.flag(prefix+"GroupByZone")
         let combine = prefs.flag("overlayGroupSameCardsTogether",false)
         let split = grouped && prefs.flag("overlayShowGiftedCardsSeparateZone",false)
-        var sections = [("HAND","Hand"),("PLAY","Board"),("SECRET","Secrets"),("GRAVEYARD","Other")]
-        if split { sections.append(("GRAVEYARD","其他（衍生）")) }
-        for (key,title) in sections {
+        var sections = [("HAND","Hand","手牌"),("PLAY","Board","场上"),("SECRET","Secrets","奥秘"),("GRAVEYARD","Other","其他")]
+        if split { sections.append(("GRAVEYARD","其他（衍生）","其他（衍生）")) }
+        for (key,title,label) in sections {
             if key == "PLAY" && !prefs.flag("overlayShowBoardCardsSeparateZone") { continue }
             var cards = match.cards(player,key).filter { e in
                 if key == "GRAVEYARD" {
@@ -1722,13 +1745,13 @@ struct LiveWidget: View {
             if key == "PLAY" && prefs.flag("overlayShowHeroPowerInBoardZone",false) {
                 cards += match.entities.values.filter { $0.owner == player && $0.type == "HERO_POWER" && $0.zone == "PLAY" && !$0.concealed }
             }
-            guard !cards.isEmpty else { continue }
+            guard !cards.isEmpty || (!own && key == "HAND" && grouped) else { continue }
             let visible = cards.filter { e in
                 guard !e.card.isEmpty else { return false }
                 // Our own hand/deck cards are always visible to us; generated/discovered
                 // cards can still carry a stale concealed flag from their hidden creation.
                 if own { return true }
-                return !e.concealed && (key == "PLAY" || key == "GRAVEYARD")
+                return !e.concealed && (key == "PLAY" || key == "GRAVEYARD" || (key == "HAND" && e.publicHandIdentity))
             }
             let byOrigin = prefs.flag("overlayShowGiftedCardsInSeparateLine",false)
             let transforms = prefs.flag("overlayShowTransformedInto",false)
@@ -1759,22 +1782,25 @@ struct LiveWidget: View {
                 }
                 rows.sort { (positions[$0.name] ?? 0) < (positions[$1.name] ?? 0) }
             } else { rows.sort(by:trackerCardDisplayOrder) }
-            if cards.count > visible.count && prefs.flag("overlayShowUnknownCards") {
+            if cards.count > visible.count && showUnknown {
                 rows.append(.init(name:"Unknown card",cost:0,count:cards.count-visible.count,marker:nil))
             }
-            result.append(.init(id:title,label:title,total:cards.count,cards:rows,shaded:key=="GRAVEYARD" && prefs.flag(prefix+"DarkenUsedCards"),showTotal:true))
+            result.append(.init(id:title,label:label,total:cards.count,cards:rows,shaded:key=="GRAVEYARD" && prefs.flag(prefix+"DarkenUsedCards"),showTotal:true))
         }
-        // The header already reports opponent hand and deck totals. Do not
-        // expand it into two large "Unknown card" lists before any reveals.
+        // Keep the opponent's two counters even when every card is hidden.
+        // Unknown rows are aggregated per zone and still respect the setting.
         if !own && match.compactTrackers {
-            result.removeAll { zone in !zone.cards.contains { $0.cardID != nil } }
+            result.removeAll { zone in
+                if grouped && (zone.id == "Deck" || zone.id == "Hand") { return false }
+                return !zone.cards.contains { $0.cardID != nil }
+            }
         }
         if !grouped { result = TrackerZoneSeed.flatten(result,combine:combine,usedLast:prefs.flag(prefix+"CardsGoToBottom",false)) }
         if prefs.flag(prefix+"ShowCurrentEffects",false) {
             let nameKey = (own ? "decktracker-your-deck" : "decktracker-opponent-deck") + "::overlayShowCurrentEffectsUseEnchantmentName"
             let active = match.activeEffects(player,enchantment:prefs.flag(nameKey,false))
             if !active.isEmpty {
-                result.insert(zone("当前效果",Dictionary(grouping:active,by:{ $0 }).mapValues { $0.count },total:active.count),at:0)
+                result.insert(zone("当前效果",Dictionary(grouping:active,by:{ $0 }).mapValues { $0.count },total:active.count,showUnknown:showUnknown),at:0)
             }
         }
         if own && prefs.flag("overlayShowDiscoveryZone",false) && !match.discoveryOptions.isEmpty {

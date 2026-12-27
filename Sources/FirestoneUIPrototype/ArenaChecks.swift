@@ -63,6 +63,47 @@ enum ArenaChecks {
         print("PASS Arena feed: draft → mulligan → battle → result → redraft → replay without duplicate")
     }
 
+    private static func checkArenaLaunch() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:root) }
+        let store = ArenaStore(root:root)
+        var state = LiveSnapshot(scene:"DRAFT",session:"/fixture/Hearthstone_2026_11_10_23_00_00")
+        func snapshot() {
+            let header = "DraftManager.OnChoicesAndContents - Draft Deck ID: 42, Hero Card = HERO_01"
+            let lines = [header] + Array(repeating:"Draft deck contains card EX1_350",count:32)
+            state.arenaMessages = lines.map { .init(time:"23:05:00",event:.draft($0)) }
+            state.arenaCount += lines.count
+            store.consume(state,catalog:[:])
+            state.arenaMessages = []
+        }
+        func launch(_ id:String, _ copies:UInt8) {
+            // Anonymous Arena deck. One DBF 9 and N copies of DBF 8.
+            let code = Data([0,1,1,1,7,1,9,0,1,8,copies,0]).base64EncodedString()
+            for line in ["Starting Arena Game With Deck:", "### ", "# Deck ID: " + id, code] {
+                state.decks.consume("I 23:05:10.0000000 " + line)
+            }
+            store.consume(state,catalog:[:])
+        }
+        snapshot()
+        precondition(store.current?.awaitingDeckConfirmation == true && store.current?.counts.isEmpty == true)
+        launch("43",29)
+        precondition(store.current?.awaitingDeckConfirmation == true)
+        launch("42",28)
+        precondition(state.decks.arenaDeck == nil && store.current?.awaitingDeckConfirmation == true)
+        launch("42",29)
+        let expected = ["CS1_113":29,"EX1_350":1]
+        precondition(store.current?.counts == expected && store.current?.cards.count == 30)
+        precondition(state.decks.decks.isEmpty && state.decks.queues.isEmpty && state.decks.selected == nil)
+        snapshot()
+        precondition(store.current?.counts == expected && ArenaStore(root:root).current?.counts == expected)
+        state.arenaMessages = [.init(time:"23:10:00",event:.draft("Got new redraft deck with ID: 44")),
+                               .init(time:"23:10:01",event:.draft("Client chooses: New (A)"))]
+        state.arenaCount += 2
+        store.consume(state,catalog:[:])
+        precondition(store.current?.cards.count == 31 && store.current?.counts["A"] == 1)
+        print("PASS Arena 32-card snapshot, anonymous launch, ID and size validation, replay, redraft")
+    }
+
     private static func checkDraftGeometry() {
         let scanner = ArenaVision(catalog:[:])
         let size = CGSize(width:1210,height:680)
@@ -114,13 +155,14 @@ enum ArenaChecks {
         for wins in 0...12 {
             precondition(ArenaRecapSummary.groups.filter { $0.contains(wins) }.count == 1)
         }
-        for stage in [ArenaStage.hero,.legendary,.pick,.redraft,.idle,.package,.discard] {
-            let show = ArenaOverlay.showsDraftRecap(stage:stage,ready:false,enabled:true,closed:false)
-            precondition(show == (stage != .discard && stage != .package))
-        }
-        precondition(!ArenaOverlay.showsDraftRecap(stage:.hero,ready:false,enabled:false,closed:false))
-        precondition(!ArenaOverlay.showsDraftRecap(stage:.hero,ready:false,enabled:true,closed:true))
-        precondition(!ArenaOverlay.showsDraftRecap(stage:.idle,ready:true,enabled:true,closed:false))
+        precondition(ArenaOverlay.showsDraftRecap(enabled:true,closed:false))
+        precondition(!ArenaOverlay.showsDraftRecap(enabled:false,closed:false))
+        precondition(!ArenaOverlay.showsDraftRecap(enabled:true,closed:true))
+        let area = CGRect(x:0,y:0,width:1512,height:894)
+        let panel = ArenaOverlay.recapFrame(area:area,height:866,w:134,h:319,legacy:false)
+        precondition(panel.minX == 0 && abs(866-panel.maxY-157) < 1 && area.contains(panel))
+        let oldPanel = ArenaOverlay.recapFrame(area:area,height:866,w:134,h:319,legacy:true)
+        precondition(oldPanel.minX == area.width*0.74 && oldPanel.maxY == 857)
         print("PASS Arena recap: hero visibility, manual close, settings, groups, completed and active runs, seasons")
     }
 
@@ -128,6 +170,7 @@ enum ArenaChecks {
         checkRecap()
         checkDraftGeometry()
         try await checkFeed()
+        try checkArenaLaunch()
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at:root) }
         let store = ArenaStore(root:root)
@@ -341,6 +384,36 @@ enum ArenaChecks {
             if stage == .redraft { precondition(scan.progress == 2) }
         }
         print("PASS Arena: snapshots, first pick, duplicate weighting, missing data, two five-card redrafts, persisted record, seasons, isolation, Chinese prompts")
+        if paths.count == 2, paths.first == "--recap-preview" {
+            var book = DraftBook()
+            var example = DraftRun(id:"example",season:book.season,mode:"Underground",heroClass:"Mage")
+            example.games = [true,true,false,false,false].enumerated().map {
+                ArenaOutcome(key:String($0.offset),won:$0.element,opponent:"Warrior")
+            }
+            book.runs = [example]
+            let view = ArenaRecap(book:book,catalog:[:],close:{}).frame(width:194,height:460)
+            // ImageRenderer omits the AppKit-backed scroll view containing
+            // the recent runs. Exercise the same hosting path as the overlay.
+            let rect = CGRect(x:-12000,y:-12000,width:194,height:460)
+            let panel = NSPanel(contentRect:rect,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
+            let host = NSHostingView(rootView:view.preferredColorScheme(.dark))
+            host.sizingOptions = []
+            panel.contentView = host
+            panel.isOpaque = false
+            panel.backgroundColor = .clear
+            panel.ignoresMouseEvents = true
+            panel.orderFrontRegardless()
+            defer { panel.orderOut(nil) }
+            try await Task.sleep(nanoseconds:400_000_000)
+            host.layoutSubtreeIfNeeded()
+            guard let bitmap = host.bitmapImageRepForCachingDisplay(in:host.bounds)
+                else { throw CocoaError(.fileWriteUnknown) }
+            host.cacheDisplay(in:host.bounds,to:bitmap)
+            guard let data = bitmap.representation(using:.png,properties:[:])
+                else { throw CocoaError(.fileWriteUnknown) }
+            try data.write(to:URL(fileURLWithPath:paths[1]),options:.withoutOverwriting)
+            return
+        }
         guard !paths.isEmpty else { return }
         let file = FSResources.roots.map { $0.appendingPathComponent("ReferenceLibrary/reference_library.json") }
             .first { FileManager.default.fileExists(atPath:$0.path) }!

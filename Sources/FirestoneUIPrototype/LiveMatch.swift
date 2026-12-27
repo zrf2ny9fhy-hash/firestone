@@ -57,6 +57,14 @@ struct LiveDeckLog {
         }?.1
     }
     var selected: LiveDeck?
+    // Arena launch codes can have an empty "###" line. They never belong
+    // to the constructed selection history or the player's saved decks.
+    struct ArenaLaunch: Equatable {
+        let id:String
+        let cards:[String:Int]
+    }
+    private(set) var arenaDeck: ArenaLaunch?
+    private var readingArena = false
     private var finding = false
     private var name = ""
     private var key = ""
@@ -65,12 +73,21 @@ struct LiveDeckLog {
         guard fields.count == 3 else { return }
         let body = fields[2].trimmingCharacters(in: .whitespacesAndNewlines)
         if body.hasSuffix("With Deck:") || body == "Deck Contents Received:" {
+            readingArena = body == "Starting Arena Game With Deck:"
+            if readingArena { arenaDeck = nil }
             finding = body == "Finding Game With Deck:"
             if finding { selected = nil; selectionStamp = String(fields[1]) }
             name = ""; key = ""
         } else if body.hasPrefix("### ") { name = String(body.dropFirst(4)) }
         else if body.hasPrefix("# Deck ID: ") { key = String(body.dropFirst(11)) }
-        else if !name.isEmpty, let deck = LiveDeck.decode(body, name: name) {
+        else if readingArena {
+            guard !body.hasPrefix("#") else { return }
+            readingArena = false
+            guard !key.isEmpty, let deck = LiveDeck.decode(body,name:"Arena"),
+                  deck.cards.values.reduce(0,+) == 30,
+                  !deck.cards.keys.contains(where:{ $0.hasPrefix("#") }) else { return }
+            arenaDeck = ArenaLaunch(id:key,cards:deck.cards)
+        } else if !name.isEmpty, let deck = LiveDeck.decode(body, name: name) {
             decks[key.isEmpty ? name : key] = deck
             if finding { selected = deck; queues.append((selectionStamp,deck)) }
             finding = false
@@ -107,6 +124,8 @@ struct LiveEntity: Equatable {
     var exhausted = false, frozen = false, cannotAttack = false, dormant = false
     var enteredDuringMulligan = false
     var knownReturn = false
+    // A raw CardID alone is not proof that the opponent's hand was revealed.
+    var publicHandIdentity = false
     /// Sticky: this entity has belonged to me. When 黑暗贿赂 (or a similar effect) hands a
     /// drawn card to the opponent, CONTROLLER changes but the card is still out of our deck.
     var wasMine = false
@@ -401,6 +420,7 @@ struct LiveMatch {
                        e.zone == "PLAY" || e.zone == "GRAVEYARD" || (e.owner == me && e.zone == "HAND") {
                         e.transformedFrom = e.card
                     } else if e.concealed { e.transformedFrom = nil }
+                    e.publicHandIdentity = s.hasPrefix("SHOW_ENTITY")
                     e.card = value
                     e.concealed = false
                     if e.pendingSummon, e.type == "MINION", e.owner > 0, e.zone == "PLAY" {
@@ -498,7 +518,7 @@ struct LiveMatch {
               let id = focus ?? entity(s) else { return }
         var e = entities[id] ?? LiveEntity()
         let oldZone = e.zone, oldOwner = e.owner
-        if s.hasPrefix("HIDE_ENTITY") { e.concealed = true }
+        if s.hasPrefix("HIDE_ENTITY") { e.concealed = true; e.publicHandIdentity = false }
         switch tag {
         case "ZONE":
             if value != e.zone {
@@ -521,7 +541,9 @@ struct LiveMatch {
                     // Locations (地标) also get a round badge showing the turn they were played.
                     e.entered = max(1,turn)
                 }
+                if value != "HAND" { e.publicHandIdentity = false }
                 if value == "HAND" {
+                    if !e.concealed && ["PLAY","GRAVEYARD"].contains(oldZone) { e.publicHandIdentity = true }
                     e.entered = max(1,turn)
                     // Anything already entering hand before the battle phase is starting-hand
                     // material (including mulligan replacements); later returns reset this.
@@ -570,7 +592,9 @@ struct LiveMatch {
             if value == "1" { e.isObjective = true }
         case "DIVINE_SHIELD": e.divineShield = value == "1"
         case "QUEST_PROGRESS": e.progress = Int(value) ?? 0
-        case "REVEALED": if value == "1" && e.zone == "DECK" && e.owner == me { e.knownReturn = true }
+        case "REVEALED":
+            if e.zone == "HAND" { e.publicHandIdentity = value == "1" }
+            if value == "1" && e.zone == "DECK" && e.owner == me { e.knownReturn = true }
         case "CLASS": e.heroClass = value
         case "CARDTYPE":
             e.type = value
@@ -699,8 +723,8 @@ struct LiveMatch {
     /// Known, non-concealed cards currently in a player's deck (e.g. a 莱恩国王 we
     /// shuffled into the opponent's deck via our own TIME_875t trigger). Used to show the
     /// known part of the opponent's deck list; unknown hidden cards are still counted as Unknown.
-    func knownDeckCounts(_ player: Int) -> [String: Int] {
-        Dictionary(grouping: cards(player, "DECK").filter { !$0.card.isEmpty && !$0.concealed },
+    static func knownDeckCounts(in deck: [LiveEntity]) -> [String: Int] {
+        Dictionary(grouping: deck.filter { !$0.card.isEmpty && !$0.concealed },
                    by: \.card).mapValues(\.count)
     }
 

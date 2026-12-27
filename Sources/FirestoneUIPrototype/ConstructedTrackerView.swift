@@ -1206,7 +1206,7 @@ private struct TrackerCardRowView: View {
         HStack(spacing: 0) {
             Text("?").font(FSFont.ui(15, weight: .bold)).foregroundStyle(TrackerColors.blue)
                 .frame(width: 30, height: 26).background(Color(hex: 0x303352))
-            Text(card.name).font(FSFont.ui(13, weight: .medium)).foregroundStyle(FS.accent)
+            Text("未知卡牌").font(FSFont.ui(13, weight: .medium)).foregroundStyle(FS.accent)
                 .padding(.leading, 10)
             Spacer()
             if card.count > 1 {

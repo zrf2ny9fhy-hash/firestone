@@ -96,18 +96,23 @@ struct BGHeroPanelState {
 }
 
 enum BGOfferLayout {
-  static func frame(in area:CGRect, slot:Int, count:Int, percent:Double) -> CGRect {
-    let h = area.height
+  // Both rows follow the same centred 4:3 play field in AppKit points.
+  // Scale the widgets inside their slots, never the distance between heroes.
+  static func frame(in area:CGRect, slot:Int, count:Int, percent:Double, zoom:CGFloat = 1) -> CGRect {
+    let h = min(area.height,area.width * 0.75)
     let spacing = min(h * 0.315,area.width / CGFloat(max(1,count)))
     let mid = area.midX + (CGFloat(slot) - CGFloat(count-1)/2) * spacing
-    let width = min(spacing * 0.92, h * 0.182 * min(1.5,max(0.5,percent/100)))
+    let width = min(spacing * 0.92, h * 0.182 * CGFloat(min(1.5,max(0.5,percent/100))) * zoom)
     let height = width * 28 / 168
-    return CGRect(x:mid-width*55/168,y:area.maxY-h*0.758-height/2,width:width*110/168,height:height)
+    return CGRect(x:mid-width*55/168,y:area.midY-h*0.258-height/2,width:width*110/168,height:height)
   }
-  static func header(in area:CGRect, slot:Int, count:Int, percent:Double) -> CGRect {
-    let medals = frame(in:area,slot:slot,count:count,percent:percent)
+  static func header(in area:CGRect, slot:Int, count:Int, percent:Double, zoom:CGFloat = 1) -> CGRect {
+    let medals = frame(in:area,slot:slot,count:count,percent:percent,zoom:zoom)
     let width = medals.width*168/110
-    return CGRect(x:medals.midX-width/2,y:area.maxY-area.height*0.325,width:width,height:width*36/168)
+    // The portrait crest starts about 29.7% down the board. Anchor the
+    // bottom of the strip above it so larger labels grow upwards.
+    let h = min(area.height,area.width * 0.75)
+    return CGRect(x:medals.midX-width/2,y:area.midY+h*0.212,width:width,height:width*36/168)
   }
 }
 

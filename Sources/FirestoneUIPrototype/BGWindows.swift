@@ -43,6 +43,17 @@ struct BGAPMView: View {
   private var windows = [Int: OverlayPanel]()
   private var visible = Set<Int>()
   private var poolLayout = BGPoolLayout()
+  // Observable objects drive changes to the card data and preferences.
+  // Replacing the hosting root is only needed when its value inputs change.
+  private struct PoolInputs:Equatable {
+    let game:String
+    let browsing:Bool
+    let turn:Int
+    let races:[String]
+    let tier:Int
+    let library:ObjectIdentifier
+  }
+  private var poolInputs:PoolInputs?
   private var hoverTimer: Timer?
   private var previewKey: String?
   private var previewRect: CGRect?
@@ -139,7 +150,7 @@ struct BGAPMView: View {
 
   func togglePanel() { heroPanel.toggle() }
   private func show<V: View>(
-    _ id: Int, _ name: String, _ rect: CGRect, _ pass: Bool, _ view: V, move: Bool = false, avoiding: CGRect? = nil
+    _ id: Int, _ name: String, _ rect: CGRect, _ pass: Bool, _ view: V, move: Bool = false, avoiding: CGRect? = nil, updateRoot:Bool = true
   ) {
     let settings = SettingsCenterBackend.shared
     let keys = [1:"sessionWidgetScale",2:"bgsMinionsListScale",4:"bgsSimulatorScale",5:"bgsActionCountScale",6:"bgsBannedTribeScale",72:"bgsBannedTribeScale",8:"bgsOpponentBoardScale",87:"bgsAnomalyFullOverlayScale"]
@@ -164,14 +175,15 @@ struct BGAPMView: View {
       host.sizingOptions = []
       p.contentView = host
       windows[id] = p
-    } else if let host = p.contentView as? NSHostingView<V> {
+    } else if updateRoot, let host = p.contentView as? NSHostingView<V> {
       host.rootView = view
     }
     if id == 2 { p.acceptsTextEntry = settings.flag("bgsShowSingleTier",false) && !pass }
     p.place(name.isEmpty ? "" : "bg." + name, base: rect, in: area, pass: pass, freeMove: move,
             dragHeaderRatio: id == 2 ? BGPool.dragHeaderRatio : (id == 10 ? BGCounterWidget.dragHeaderRatio : 0),
-            dragTrailingRatio: id == 10 ? BGCounterWidget.foldRatio : 0, avoiding:avoiding)
-    if id == 1 { p.alphaValue *= settings.factor("sessionWidgetOpacity") }
+            dragTrailingRatio: id == 10 ? BGCounterWidget.foldRatio : 0, avoiding:avoiding,
+            preScaled:name.hasPrefix("pick.header.") || name.hasPrefix("pick.offer."),
+            opacity:id == 1 ? settings.factor("sessionWidgetOpacity") : 1)
     if !p.isVisible { p.orderFrontRegardless() }
   }
 
@@ -184,7 +196,7 @@ struct BGAPMView: View {
         hoverTimer = nil
         hidePreview()
       }
-      if !visible.contains(2) { poolLayout = BGPoolLayout() }
+      if !visible.contains(2) { poolLayout = BGPoolLayout(); poolInputs = nil }
       if visible.isEmpty || store.live?.game.ended != false { liveKey = nil }
       for (id, p) in windows where !visible.contains(id) && p.isVisible { p.orderOut(nil) }
     }
@@ -196,8 +208,7 @@ struct BGAPMView: View {
       if !panel.isVisible { panel.orderFrontRegardless() }
     }
     guard scene == "BACON" || store.live != nil else { ratingScanner.reset(); return }
-    let title: CGFloat =
-      NSScreen.screens.contains { rect.contains($0.frame.insetBy(dx: 1, dy: 1)) } ? 0 : 28
+    let title = GameWindowLayout.titleHeight(for:rect)
     area = CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height - title)
     let h = area.height
     let w = area.width
@@ -354,11 +365,14 @@ struct BGAPMView: View {
       let height = compact && !hovering && windows[2]?.isKeyWindow != true
         ? (compactHeight + BGPool.headerHeight) * scale : h*0.78
       let r = box(px/w, compact ? 0.109 : 0.11, BGPool.designWidth * scale, height)
+      let inputs = PoolInputs(game:game.id,browsing:hovering || windows[2]?.isKeyWindow == true,
+                              turn:frame.visibleTurn,races:game.tribes,tier:tier,library:ObjectIdentifier(library))
       show(
         2, stage + ".pool", r, locked,
-        BGPool(store: store, browsing:hovering || windows[2]?.isKeyWindow == true, turn: frame.visibleTurn, races: game.tribes, currentTier: tier,
+        BGPool(store: store, browsing:inputs.browsing, turn:inputs.turn, races:inputs.races, currentTier:inputs.tier,
                layoutChanged:{ [weak self] in self?.poolLayout = $0 })
-          .environmentObject(library).id(game.id).hudWidth(BGPool.designWidth))
+          .environmentObject(library).id(game.id).hudWidth(BGPool.designWidth),updateRoot:inputs != poolInputs)
+      poolInputs = inputs
       if !locked && settings.flag("bgsEnableMinionListMouseOver") {
         watchingPool = true
         watchPreview(library)
@@ -495,13 +509,13 @@ struct BGAPMView: View {
             scale:grading,history:history,tribes:game.tribes,dataSource:store.recommendationSource(duo:game.duos))
           value.preferred = id == preferred
           let r = BGOfferLayout.frame(in:area,slot:slot,count:min(4,game.offers.count),
-                                      percent:heroSettings.heroScale)
+                                      percent:heroSettings.heroScale,zoom:settings.factor("globalWidgetScale"))
           if heroSettings.flag("bgsShowHeroSelectionAchievements") {
             show(60+slot,"pick.offer.\(slot)",r,true,
                  BGHeroMedals(places:value.places,duo:game.duos).hudWidth(110))
           }
           if tiers {
-            let header = BGOfferLayout.header(in:area,slot:slot,count:min(4,game.offers.count),percent:heroSettings.heroScale)
+            let header = BGOfferLayout.header(in:area,slot:slot,count:min(4,game.offers.count),percent:heroSettings.heroScale,zoom:settings.factor("globalWidgetScale"))
             show(80+slot,"pick.header.\(slot)",header,locked,
               BGHeroRecommendationView(value:value) { [weak self] in self?.heroPanel.mode = .expanded }.hudWidth(168))
             if !locked, !OverlayPosition.shared.editing, let anchor = windows[80+slot]?.frame,

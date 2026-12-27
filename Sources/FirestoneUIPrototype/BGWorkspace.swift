@@ -19,7 +19,7 @@ struct BGWorkspace: View {
   @State private var showEachMatch = "Show each match"
   @State private var heroesFilter = "All heroes"
   @State private var cardsFilter = "All cards"
-  @State private var compsFilter = "All comps"
+  @State private var compsFilter = "所有流派"
   @State private var cardTribes = Set<String>()
   @State private var heroTribes = Set<String>()
   @State private var cardTiers = Set<Int>()
@@ -212,7 +212,7 @@ struct BGWorkspace: View {
           FSFilterMenu(selection: $tribe, options: ["All tribes"] + BGStore.tribes, width: 120)
           FSFilterMenu(selection: $cardsFilter, options: ["All cards"] + Set(store.complete.filter(\.perfect).flatMap { $0.cardsSeen().map(lib.bgName) }).sorted(), width: 130)
           if let comps = store.external.comps, !comps.isEmpty {
-            FSFilterMenu(selection:$compsFilter, options:["All comps"] + comps.map { $0.name ?? $0.id }, width:130)
+            FSFilterMenu(selection:$compsFilter, options:["所有流派"] + comps.map { $0.compositionTitle }, width:130)
           }
         } else if tab == "meta-quests" {
           FSFilterMenu(selection: $section, options: ["Quests", "Rewards"], width: 105)
@@ -430,11 +430,11 @@ struct BGWorkspace: View {
       watch:{ game in store.focusGame = game.id; replay = game }).id(selected)
   }
   var perfectGames: some View {
-    let core = store.external.comps?.first { ($0.name ?? $0.id) == compsFilter }?.cards ?? []
+    let core = store.external.comps?.first { $0.compositionTitle == compsFilter }?.cards ?? []
     let list = games.filter { g in
       g.perfect && (heroesFilter == "All heroes" || lib.bgName(g.hero) == heroesFilter)
         && (cardsFilter == "All cards" || g.cardsSeen().contains { lib.bgName($0) == cardsFilter })
-        && (compsFilter == "All comps" || (!core.isEmpty && Set(core).isSubset(of:g.last.map(\.card))))
+        && (compsFilter == "所有流派" || (!core.isEmpty && Set(core).isSubset(of:g.last.map(\.card))))
     }
     let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "MMM d, yyyy"
     let groups = Dictionary(grouping: list, by: { f.string(from: $0.start) })
@@ -500,12 +500,12 @@ struct BGWorkspace: View {
     }
   }
   var compositions: some View {
-    let list=(store.external.comps ?? []).filter { query.isEmpty || ($0.name ?? $0.id).localizedCaseInsensitiveContains(query) }
+    let list=(store.external.comps ?? []).filter { query.isEmpty || $0.matchesComposition(query) }
     return VStack(spacing: 8) {
       HStack(spacing: 20) {
         VStack(alignment: .leading, spacing: 4) {
           Text("战棋流派").font(FSFont.ui(20, weight: .medium)).foregroundStyle(FS.accent)
-          Text("与对局浮窗 Comps 共用导入的流派与核心卡。").foregroundStyle(FS.textDim)
+          Text("与对局浮窗共用流派和核心卡牌。").foregroundStyle(FS.textDim)
         }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(Color.white.opacity(0.05)).overlay(Rectangle().stroke(FS.line, lineWidth: 1))
         VStack(alignment: .leading, spacing: 4) {
           Text("最近阵容").font(FSFont.ui(20, weight: .medium)).foregroundStyle(FS.accent)
@@ -513,9 +513,9 @@ struct BGWorkspace: View {
         }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(Color.white.opacity(0.05)).overlay(Rectangle().stroke(FS.line, lineWidth: 1))
       }
       HStack {
-        Text("Composition").frame(maxWidth: .infinity, alignment: .leading)
-        Text("Rating").frame(width: 70); Text("Difficulty").frame(width: 90)
-        Text("Core cards").frame(width: 260); Text("Add-ons").frame(maxWidth: .infinity, alignment: .leading)
+        Text("流派").frame(maxWidth: .infinity, alignment: .leading)
+        Text("评级").frame(width: 70); Text("难度").frame(width: 90)
+        Text("核心卡牌").frame(width: 260); Text("补充卡牌").frame(maxWidth: .infinity, alignment: .leading)
       }.padding(.horizontal, 12).padding(.vertical, 8)
       FSPageScroll {
         LazyVStack(alignment: .leading, spacing: 4) {
@@ -529,26 +529,27 @@ struct BGWorkspace: View {
                   Text(g.placementLabel)
                   BGLineup(units:g.last,size:34)
                   Spacer()
-                  Text(bgDelta(g.change)+" Rating")
-                  Text("Watch ›").foregroundStyle(FS.accent)
+                  Text(bgDelta(g.change)+" 分")
+                  Text("观看 ›").foregroundStyle(FS.accent)
                 }.padding(8).background(FS.surface.opacity(0.6))
               }.buttonStyle(.plain)
             }
           }
           ForEach(list) { item in
+            let cards = lib.compositionCards(item)
             HStack(spacing: 10) {
-              Text(item.name ?? item.id).font(FSFont.ui(15, weight: .medium)).foregroundStyle(FS.accent).frame(maxWidth: .infinity, alignment: .leading)
+              Text(item.compositionTitle).font(FSFont.ui(15, weight: .medium)).foregroundStyle(FS.accent).frame(maxWidth: .infinity, alignment: .leading)
               Text((item.tier ?? "-")).frame(width: 70)
-              Text(item.strategy ?? itemsRow(item)).frame(width: 90)
-              Text((item.cards ?? []).prefix(5).map(lib.bgName).joined(separator: ", ")).font(FSFont.ui(11)).foregroundStyle(FS.textDim).frame(width: 260, alignment: .leading)
-              Text("Add-ons").foregroundStyle(FS.textDim).frame(maxWidth: .infinity, alignment: .leading)
+              Text(item.compositionDifficulty).frame(width: 90)
+              Text(cards.core.isEmpty ? "暂无已核实卡牌" : cards.core.map(lib.bgName).joined(separator: "、")).font(FSFont.ui(11)).foregroundStyle(FS.textDim).frame(width: 260, alignment: .leading)
+              Text(cards.addons.map(lib.bgName).joined(separator:"、")).font(FSFont.ui(11)).foregroundStyle(FS.textDim).frame(maxWidth: .infinity, alignment: .leading)
             }.padding(.horizontal, 12).padding(.vertical, 8).background(Color.white.opacity(0.04))
           }
         }
       }
     }
   }
-  func itemsRow(_ s: BGImport.Stat) -> String { s.achievements?.first ?? "-" }
+
 
   @ViewBuilder var statistics: some View {
     if tab == "meta-cards" {

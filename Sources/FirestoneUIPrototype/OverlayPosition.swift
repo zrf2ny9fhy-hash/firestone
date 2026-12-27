@@ -125,7 +125,7 @@ final class OverlayPanel: NSPanel {
   }
   var moving: Bool { start != nil }
   func place(_ key: String, base: CGRect, in area: CGRect, pass: Bool, freeMove: Bool = false, dragHeaderRatio: CGFloat = 0, dragTrailingRatio: CGFloat = 0,
-             alignTop: Bool = false, avoiding deck: CGRect? = nil, contentAspect: CGFloat = 0, cardOverflow:Bool = false, fixedSize:Bool = false) {
+             alignTop: Bool = false, avoiding deck: CGRect? = nil, contentAspect: CGFloat = 0, cardOverflow:Bool = false, fixedSize:Bool = false, preScaled:Bool = false, opacity:CGFloat = 1) {
     if self.key != key || bounds != area {
       start = nil
       directStart = nil
@@ -137,11 +137,12 @@ final class OverlayPanel: NSPanel {
     self.dragHeaderRatio = dragHeaderRatio
     self.dragTrailingRatio = dragTrailingRatio
     let prefs = SettingsCenterBackend.shared
-    let zoom = key.isEmpty || base.size == area.size || key.hasPrefix("arena.") ? 1 : prefs.factor("globalWidgetScale")
+    let zoom = preScaled || key.isEmpty || base.size == area.size || key.hasPrefix("arena.") ? 1 : prefs.factor("globalWidgetScale")
     var scaled = base.zoomed(zoom, in:area, alignTop:alignTop)
     if dragHeaderRatio > 0 { scaled.origin.y = base.maxY - scaled.height }
     let base = scaled
-    alphaValue = prefs.factor("globalWidgetOpacity")
+    let alpha = min(1,prefs.factor("globalWidgetOpacity") * opacity)
+    if alphaValue != alpha { alphaValue = alpha }
     origin = base
     bounds = area
     refreshInput()

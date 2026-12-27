@@ -104,7 +104,7 @@ struct ArenaStatsFile: Codable, ArenaStatsProviding {
         return metric
     }
     func score(_ run:DraftRun) -> Double? {
-        guard !run.cards.isEmpty else { return nil }
+        guard !run.cards.isEmpty, !run.awaitingDeckConfirmation else { return nil }
         let base = baseline(run)
         var sum = 0.0
         for id in run.cards {
@@ -146,7 +146,11 @@ struct DraftRun: Identifiable, Codable, Equatable {
     var wins:Int { games.filter { $0.won == true }.count }
     var losses:Int { games.filter { $0.won == false }.count }
     var finished:Bool { mode == "Underground" ? wins >= 12 || losses >= 3 : wins >= 5 || losses >= 2 }
-    var counts:[String:Int] { Dictionary(grouping:cards,by:{$0}).mapValues(\.count) }
+    // Keep the raw snapshot for recovery. Never trim an invalid list to 30.
+    var awaitingDeckConfirmation:Bool { mode == "Arena" && cards.count > 30 }
+    var counts:[String:Int] {
+        awaitingDeckConfirmation ? [:] : Dictionary(grouping:cards,by:{$0}).mapValues(\.count)
+    }
     var totals:TrackerStatTotals { .init(wins:wins,losses:losses) }
     mutating func setHero(_ id:String) {
         guard id.hasPrefix("HERO_") else { return }
@@ -355,6 +359,7 @@ final class ArenaStore: ObservableObject {
     var provider:any ArenaStatsProviding { stats }
     private let database:ArenaDatabase?
     private var dirty = false
+    private var lastLaunch: LiveDeckLog.ArenaLaunch?
     private var modified:Date?
     var url:URL { root.appendingPathComponent("arena-runs.json") }
     var current:DraftRun? { book.current }
@@ -448,7 +453,12 @@ final class ArenaStore: ObservableObject {
     }
     func consume(_ state:LiveSnapshot, catalog:[String:RefCard]) {
         let messages = state.arenaMessages
-        if !messages.isEmpty {
+        // Decks.log is an independent stream. A launch code can arrive after
+        // the final Arena.log poll, or be replayed with the old cursor on upgrade.
+        let launch = state.decks.arenaDeck
+        let launchChanged = launch != lastLaunch
+        lastLaunch = launch
+        if !messages.isEmpty || (launchChanged && launch != nil) {
             var next = book
             if next.session != state.session {
                 next.session = state.session
@@ -465,6 +475,15 @@ final class ArenaStore: ObservableObject {
                 next.cursor += 1
             }
             if let i = next.runs.firstIndex(where:{$0.id == next.active}) {
+                // Ordinary Arena has one fixed deck. Never replace an Underground
+                // redraft pool or an unrelated run with a previous launch code.
+                if let launch, launch.id == next.active, !next.redrafting,
+                   next.runs[i].mode == "Arena", !next.runs[i].finished,
+                   next.runs[i].counts != launch.cards {
+                    next.runs[i].cards = launch.cards.keys.sorted().flatMap { id in
+                        Array(repeating:id,count:launch.cards[id] ?? 0)
+                    }
+                }
                 if next.runs[i].first == nil, !next.redrafting, next.runs[i].cards.count <= 5 {
                     next.runs[i].first = next.runs[i].cards.first { catalog[$0]?.rarity?.uppercased() == "LEGENDARY" }
                 }

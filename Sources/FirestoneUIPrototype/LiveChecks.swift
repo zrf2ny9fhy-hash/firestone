@@ -175,6 +175,50 @@ enum LiveChecks {
         print("PASS: Standard + Wild 0-3 stars, lobby, midnight, duplicate, format conflict, post-game, SQLite, deck filters, coin, chart and replay")
     }
 
+    static func checkOpponentZones() {
+        let model = LiveOverlay()
+        model.state.scene = "GAMEPLAY"
+        let left = LiveWidget(model:model,slot:1)
+        func send(_ text:String) {
+            model.state.match.consume("D 00:00:00.0000000 GameState.DebugPrintPower() - " + text)
+        }
+        send("CREATE_GAME")
+        model.state.match.me = 1
+        model.state.match.type = "GT_RANKED"
+        send("TAG_CHANGE Entity=1 tag=STEP value=MAIN_READY")
+        func zones(_ unknown:Bool = true) -> [TrackerZoneSeed] {
+            left.trackerZones(grouped:true,showUnknown:unknown)
+        }
+        precondition(zones().map(\.total) == [0,0])
+        for id in 10...28 {
+            send("FULL_ENTITY - Creating ID=\(id) CardID=" + (id == 22 ? "PRIVATE" : ""))
+            send("tag=CONTROLLER value=2")
+            send("tag=ZONE value=" + (id < 22 ? "DECK" : "HAND"))
+        }
+        let hidden = zones()
+        precondition(hidden.map(\.label) == ["牌库","手牌"] && hidden.map(\.total) == [12,7])
+        precondition(hidden.flatMap(\.cards).map(\.count) == [12,7] && hidden.flatMap(\.cards).allSatisfy { $0.cardID == nil })
+        precondition(zones(false).map(\.total) == [12,7] && zones(false).flatMap(\.cards).isEmpty)
+        precondition(left.trackerZones(grouped:false,showUnknown:true).map(\.id) == ["All"])
+        send("SHOW_ENTITY - Updating Entity=10 CardID=TIME_875t")
+        send("SHOW_ENTITY - Updating Entity=23 CardID=GAME_005")
+        let mixed = zones()
+        precondition(mixed[0].cards.map(\.count) == [1,11] && mixed[0].cards.first?.cardID == "TIME_875t")
+        precondition(mixed[1].cards.map(\.count) == [1,6] && mixed[1].cards.first?.cardID == "GAME_005")
+        send("HIDE_ENTITY - Entity=23 tag=ZONE value=HAND")
+        send("HIDE_ENTITY - Entity=10 tag=ZONE value=DECK")
+        precondition(zones() == hidden)
+        send("TAG_CHANGE Entity=10 tag=ZONE value=HAND")
+        precondition(zones().map(\.total) == [11,8] && zones().flatMap(\.cards).allSatisfy { $0.cardID == nil })
+        send("TAG_CHANGE Entity=24 tag=ZONE value=PLAY")
+        send("SHOW_ENTITY - Updating Entity=24 CardID=CS2_182")
+        send("TAG_CHANGE Entity=24 tag=ZONE value=HAND")
+        precondition(zones(false)[1].cards.first?.cardID == "CS2_182")
+        send("CHANGE_ENTITY - Updating Entity=24 CardID=PRIVATE")
+        precondition(zones(false)[1].cards.isEmpty)
+        print("PASS opponent deck and hand totals, reveal, hide, draw, return and transform")
+    }
+
     static func checkBattleWidgets() {
         var m = LiveMatch()
         func send(_ s:String) { m.consume("D 00:00:00.0000000 GameState.DebugPrintPower() - "+s) }
@@ -280,6 +324,21 @@ enum LiveChecks {
         }
         let p = OpponentHandLayout.corner(index:0,count:5,size:CGSize(width:1512,height:866))
         precondition(p == CGPoint(x:593.5,y:30))
+        let screen = CGRect(x:0,y:0,width:1512,height:982)
+        let full = CGRect(x:0,y:0,width:1512,height:949)
+        precondition(GameWindowLayout.fillsScreen(full,frame:screen,safeTop:32))
+        precondition(GameWindowLayout.fillsScreen(screen,frame:screen,safeTop:0))
+        precondition(!GameWindowLayout.fillsScreen(full,frame:screen,safeTop:0))
+        precondition(!GameWindowLayout.fillsScreen(CGRect(x:0,y:49,width:1512,height:900),frame:screen,safeTop:32))
+        let external = CGRect(x:-1920,y:150,width:1920,height:1080)
+        precondition(GameWindowLayout.fillsScreen(external,frame:external,safeTop:0))
+        precondition(!GameWindowLayout.fillsScreen(external.insetBy(dx:30,dy:0),frame:external,safeTop:0))
+        for i in 0..<7 {
+            let a = OpponentHandLayout.corner(index:i,count:7,size:full.size)
+            let b = OpponentHandLayout.corner(index:i,count:7,size:CGSize(width:1512,height:866))
+            precondition(abs(a.y/949 - b.y/866) < 0.00001)
+        }
+        print("PASS fullscreen hand markers on camera housing and external displays")
     }
 
     static func checkTimerProgress() {
@@ -405,7 +464,7 @@ enum LiveChecks {
         // must be exposed for their deck column; genuinely hidden cards stay Unknown.
         send("FULL_ENTITY - Creating ID=78 CardID=")
         send("tag=CONTROLLER value=2"); send("tag=ZONE value=DECK")
-        precondition(m.knownDeckCounts(2) == ["TIME_875t": 1], "opponent deck must show its known 莱恩国王")
+        precondition(LiveMatch.knownDeckCounts(in:m.cards(2,"DECK")) == ["TIME_875t": 1], "opponent deck must show its known 莱恩国王")
         print("PASS: hidden 莱恩国王 shuffled into my deck is attributed from the trigger source")
     }
 
@@ -458,6 +517,7 @@ enum LiveChecks {
 
     static func run(_ path:String?) throws {
         checkBattleWidgets()
+        checkOpponentZones()
         checkSecretHelper()
         checkTimerProgress()
         checkCounterAttribution()
@@ -600,7 +660,7 @@ enum LiveChecks {
         print("PASS: 150 hover panel changes and artwork updates with fixed geometry")
         precondition(LiveOverlay().checkWindows(ReferenceLibraryBackend()))
         precondition(LiveOverlay().checkArenaMulligan(ReferenceLibraryBackend()))
-        print("PASS: arena mulligan left pick-rate panel content height (20N+24) / right full height")
+        print("PASS: arena mulligan left panel content height (22N+51) / right full height")
         var ended = LiveSnapshot()
         ended.scene = "GAMEPLAY"; ended.match.type = "GT_RANKED"; ended.match.phase = .ended
         precondition(ended.phase == "Result", "ended matches must retain a result phase for settlement")

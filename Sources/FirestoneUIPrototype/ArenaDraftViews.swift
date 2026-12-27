@@ -295,6 +295,12 @@ struct ArenaDeckPanel:View {
     var options:[String] = []
     var pickColumn:Bool? = nil
     var impactColumn:Bool? = nil
+    private var header:String {
+        if run.awaitingDeckConfirmation { return "等待核对套牌" }
+        if mulligan { return "起手换牌 · " + arenaClassZh(run.heroClass) }
+        if run.cards.count > 30 { return "补选牌池 · \(run.cards.count) 张" }
+        return run.cards.count == 30 && options.isEmpty ? "套牌 · 30 张" : "选牌 · \(run.cards.count) / 30"
+    }
     private var pick:Bool { pickColumn ?? mulligan }
     private var impact:Bool { impactColumn ?? mulligan }
     private var columns:[Int] { [0,1,2].filter { $0 == 1 || ($0 == 0 ? pick : impact) } }
@@ -351,7 +357,7 @@ struct ArenaDeckPanel:View {
             let rowHeight = min(21,max(13,(geo.size.height-51-top)/CGFloat(max(1,list.count))-1))
             VStack(spacing:0) {
                 HStack(spacing:3) {
-                    Text(mulligan ? "起手换牌 · " + arenaClassZh(run.heroClass) : "选牌 · \(run.cards.count) / 30")
+                    Text(header)
                     Spacer(minLength:0)
                     if !mulligan,let score = stats.score(run) {
                         Text(String(format:"☆ %.1f",score)).foregroundStyle(DraftStyle.gold).help("套牌评分")
