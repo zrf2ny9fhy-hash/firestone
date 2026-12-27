@@ -17,6 +17,21 @@ extension ArenaScan {
         return ArenaScan(stage:.pick,anchors:anchors,ids:[nil,nil,nil],spacing:spacing)
     }
 
+    // The first fast capture may still show the departing offer. A new
+    // deck count or a different card is positive evidence of a new frame.
+    func stillShows(_ old:ArenaScan) -> Bool {
+        guard stage == .pick, old.stage == .pick, ids.count == 3, old.ids.count == 3 else { return false }
+        if let count = deckCount, let prior = old.deckCount, count != prior { return false }
+        return zip(ids,old.ids).allSatisfy { $0 == nil || $0 == $1 }
+    }
+
+    // The log cursor wakes the next pick independently of this watchdog.
+    // Slow down only when all three ordinary cards are known.
+    var recognitionDelay:TimeInterval {
+        guard stage == .pick, ids.count == 3 else { return 0.75 }
+        return ids.contains(nil) ? 0.55 : 2.0
+    }
+
     func stabilized(after previous:ArenaScan, size:CGSize) -> ArenaScan {
         let samePick = stage == .pick && anchors == previous.anchors && spacing == previous.spacing &&
             (deckCount == previous.deckCount || deckCount == nil || previous.deckCount == nil) &&
@@ -61,6 +76,8 @@ final class ArenaOverlay {
     private var scanner:ArenaVision?
     private var scan = ArenaScan()
     private var scanCursor = -1
+    private var scanSize = CGSize.zero
+    private var departingPick:ArenaScan?
     private var missedPick = false
     private var renderedMetrics:ArenaMetricLayer?
     private var task:Task<Void,Never>?
@@ -98,6 +115,7 @@ final class ArenaOverlay {
         if task != nil { task?.cancel(); task = nil; token = UUID() }
         panels.values.forEach { if $0.isVisible { $0.orderOut(nil) } }
         scan = ArenaScan()
+        departingPick = nil
         missedPick = false
         scanCursor = -1
         renderedMetrics = nil
@@ -122,6 +140,7 @@ final class ArenaOverlay {
             return
         }
         if scanCursor != store.book.cursor && scan.stage == .pick {
+            departingPick = scan
             scan = scan.afterPick()
             scanCursor = store.book.cursor
             missedPick = false
@@ -135,14 +154,16 @@ final class ArenaOverlay {
         let switching = scan.stage == .legendary || scan.stage == .package
         let clicked = switching && elapsed > 0.16 &&
             CGEventSource.secondsSinceLastEventType(.combinedSessionState,eventType:.leftMouseUp) < elapsed
-        guard clicked || elapsed > 0.75 else { return }
+        let changed = scanCursor != store.book.cursor || scanSize != area.size
+        let delay = missedPick || store.book.opening != nil ? 0.75 : scan.recognitionDelay
+        guard clicked || changed || elapsed > delay else { return }
         if scanner == nil && !catalog.isEmpty { scanner = ArenaVision(catalog:catalog) }
         guard let scanner else { return }
         let expected = token
         DeckSelectOCR.requestPermissionIfNeeded()
         last = Date()
         let cursor = store.book.cursor
-        let previous = scanCursor == cursor ? scan : ArenaScan()
+        let previous = scanCursor == cursor && scanSize == area.size ? scan : ArenaScan()
         let top = GameWindowLayout.titleHeight(for:area)/area.height
         let verifyOpening = store.book.opening != nil
         let redrafting = store.book.redrafting || store.book.awaitingRedraft
@@ -150,7 +171,7 @@ final class ArenaOverlay {
             for attempt in 0...1 {
                 guard !Task.isCancelled else { return }
                 let value = await Task.detached(priority:.utility) {
-                    guard let cg = await DeckSelectOCR.captureWindow() else { return ArenaScan() }
+                    guard let cg = await DeckSelectOCR.captureWindow(preferMemory:true) else { return ArenaScan() }
                     return scanner.read(cg,contentTop:top,redrafting:redrafting,verifyOpening:verifyOpening)
                 }.value
                 guard let self,self.token == expected else { return }
@@ -162,7 +183,18 @@ final class ArenaOverlay {
                     last = .distantPast
                     return
                 }
+                if let old = departingPick, value.stillShows(old) {
+                    if attempt == 0 {
+                        try? await Task.sleep(nanoseconds:120_000_000)
+                        continue
+                    }
+                    // Leave the slots blank until the next regular poll.
+                    departingPick = nil
+                    task = nil
+                    return
+                }
                 if attempt == 0 && value.needsRetry(after:previous) { continue }
+                departingPick = nil
                 task = nil
                 if !missedPick && previous.stage == .pick && value.stage == .idle && value.needsRetry(after:previous) {
                     missedPick = true
@@ -170,6 +202,7 @@ final class ArenaOverlay {
                 }
                 missedPick = false
                 scanCursor = cursor
+                scanSize = area.size
                 scan = value.stabilized(after:previous,size:area.size)
                 // A composite assembled from partial OCR is display-only.
                 store.observe(value.stage == .pick ? value : scan)

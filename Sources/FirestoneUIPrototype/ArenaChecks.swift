@@ -223,14 +223,18 @@ enum ArenaChecks {
                     value.deckRows = ["D"]
                     let merged = value.stabilized(after:stable,size:size)
                     precondition(merged.metricLayer(for:DraftBook()) == stable.metricLayer(for:DraftBook()))
+                    precondition(stable.recognitionDelay == 2 && value.recognitionDelay < 0.75)
+                    precondition(value.stillShows(stable))
                     precondition(stable.afterPick().ids == [nil,nil,nil] && stable.afterPick().anchors == stable.anchors)
                     precondition(value.stabilized(after:stable.afterPick(),size:size).ids == value.ids)
                     value.deckCount = nil
                     precondition(value.stabilized(after:stable,size:size).ids == stable.ids)
                     value.ids[2] = "X"
+                    precondition(!value.stillShows(stable))
                     precondition(value.stabilized(after:stable,size:size).ids == value.ids)
                     value.ids[2] = "C"
                     value.deckCount = 6
+                    precondition(!value.stillShows(stable))
                     precondition(value.stabilized(after:stable,size:size).ids == value.ids)
                     let exit = scanner.classify([line("做好准备",100,180)],aspect:aspect)
                     precondition(!exit.needsRetry(after:stable) && exit.metricLayer(for:DraftBook()) == nil)
