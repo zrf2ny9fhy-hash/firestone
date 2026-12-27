@@ -500,76 +500,76 @@
   "counters": {
    "player": [
     {
-     "id": "cthun",
-     "label": "C'Thun",
-     "value": "6 | 6",
+     "id": "cthun-classic",
+     "label": "克苏恩",
+     "value": "6/6",
      "cardID": "OG_280",
-     "tooltip": "Old C'Thun — current Attack / Health (grows when C'Thun buff cards are played)."
+     "tooltip": "当前攻击力与生命值。"
     },
     {
-     "id": "cthun-eye",
-     "label": "C'Thun, Eye of the Empire",
-     "value": "2 / 4",
+     "id": "cthun",
+     "label": "克苏恩技能",
+     "value": "2/4",
      "cardID": "BE_013",
-     "tooltip": "New C'Thun — 2 of 4 C'Thun abilities triggered this game."
+     "tooltip": "已触发 2 种不同的克苏恩技能，共 4 种。"
     },
     {
      "id": "nzoth",
-     "label": "N'Zoth, Dream's End",
+     "label": "恩佐斯，梦境之末",
      "value": "8",
      "cardID": "BE_017",
-     "tooltip": "N'Zoth, Dream's End — current cost after discount (15 - 7). Costs (1) less for each Deathrattle minion summoned this game."
+     "tooltip": "本局已召唤 7 个亡语随从，当前费用为 8。"
     },
     {
      "id": "ceaseless",
-     "label": "The Ceaseless Expanse",
+     "label": "无界空宇",
      "value": "77",
      "cardID": "GDB_142",
-     "tooltip": "The Ceaseless Expanse — current cost after discount (100 - 23). Costs (1) less for each time a card was drawn, played or destroyed."
+     "tooltip": "抽牌、使用及摧毁卡牌共减费 23 点。"
     },
     {
-     "id": "multicaster",
-     "label": "Multi-school spells",
+     "id": "schools",
+     "label": "法术派系",
      "value": "4",
-     "cardID": "TTN_476",
-     "tooltip": "You have played Frost, Arcane, Fire, Shadow spell schools."
+     "tooltip": "已使用冰霜、奥术、火焰、暗影法术。",
+     "icon": "schools"
     },
     {
      "id": "fatigue",
-     "label": "Fatigue",
+     "label": "疲劳",
      "value": "1",
      "icon": "fatigue",
-     "tooltip": "Next fatigue damage: 1."
+     "tooltip": "下一次疲劳伤害为 1 点。"
     },
     {
      "id": "corpses",
-     "label": "Corpses",
+     "label": "残骸",
      "value": "4",
      "icon": "skull",
-     "tooltip": "Corpses: 4 — increases by 1 whenever a friendly minion dies."
+     "tooltip": "当前可用 4 份残骸。"
     },
     {
      "id": "quest",
-     "label": "Bazaar Burglary",
+     "label": "劫掠集市",
      "value": "1/4",
      "cardID": "ULD_326",
-     "tooltip": "Bazaar Burglary — Quest: Add 4 cards from other classes to your hand (1 / 4)."
+     "tooltip": "将 4 张其他职业的牌置入手牌，目前已完成 1 张。"
     }
    ],
    "opponent": [
     {
-     "id": "multicaster",
-     "label": "Multi-school spells",
+     "id": "schools",
+     "label": "法术派系",
      "value": "2",
-     "cardID": "TTN_476",
-     "tooltip": "Opponent has played 2 spell schools: Arcane, Fire."
+     "tooltip": "已使用奥术和火焰法术。",
+     "icon": "schools"
     },
     {
-     "id": "cthun",
-     "label": "C'Thun",
-     "value": "6 | 6",
+     "id": "cthun-classic",
+     "label": "克苏恩",
+     "value": "6/6",
      "cardID": "OG_280",
-     "tooltip": "Opponent old C'Thun — current Attack / Health: 6 / 6."
+     "tooltip": "当前攻击力与生命值。"
     }
    ]
   },
@@ -577,40 +577,40 @@
    "player": [
     {
      "id": "renathal",
-     "label": "Prince Renathal",
-     "effect": "Deck & Health 40",
+     "label": "雷纳索尔王子",
+     "effect": "套牌容量和初始生命值为 40。",
      "cardID": "REV_018",
-     "tooltip": "Prince Renathal — your deck size and starting Health are 40. (3 mana 3/4)"
+     "tooltip": "套牌容量和初始生命值为 40。"
     },
     {
      "id": "jaraxxus",
-     "label": "Lord Jaraxxus",
-     "effect": "Inferno hero power",
+     "label": "加拉克苏斯大王",
+     "effect": "英雄技能变为召唤地狱火。",
      "cardID": "EX1_323",
-     "tooltip": "Lord Jaraxxus — changes your hero and replaces your Hero Power with Inferno."
+     "tooltip": "英雄技能变为召唤地狱火。"
     },
     {
      "id": "ysera",
-     "label": "Ysera, Emerald Aspect",
-     "effect": "Both +5 max Mana",
+     "label": "伊瑟拉，翡翠守护巨龙",
+     "effect": "双方玩家的法力值上限提高 5 点。",
      "cardID": "EDR_000",
-     "tooltip": "Ysera, Emerald Aspect — Start of Game: increase both players’ maximum Mana by 5."
+     "tooltip": "双方玩家的法力值上限提高 5 点。"
     }
    ],
    "opponent": [
     {
      "id": "brann",
-     "label": "Deepminer Brann",
-     "effect": "Battlecries twice",
+     "label": "深岩矿工布莱恩",
+     "effect": "本局剩余时间内战吼触发两次。",
      "cardID": "DEEP_020",
-     "tooltip": "Deepminer Brann — if your deck started with no duplicates, your Battlecries trigger twice for the rest of the game."
+     "tooltip": "本局剩余时间内战吼触发两次。"
     },
     {
      "id": "helya",
-     "label": "Helya",
-     "effect": "Endless plagues",
+     "label": "海拉",
+     "effect": "对手抽到的疫病不会终结。",
      "cardID": "TTN_850",
-     "tooltip": "Helya — Battlecry: shuffle all three Plagues into your opponent’s deck. Plagues they draw this game are unending."
+     "tooltip": "对手抽到的疫病不会终结。"
     }
    ]
   },

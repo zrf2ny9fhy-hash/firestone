@@ -1,5 +1,7 @@
 # Firestone for macOS
 
+v0.10.8 [marks kept cards, redraws and the Coin, and brings the Arena counter layout to Constructed in navy](docs/releases/v0.10.8.md).
+
 v0.10.7 [adds counter tooltips to Arena and Constructed, fixes Arena mulligan flicker and preserves attack marker positions](docs/releases/v0.10.7.md).
 
 v0.10.6 [updates Arena overlays and redraft recovery, checks impact calculations across three modes, and improves Battlegrounds rating capture](docs/releases/v0.10.6.md).

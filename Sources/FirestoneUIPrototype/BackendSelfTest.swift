@@ -424,10 +424,12 @@ enum BackendSelfTest {
             if cands.count < 5 || cands.filter({ $0.isPossible }).count != cands.count - 1 { failures.append("tracker secret candidates expected N -> N-1 possible, actual \(cands.count)/\(cands.filter({ $0.isPossible }).count)") }
             if cands.first(where: { $0.name == "法术反制" })?.isPossible != false { failures.append("tracker secret confusion: Counterspell should be ruled out after spell no-trigger") }
             if b.counters.player.count != 8 || b.counters.opponent.count != 2 { failures.append("tracker counters fixture counts unexpected") }
-            let counterPath = TrackerCounterHitShape().path(in: CGRect(x: 0, y: 0, width: 58, height: 68))
+            let rows = b.previewCounters
+            if rows.player.count != 12 || rows.opponent.count != 5 ||
+                ![rows.player, rows.opponent].allSatisfy({ column in
+                    column.contains { $0.cardID == "WW_001" } && column.contains { $0.id == "schools" && $0.cardID == nil }
+                }) { failures.append("tracker shared counter preview incomplete") }
             let attackPath = TrackerAttackHitShape().path(in: CGRect(x: 0, y: 0, width: 58, height: 66))
-            if counterPath.contains(CGPoint(x: 1, y: 1)) || counterPath.contains(CGPoint(x: 56, y: 66)) { failures.append("tracker counter hit shape still includes empty rectangle corners") }
-            if !counterPath.contains(CGPoint(x: 29, y: 40)) || !counterPath.contains(CGPoint(x: 29, y: 14)) { failures.append("tracker counter hit shape misses circle body/value badge") }
             if attackPath.contains(CGPoint(x: 1, y: 1)) || !attackPath.contains(CGPoint(x: 29, y: 40)) { failures.append("tracker attack hit shape incorrect") }
             print("tracker battle plugins: round 2; attack 8/7; excavate 2/4 + 1/4; entry rounds 1,2,2; globals 3/2; secrets N→N-1 possible (Counterspell ruled out) — ok")
         } else {

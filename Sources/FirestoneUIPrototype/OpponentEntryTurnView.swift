@@ -31,8 +31,59 @@ enum OpponentHandLayout {
     }
 }
 
-struct OpponentHandBadges: View {
+struct OpponentHandBadge:View {
     @Environment(\.trackerTheme) private var theme
+    let badge:OpponentHandEntry.Badge
+    let diameter:CGFloat
+
+    private var title:String {
+        switch badge {
+        case .coin: return "幸运币"
+        case .kept: return "起手保留"
+        case .replaced: return "起手换入"
+        case .opening: return "起手牌，留换待确认"
+        case .round(let n): return "第 \(n) 回合入手"
+        }
+    }
+
+    var body:some View {
+        ZStack {
+            Circle().fill(theme.panel)
+            Circle().strokeBorder(theme == .arena ? theme.border : theme.text,
+                                  lineWidth:theme == .arena ? 0.6 : 1.5)
+            switch badge {
+            case .kept:
+                Image(systemName:"checkmark").font(.system(size:diameter*0.55,weight:.bold))
+            case .replaced:
+                Image(systemName:"arrow.clockwise").font(.system(size:diameter*0.61,weight:.bold))
+            case .coin: number("0")
+            case .opening: number("M")
+            case .round(let n): number(String(n))
+            }
+        }
+        .foregroundStyle(theme.text)
+        .frame(width:diameter,height:diameter)
+        .overlay(alignment:.bottomTrailing) {
+            if badge == .coin, let coin = MetaCardArtStore.image("GAME_005") {
+                // The classic portrait has thin bands at the top and bottom.
+                // Crop the display around the tilted coin without moving the 0.
+                Image(nsImage:coin).resizable().interpolation(.high).scaledToFill()
+                    .scaleEffect(1.25).offset(y:diameter*0.036)
+                    .frame(width:diameter*0.84,height:diameter*0.84)
+                    .clipShape(Circle())
+                    .offset(x:diameter*0.32,y:diameter*0.57)
+            }
+        }
+        .accessibilityElement(children:.ignore).accessibilityLabel(title)
+    }
+
+    private func number(_ text:String) -> some View {
+        Text(text).font(FSFont.ui(diameter*0.52,weight:.semibold))
+            .monospacedDigit().lineLimit(1).minimumScaleFactor(0.65)
+    }
+}
+
+struct OpponentHandBadges: View {
     let hand: [OpponentHandEntry]
     var movable = false
 
@@ -41,13 +92,7 @@ struct OpponentHandBadges: View {
             let diameter = SettingsCenterBackend.shared.factor("decktrackerOpponentHandScale") * min(23,max(10,geo.size.height * 0.0265),geo.size.height * 0.31 / CGFloat(max(1,hand.count)))
             ForEach(Array(hand.enumerated()),id:\.element.entityID) { i,entry in
                 let center = OpponentHandLayout.corner(index:i,count:hand.count,size:geo.size)
-                let marker: AnyView = entry.isCoin == true
-                    ? AnyView(ClassicCoinView(size: diameter))
-                    : AnyView(Text(entry.fromMulligan == true ? "M" : "\(entry.round)").font(FSFont.ui(diameter*0.52,weight:.semibold))
-                        .monospacedDigit().lineLimit(1).minimumScaleFactor(0.65)
-                        .foregroundStyle(theme.text)
-                        .frame(width:diameter,height:diameter).background(theme.panel,in:Circle())
-                        .overlay(Circle().stroke(theme == .arena ? theme.border : theme.text,lineWidth:theme == .arena ? 0.6 : 1.5)))
+                let marker = OpponentHandBadge(badge:entry.badge,diameter:diameter)
                 if movable && SettingsCenterBackend.shared.flag("dectrackerShowOpponentTurnDraw") { marker.hudMarker("opponent.hand.\(i)",x:center.x,y:center.y,in:geo.size) }
                 else if !movable { marker.position(center) }
             }

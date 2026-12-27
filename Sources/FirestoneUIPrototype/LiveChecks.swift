@@ -216,10 +216,10 @@ enum LiveChecks {
         precondition(zones(false)[1].cards.first?.cardID == "CS2_182")
         send("CHANGE_ENTITY - Updating Entity=24 CardID=PRIVATE")
         precondition(zones(false)[1].cards.isEmpty)
-        func deal(first:Int, direct:Bool = true) {
+        func deal(first:Int, direct:Bool = true, mode:String = "GT_RANKED", finish:Bool = true) {
             send("CREATE_GAME")
             model.state.match.me = 1
-            model.state.match.type = "GT_RANKED"
+            model.state.match.type = mode
             send("Player EntityID=2 PlayerID=\(first)")
             send("TAG_CHANGE Entity=2 tag=FIRST_PLAYER value=1")
             for id in 10...13 {
@@ -235,8 +235,51 @@ enum LiveChecks {
             send("tag=CONTROLLER value=2")
             send("tag=ZONE_POSITION value=5")
             send("TAG_CHANGE Entity=1 tag=STEP value=BEGIN_MULLIGAN")
-            send("TAG_CHANGE Entity=1 tag=STEP value=MAIN_READY")
+            if finish { send("TAG_CHANGE Entity=1 tag=STEP value=MAIN_READY") }
         }
+        precondition(MetaCardArtStore.image("GAME_005") != nil,"Missing classic Coin art")
+        func badges() -> [OpponentHandEntry.Badge] { model.state.match.opponentHand.map(\.badge) }
+        for mode in ["GT_RANKED","GT_ARENA","GT_UNDERGROUND_ARENA"] {
+            deal(first:1,mode:mode,finish:false)
+            precondition(badges() == [.opening,.opening,.opening,.opening,.coin])
+            send("Player EntityID=3 PlayerID=2")
+            send("TAG_CHANGE Entity=2 tag=MULLIGAN_STATE value=DONE")
+            precondition(badges().first == .opening)
+            for (id,pos) in [(31,2),(32,4)] {
+                send("FULL_ENTITY - Creating ID=\(id) CardID=")
+                send("tag=ZONE value=DECK")
+                send("tag=CONTROLLER value=2")
+                send("TAG_CHANGE Entity=\(id) tag=ZONE value=HAND")
+                send("TAG_CHANGE Entity=\(id) tag=ZONE_POSITION value=\(pos)")
+                send("TAG_CHANGE Entity=\(pos+9) tag=ZONE value=DECK")
+            }
+            send("TAG_CHANGE Entity=3 tag=MULLIGAN_STATE value=DONE")
+            precondition(badges() == [.kept,.replaced,.kept,.replaced,.coin])
+            send("TAG_CHANGE Entity=1 tag=STEP value=MAIN_READY")
+            let history = model.state.match.opponentHandEntries
+            precondition(history.map(\.badge) == badges())
+            let data = try! JSONEncoder().encode(history)
+            precondition((try? JSONDecoder().decode([OpponentHandEntry].self,from:data)) == history)
+            send("TAG_CHANGE Entity=31 tag=ZONE_POSITION value=1")
+            send("TAG_CHANGE Entity=10 tag=ZONE_POSITION value=2")
+            precondition(badges() == [.replaced,.kept,.kept,.replaced,.coin])
+            send("TAG_CHANGE Entity=1 tag=TURN value=5")
+            send("TAG_CHANGE Entity=31 tag=ZONE value=PLAY")
+            send("TAG_CHANGE Entity=31 tag=ZONE value=HAND")
+            send("TAG_CHANGE Entity=10 tag=CONTROLLER value=1")
+            send("TAG_CHANGE Entity=10 tag=CONTROLLER value=2")
+            precondition(badges() == [.round(3),.round(3),.kept,.replaced,.coin])
+        }
+        deal(first:1,finish:false)
+        send("FULL_ENTITY - Creating ID=80 CardID=")
+        send("tag=ZONE value=HAND")
+        send("tag=CONTROLLER value=2")
+        send("tag=ZONE_POSITION value=6")
+        send("TAG_CHANGE Entity=1 tag=STEP value=MAIN_READY")
+        precondition(badges() == [.kept,.kept,.kept,.kept,.coin,.opening])
+        let legacyEntry = try! JSONDecoder().decode(OpponentHandEntry.self,from:Data(#"{"entityID":1,"turn":1,"fromMulligan":true}"#.utf8))
+        precondition(legacyEntry.badge == .opening)
+        print("PASS opponent keep/redraw/coin badges, reorder, bounce, transfer, generated card and old history")
         deal(first:2)
         precondition(zones(false)[1].cards.isEmpty)
         deal(first:1,direct:false)
@@ -713,6 +756,9 @@ enum LiveChecks {
                 let m = replay.match
                 if old != m.phase && m.phase == .battle {
                     openingCoins += m.opponentHand.filter { $0.isCoin == true }.count
+                    if m.constructed || m.isArena {
+                        print("Opponent opening badges",m.opponentHand.map { String(describing:$0.badge) }.joined(separator:","))
+                    }
                 }
                 if line.contains("tag=QUEST_PROGRESS value=") {
                     ritualCopies = max(ritualCopies,m.entities.values.filter { $0.card == "BE_726" && $0.zone == "SECRET" }.count)

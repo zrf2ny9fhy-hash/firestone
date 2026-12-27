@@ -18,6 +18,28 @@ struct CounterPanelLayout {
     }
 }
 
+extension Array where Element == TrackerCounterSeed {
+    mutating func appendEffects(_ effects:[TrackerGlobalEffectCardSeed]) {
+        for effect in effects where !contains(where:{ $0.cardID == effect.cardID }) {
+            append(.init(id:"effect-"+effect.id,label:effect.label,value:"",cardID:effect.cardID,
+                         icon:nil,tooltip:effect.tooltip ?? effect.effect))
+        }
+    }
+}
+
+extension TrackerBattleSeed {
+    var previewCounters:TrackerCountersSeed {
+        func column(_ items:[TrackerCounterSeed],_ effects:[TrackerGlobalEffectCardSeed],_ digs:Int?) -> [TrackerCounterSeed] {
+            var rows = items
+            if let digs, digs > 0 { rows.append(.excavation(digs)) }
+            rows.appendEffects(effects)
+            return rows
+        }
+        return .init(player:column(counters.player,globalEffectCards.player,excavate?.player),
+                     opponent:column(counters.opponent,globalEffectCards.opponent,excavate?.opponent))
+    }
+}
+
 extension TrackerCountersSeed {
     var rowCount:Int { max(player.count,opponent.count) }
 }
@@ -33,13 +55,14 @@ struct LiveCounterPanel:View {
     let layout:CounterPanelLayout
     @ObservedObject var folding:CounterFoldState
     let toggle:() -> Void
+    var isPreview = false
     private var folded:Bool { folding.folded }
 
     var body:some View {
         VStack(spacing:layout.gap) {
             Button { toggle() } label: {
                 Text("计数器")
-                    .frame(maxWidth:.infinity,alignment:theme == .arena ? .leading : .center)
+                    .frame(maxWidth:.infinity,alignment:.leading)
                     .overlay(alignment:.trailing) {
                         Image(systemName:folded ? "chevron.up" : "chevron.down").font(.system(size:13))
                     }
@@ -47,8 +70,8 @@ struct LiveCounterPanel:View {
             }.buttonStyle(.plain)
             if !folded {
                 HStack(spacing:layout.columnGap) {
-                    Text(theme == .arena ? "我方" : "玩家").foregroundStyle(theme == .arena ? theme.text : TrackerColors.win).frame(width:layout.columnWidth)
-                    Text("对手").foregroundStyle(theme == .arena ? theme.text : TrackerColors.loss).frame(width:layout.columnWidth)
+                    Text("我方").foregroundStyle(theme.text).frame(width:layout.columnWidth)
+                    Text("对手").foregroundStyle(theme.text).frame(width:layout.columnWidth)
                 }.frame(height:layout.heading)
                 // A single scroll origin keeps both sides aligned even on overflow.
                 // Intersect with the actual scroll viewport so a scrolled-off row
@@ -65,6 +88,7 @@ struct LiveCounterPanel:View {
                         }
                     }
                     .onPreferenceChange(CounterRegions.self) { rows in
+                        guard !isPreview else { return }
                         let bounds = viewport.frame(in:.global)
                         CounterHover.shared.regions = rows.compactMap { row in
                             let frame = row.frame.intersection(bounds)
@@ -72,11 +96,16 @@ struct LiveCounterPanel:View {
                             return CounterRegion(frame:frame,own:row.own,item:row.item)
                         }
                     }
-                    .onDisappear { CounterHover.shared.regions = []; CounterHover.shared.hide() }
+                    .onDisappear {
+                        guard !isPreview else { return }
+                        CounterHover.shared.regions = []
+                        CounterHover.shared.hide()
+                    }
                 }
             }
         }
         .font(FSFont.ui(15))
+        .foregroundStyle(theme.text)
         .padding(layout.inset)
         .frame(width:layout.width)
         .frame(maxHeight:layout.height(rows:counters.rowCount,folded:folded),alignment:.top)
@@ -105,13 +134,16 @@ struct LiveCounterPanel:View {
             }
             .padding(.horizontal,layout.expanded ? 6 : 4)
             .frame(width:layout.columnWidth,height:layout.rowHeight)
-            .background(theme == .arena ? theme.panel : (own ? Color.green : Color.red).opacity(0.23),in:RoundedRectangle(cornerRadius:6))
+            .background(theme.panel,in:RoundedRectangle(cornerRadius:6))
             .background(GeometryReader { geo in
                 Color.clear.preference(key:CounterRegions.self,value:[
                     CounterRegion(frame:geo.frame(in:.global),own:own,item:item)
                 ])
             })
             .accessibilityHint(item.explanation)
+            .overlay {
+                if isPreview { Color.clear.contentShape(Rectangle()).help(item.explanation) }
+            }
         } else {
             Color.clear.frame(width:layout.columnWidth,height:layout.rowHeight).accessibilityHidden(true)
         }

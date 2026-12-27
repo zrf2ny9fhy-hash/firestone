@@ -580,13 +580,6 @@ extension TrackerCardSeed: Identifiable {
     var id: String { "\(name)#\(cost)#\(count)#\(marker ?? "")#\(cardID ?? "")#\(spent == true)#\(originLabel ?? "")" }
 }
 
-private struct TrackerGlobalEffectsHeightKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = max(value, nextValue())
-    }
-}
-
 struct TrackerActiveRowMidYKey: PreferenceKey {
     static let defaultValue: CGFloat = -1
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
@@ -615,6 +608,8 @@ private struct TrackerBattleView: View {
     @State private var opponentDrag: CGSize = .zero
     @State private var playerDrag: CGSize = .zero
     @State private var timerDrag: CGSize = .zero
+    @State private var counterDrag: CGSize = .zero
+    @StateObject private var counterFold = CounterFoldState()
     @State private var opponentAttackDrag: CGSize = .zero
     @State private var playerAttackDrag: CGSize = .zero
     @State private var activeRowMidY: CGFloat?
@@ -624,24 +619,6 @@ private struct TrackerBattleView: View {
 
     private var activeName: String? { pinnedName ?? hoveredName }
     private var activeRowKey: String? { pinnedRowKey ?? hoveredRowKey }
-
-    private var displayCounters: TrackerCountersSeed {
-        var player = data.battle.counters.player
-        var opponent = data.battle.counters.opponent
-        if let ex = data.battle.excavate {
-            if ex.player > 0 {
-                player.append(TrackerCounterSeed(id: "excavate", label: "Excavate", value: "\(ex.playerTier)/4",
-                                                 cardID: "WW_417", icon: nil,
-                                                 tooltip: "Excavate ×\(ex.player) — current treasure tier \(ex.playerTier)/4 (1/4→4/4 then cycles back to 1/4). Only advances when an Excavate keyword is used."))
-            }
-            if ex.opponent > 0 {
-                opponent.append(TrackerCounterSeed(id: "excavate", label: "Excavate", value: "\(ex.opponentTier)/4",
-                                                   cardID: "WW_417", icon: nil,
-                                                   tooltip: "Opponent Excavate ×\(ex.opponent) — current treasure tier \(ex.opponentTier)/4."))
-            }
-        }
-        return TrackerCountersSeed(player: player, opponent: opponent)
-    }
 
     /// Keep the two tracker columns on one shared top baseline: after any column drag both
     /// column offsets share the uppermost Y, and tiny horizontal drift snaps back to 0.
@@ -855,11 +832,12 @@ private struct TrackerBattleView: View {
 
     private var widgetBar: some View {
         HStack(alignment: .bottom, spacing: 14) {
-            if !data.battle.globalEffectCards.player.isEmpty || !data.battle.globalEffectCards.opponent.isEmpty {
-                TrackerGlobalEffectPanel(effects: data.battle.globalEffectCards)
-            }
-            if !displayCounters.player.isEmpty || !displayCounters.opponent.isEmpty {
-                TrackerKnownCountersCluster(counters: displayCounters)
+            let counters = data.battle.previewCounters
+            if counters.rowCount > 0 {
+                LiveCounterPanel(counters:counters,layout:CounterPanelLayout(expanded:false),
+                                 folding:counterFold,toggle:{ counterFold.folded.toggle() },isPreview:true)
+                    .environment(\.trackerTheme,.constructed)
+                    .trackerDraggable(offset:$counterDrag)
             }
             TrackerTimerPanel(timer: data.battle.timer)
                 .trackerDraggable(offset: $timerDrag)
@@ -1361,171 +1339,6 @@ struct TrackerCardDetailOverlay: View {
 
 // MARK: - Tracker widgets
 
-/// Restored two-column list panel for LONG-LASTING global-effect cards
-/// (start of game / hero power / battlecry lasting for the whole game).
-/// The number widgets live separately as round circles above.
-struct TrackerGlobalEffectPanel: View {
-    var useWindowDrag = false
-    let effects: TrackerGlobalEffectsSeed
-    @State private var expanded = true
-    @State private var expandedHeight: CGFloat = 0
-    @State private var drag = CGSize.zero
-
-    var body: some View {
-        VStack(spacing: 5) {
-            Button { expanded.toggle() } label: {
-                HStack(spacing: 0) {
-                    Spacer(minLength: 0)
-                    Text("Counters").font(FSFont.ui(14)).foregroundStyle(TrackerColors.blue)
-                    Image(systemName: expanded ? "chevron.down" : "chevron.up")
-                        .font(.system(size: 9, weight: .bold)).foregroundStyle(TrackerColors.blue)
-                    Spacer(minLength: 0)
-                }
-            }.buttonStyle(.plain)
-
-            if expanded {
-                HStack(alignment: .top, spacing: 8) {
-                    column(effects.player, isPlayer: true)
-                    column(effects.opponent, isPlayer: false)
-                }
-            }
-        }
-        .padding(.horizontal, 7).padding(.vertical, 6).frame(width: 270)
-        .background(GeometryReader { g in
-            Color.clear.preference(key: TrackerGlobalEffectsHeightKey.self,
-                                   value: expanded ? g.size.height : 0)
-        })
-        .background(Color(hex: 0x07081C).opacity(0.95), in: RoundedRectangle(cornerRadius: 9))
-        .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color(hex: 0x263056), lineWidth: 1))
-        // Bottom-anchored widget bar: reserve the expanded height after collapse and
-        // align the visible panel to the top so the panel collapses UPWARD (top fixed).
-        .frame(height: expandedHeight > 0 ? expandedHeight : nil, alignment: .top)
-        .onPreferenceChange(TrackerGlobalEffectsHeightKey.self) { h in
-            if h > 0 && expanded { expandedHeight = h }
-        }
-        .task {
-            guard CommandLine.arguments.contains("--tracker-globals-collapsed") else { return }
-            try? await Task.sleep(nanoseconds: 1_500_000_000)
-            expanded = false
-        }
-        .trackerDraggable(offset: useWindowDrag ? .constant(.zero) : $drag)
-    }
-
-    @ViewBuilder private func column(_ items: [TrackerGlobalEffectCardSeed], isPlayer: Bool) -> some View {
-        VStack(spacing: 4) {
-            Text(isPlayer ? "Player" : "Opponent")
-                .font(FSFont.ui(13, weight: .semibold))
-                .foregroundStyle(isPlayer ? TrackerColors.win : TrackerColors.loss)
-                .frame(maxWidth: .infinity, alignment: .center)
-            ForEach(items) { e in
-                effectRow(e, isPlayer: isPlayer)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .top)
-    }
-
-    private func effectRow(_ e: TrackerGlobalEffectCardSeed, isPlayer: Bool) -> some View {
-        HStack(spacing: 4) {
-            BGRoundArt(size: 32) { CardArtView(cardID: e.cardID, height: 32) }
-                .overlay(Circle().stroke(Color(hex: 0xD8B25A).opacity(0.9), lineWidth: 1))
-            VStack(alignment: .leading, spacing: 0) {
-                Text(e.label).font(FSFont.ui(9.5, weight: .semibold)).foregroundStyle(.white)
-                    .lineLimit(1).minimumScaleFactor(0.52)
-                if let effect = e.effect, !effect.isEmpty {
-                    Text(effect).font(FSFont.ui(8)).foregroundStyle(.white.opacity(0.62))
-                        .lineLimit(1).minimumScaleFactor(0.55)
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 3).frame(height: 34)
-        .background(isPlayer ? Color(hex: 0x174B2A) : Color(hex: 0x551A2A), in: RoundedRectangle(cornerRadius: 6))
-        .help(e.tooltip ?? e.label)
-    }
-}
-
-/// All known / triggered counters as independent round widgets (same scale as the
-/// board-attack widget). Only entries present in the local state exist: unknown counters
-/// (not in deck, not revealed, not triggered) are absent from the arrays and thus hidden.
-struct TrackerKnownCountersCluster: View {
-    let counters: TrackerCountersSeed
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 14) {
-            if !counters.player.isEmpty { side(counters.player, isPlayer: true) }
-            if !counters.opponent.isEmpty { side(counters.opponent, isPlayer: false) }
-        }
-    }
-
-    @ViewBuilder private func side(_ items: [TrackerCounterSeed], isPlayer: Bool) -> some View {
-        VStack(spacing: 4) {
-            Text(isPlayer ? "Player" : "Opponent")
-                .font(FSFont.ui(11, weight: .semibold))
-                .foregroundStyle(isPlayer ? TrackerColors.win : TrackerColors.loss)
-                .lineLimit(1).fixedSize(horizontal: true, vertical: false)
-            LazyVGrid(columns: Array(repeating: GridItem(.fixed(58), spacing: 6), count: min(5, max(1, items.count))),
-                      alignment: .leading, spacing: 6) {
-                ForEach(items) { c in
-                    TrackerKnownCounterWidget(counter: c, isPlayer: isPlayer)
-                }
-            }
-        }
-    }
-}
-
-/// One independently draggable round counter widget:
-/// big circle = card art (or fixed icon for fatigue / gold skull for corpses),
-/// top small bubble = current value.
-struct TrackerKnownCounterWidget: View {
-    var useWindowDrag = false
-    let counter: TrackerCounterSeed
-    let isPlayer: Bool
-    @State private var drag = CGSize.zero
-
-    var body: some View {
-        ZStack(alignment: .top) {
-            Group {
-                if counter.icon == "fatigue", let image = TrackerFixedIcons.fatigue {
-                    Image(nsImage: image).resizable().interpolation(.high).scaledToFill()
-                        .frame(width: 58, height: 58)
-                } else if counter.icon == "dig" {
-                Circle().fill(Color(hex: 0x2A2544)).frame(width:58,height:58)
-                    .overlay(Image(systemName:"hammer.fill").foregroundStyle(FS.accent))
-            } else if counter.icon == "skull" {
-                    Circle().fill(Color(hex: 0x2A2544))
-                        .frame(width: 58, height: 58)
-                        .overlay(TrackerSkullGlyph().frame(width: 36, height: 36))
-                } else if let icon = counter.icon, icon.hasPrefix("sf.") {
-                    Circle().fill(Color(hex:0x2A2750)).frame(width:58,height:58)
-                        .overlay(Image(systemName:String(icon.dropFirst(3))).font(.system(size:21)).foregroundStyle(TrackerColors.blue))
-                } else if let cardID = counter.cardID {
-                    BGRoundArt(size: 58) { CardArtView(cardID: cardID, height: 58) }
-                } else {
-                    Circle().fill(Color(hex: 0x2A2750)).frame(width: 58, height: 58)
-                        .overlay(Image(systemName: "questionmark").foregroundStyle(TrackerColors.blue))
-                }
-            }
-            .frame(width: 58, height: 58)
-            .clipShape(Circle())
-            .overlay(Circle().stroke(isPlayer ? Color(hex: 0x8CE89B) : Color(hex: 0xFF8B8B), lineWidth: 2))
-            .padding(.top, 8)
-
-            ZStack {
-                Circle().fill(Color(hex: 0xAEB6D2)).frame(width: 32, height: 32)
-                Text(counter.value)
-                    .font(FSFont.ui(13, weight: .semibold)).monospacedDigit()
-                    .foregroundStyle(Color(hex: 0x1B1E2D))
-                    .lineLimit(1).minimumScaleFactor(0.5)
-                    .frame(width: 27)
-            }
-        }
-        .frame(width: 58, height: 68)
-        .contentShape(TrackerCounterHitShape())
-        .help((counter.label.isEmpty ? "" : counter.label + ": ") + (counter.tooltip ?? counter.value))
-        .trackerDraggable(offset: useWindowDrag ? .constant(.zero) : $drag)
-    }
-}
-
 struct TrackerTimerPanel: View {
     let timer: TrackerTimerSeed
     var body: some View {
@@ -1577,19 +1390,7 @@ struct TrackerTimerPanel: View {
     }
 }
 
-/// Open-circle hit region for the small round counter widgets. The gesture/frame alone is a
-/// 58×68 rectangle whose four transparent corners steal clicks from whatever is underneath.
-/// This union matches exactly the visible main circle plus the top value bubble.
-struct TrackerCounterHitShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        var p = Path()
-        p.addEllipse(in: CGRect(x: 0, y: 8, width: 58, height: 58))
-        p.addEllipse(in: CGRect(x: 13, y: 0, width: 32, height: 32))
-        return p
-    }
-}
-
-/// Same idea for the per-side board-attack circle (58×58 at y=12 + 30pt dagger badge at top).
+/// Hit region for the per-side board-attack circle (58×58 at y=12 + 30pt dagger badge at top).
 struct TrackerAttackHitShape: Shape {
     func path(in rect: CGRect) -> Path {
         var p = Path()

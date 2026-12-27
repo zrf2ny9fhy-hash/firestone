@@ -116,10 +116,20 @@ struct LiveDeckLog {
 struct OpponentHandEntry: Codable, Equatable {
     let entityID: Int
     let turn: Int
-    /// True when this card was in hand at the end of the mulligan (Firestone shows "M",
-    /// not a turn number, for the starting hand). Optional keeps old LocalGame JSON decodable.
+    // Old replays only know whether this was an opening card.
+    enum Decision:String,Codable { case kept, replaced }
     var fromMulligan: Bool? = nil
     var isCoin: Bool? = nil
+    var decision: Decision? = nil
+    enum Badge:Equatable { case coin, kept, replaced, opening, round(Int) }
+    var badge:Badge {
+        if isCoin == true { return .coin }
+        switch decision {
+        case .kept: return .kept
+        case .replaced: return .replaced
+        case nil: return fromMulligan == true ? .opening : .round(round)
+        }
+    }
     var round: Int { max(1,(turn+1)/2) }
 }
 
@@ -139,6 +149,7 @@ struct LiveEntity: Equatable {
     var heroClass = ""
     var exhausted = false, frozen = false, cannotAttack = false, dormant = false
     var enteredDuringMulligan = false
+    var opponentDecision:OpponentHandEntry.Decision?
     var knownReturn = false
     // A raw CardID alone is not proof that the opponent's hand was revealed.
     var publicHandIdentity = false
@@ -224,6 +235,14 @@ struct LiveMatch {
             e.owner != me && e.owner > 0 && e.zone == "SECRET" && e.goal == 0 && !e.isObjective && e.isCard ? id : nil
         })
     }
+    // Transient game-local entity IDs only. The hand fan can reorder during a
+    // redraw. A position or an unobserved identity is never a mulligan decision.
+    private struct OpponentDeal {
+        let initial:Set<Int>
+        var returned = Set<Int>()
+        var incoming = Set<Int>()
+    }
+    private var opponentDeal:OpponentDeal?
     var opponentHandEntries = [OpponentHandEntry]()
     var opponentHand: [OpponentHandEntry] {
         guard let me else { return [] }
@@ -231,7 +250,8 @@ struct LiveMatch {
             .sorted { ($0.value.position,$0.key) < ($1.value.position,$1.key) }
             .map { OpponentHandEntry(entityID:$0.key, turn:$0.value.entered,
                                     fromMulligan: $0.value.enteredDuringMulligan ? true : nil,
-                                    isCoin: $0.value.visibleCoin ? true : nil) }
+                                    isCoin: $0.value.visibleCoin ? true : nil,
+                                    decision:$0.value.opponentDecision) }
     }
 
     func attack(_ player:Int) -> Int {
@@ -482,7 +502,15 @@ struct LiveMatch {
                 phase = .mulligan
                 if me == nil && masked.isEmpty && localCandidates.count == 1 { me = localCandidates.first }
                 markEntitiesInMyDeck()
-                if openingDeal { markOpeningCoin() }
+                if openingDeal {
+                    markOpeningCoin()
+                    if let me, constructed || isArena {
+                        let ids = entities.compactMap { id,e in
+                            e.owner == 3-me && e.isCard && e.zone == "HAND" && e.openingDraw && !e.visibleCoin ? id : nil
+                        }
+                        if !ids.isEmpty { opponentDeal = OpponentDeal(initial:Set(ids)) }
+                    }
+                }
                 if let me {
                     for (id,e) in entities where e.owner == me && e.zone == "HAND" && !e.card.isEmpty &&
                         !e.generated && !e.concealed && e.card != "GAME_005" {
@@ -496,7 +524,8 @@ struct LiveMatch {
                         decisions[card] = (decisions[card] ?? false) || zone == "HAND"
                     }
                 }
-                // Snapshot kept cards only, after both players finish mulligan.
+                // MAIN is also the boundary when a client omits individual DONE tags.
+                finishOpponentDeal()
                 opponentHandEntries = opponentHand
                 phase = .battle
                 started = logDate(line)
@@ -511,6 +540,13 @@ struct LiveMatch {
                 started = logDate(line)
             }
             return
+        }
+        if tag == "MULLIGAN_STATE", value == "DONE", let me, let deal = opponentDeal {
+            let alias = s[..<t.lowerBound].range(of:"Entity=").map { String(s[$0.upperBound..<t.lowerBound]).trimmingCharacters(in:.whitespaces) }
+            let seat = players[focus ?? entity(s) ?? -1] ?? alias.flatMap { aliases[$0] }
+            // In some logs the masked opponent name changes at DEALING.
+            // Their own deck transitions provide evidence even if the alias changed.
+            if seat == 3-me || (seat == nil && !deal.returned.isEmpty) { finishOpponentDeal() }
         }
         if tag == "FIRST_PLAYER" && value == "1", let id = focus ?? entity(s) { firstPlayer = players[id] }
         if tag == "PLAYSTATE", ["WON","LOST","TIED"].contains(value), let me,
@@ -563,6 +599,14 @@ struct LiveMatch {
                     // 奔逃的愤怒卫士): no HAND visit, so record the turn it was summoned.
                     // Locations (地标) also get a round badge showing the turn they were played.
                     e.entered = max(1,turn)
+                }
+                e.opponentDecision = nil
+                if opponentDeal != nil, let me, e.owner == 3-me, e.isCard {
+                    if oldZone == "HAND", value == "DECK", opponentDeal?.initial.contains(id) == true {
+                        opponentDeal?.returned.insert(id)
+                    } else if oldZone == "DECK", value == "HAND" {
+                        opponentDeal?.incoming.insert(id)
+                    }
                 }
                 if value != "HAND" { e.publicHandIdentity = false; e.inferredCoin = false }
                 e.openingDraw = phase == .waiting && value == "HAND" && oldZone == "DECK"
@@ -684,7 +728,12 @@ struct LiveMatch {
         if phase == .battle, e.card == "TSC_955t", e.zone == "HAND", !e.concealed, e.owner > 0, let n = e.script1 {
             tracked.curses[e.owner] = max(tracked.curses[e.owner] ?? 0,n)
         }
-        if oldOwner != 0 && oldOwner != e.owner { e.inferredCoin = false }
+        if oldOwner != 0 && oldOwner != e.owner {
+            e.inferredCoin = false
+            e.enteredDuringMulligan = false
+            e.opponentDecision = nil
+            opponentDeal?.incoming.remove(id)
+        }
         if e.zone == "HAND", oldZone != "HAND" || e.owner != oldOwner {
             if oldOwner != 0 && e.owner != oldOwner { e.entered = max(1,turn) }
             if phase == .battle, let me, e.owner == 3-me {
@@ -696,6 +745,23 @@ struct LiveMatch {
         }
         if let me, e.owner == me { e.wasMine = true }
         entities[id] = e
+    }
+
+    private mutating func finishOpponentDeal() {
+        guard let deal = opponentDeal, let me else { return }
+        opponentDeal = nil
+        let fresh = deal.incoming.filter { id in
+            guard let e = entities[id] else { return false }
+            return e.owner == 3-me && e.zone == "HAND" && !e.generated && !e.visibleCoin
+        }
+        for id in deal.initial.subtracting(deal.returned) {
+            guard let e = entities[id], e.owner == 3-me, e.zone == "HAND", e.openingDraw, !e.visibleCoin else { continue }
+            entities[id]?.opponentDecision = .kept
+        }
+        // A free draw or a generated card is not evidence of a redraw. Reject
+        // ambiguous batches instead of assigning replacements by hand slot.
+        guard fresh.count == deal.returned.count else { return }
+        for id in fresh { entities[id]?.opponentDecision = .replaced }
     }
 
     private mutating func markOpeningCoin() {
