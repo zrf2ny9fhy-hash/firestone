@@ -270,6 +270,20 @@ enum LiveChecks {
             send("tag=ZONE value=SECRET")
         }
         send("TAG_CHANGE Entity=89 tag=QUEST_PROGRESS value=1")
+        func sample(_ school:String?,_ type:String = "SPELL") -> RefCard {
+            RefCard(id:"example",name:"测试",set:"",setName:nil,type:type,cost:nil,attack:nil,health:nil,
+                text:nil,rarity:nil,classes:nil,spellSchool:school,races:nil,mechanics:nil,runeCosts:nil,
+                isStandard:true,isWild:true,isArena:true)
+        }
+        let test = TrackerCounterSeed.spellSchools(in:[sample("FIRE"),sample("fire"),sample("HOLY"),sample(nil),sample("FEL","MINION")])
+        precondition(test?.value == "2" && test?.cardID == nil && test?.icon == "schools")
+        precondition(test?.explanation.contains("火焰 ×2") == true && test?.explanation.contains("神圣 ×1") == true)
+        precondition(TrackerCounterSeed.spellSchools(in:[sample(nil),sample("NONE")]) == nil)
+        let dig = TrackerCounterSeed.excavation(5,inferred:true)
+        precondition(dig.value == "1/4" && dig.cardID == "WW_001" && dig.cardID == TrackerCounterSeed.excavation(3).cardID)
+        let skills = TrackerCounterSeed.cthun(tags:["CTHUN_ABILITY1_USED":2,"CTHUN_ABILITY3_USED":1])
+        precondition(skills.value == "2/4" && skills.cardID == "BE_013" && skills.explanation.contains("愤怒、凝视"))
+        print("PASS fixed dig and CThun portraits, known spell schools, repeats and distinct abilities")
         let rituals = model.counterItems(2).filter { $0.cardID == "BE_726" }
         precondition(rituals.map(\.value) == ["1/2","0/2"] && rituals.allSatisfy { $0.label == "克苏恩仪式" })
         send("TAG_CHANGE Entity=89 tag=ZONE value=GRAVEYARD")

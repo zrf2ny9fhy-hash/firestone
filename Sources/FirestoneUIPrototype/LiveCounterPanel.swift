@@ -51,15 +51,28 @@ struct LiveCounterPanel:View {
                     Text("对手").foregroundStyle(theme == .arena ? theme.text : TrackerColors.loss).frame(width:layout.columnWidth)
                 }.frame(height:layout.heading)
                 // A single scroll origin keeps both sides aligned even on overflow.
-                ScrollView(showsIndicators:false) {
-                    VStack(spacing:layout.gap) {
-                        ForEach(0..<counters.rowCount,id:\.self) { index in
-                            HStack(spacing:layout.columnGap) {
-                                cell(counters.player,index,own:true)
-                                cell(counters.opponent,index,own:false)
+                // Intersect with the actual scroll viewport so a scrolled-off row
+                // never responds over the header or the adjacent column.
+                GeometryReader { viewport in
+                    ScrollView(showsIndicators:false) {
+                        VStack(spacing:layout.gap) {
+                            ForEach(0..<counters.rowCount,id:\.self) { index in
+                                HStack(spacing:layout.columnGap) {
+                                    cell(counters.player,index,own:true)
+                                    cell(counters.opponent,index,own:false)
+                                }
                             }
                         }
                     }
+                    .onPreferenceChange(CounterRegions.self) { rows in
+                        let bounds = viewport.frame(in:.global)
+                        CounterHover.shared.regions = rows.compactMap { row in
+                            let frame = row.frame.intersection(bounds)
+                            guard !frame.isEmpty else { return nil }
+                            return CounterRegion(frame:frame,own:row.own,item:row.item)
+                        }
+                    }
+                    .onDisappear { CounterHover.shared.regions = []; CounterHover.shared.hide() }
                 }
             }
         }
@@ -93,7 +106,12 @@ struct LiveCounterPanel:View {
             .padding(.horizontal,layout.expanded ? 6 : 4)
             .frame(width:layout.columnWidth,height:layout.rowHeight)
             .background(theme == .arena ? theme.panel : (own ? Color.green : Color.red).opacity(0.23),in:RoundedRectangle(cornerRadius:6))
-            .help(item.tooltip ?? item.label)
+            .background(GeometryReader { geo in
+                Color.clear.preference(key:CounterRegions.self,value:[
+                    CounterRegion(frame:geo.frame(in:.global),own:own,item:item)
+                ])
+            })
+            .accessibilityHint(item.explanation)
         } else {
             Color.clear.frame(width:layout.columnWidth,height:layout.rowHeight).accessibilityHidden(true)
         }
@@ -117,8 +135,10 @@ struct LiveCounterPanel:View {
     }
 
     @ViewBuilder private func icon(_ item:TrackerCounterSeed) -> some View {
-        if let id = item.cardID {
-            CounterCardArt(id:id,excavation:item.id == "dig" || item.id == "NUM_TIMES_EXCAVATED").id(id)
+        if item.id == "schools" {
+            SpellSchoolIcon()
+        } else if let id = item.cardID {
+            CounterCardArt(id:id,fixedPortrait:item.icon == "dig" || item.id == "cthun").id(id)
         } else if item.icon == "skull" {
             TrackerSkullGlyph()
         } else if item.icon == "fatigue", let image = TrackerFixedIcons.fatigue {
@@ -132,7 +152,7 @@ struct LiveCounterPanel:View {
 
 private struct CounterCardArt:View {
     let id:String
-    let excavation:Bool
+    let fixedPortrait:Bool
     @State private var art:NSImage?
     var body:some View {
         Group {
@@ -140,16 +160,20 @@ private struct CounterCardArt:View {
                 // Some square portraits contain a 3:4 illustration with white
                 // side gutters. Fill the circle from its center, leaving wide tiles alone.
                 Image(nsImage:art).resizable().interpolation(.high).scaledToFill()
-                    .scaleEffect(excavation && abs(art.size.width-art.size.height) <= 1 ? 1.42 : 1)
+                    .scaleEffect(fixedPortrait && abs(art.size.width-art.size.height) <= 1 ? (id == "BE_013" ? 1.52 : 1.42) : 1)
             } else {
                 Image(systemName:"circle.hexagongrid").foregroundStyle(TrackerColors.blue)
             }
         }.task(id:id) {
             if let cached = ConstructedCardArtCache.shared.cached(id) { art = cached; return }
+            if fixedPortrait, let portrait = await ConstructedCardArtCache.shared.load(id) {
+                art = portrait
+                return
+            }
             if let url = URL(string:"https://art.hearthstonejson.com/v1/tiles/\(id).png"),
                let (data,_) = try? await URLSession.shared.data(for:URLRequest(url:url,timeoutInterval:5)),
                let tile = NSImage(data:data) { art = tile }
-            else if !Task.isCancelled { art = await ConstructedCardArtCache.shared.load(id) }
+            else if !fixedPortrait && !Task.isCancelled { art = await ConstructedCardArtCache.shared.load(id) }
         }
     }
 }

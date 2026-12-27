@@ -43,6 +43,7 @@ import SwiftUI
         let edit = NSEvent.modifierFlags.contains(.option) && !SettingsCenterBackend.shared.flag("lockWidgetPositions",false)
         if self.editing != edit { self.editing = edit }
         for case let p as OverlayPanel in NSApp.windows where p.isVisible { p.refreshInput() }
+        CounterHover.shared.poll()
       }
     }
     RunLoop.main.add(timer, forMode: .common)

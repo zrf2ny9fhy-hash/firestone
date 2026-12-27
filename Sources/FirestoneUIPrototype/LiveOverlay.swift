@@ -601,26 +601,28 @@ final class LiveOverlay: ObservableObject {
 
     func counterItems(_ player:Int) -> [TrackerCounterSeed] {
         let match = state.match
-        let sources = [("CORPSES","残骸","skull"),("FATIGUE","疲劳","fatigue"),("NUM_TIMES_EXCAVATED","发掘","dig")]
-        var items: [TrackerCounterSeed] = sources.compactMap { key,label,icon in
-            guard let value = match.counters[player]?[key],value > 0 else { return nil }
-            return TrackerCounterSeed(id:key,label:label,value:key == "NUM_TIMES_EXCAVATED" ? "\(TrackerExcavateSeed.tier(for:value))/4" : String(value),cardID:nil,icon:icon,tooltip:label)
+        let values = match.counters[player] ?? [:]
+        var items = [TrackerCounterSeed]()
+        if let n = values["CORPSES"], n > 0 {
+            items.append(.init(id:"CORPSES",label:"残骸",value:String(n),cardID:nil,icon:"skull",
+                               tooltip:"当前可用的残骸数量。消耗后会扣除，和本局累计消耗的残骸分开统计。"))
         }
-        let played = (match.played[player] ?? []).compactMap { catalog[$0] }
-        if match.counters[player]?["NUM_TIMES_EXCAVATED"] == nil {
+        if let n = values["FATIGUE"], n > 0 {
+            items.append(.init(id:"FATIGUE",label:"疲劳",value:String(n),cardID:nil,icon:"fatigue",
+                               tooltip:"当前疲劳层数。牌库为空时继续抽牌会增加疲劳。"))
+        }
+        let played = (match.played[player] ?? []).compactMap { id in
+            catalog[id] ?? (id.hasPrefix("CORE_") ? catalog[String(id.dropFirst(5))] : nil)
+        }
+        if let n = values["NUM_TIMES_EXCAVATED"] {
+            if n > 0 { items.append(.excavation(n)) }
+        } else {
             let digs = played.filter { ($0.mechanics ?? []).contains("EXCAVATE") ||
-                ($0.text ?? "").lowercased().contains("<b>excavate</b>") }
-            if let last = digs.last {
-                items.append(.init(id:"dig",label:"发掘",value:"\(TrackerExcavateSeed.tier(for:digs.count))/4",
-                                   cardID:last.id,icon:nil,tooltip:"根据已打出的发掘牌统计"))
-            }
+                ($0.text ?? "").lowercased().contains("<b>excavate</b>") || ($0.text ?? "").contains("<b>发掘</b>") }
+            if !digs.isEmpty { items.append(.excavation(digs.count,inferred:true)) }
         }
-        let schools = Set(played.filter { $0.type.uppercased() == "SPELL" }.compactMap(\.spellSchool))
-        if !schools.isEmpty {
-            let names = SecretContext.schoolNames
-            let labels = schools.sorted().map { names[$0.uppercased()] ?? $0 }
-            items.append(.init(id:"schools",label:"法术派系",value:String(schools.count),cardID:played.last(where:{$0.spellSchool != nil})?.id,icon:nil,tooltip:labels.joined(separator:"、")))
-        }
+        let spells = played.filter { $0.type.uppercased() == "SPELL" }
+        if let schools = TrackerCounterSeed.spellSchools(in:spells) { items.append(schools) }
         // Objectives and delayed spells also emit QUEST_PROGRESS. It is a
         // progress bar, not proof of the card's mechanic. Keep copies independent.
         let active = match.entities.filter { _,e in
@@ -631,18 +633,16 @@ final class LiveOverlay: ObservableObject {
             let name = OfficialCardCatalog.shared.name(e.card) ?? card?.name ?? "卡牌进度"
             let progress = "\(e.progress)/\(e.goal)"
             items.append(.init(id:"progress-\(id)",label:name,value:progress,cardID:e.card,icon:nil,
-                tooltip:name + " · " + progress))
+                tooltip:"当前进度 " + progress + "。"+refPlainText(card?.text)))
         }
         // 克苏恩，帝国之眼 BE_013: the game exposes CTHUN_ABILITY1..4_USED tags on the
         // player entity. Show the progress as a circular numeric counter widget (like
         // the constructed-mode counters), 0..4.
-        let cthunUsed = (1...4).filter { (match.counters[player]?["CTHUN_ABILITY\($0)_USED"] ?? 0) > 0 }.count
-        let hasCthun = (player == match.me && selected?.cards.keys.contains("BE_013") == true)
+        let cthun = TrackerCounterSeed.cthun(tags:values)
+        if cthun.value != "0/4" || (player == match.me && selected?.cards["BE_013"] != nil)
             || (match.played[player] ?? []).contains("BE_013")
-            || match.entities.values.contains { $0.owner == player && $0.card == "BE_013" }
-        if hasCthun {
-            items.append(.init(id:"cthun",label:"克苏恩，帝国之眼",value:"\(cthunUsed)/4",cardID:"BE_013",icon:nil,
-                tooltip:"本局已触发克苏恩技能 \(cthunUsed)/4（触发全部4个后 BE_013 技能效果变为四倍）"))
+            || match.entities.values.contains(where:{ $0.owner == player && !$0.concealed && $0.card == "BE_013" }) {
+            items.append(cthun)
         }
         // Argus portal settlement counter: every portal shuffled into the deck after game start +1;
         // the opening 第一道阿古斯传送门 is not counted (it starts at 0).
@@ -652,19 +652,17 @@ final class LiveOverlay: ObservableObject {
         if hasArgus {
             let count = match.argusPortalShuffles[player] ?? 0
             items.append(.init(id:"argus-portal",label:"阿古斯传送门",value:"\(count)",cardID:"TIME_020t2",icon:nil,
-                               tooltip:"阿古斯传送门洗入牌库计数：开局已带的第一道不计（从0开始），之后每洗入一张+1"))
+                               tooltip:"本局已洗入 \(count) 道传送门。开局自带的第一道不计入。"))
         }
         let prefs = SettingsCenterBackend.shared
         let local = player == match.me
         let prefix = local ? "player" : "opponent"
-        func count(_ name:String,_ label:String,_ value:Int,_ icon:String) {
+        func count(_ name:String,_ label:String,_ value:Int,_ icon:String,_ detail:String? = nil) {
             let key = prefix+name+"Counter"
             guard value > 0, prefs.flag(key,false) else { return }
-            items.append(.init(id:key,label:label,value:String(value),cardID:nil,icon:"sf."+icon,tooltip:label))
+            items.append(.init(id:key,label:label,value:String(value),cardID:nil,icon:"sf."+icon,tooltip:detail))
         }
-        let values = match.counters[player] ?? [:]
         count("CardsDrawnThisTurn","本回合抽牌",values["NUM_CARDS_DRAWN_THIS_TURN"] ?? 0,"rectangle.stack")
-        let spells = played.filter { $0.type.uppercased() == "SPELL" }
         count("Spell","已使用法术",values["NUM_SPELLS_PLAYED_THIS_GAME"] ?? spells.count,"wand.and.stars")
         count("HolySpells","已使用神圣法术",spells.filter { $0.spellSchool?.uppercased() == "HOLY" }.count,"sun.max.fill")
         func isDragon(_ card:RefCard) -> Bool { card.races?.contains { ["DRAGON","ALL"].contains($0.uppercased()) } == true }
@@ -676,7 +674,9 @@ final class LiveOverlay: ObservableObject {
             count("DragonsInHand","手牌中的龙",match.cards(player,"HAND").compactMap { catalog[$0.card] }.filter(isDragon).count,"flame")
             count("SecretsPlayed","已使用奥秘",spells.filter { $0.mechanics?.contains("SECRET") == true }.count,"questionmark.circle")
             count("ComboCardsPlayed","已使用连击牌",played.filter { $0.mechanics?.contains("COMBO") == true }.count,"link")
-            count("Menagerie","已使用随从类型",Set(played.filter { $0.type.uppercased() == "MINION" }.flatMap { $0.races ?? [] }).count,"square.grid.2x2")
+            let races = Set(played.filter { $0.type.uppercased() == "MINION" }.flatMap { $0.races ?? [] })
+            let types = races.sorted().map { TrackerCounterSeed.raceLabels[$0] ?? $0 }
+            count("Menagerie","已使用随从类型",types.count,"square.grid.2x2","本局已打出的随从类型有"+types.joined(separator:"、")+"。每种只计一次。")
         }
         items += match.tracked.items(for:player,match:match,catalog:catalog) { prefs.flag($0,false) }
         let suffix = ["schools":"MulticasterCounter","CORPSES":"CorpsesCounter","FATIGUE":"FatigueCounter","NUM_TIMES_EXCAVATED":"ExcavateCounter","dig":"ExcavateCounter","cthun":"CthunCounter"]
@@ -706,6 +706,7 @@ final class LiveOverlay: ObservableObject {
     let counterFold = CounterFoldState()
     func toggleCounters() {
         let folded = !counterFold.folded
+        CounterHover.shared.hide()
         counterFold.folded = folded
         guard let panel = panels[30], panel.isVisible, let area = lastArea else { return }
         let layout = CounterPanelLayout(expanded:SettingsCenterBackend.shared.flag("countersUseExpandedView",false))
@@ -727,7 +728,7 @@ final class LiveOverlay: ObservableObject {
             guard match.phase == .battle else { return result }
             for effect in effects where !result.contains(where:{ $0.cardID == effect.cardID }) {
                 result.append(.init(id:"effect-"+effect.id,label:effect.label,value:"",cardID:effect.cardID,
-                    icon:nil,tooltip:[effect.label,effect.effect,effect.tooltip].compactMap { $0 }.joined(separator:" · ")))
+                    icon:nil,tooltip:effect.tooltip ?? effect.effect))
             }
             return result
         }
@@ -1093,6 +1094,12 @@ final class LiveOverlay: ObservableObject {
                          contentAspect:aspect,
                          cardOverflow:(compactColumn && !minimizedColumn) || slot == 6, fixedSize:attackDisc, opacity:opacity,
                          offsetSpace:attackDisc && arenaHUD ? arenaAttackSpace(area:area) : nil)
+            if slot == 30 {
+                let hover = CounterHover.shared
+                hover.host = window
+                hover.area = area
+                hover.theme = arenaHUD ? .arena : .constructed
+            }
             if !window.isVisible { window.orderFrontRegardless(); shown += 1 }
             if slot == 1, let box = window.contentView as? TrackerWindowContainer { box.grip?.isHidden = opening || minimizedColumn }
             if guide || compactColumn || minimizedColumn { continue }
@@ -1281,6 +1288,19 @@ final class LiveOverlay: ObservableObject {
         refreshWidgets()
         present(bounds,library:library)
         print("PASS Arena and Underground compact columns, shared timer and single effect panel")
+        let sampleHover = CounterHover()
+        sampleHover.area = bounds
+        for theme:TrackerTheme in [.arena,.constructed] {
+            sampleHover.theme = theme
+            let region = CounterRegion(frame:CGRect(x:6,y:54,width:111,height:40),
+                                       own:theme == .arena,item:.excavation(5))
+            sampleHover.display(region,host:counters)
+            guard let help = sampleHover.panel, help.isVisible, help.ignoresMouseEvents,
+                  !help.isKeyWindow, bounds.contains(help.frame) else { return false }
+            sampleHover.hide()
+            guard !help.isVisible else { return false }
+        }
+        print("PASS Arena and Constructed non-activating, click-through counter descriptions")
         let previous = groupedCounters
         let portal = TrackerCounterSeed(id:"argus-portal",label:"阿古斯传送门",value:"0",cardID:"TIME_020t2",icon:nil,tooltip:nil)
         let skull = TrackerCounterSeed(id:"CORPSES",label:"残骸",value:"3",cardID:nil,icon:"skull",tooltip:nil)
