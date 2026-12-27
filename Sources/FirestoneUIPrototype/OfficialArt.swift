@@ -6,9 +6,13 @@ struct OfficialArt: Codable {
     let face: String?
     let tile: String?
 
-    private static let placeholder = "8a60b28b4a9bb70748ce68815582bbde7a0c2ebfdf70988adb51da88c5d655fc.jpg"
+    // These CDN objects return HTTP 200 even though they contain no art.
+    private static let placeholders:Set<String> = [
+        "8a60b28b4a9bb70748ce68815582bbde7a0c2ebfdf70988adb51da88c5d655fc.jpg",
+        "e3b2bfcbbc9adb5aaf61ad297755af8f0af0e3f8fcfaba903b885331eb156b8f.png"
+    ]
     private static func validated(_ path: String?) -> URL? {
-        guard let url = BGTavernCard.imageURL(path), url.lastPathComponent != placeholder else { return nil }
+        guard let url = BGTavernCard.imageURL(path), !placeholders.contains(url.lastPathComponent) else { return nil }
         return url
     }
 
@@ -39,7 +43,17 @@ struct OfficialArt: Codable {
         let field: KeyPath<OfficialArt, String?> = face ? \.face : \.tile
         if let url = validated(updates[id]?[keyPath:field] ?? bundled[id]?[keyPath:field]) { return url }
         let bg = tavern[id] ?? BGTavernCard.bundled[id]
-        return validated(face ? bg?.normal : bg?.art)
+        return face ? validated(bg?.normal) : banner(id,preferred:BGTavernCard.imageURL(bg?.art))
+    }
+
+    @MainActor static func banner(_ id:String,preferred:URL?) -> URL? {
+        if let url = validated(preferred?.absoluteString) { return url }
+        // Alleycat shares the illustration of its collectible version. Keep the BG
+        // entity, stats, golden face and the Tabbycat token entirely separate.
+        if id == "BG_CFM_315" || id == "TB_BaconUps_093" {
+            return validated(updates["CFM_315"]?.tile) ?? validated(bundled["CFM_315"]?.tile)
+        }
+        return validated(BGTavernCard.bundled[id]?.art)
     }
 
     // Reuse the bounded CN disk cache and coalesce in-flight requests. Do not

@@ -212,8 +212,12 @@ struct PartnerDeckSheet:View {
     @State private var name:String
     @State private var notice = ""
     private let fromFeed:Bool
+    private let shortage:DeckShortage?
+    @State private var onlyMissing = false
 
-    init(deck:PartnerDeck? = nil,title:String = "") {
+    init(deck:PartnerDeck? = nil,title:String = "",shortage:DeckShortage? = nil) {
+        self.shortage = shortage
+        _onlyMissing = State(initialValue:(shortage?.count ?? 0) > 0)
         _preview = State(initialValue:deck)
         _name = State(initialValue:title)
         fromFeed = deck != nil
@@ -228,12 +232,36 @@ struct PartnerDeckSheet:View {
                     Spacer()
                     Text("仅校验结构，以游戏为准").font(FSFont.ui(12)).foregroundStyle(SC.dim)
                 }
+                if let shortage {
+                    HStack {
+                        Text(shortage.label).foregroundStyle(SC.gold)
+                        Spacer()
+                        if shortage.count > 0 {
+                            Button { onlyMissing.toggle() } label: {
+                                Text(onlyMissing ? "查看完整套牌" : "只看缺卡").partnerButton()
+                            }
+                        }
+                    }
+                }
                 ScrollView {
                     VStack(spacing:5) {
-                        list(deck.cards)
-                        if !deck.sideboard.isEmpty {
-                            Text("备牌 · 复制时保留原始代码").foregroundStyle(SC.gold).padding(.top,6)
-                            list(deck.sideboard)
+                        if onlyMissing, let shortage {
+                            ForEach(shortage.items) { row in
+                                HStack {
+                                    Text(row.card.name).lineLimit(1)
+                                    Spacer()
+                                    Text("拥有 \(row.owned)/\(row.need)").foregroundStyle(SC.dim)
+                                    Text("缺 \(row.missing)").foregroundStyle(SC.gold).frame(width:48)
+                                    Text(row.unitCost.map { $0 == 0 ? "免费解锁" : "\($0 * row.missing) 尘" } ?? "待核实")
+                                        .foregroundStyle(SC.dim).frame(width:78,alignment:.trailing)
+                                }
+                            }
+                        } else {
+                            list(deck.cards)
+                            if !deck.sideboard.isEmpty {
+                                Text("备牌 · 复制时保留原始代码").foregroundStyle(SC.gold).padding(.top,6)
+                                list(deck.sideboard)
+                            }
                         }
                     }.padding(10)
                 }.background(SC.panel)

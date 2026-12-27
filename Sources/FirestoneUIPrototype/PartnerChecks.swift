@@ -9,6 +9,7 @@ import Foundation
         let text = "### Test\n# Standard\n\(code)\n# End"
         guard let deck = PartnerDeck.extract(text) else { throw NSError(domain:"paste deck",code:1) }
         try verify(deck.hero == "Warrior" && deck.count == 30 && deck.sideboard.count == 1,"partner sideboard")
+        try RecommendationChecks.run(deck,verify)
         try verify(PartnerDeck.extract("https://example.org/?deckcode="+normal)?.code == normal,"local link")
         try verify(PartnerDeck.extract("https://example.org/?code="+normal+"&code="+code) == nil,"ambiguous link")
         try verify(PartnerDeck.extract(normal+"\n"+code) == nil && PartnerDeck.extract("AAE") == nil,"ambiguous deck")

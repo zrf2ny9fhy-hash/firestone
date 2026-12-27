@@ -5,6 +5,15 @@ enum BGCheck {
   @MainActor static func run(_ paths: [String]) async throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
+    let cat = "BG_CFM_315"
+    let blank = BGTavernCard.imageURL(BGTavernCard.bundled[cat]?.art)
+    let tiger = OfficialArt.url("CFM_315",face:false)
+    precondition(tiger != nil && tiger != blank)
+    precondition(OfficialArt.banner(cat,preferred:blank) == tiger && OfficialArt.url(cat,face:false) == tiger)
+    precondition(OfficialArt.banner("TB_BaconUps_093",preferred:nil) == tiger)
+    precondition(OfficialArt.banner("BG_CFM_315t",preferred:nil) != tiger)
+    precondition(OfficialArt.url(cat,face:true) == BGTavernCard.imageURL(BGTavernCard.bundled[cat]?.normal))
+    print("PASS Alleycat banner fallback preserves token and Battlegrounds face")
     checkTurnActivity()
     checkFinalOdds(root:root.appendingPathComponent("final-odds"))
     let store = BGStore(root: root)

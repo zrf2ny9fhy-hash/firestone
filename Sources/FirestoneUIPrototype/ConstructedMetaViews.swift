@@ -5,7 +5,7 @@ struct MetaFilters:View {
     @ObservedObject private var hub = IndependentStats.shared
     private var source:String { hub.source(.constructed).rawValue }
     @EnvironmentObject private var backend:ConstructedMetaBackend
-    private static let heroClassPairs: [(String, String)] = [
+    static let heroClassPairs: [(String, String)] = [
         ("Paladin", "圣骑士"), ("Druid", "德鲁伊"), ("Demon Hunter", "恶魔猎手"), ("Warrior", "战士"),
         ("Warlock", "术士"), ("Death Knight", "死亡骑士"), ("Mage", "法师"), ("Rogue", "潜行者"),
         ("Priest", "牧师"), ("Hunter", "猎人"), ("Shaman", "萨满祭司")
@@ -60,6 +60,7 @@ struct MetaFilters:View {
 struct ConstructedMetaDecksView: View {
     @EnvironmentObject private var backend: ConstructedMetaBackend
     @EnvironmentObject private var refLib: ReferenceLibraryBackend
+    @State private var recommendations = false
     @State private var selectedRow: MetaDeckRow?
     @State private var sortField = "胜率"
     @State private var sortAscending = false
@@ -100,7 +101,16 @@ struct ConstructedMetaDecksView: View {
             if let selectedRow {
                 MetaDeckDetailView(row: selectedRow) { self.selectedRow = nil }
             } else {
-                metaList
+                VStack(alignment:.leading,spacing:8) {
+                    HStack(spacing:6) {
+                        sourceButton("环境统计",recommend:false)
+                        sourceButton("Hearthstone-Decks 推荐",recommend:true)
+                        Spacer()
+                    }.padding(.horizontal,24)
+                    if recommendations {
+                        RecommendationView()
+                    } else { metaList }
+                }
             }
         }
         .task {
@@ -110,6 +120,15 @@ struct ConstructedMetaDecksView: View {
                 selectedRow = backend.rows.first { $0.id == CommandLine.arguments[i + 1] }
             }
         }
+    }
+
+    private func sourceButton(_ title:String,recommend:Bool) -> some View {
+        Button { recommendations = recommend } label: {
+            Text(title).font(FSFont.ui(14,weight:.medium))
+                .foregroundStyle(recommendations == recommend ? FS.accent : FS.tabInactive)
+                .padding(.horizontal,14).frame(height:32)
+                .background(recommendations == recommend ? FS.surfaceRaised : FS.surface,in:RoundedRectangle(cornerRadius:5))
+        }.buttonStyle(.plain)
     }
 
     private var metaList: some View {

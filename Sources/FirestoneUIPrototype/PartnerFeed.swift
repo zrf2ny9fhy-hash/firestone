@@ -82,15 +82,19 @@ enum PartnerFeed: String, CaseIterable {
         options.urlCache = nil
         options.timeoutIntervalForRequest = 10
         options.timeoutIntervalForResource = 18
-        let session = URLSession(configuration:options,delegate:CloudRedirectPolicy(),delegateQueue:nil)
+        let receiver = PartnerResponse(expected:url)
+        let session = URLSession(configuration:options,delegate:receiver,delegateQueue:nil)
         defer { session.invalidateAndCancel() }
-        let (bytes,response) = try await session.bytes(from:url)
-        guard (response as? HTTPURLResponse)?.statusCode == 200, response.url == url,
-              response.expectedContentLength <= Self.limit else { throw URLError(.badServerResponse) }
+        let task = session.dataTask(with:url)
+        task.priority = URLSessionTask.lowPriority
+        let chunks = AsyncThrowingStream<Data,Error> { continuation in
+            receiver.stream = continuation
+            task.resume()
+        }
         var data = Data()
-        for try await byte in bytes {
-            guard data.count < Self.limit else { throw URLError(.dataLengthExceedsMaximum) }
-            data.append(byte)
+        for try await chunk in chunks {
+            try Task.checkCancellation()
+            data.append(chunk)
         }
         try Task.checkCancellation()
         return data
@@ -159,5 +163,41 @@ private final class RSSReader:NSObject, XMLParserDelegate {
     static func recent(_ feed:PartnerFeed, now:Date = Date()) -> PartnerFeed.Snapshot? {
         guard let snapshot = cache[feed], (0..<300).contains(now.timeIntervalSince(snapshot.readAt)) else { return nil }
         return snapshot
+    }
+}
+
+/// One task per session. URLSession serializes these callbacks on its delegate
+/// queue. Bound the decoded payload before yielding chunks, even for gzip.
+private final class PartnerResponse:NSObject,URLSessionDataDelegate,@unchecked Sendable {
+    private let expected:URL
+    private var remaining = PartnerFeed.limit
+    var stream:AsyncThrowingStream<Data,Error>.Continuation?
+    init(expected:URL) { self.expected = expected }
+    func urlSession(_ session:URLSession,task:URLSessionTask,willPerformHTTPRedirection response:HTTPURLResponse,
+                    newRequest request:URLRequest,completionHandler:@escaping (URLRequest?)->Void) {
+        completionHandler(nil)
+    }
+    func urlSession(_ session:URLSession,dataTask:URLSessionDataTask,didReceive response:URLResponse,
+                    completionHandler:@escaping (URLSession.ResponseDisposition)->Void) {
+        guard response.url == expected, (response as? HTTPURLResponse)?.statusCode == 200,
+              response.expectedContentLength <= remaining else {
+            stream?.finish(throwing:URLError(.badServerResponse))
+            completionHandler(.cancel)
+            return
+        }
+        completionHandler(.allow)
+    }
+    func urlSession(_ session:URLSession,dataTask:URLSessionDataTask,didReceive data:Data) {
+        guard data.count <= remaining else {
+            stream?.finish(throwing:URLError(.dataLengthExceedsMaximum))
+            dataTask.cancel()
+            return
+        }
+        remaining -= data.count
+        stream?.yield(data)
+    }
+    func urlSession(_ session:URLSession,task:URLSessionTask,didCompleteWithError error:Error?) {
+        stream?.finish(throwing:error)
+        stream = nil
     }
 }

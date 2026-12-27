@@ -119,14 +119,18 @@ struct BGPoolArt: View {
     .overlay(LinearGradient(colors:[BGInk.base.opacity(0.62),.clear,.clear],
                             startPoint:.leading,endPoint:.trailing))
     .task(id:id + "|" + (url?.absoluteString ?? "")) {
-      let bannerURL = url ?? BGTavernCard.imageURL(BGTavernCard.bundled[id]?.art)
+      let bannerURL = OfficialArt.banner(id,preferred:url)
       if let bannerURL, let image = await BGPoolBanners.shared.image(bannerURL) {
         if !Task.isCancelled { loaded = (id,image) }
         return
       }
       guard !Task.isCancelled else { return }
-      if let image = await ConstructedCardArtCache.shared.load(id) {
-        if !Task.isCancelled { alternate = (id,image) }
+      // The generic cache may otherwise return the same blank banner we just rejected.
+      let fallback = OfficialArt.url(id,face:false)
+      if (fallback == nil || fallback != bannerURL), let image = await ConstructedCardArtCache.shared.load(id),
+         let cg = image.cgImage(forProposedRect:nil,context:nil,hints:nil),
+         let art = BGPoolBanners.artwork(cg), !Task.isCancelled {
+        if cg.width > 3 * cg.height { loaded = (id,art) } else { alternate = (id,image) }
       } else if !Task.isCancelled, let image = await DeckbuilderTileImageCache.shared.load(cardID:id),
                 let cg = image.cgImage(forProposedRect:nil,context:nil,hints:nil),
                 let art = BGPoolBanners.artwork(cg), !Task.isCancelled {
