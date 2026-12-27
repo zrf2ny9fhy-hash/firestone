@@ -295,12 +295,13 @@ struct ArenaDeckPanel:View {
     var pickColumn:Bool? = nil
     var impactColumn:Bool? = nil
     var editingCount:Int?
-    private var header:String {
+    var ready = false
+    var header:String {
         if let editingCount { return "编辑 \(editingCount)/30 · 牌池 \(run.cards.count)" }
         if verifyingOpening || run.awaitingDeckConfirmation { return "等待核对套牌" }
         if mulligan { return "起手换牌 · " + arenaClassZh(run.heroClass) }
         if run.cards.count > 30 { return "补选牌池 · \(run.cards.count) 张" }
-        return run.cards.count == 30 && options.isEmpty ? "套牌 · 30 张" : "选牌 · \(run.cards.count) / 30"
+        return "选牌 · \(run.cards.count) / 30"
     }
     private var pick:Bool { pickColumn ?? mulligan }
     private var impact:Bool { impactColumn ?? mulligan }
@@ -339,7 +340,7 @@ struct ArenaDeckPanel:View {
         let value = mulligan ? m.mulliganWR : m.displayedImpact
         return HStack(spacing:0) {
             if pick {
-                Text(DraftStyle.percent(rate)).foregroundStyle(DraftStyle.color(rate,rate:true))
+                Text(ready && rate == nil ? "" : DraftStyle.percent(rate)).foregroundStyle(DraftStyle.color(rate,rate:true))
                     .frame(width:41,alignment:.trailing).padding(.trailing,4)
             }
             FirestoneDeckCardRow(artID:id,cost:card?.cost ?? 0,name:OfficialCardCatalog.shared.name(id) ?? card?.name ?? id,
@@ -359,13 +360,13 @@ struct ArenaDeckPanel:View {
             let rowHeight = min(21,max(13,(geo.size.height-51-top)/CGFloat(max(1,list.count))-1))
             VStack(spacing:0) {
                 HStack(spacing:3) {
-                    Text(header)
+                    Text(header).help(stats.heroMetrics(run.heroClass).sourceInfo ?? stats.heroMetrics(run.heroClass).shortSource)
                     Spacer(minLength:0)
-                    if !mulligan,let score = stats.score(run) {
+                    if !ready, !mulligan,let score = stats.score(run) {
                         Text(String(format:"☆ %.1f",score)).foregroundStyle(DraftStyle.gold).help("套牌评分")
                     }
-                    Text(stats.heroMetrics(run.heroClass).shortSource).font(FSFont.ui(8))
-                }.padding(.horizontal,8).frame(height:18)
+                    if !ready { Text(stats.heroMetrics(run.heroClass).shortSource).font(FSFont.ui(8)) }
+                }.padding(.horizontal,ready ? 4 : 8).frame(height:ready ? 23 : 18)
                 Rectangle().fill(DraftStyle.rule).frame(height:0.5)
                 if !options.isEmpty {
                     Text("当前选项").foregroundStyle(DraftStyle.gold).frame(maxWidth:.infinity,alignment:.leading).padding(.leading,8).frame(height:22)

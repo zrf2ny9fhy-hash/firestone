@@ -6,6 +6,7 @@ struct LiveSnapshot {
     var bgCompleted = [BGGame]()
     var arenaMessages = [ArenaMessage]()
     var arenaCount = 0
+    var arenaResume:ArenaResume?
     var isArenaRecapPhase: Bool {
         scene == "GAMEPLAY" && battleground == nil && match.isArena &&
             (match.phase == .mulligan || match.phase == .battle)
@@ -156,6 +157,12 @@ actor LiveFeed {
             let start = String(dir.lastPathComponent.suffix(8)).replacingOccurrences(of:"_",with:":")
             state.arenaMessages.sort { a,b in
                 (a.time < start ? 1 : 0,a.time) < (b.time < start ? 1 : 0,b.time)
+            }
+            if let first = state.arenaMessages.last(where: {
+                if case .draft(let line) = $0.event { return line.contains("OnChoicesAndContents - Draft Deck ID: ") }
+                return false
+            }), case .draft(let header) = first.event {
+                state.arenaResume = ArenaResume.history(for:header,before:dir,directories:dirs)
             }
             state.arenaCount += state.arenaMessages.count
             return changed ? state : nil

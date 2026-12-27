@@ -230,6 +230,9 @@ struct DraftBook: Codable {
     var choices = [String]()
     var observedOffer:[String]?
     var opening:ArenaOpening?
+    // Persist across log chunks and restarts until SetDraftMode closes the list.
+    var beforeSnapshot:[String]?
+    var activeDeck:Bool?
     var current:DraftRun? { runs.first { $0.id == active } }
     var editing:Bool { redrafting && ((current?.cards.count ?? 0) >= 35 || ((current?.cards.count ?? 0) > 30 && replacements.count >= 5)) }
     var awaitingRedraft:Bool {
@@ -250,6 +253,8 @@ struct DraftBook: Codable {
     mutating func start(_ id:String, date:Date) {
         guard !id.isEmpty, active != id else { return }
         active = id
+        beforeSnapshot = nil
+        activeDeck = nil
         opening = nil
         redraftStarted = nil
         completedRedraftGame = nil
@@ -276,6 +281,8 @@ struct DraftBook: Codable {
             }
             if line.contains("SetDraftMode - NO_ACTIVE_DRAFT") {
                 active = nil
+                beforeSnapshot = nil
+                activeDeck = nil
                 opening = nil
                 observedOffer = nil
                 choices = []
@@ -293,6 +300,8 @@ struct DraftBook: Codable {
                 redrafting = true
                 opening = nil
                 observedOffer = nil
+                beforeSnapshot = nil
+                activeDeck = nil
                 redraftID = identifier(raw)
                 redraftStarted = date
                 replacements = []
@@ -311,12 +320,24 @@ struct DraftBook: Codable {
                 }
             }
             guard let i = runs.firstIndex(where:{$0.id == active}) else { return }
+            if line.contains("SetDraftMode - ") {
+                activeDeck = line.contains("SetDraftMode - ACTIVE_DRAFT_DECK")
+                if let prior = beforeSnapshot, !redrafting,
+                   activeDeck == true || line.contains("SetDraftMode - DRAFTING") {
+                    runs[i].cards = ArenaResume.preservingCopies(prior,in:runs[i].cards)
+                }
+                beforeSnapshot = nil
+            }
             if line.contains("SetDraftMode - DRAFTING"), runs[i].cards.isEmpty,
                !redrafting, runs[i].games.isEmpty, opening == nil {
                 opening = ArenaOpening()
             }
             if snapshot != nil {
-                runs[i].setHero(after("Hero Card = ").map(identifier) ?? "")
+                let hero = after("Hero Card = ").map(identifier) ?? ""
+                beforeSnapshot = !redrafting && runs[i].mode == "Arena" && runs[i].hero == hero &&
+                    !hero.isEmpty && runs[i].counts.values.contains(where: { $0 > 1 }) ? runs[i].cards : nil
+                activeDeck = nil
+                runs[i].setHero(hero)
                 runs[i].cards = []
                 choices = []
             } else if let raw = after("Draft deck contains card ") {
@@ -328,6 +349,7 @@ struct DraftBook: Codable {
                 let id = identifier(raw)
                 guard !id.isEmpty else { return }
                 if id.hasPrefix("HERO_") { runs[i].setHero(id); choices = []; return }
+                beforeSnapshot = nil
                 let offered = choices.count == 3 ? choices : observedOffer ?? []
                 let legendary = catalog[id]?.rarity?.uppercased() == "LEGENDARY"
                 if !redrafting, runs[i].games.isEmpty, runs[i].cards.isEmpty,
@@ -375,6 +397,7 @@ struct DraftBook: Codable {
                 start("game-"+key,date:m.startDate ?? date)
             }
             guard let i = runs.firstIndex(where:{$0.id == active}) else { return }
+            beforeSnapshot = nil
             runs[i].mode = m.type == "GT_UNDERGROUND_ARENA" ? "Underground" : "Arena"
             if let hero = m.classes[me] { runs[i].heroClass = refClassLabel(hero) }
             if redrafting || runs[i].cards.count != 30 || m.phase == .mulligan {
@@ -591,6 +614,15 @@ final class ArenaStore: ObservableObject {
                }) { next.redraftStarted = timestamp(begin.time) }
             let offset = state.arenaCount - messages.count
             if next.cursor > offset {
+                // On upgrade this whole entry may be behind the saved cursor.
+                for message in messages.prefix(next.cursor-offset).reversed() where next.activeDeck == nil {
+                    guard case .draft(let line) = message.event else { break }
+                    if line.contains("SetDraftMode - ") {
+                        next.activeDeck = line.contains("SetDraftMode - ACTIVE_DRAFT_DECK")
+                        break
+                    }
+                    if line.contains("Draft Deck ID:") { break }
+                }
                 next.recoverOpening(from:messages.prefix(next.cursor-offset),catalog:catalog)
             }
             for (index,message) in messages.enumerated() where offset+index >= next.cursor {
@@ -603,6 +635,11 @@ final class ArenaStore: ObservableObject {
                 next.cursor += 1
             }
             if let i = next.runs.firstIndex(where:{$0.id == next.active}) {
+                if let prior = state.arenaResume, prior.id == next.active, prior.hero == next.runs[i].hero,
+                   next.runs[i].mode == "Arena", !next.redrafting, !next.runs[i].hasScore,
+                   next.activeDeck != nil, next.runs[i].cards.count < 30 {
+                    next.runs[i].cards = ArenaResume.preservingCopies(prior.cards,in:next.runs[i].cards)
+                }
                 // Restore only missing decks with a same-session, same-run launch
                 // shortly before CREATE_GAME. An edit belongs to a future game.
                 if changed {

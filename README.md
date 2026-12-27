@@ -1,6 +1,6 @@
 # Firestone for macOS
 
-v0.10.13 [checks Chinese Arena card names against the rules text on the same card](docs/releases/v0.10.13.md).
+v0.10.13 [restores duplicate Arena picks on re-entry, updates the ready screen, and speeds up Chinese card recognition](docs/releases/v0.10.13.md).
 
 v0.10.12 [keeps Arena draft panels in place and recovers picks made after a missed legendary team confirmation](docs/releases/v0.10.12.md).
 

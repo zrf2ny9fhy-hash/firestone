@@ -12,6 +12,7 @@ struct ArenaScan:Equatable {
     var heading = CGPoint.zero
     var isRewards = false
     var leftSelection = false
+    var isReady = false
     var deckCount:Int?
     var deckRows = [String]()
 }
@@ -289,7 +290,10 @@ struct ArenaVision {
             top.first { line in keys.contains { line.name.contains($0) } }
         }
         // Ignore progress fractions and other background labels on rewards.
-        if find(["做好准备","当前奖励等级","currentrewardlevel","getready","你已离线","重新连接","disconnected"]) != nil { return ArenaScan(leftSelection:true) }
+        if find(["你已离线","重新连接","disconnected"]) != nil { return ArenaScan(leftSelection:true) }
+        if find(["做好准备","当前奖励等级","當前獎勵等級","currentrewardlevel","getready"]) != nil {
+            return ArenaScan(leftSelection:true,isReady:true)
+        }
         if find(["最佳奖励","最佳獎勵","bestrewards","toprewards"]) != nil { return ArenaScan(isRewards:true) }
         if let h = find(["选择英雄","选择一位英雄","选择你的英雄","选择一个英雄","chooseahero","chooseyourhero","choosehero","pickahero"]) {
             return heroScan(h,lines:lines,aspect:aspect)

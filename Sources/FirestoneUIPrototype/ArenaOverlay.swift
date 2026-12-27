@@ -278,7 +278,7 @@ final class ArenaOverlay {
         var stage = scan.stage
         let book = store.book
         let run = store.current ?? DraftRun(id:"",season:book.season)
-        if stage == .idle && book.editing { stage = .discard }
+        if stage == .idle && !scan.isReady && book.editing { stage = .discard }
         let height = area.height - GameWindowLayout.trackerInset(for:area)
         let editing = stage == .discard
         let display = store.displayStats(run)
@@ -301,7 +301,12 @@ final class ArenaOverlay {
         } else { panels[1]?.orderOut(nil) }
         let offered = ArenaMetricLayer.offer(scan,choices:book.choices)
         let opening = stage == .legendary || package ? book.opening : nil
-        let verifying = stage == .pick && (run.cards.isEmpty || (book.opening != nil && run.cards.count < 4))
+        // Keep the lobby header stable if a scan misses the title for one frame.
+        let ready = stage == .idle && (scan.isReady || scan.isRewards ||
+            (!book.redrafting && (book.activeDeck == true || !run.cards.isEmpty)))
+        let verifying = (book.activeDeck == true && !book.redrafting && run.cards.count != 30) ||
+            (stage == .pick && (run.cards.isEmpty || (book.opening != nil && run.cards.count < 4))) ||
+            (ready && (run.cards.count > 30 || book.opening?.hasEnteredPicks == true))
         var options = [String?]()
         if prefs.flag("arenaOocTrackerShowCurrentOptions") {
             if let opening, opening.leaders.count == 3 {
@@ -310,7 +315,7 @@ final class ArenaOverlay {
                 options = offered
             }
         }
-        if prefs.flag("arenaShowOocTracker") && stage != .hero && (editing || (!run.finished && (verifying || !run.cards.isEmpty || !options.isEmpty))) {
+        if prefs.flag("arenaShowOocTracker") && stage != .hero && (editing || (!run.finished && (verifying || !run.cards.isEmpty || !options.isEmpty || (ready && store.current != nil)))) {
             let visible = editing || book.redrafting || !prefs.flag("arenaOocTrackerImpactOnlyOnRedraft",false)
             let pick = visible && prefs.flag("arenaOocTrackerShowPickRate")
             let impact = visible && prefs.flag("arenaOocTrackerShowImpact")
@@ -319,11 +324,12 @@ final class ArenaOverlay {
             let rows = CGFloat(run.counts.count)
             let h = min(height-18,(rows*22+51+extra)*scale)
             let counts = run.counts.map { "\($0.key)=\($0.value)" }.sorted().joined(separator:",")
-            let deckSig = "\(verifying)|\(opening?.leaders ?? [])|\(h)|\(IndependentStats.shared.revision)|\(pick)|\(impact)|\(options)|\(scale)|\(run.id)|\(run.heroClass)|\(counts)|\(display.score(run)?.description ?? "-")|\(editing)|\(scan.editingCount ?? -1)"
+            let deckSig = "\(ready)|\(verifying)|\(opening?.leaders ?? [])|\(h)|\(IndependentStats.shared.revision)|\(pick)|\(impact)|\(options)|\(scale)|\(run.id)|\(run.heroClass)|\(counts)|\(display.score(run)?.description ?? "-")|\(editing)|\(scan.editingCount ?? -1)"
             // Reassigning NSHostingView.rootView every poll while a row has hover state
             // made other rows flash; only rebuild when the displayed deck data changed.
             if renderedDeckSig != deckSig || panels[2]?.isVisible != true {
-                let view = ArenaDeckPanel(run:run,stats:display,catalog:catalog,options:options,leaders:opening?.leaders ?? [],verifyingOpening:verifying,pickColumn:pick,impactColumn:impact,editingCount:editing ? scan.editingCount : nil)
+                let view = ArenaDeckPanel(run:run,stats:display,catalog:catalog,options:options,leaders:opening?.leaders ?? [],verifyingOpening:verifying,pickColumn:pick,impactColumn:impact,editingCount:editing ? scan.editingCount : nil,ready:ready)
+                    .environment(\.trackerTheme,.arena)
                     .frame(width:w/scale,height:h/scale).scaleEffect(scale)
                     .frame(width:w,height:h)   // layout size must be the scaled size, or NSHostingView grows the window back
                 show(2,frame:deckFrame(area:area,w:w,h:h),view:view)

@@ -63,6 +63,66 @@ enum ArenaChecks {
         print("PASS Arena feed: draft → mulligan → battle → result → redraft → replay without duplicate")
     }
 
+    private static func checkArenaResume() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:root) }
+        let header = "DraftManager.OnChoicesAndContents - Draft Deck ID: 42, Hero Card = HERO_05"
+        let row = "Draft deck contains card "
+        let types = (1...24).map { "CARD_\($0)" }
+        let copies = [types[4],types[4],types[6],types[7],types[7],types[8]]
+        let prior = Array(types.prefix(23)) + copies
+        let active = "SetDraftMode - ACTIVE_DRAFT_DECK"
+        let draft = "SetDraftMode - DRAFTING"
+        let expected = Dictionary(grouping:prior + [types[23]],by:{$0}).mapValues(\.count)
+        func log(_ hour:String,_ lines:[String]) throws {
+            let dir = root.appendingPathComponent("Hearthstone_2026_11_10_" + hour + "_00_00")
+            try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
+            let text = lines.map { "D " + hour + ":00:10.0000000 " + $0 + "\n" }.joined()
+            try text.write(to:dir.appendingPathComponent("Arena.log"),atomically:true,encoding:.utf8)
+        }
+        try log("19",[header] + types.prefix(5).map { row + $0 } + [draft] +
+                prior.dropFirst(5).map { "Client chooses: Card (\($0))" })
+        try log("20",[header] + types.map { row + $0 } + [active])
+        let state = await LiveFeed().poll(root:root)!
+        var old = state
+        old.arenaResume = nil
+        let store = ArenaStore(root:root)
+        store.consume(old,catalog:[:])
+        precondition(store.current?.cards.count == 24)
+        let upgraded = ArenaStore(root:root)
+        upgraded.consume(state,catalog:[:])
+        upgraded.consume(state,catalog:[:])
+        precondition(upgraded.current?.counts == expected && ArenaStore(root:root).current?.cards.count == 30)
+        var book = DraftBook()
+        func apply(_ line:String) { book.apply(.draft(line),date:Date(),catalog:[:]) }
+        apply(header)
+        book.runs[0].cards = prior
+        apply(header)
+        types.prefix(23).forEach { apply(row + $0) }
+        apply(draft)
+        precondition(book.current?.cards.count == 29)
+        apply(header)
+        types.prefix(8).forEach { apply(row + $0) }
+        book = try JSONDecoder().decode(DraftBook.self,from:JSONEncoder().encode(book))
+        types.dropFirst(8).forEach { apply(row + $0) }
+        apply(active)
+        precondition(book.current?.counts == expected)
+        apply(header.replacingOccurrences(of:"42",with:"43"))
+        types.forEach { apply(row + $0) }
+        apply(active)
+        precondition(book.current?.cards.count == 24)
+        book.runs[0].cards = prior
+        apply("Got new redraft deck with ID: 44")
+        apply(header.replacingOccurrences(of:"42",with:"44"))
+        types.forEach { apply(row + $0) }
+        apply(active)
+        precondition(book.current?.cards.count == 24)
+        for conflict in [Array(types.dropFirst()),types + ["OTHER"],types + [types[1]]] {
+            precondition(ArenaResume.preservingCopies(prior,in:conflict) == conflict)
+        }
+        print("PASS Arena distinct-only resume, saved cursor, split snapshots, cross-run and redraft isolation")
+    }
+
     private static func checkArenaLaunch() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at:root) }
@@ -237,7 +297,7 @@ enum ArenaChecks {
                     precondition(!value.stillShows(stable))
                     precondition(value.stabilized(after:stable,size:size).ids == value.ids)
                     let exit = scanner.classify([line("做好准备",100,180)],aspect:aspect)
-                    precondition(!exit.needsRetry(after:stable) && exit.metricLayer(for:DraftBook()) == nil)
+                    precondition(exit.isReady && !exit.needsRetry(after:stable) && exit.metricLayer(for:DraftBook()) == nil)
                 } else { stable = value }
             }
         }
@@ -481,9 +541,16 @@ enum ArenaChecks {
         scoreRun.games.append(.init(key:session+"00:20:00.0000000",won:true,opponent:"Warrior"))
         precondition(scoreRun.wins == 1 && scoreRun.losses == 2)
         print("PASS Arena score checkpoint, midnight, persistence and late result deduplication")
+        for count in [0,9,29,30] {
+            let draft = DraftRun(id:"draft",season:"test",cards:Array(repeating:"A",count:count))
+            let view = ArenaDeckPanel(run:draft,stats:ArenaStatsFile(),catalog:[:],ready:true)
+            precondition(view.header == "选牌 · \(count) / 30" && view.options.isEmpty)
+        }
+        print("PASS Arena ready screen: incomplete and complete counts include repeated copies")
         checkDraftRecognition()
         checkDraftGeometry()
         try await checkFeed()
+        try await checkArenaResume()
         try checkArenaLaunch()
         let prefix = "arena/Underground/warrior/"
         var f = StatFrame()
