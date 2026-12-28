@@ -598,10 +598,48 @@ enum BGCheck {
       send("BLOCK_END")
     }
     send("TAG_CHANGE Entity=2 tag=NUM_CARDS_PLAYED_THIS_TURN value=1")
-    send("BLOCK_START BlockType=MOVE_MINION Entity=[id=7 player=6]","22.0000000")
+    let move = "BLOCK_START BlockType=MOVE_MINION Entity=[entityName=Test id=7 zone=PLAY zonePos=4 cardId=BG28_300 player=6]"
+    func position(_ slot:Int, id:Int = 7) {
+      send("    TAG_CHANGE Entity=[entityName=Test id=\(id) zone=PLAY zonePos=4 player=6] tag=ZONE_POSITION value=\(slot)")
+    }
+    let before = power.frame!
+    precondition(before.actions == 8)
+    send(move,"21.7000000") // drop in place, no changes
     send("BLOCK_END")
-    send("BLOCK_START BlockType=MOVE_MINION Entity=[id=8 player=14]","22.1000000")
+    send(move,"21.8000000")
+    position(3,id:8)       // another minion shifted
+    position(4)            // echoed original slot
     send("BLOCK_END")
+    send(move,"21.9000000")
+    position(3)
+    precondition(power.frame?.actions == before.actions)
+    position(4)            // transient shift, restored before commit
+    send("BLOCK_END")
+    send(move,"21.9500000")
+    send("    BLOCK_START BlockType=TRIGGER Entity=8")
+    position(5)
+    send("    BLOCK_END")
+    send("BLOCK_END")
+    send(move,"21.9600000")
+    position(0)
+    send("BLOCK_END")
+    let unchanged = power.frame!
+    precondition(unchanged.actions == before.actions && unchanged.avgApm == before.avgApm &&
+                 unchanged.peakApm == before.peakApm)
+    for _ in 0..<2 { // multiple shifted neighbors and a duplicate log event
+      send(move,"22.0000000")
+      position(5,id:9)
+      position(4,id:8)
+      position(3)
+      position(6,id:9)
+      send("BLOCK_END")
+    }
+    precondition(power.frame?.actions == 9 && power.frame?.peakApm == 135)
+    send("BLOCK_START BlockType=MOVE_MINION Entity=[id=8 zone=PLAY zonePos=5 player=14]","22.1000000")
+    position(4,id:8)
+    send("BLOCK_END")
+    precondition(power.frame?.actions == 9)
+    print("PASS BG empty drops, transient positions, nested moves, confirmed reorders and APM")
     send("id=3 ChoiceType=GENERAL CountMin=1 CountMax=1",stream:"EntityChoices")
     send("id=3 EntitiesCount=1","22.2000000",stream:"EntitiesChosen")
     send("id=3 EntitiesCount=1","22.3000000",stream:"EntitiesChosen")
@@ -609,7 +647,11 @@ enum BGCheck {
     send(upgrade,"23.0000000")
     send("BLOCK_END")
     precondition(power.frame?.actions == 10 && power.frame!.peakApm == 150)
+    send("TAG_CHANGE Entity=GameEntity tag=BACON_IN_COMBAT_PHASE value=0")
+    send(move,"23.5000000")
+    position(2)
     send("TAG_CHANGE Entity=GameEntity tag=TURN value=5","24.0000000")
+    send("BLOCK_END")
     precondition(power.frame?.actions == 0 && power.frame?.avgApm == 0 && power.frame?.peakApm == 0)
     begin(456,"25.0000000")
     precondition(power.frame?.actions == 0)

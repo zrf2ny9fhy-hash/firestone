@@ -73,6 +73,15 @@ struct BGPower {
   private var directConcession: Date?
   private var lastPlaceChange: (at:Date, rank:Int)?
 
+  // A root MOVE_MINION is also emitted for a drop in the original slot.
+  // Only the dragged entity's final slot in that block confirms a move.
+  private struct PendingMove {
+    let id, origin, depth: Int
+    let event: String
+    let time: Date
+    var destination: Int?
+  }
+  private var pendingMove: PendingMove?
   private var blockDepth = 0
   private var setupDepth: Int?
   private var duoSetup = false
@@ -377,6 +386,7 @@ struct BGPower {
     // Snapshot at the end of the opponent-board setup block. Waiting for
     // PROPOSED_ATTACKER would apply start-of-combat effects a second time.
     if s.hasPrefix("BLOCK_START") {
+      if pendingMove != nil, rest.hasPrefix("Power() - BLOCK_START") { pendingMove = nil }
       if s.contains("BlockType=ATTACK") { capture() }
       // Root actions are unindented. A discover can leave a PLAY block open
       // across several power lists, so depth alone is not a reliable filter.
@@ -390,7 +400,16 @@ struct BGPower {
         if let id = Int(field("Entity=")) ?? Int(field(" id=")) ?? Int(field("Entity=[id=")),
            (player ?? objects[id]?.owner) == data.game.me {
           let stamp = String(line.dropFirst(2).prefix(16))
-          activity.record(stamp+"-"+field("BlockType=")+"-"+String(id),at:actionDate(line))
+          let event = stamp+"-"+field("BlockType=")+"-"+String(id)
+          if s.hasPrefix("BLOCK_START BlockType=MOVE_MINION ") {
+            let start = Int(field("zonePos=")) ?? objects[id]?.tags["ZONE_POSITION"]
+            let zone = field("zone=")
+            if let start, start > 0, zone.isEmpty || zone == "PLAY" {
+              pendingMove = PendingMove(id:id,origin:start,depth:blockDepth+1,event:event,time:actionDate(line))
+            }
+          } else {
+            activity.record(event,at:actionDate(line))
+          }
         }
       }
       if active, !data.combat, data.turn > 0, s.hasPrefix("BLOCK_START BlockType=PLAY "),
@@ -415,6 +434,12 @@ struct BGPower {
       return
     }
     if s == "BLOCK_END" {
+      if let move = pendingMove, move.depth == blockDepth {
+        pendingMove = nil
+        if !data.combat, !data.game.ended, let slot = move.destination, slot > 0, slot != move.origin {
+          activity.record(move.event,at:move.time)
+        }
+      }
       if setupDepth == blockDepth { capture(); setupDepth = nil }
       blockDepth = max(0,blockDepth-1)
       focus = 0
@@ -474,6 +499,12 @@ struct BGPower {
     if id == playerID && tag == "PLAYER_ID" { data.game.me = n }
     if id == dummyEntity && tag == "PLAYER_ID" { dummy = n }
     guard active else { return }
+    if pendingMove?.id == id, !initial {
+      if tag == "ZONE_POSITION", pendingMove?.depth == blockDepth { pendingMove?.destination = n }
+      if (tag == "ZONE" && raw != "PLAY") || (tag == "CONTROLLER" && n != data.game.me) {
+        pendingMove = nil
+      }
+    }
     if data.combat && obj.kind == "HERO" && obj.owner == dummy && obj.zone == "PLAY"
       && tag == "BACON_COMBAT_PHASE_HERO" && n == 1 && blockDepth > 0 {
       setupDepth = blockDepth
@@ -486,6 +517,7 @@ struct BGPower {
         data.turn = max(data.turn,(n + 1) / 2)
         data.game.lastTurn = data.turn
         if data.turn != oldTurn {
+          pendingMove = nil
           turnCounts.nextTurn()
           activity = BGTurnActivity(start:actionDate(line))
         }
@@ -498,6 +530,7 @@ struct BGPower {
       case "BACON_COMBAT_DAMAGE_CAP_ENABLED": if n == 0 { data.cap = 0 }
       case "BACON_IN_COMBAT_PHASE":
         if n > 0 {
+          pendingMove = nil
           data.combat = true
           data.animationTurn = nil
           data.combatBegan = bgLineDate(line)
