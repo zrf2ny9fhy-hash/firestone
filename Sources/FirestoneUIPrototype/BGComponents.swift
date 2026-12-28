@@ -36,13 +36,7 @@ struct BGPiece: View {
   var size: CGFloat = 44
   var replay = false
   var body: some View {
-    // Zoom the square before clipping it to the exact bounds of the oval.
-    // An inset square mask leaves gaps above the portrait and protrudes at the sides.
-    let side = size * 1.18 * 1.3
-    CardArtView(cardID: unit.card, height: side)
-      .frame(width: side, height: side)
-      .frame(width: size, height: size * 1.18)
-      .background(Color(hex: 0x3b092d))
+    BGUnitPortrait(card:unit.card,size:size)
       .clipShape(Ellipse())
       .overlay(
         Ellipse().stroke(

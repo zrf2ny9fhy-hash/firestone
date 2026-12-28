@@ -1,6 +1,6 @@
 # Firestone for macOS
 
-v0.10.20 [matches Hearthstone-Decks recommendations against the latest local Hearthstone collection automatically](docs/releases/v0.10.20.md).
+v0.10.20 [matches decks against the local Hearthstone collection automatically and fixes cropped Battlegrounds replay portraits](docs/releases/v0.10.20.md).
 
 v0.10.19 [adds Hearthstone-Decks recommendations, class filters and local collection matching, and fixes Alleycat artwork](docs/releases/v0.10.19.md).
 

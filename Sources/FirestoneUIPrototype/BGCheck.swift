@@ -14,6 +14,15 @@ enum BGCheck {
     precondition(OfficialArt.banner("BG_CFM_315t",preferred:nil) != tiger)
     precondition(OfficialArt.url(cat,face:true) == BGTavernCard.imageURL(BGTavernCard.bundled[cat]?.normal))
     print("PASS Alleycat banner fallback preserves token and Battlegrounds face")
+    func canvas(_ w:Int,_ h:Int) -> CGImage {
+      CGContext(data:nil,width:w,height:h,bitsPerComponent:8,bytesPerRow:w*4,
+                space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!.makeImage()!
+    }
+    let portrait = BGUnitArt.portrait(canvas(404,558))
+    precondition(portrait?.width == 164 && portrait?.height == 194)
+    precondition(BGUnitArt.portrait(canvas(243,64)) == nil && BGUnitArt.portrait(canvas(256,256)) == nil)
+    precondition(BGUnitArt.offset(ratio:1,height:60) == 0 && BGUnitArt.offset(ratio:243.0/64,height:60) < 0)
+    print("PASS Battlegrounds replay portraits distinguish full faces, tokens and deck strips")
     checkTurnActivity()
     checkFinalOdds(root:root.appendingPathComponent("final-odds"))
     let store = BGStore(root: root)
