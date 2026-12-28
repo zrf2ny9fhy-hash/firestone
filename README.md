@@ -1,6 +1,6 @@
 # Firestone for macOS
 
-v0.10.21 [counts a Battlegrounds drag only when the minion finishes in a different slot](docs/releases/v0.10.21.md).
+v0.10.21 [fixes Battlegrounds move counting and restores the portrait of Aranna Unleashed](docs/releases/v0.10.21.md).
 
 v0.10.20 [matches decks against the local Hearthstone collection automatically and fixes cropped Battlegrounds replay portraits](docs/releases/v0.10.20.md).
 

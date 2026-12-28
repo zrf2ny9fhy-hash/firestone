@@ -23,6 +23,11 @@ enum BGCheck {
     precondition(BGUnitArt.portrait(canvas(243,64)) == nil && BGUnitArt.portrait(canvas(256,256)) == nil)
     precondition(BGUnitArt.offset(ratio:1,height:60) == 0 && BGUnitArt.offset(ratio:243.0/64,height:60) < 0)
     print("PASS Battlegrounds replay portraits distinguish full faces, tokens and deck strips")
+    let aranna = BGHeroArtStore.heroImage(heroID:"TB_BaconShop_HERO_59")?.tiffRepresentation
+    let unleashed = BGHeroArtStore.heroImage(heroID:"TB_BaconShop_HERO_59t")?.tiffRepresentation
+    precondition(aranna != nil && unleashed != nil && aranna != unleashed)
+    precondition(BGHeroArtStore.heroImage(heroID:"TB_BaconShop_HERO_59t_SKIN_A")?.tiffRepresentation == unleashed)
+    print("PASS Aranna base, transformed and transformed skin portraits")
     checkTurnActivity()
     checkFinalOdds(root:root.appendingPathComponent("final-odds"))
     let store = BGStore(root: root)

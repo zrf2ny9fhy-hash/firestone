@@ -121,6 +121,7 @@ struct BGOpponentStrip: View {
         Text(upgrade.map { "第\($0)回合" } ?? "–")
       }
     }.font(FSFont.ui(10)).lineLimit(1).minimumScaleFactor(0.65)
+      .foregroundStyle(BGInk.light)
       .padding(7).background(BGInk.glass.opacity(0.95))
   }
 }
