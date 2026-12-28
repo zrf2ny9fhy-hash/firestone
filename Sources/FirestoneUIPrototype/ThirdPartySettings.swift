@@ -245,7 +245,7 @@ struct PartnerDeckSheet:View {
                 }
                 ScrollView {
                     VStack(spacing:5) {
-                        if onlyMissing, let shortage {
+                        if onlyMissing, let shortage, shortage.count > 0 {
                             ForEach(shortage.items) { row in
                                 HStack {
                                     Text(row.card.name).lineLimit(1)

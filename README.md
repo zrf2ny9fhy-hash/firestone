@@ -1,5 +1,7 @@
 # Firestone for macOS
 
+v0.10.20 [matches Hearthstone-Decks recommendations against the latest local Hearthstone collection automatically](docs/releases/v0.10.20.md).
+
 v0.10.19 [adds Hearthstone-Decks recommendations, class filters and local collection matching, and fixes Alleycat artwork](docs/releases/v0.10.19.md).
 
 v0.10.18 [expands deck imports and adds a manual submission check](docs/releases/v0.10.18.md). See the [partner access checklist](docs/partner-access.md) for tested endpoints and outstanding permissions.

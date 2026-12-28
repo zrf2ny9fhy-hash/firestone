@@ -38,19 +38,27 @@ struct RecommendationView:View {
                 }
             }.zIndex(2)
             HStack(spacing:10) {
-                Image(systemName:"rectangle.stack").foregroundStyle(FS.tabInactive)
-                Text(model.collectionLabel).foregroundStyle(FS.text)
+                Image(systemName:model.source == .game ? "arrow.triangle.2.circlepath" : "rectangle.stack")
+                    .foregroundStyle(FS.tabInactive)
+                Text(model.source == .game ? "炉石自动同步" : "手动比对").foregroundStyle(FS.accent)
+                Text(model.collectionLabel).foregroundStyle(FS.text).lineLimit(1).minimumScaleFactor(0.85)
                 Spacer()
-                Button("使用本机收藏") {
-                    Task(priority:.utility) { await model.load(reset:true) }
-                }.foregroundStyle(FS.tabInactive).disabled(model.loading)
-                Button("选择收藏 JSON…") {
-                    ProgressFile.choose { file in
-                        Task(priority:.utility) { await model.load(file:file) }
-                    }
+                Button(model.source == .game ? "重新读取" : "恢复自动同步") {
+                    Task(priority:.utility) { await model.load(automatic:true) }
                 }.foregroundStyle(FS.accent).disabled(model.loading)
-                .help("本次临时比对。支持收藏页导入格式及第三方页的收藏导出格式，不会覆盖原收藏。")
+                    .help("读取最近更新的炉石离线收藏。仅在本机比对，不会上传或覆盖收藏文件。")
+                Menu("其他来源") {
+                    Button("使用收藏页导入的数据") {
+                        Task(priority:.utility) { await model.load(reset:true) }
+                    }
+                    Button("选择临时收藏 JSON…") {
+                        ProgressFile.choose { file in
+                            Task(priority:.utility) { await model.load(file:file) }
+                        }
+                    }
+                }.frame(width:112).disabled(model.loading)
             }.padding(.horizontal,12).frame(height:38).background(FS.surface,in:RoundedRectangle(cornerRadius:5))
+            if !model.collectionWarning.isEmpty { Text(model.collectionWarning).foregroundStyle(FS.accent) }
             if !model.notice.isEmpty { Text(model.notice).foregroundStyle(FS.accent) }
             let rows = visible
             HStack {
@@ -76,10 +84,23 @@ struct RecommendationView:View {
             }
         }
         .font(FSFont.ui(13)).foregroundStyle(FS.text).buttonStyle(.plain).padding(.horizontal,24)
-        .task(priority:.utility) { await model.load() }
-        .sheet(item:$selected) { row in
-            PartnerDeckSheet(deck:row.deck,title:row.article.title,shortage:row.shortage)
+        .task(priority:.utility) { await model.start() }
+        .onDisappear { model.stop() }
+        .onReceive(NotificationCenter.default.publisher(for:NSApplication.didBecomeActiveNotification)) { _ in
+            model.changed()
         }
+        .sheet(item:$selected) { row in
+            RecommendationPreview(model:model,row:row)
+        }
+    }
+}
+
+private struct RecommendationPreview:View {
+    @ObservedObject var model:RecommendationModel
+    let row:DeckRecommendation
+    var body:some View {
+        let updated = model.rows.first { $0.id == row.id } ?? row
+        PartnerDeckSheet(deck:updated.deck,title:updated.article.title,shortage:updated.shortage)
     }
 }
 

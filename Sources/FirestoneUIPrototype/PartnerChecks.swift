@@ -89,6 +89,7 @@ import Foundation
         let prior = PartnerAccess.cache[source]
         PartnerAccess.cache[source] = primary
         defer { PartnerAccess.cache[source] = prior }
+        try await HearthstoneCollectionChecks.run(verify)
         try verify(PartnerAccess.recent(source,now:primary.readAt.addingTimeInterval(299)) != nil &&
                    PartnerAccess.recent(source,now:primary.readAt.addingTimeInterval(300)) == nil,"partner cache age")
         match.events = [.init(turn:1,player:2,action:"Draw",card:"Private"),

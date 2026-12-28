@@ -1,4 +1,5 @@
 import Foundation
+import Combine
 
 /// A local snapshot, independent of the public feed. Handles both account-progress
 /// JSON (count) and the minimal collection export (normal). Never writes to either.
@@ -121,40 +122,150 @@ struct DeckRecommendation:Identifiable {
     @Published private(set) var notice = ""
     private var snapshot:PartnerFeed.Snapshot?
 
-    func load(force:Bool = false, file:URL? = nil, reset:Bool = false) async {
+    enum CollectionSource { case game, local, temporary }
+    @Published private(set) var source:CollectionSource = .game
+    @Published private(set) var collectionWarning = ""
+    private let directory:URL
+    private var readFailed = false
+    private var gameSnapshot:HearthstoneCollection.Snapshot?
+    private var observation:CollectionObservation?
+    private var debounce:Task<Void,Never>?
+    private var scenes:AnyCancellable?
+    private var mounted = false
+    private var pending = false
+    private var needsFeed = false
+
+    init(directory:URL = HearthstoneCollection.directory) { self.directory = directory }
+
+    func start() async {
+        mounted = true
+        scenes = LiveOverlay.shared.$state.map(\.scene).removeDuplicates().dropFirst().sink { [weak self] scene in
+            // @Published emits before state is assigned. Check the new state on the next turn.
+            if !PartnerAccess.busy(scene) { Task { @MainActor in self?.changed() } }
+        }
+        await load()
+    }
+    func stop() {
+        mounted = false
+        scenes = nil
+        observation = nil
+        debounce?.cancel()
+        debounce = nil
+        pending = false
+    }
+    func changed() {
+        guard mounted, source == .game || needsFeed else { return }
+        pending = true
+        debounce?.cancel()
+        guard !loading, !PartnerAccess.inGame else { return }
+        debounce = Task(priority:.utility) { [weak self] in
+            do { try await Task.sleep(nanoseconds:850_000_000) } catch { return }
+            guard let self, mounted, (source == .game || needsFeed), !PartnerAccess.inGame else { return }
+            debounce = nil
+            await load(collectionOnly:!needsFeed)
+        }
+    }
+    private func readGame() async throws -> Bool {
+        let prior = gameSnapshot, folder = directory
+        let observe = mounted
+        let changed:@Sendable ()->Void = { [weak self] in Task { @MainActor in self?.changed() } }
+        let (watcher,result) = await Task.detached(priority:.utility) {
+            let watcher = observe ? CollectionObservation(directory:folder,changed:changed) : nil
+            return (watcher,Result { try HearthstoneCollection.read(directory:folder,previous:prior) })
+        }.value
+        try Task.checkCancellation()
+        guard !PartnerAccess.inGame else {
+            if snapshot == nil { needsFeed = true }
+            pending = true
+            throw CancellationError()
+        }
+        if mounted { observation = watcher }
+        let current = try result.get()
+        let recovering = readFailed
+        readFailed = false
+        if let current {
+            if current.stamp == prior?.stamp, current.multiple == prior?.multiple,
+               source == .game, !recovering { return false }
+            gameSnapshot = current
+            inventory = current.collection
+            source = .game
+            let date = current.stamp.date.formatted(date:.numeric,time:.shortened)
+            collectionLabel = "\(current.stamp.region) · \(current.collection.copies.count) 种 · 缓存于 \(date)"
+            collectionWarning = current.multiple ? "检测到多份缓存，仅使用最近更新的一份，不合并账号。" : ""
+            if current.collection.ignored > 0 { collectionWarning += " 有 \(current.collection.ignored) 条卡牌记录未识别。" }
+        } else {
+            try await readManual(nil,as:.game)
+            collectionWarning = inventory == nil ? "未发现炉石缓存，请登录游戏并打开收藏后再查看。" : "未发现炉石缓存，暂用收藏页导入的数据。"
+        }
+        return true
+    }
+
+    private func readManual(_ file:URL?,as choice:CollectionSource) async throws {
+        let value = try await Task.detached(priority:.utility) { () throws -> RecommendationCollection? in
+            let url = file ?? RecommendationCollection.localFile
+            if file == nil && !FileManager.default.fileExists(atPath:url.path) { return nil }
+            return try RecommendationCollection.read(url)
+        }.value
+        try Task.checkCancellation()
+        source = choice
+        gameSnapshot = nil
+        inventory = value
+        collectionWarning = ""
+        if let value {
+            collectionLabel = (file == nil ? "收藏页" : "临时收藏") + " · \(value.copies.count) 种" +
+                (value.ignored > 0 ? " · 未识别 \(value.ignored) 种" : "")
+        } else { collectionLabel = "暂无收藏，未比对" }
+    }
+
+    func load(force:Bool = false, file:URL? = nil, reset:Bool = false, automatic:Bool = false,
+              collectionOnly:Bool = false) async {
         guard !loading else { return }
         loading = true
-        defer { loading = false }
-        notice = ""
-        let fromDisk = file != nil || reset
-        let cached = (fromDisk ? snapshot : nil) ?? PartnerAccess.recent(.decks)
-        if PartnerAccess.inGame && (force || fromDisk || cached == nil) {
+        pending = false
+        defer {
+            loading = false
+            if pending && mounted && !PartnerAccess.inGame { changed() }
+        }
+        let fromDisk = file != nil || reset || automatic || collectionOnly
+        if !collectionOnly || notice == PartnerAccess.paused { notice = "" }
+        if PartnerAccess.inGame {
+            if snapshot == nil { needsFeed = true }
             notice = PartnerAccess.paused
             return
         }
-        if !PartnerAccess.inGame && (inventory == nil || fromDisk) {
-            do {
-                let value = try await Task.detached(priority:.utility) { () throws -> RecommendationCollection? in
-                    let url = file ?? RecommendationCollection.localFile
-                    if file == nil && !FileManager.default.fileExists(atPath:url.path) { return nil }
-                    return try RecommendationCollection.read(url)
-                }.value
-                try Task.checkCancellation()
-                inventory = value
-                if let value {
-                    collectionLabel = (file == nil ? "本机收藏" : "临时收藏") + " · \(value.copies.count) 种" +
-                        (value.ignored > 0 ? " · 未识别 \(value.ignored) 种" : "")
-                } else { collectionLabel = "暂无本机收藏，选择完整收藏 JSON 后可分析缺卡" }
-            } catch {
-                if Task.isCancelled { return }
-                notice = "收藏格式无效或无法读取，未替换已有数据。"
-                if snapshot != nil { return }
+        let cached = (fromDisk ? snapshot : nil) ?? PartnerAccess.recent(.decks)
+        var modified = false
+        do {
+            if file != nil || reset {
+                try await readManual(file,as:file == nil ? .local : .temporary)
+                modified = true
+                observation = nil
+            } else if source == .game || automatic {
+                modified = try await readGame()
             }
+        } catch is CancellationError {
+            return
+        } catch {
+            if file != nil || reset {
+                notice = "收藏文件无法读取，未替换原有数据。"
+                return
+            }
+            readFailed = true
+            if automatic { source = .game }
+            let problem = (error as? HearthstoneCollection.Failure) == .unsupported ?
+                "炉石缓存版本暂不支持。" : "炉石缓存暂时无法读取。"
+            collectionWarning = problem + (inventory == nil ? "尚未比对，可选择 JSON。" : "保留上次比对结果。")
         }
+        if collectionOnly || (fromDisk && snapshot != nil) {
+            if modified { await rebuild() }
+            return
+        }
+        guard !PartnerAccess.inGame else { needsFeed = true; notice = PartnerAccess.paused; return }
+        needsFeed = false
         if let cached, !force {
             snapshot = cached
             show(cached,cached:true)
-        } else if !fromDisk || snapshot == nil {
+        } else {
             do {
                 let result = try await PartnerFeed.decks.fetch()
                 try Task.checkCancellation()
@@ -167,10 +278,14 @@ struct DeckRecommendation:Identifiable {
                     snapshot = prior
                     show(prior,cached:true)
                 }
+                if PartnerAccess.inGame && snapshot == nil { needsFeed = true }
                 notice = PartnerAccess.inGame ? PartnerAccess.paused :
                     (snapshot == nil ? "读取失败，请稍后刷新。" : "刷新失败，仍显示上次读取的套牌。")
             }
         }
+        await rebuild()
+    }
+    private func rebuild() async {
         guard let snapshot, !Task.isCancelled else { return }
         let owned = inventory
         let next = await Task.detached(priority:.utility) {
