@@ -130,7 +130,7 @@ final class StreamReviewSession: ObservableObject {
         saved = entry
         skip = entry.skip.isEmpty ? Library.skips[0] : entry.skip
         verified = false
-        let names = clip.frames + [clip.following].compactMap { $0 }
+        let names = clip.frames + [clip.following,clip.settled].compactMap { $0 }
         run({ names.map { try? data.preview($0) } }) { [weak self] frames in
             guard let self else { return }
             self.pictures = frames
@@ -145,7 +145,7 @@ final class StreamReviewSession: ObservableObject {
 
     var analysisBlock: String? {
         guard let clip = current, usable else { return "输入帧不完整，无法分析。" }
-        guard clip.following != nil, pictures.count == 4, let following = pictures[3] else {
+        guard clip.following != nil, pictures.count >= 4, let following = pictures[3] else {
             return "缺少同批后续图，可从原对局手动核对。"
         }
         let inputs = pictures.prefix(3).compactMap { $0?.digest }
@@ -153,17 +153,31 @@ final class StreamReviewSession: ObservableObject {
         guard Set(inputs).count > 1, !inputs.contains(following.digest) else {
             return "画面重复，请检查停帧或原位操作。"
         }
+        if pictures.count == 5, let fifth = pictures[4], inputs.contains(fifth.digest) {
+            return "第 5 帧回到输入画面，请排除拖动或回放跳转。"
+        }
         return nil
+    }
+
+    // Preserve the frame positions, including a nil preview for a failed decode.
+    // A repeated image cannot establish that an animation actually settled.
+    var confirmationFrame: Library.Preview? {
+        guard current?.settled != nil, pictures.count == 5, let last = pictures[4],
+              pictures[3]?.digest != last.digest else { return nil }
+        return last
     }
 
     func analyze() {
         guard !busy, !PartnerAccess.inGame, catalog == nil, analysisBlock == nil,
               let folder = library?.folder, let clip = current,
               let before = pictures[2], let after = pictures[3] else { return }
+        let settled = confirmationFrame
         analyzing = true
-        run({ try StreamSuggestion.analyze(before:before.image,after:after.image) }) { [weak self] result in
+        run({
+            try StreamSuggestion.analyze(before:before.image,after:after.image,settled:settled?.image)
+        }) { [weak self] result in
             guard let self, !PartnerAccess.inGame, self.library?.folder == folder,
-                  self.current == clip, self.analysisBlock == nil,
+                  self.current == clip, self.analysisBlock == nil, self.confirmationFrame?.digest == settled?.digest,
                   self.pictures[2]?.digest == before.digest, self.pictures[3]?.digest == after.digest else { return }
             self.suggestion = result
         }
@@ -322,7 +336,7 @@ struct StreamReview: View {
             if model.pictures.indices.contains(i), let picture = model.pictures[i] {
                 Image(decorative:picture.image,scale:1).resizable().scaledToFit()
             } else if !model.busy {
-                Text(i == 3 ? "无后续图，请从原对局核对" : "原图不可用").foregroundStyle(FS.text)
+                Text(i >= 3 ? "无核对图" : "原图不可用").foregroundStyle(FS.text)
             }
         }.clipShape(RoundedRectangle(cornerRadius:7))
     }
@@ -344,12 +358,12 @@ struct StreamReview: View {
                 }
                 .onTapGesture { expanded = true }
             HStack(spacing:9) {
-                ForEach(0..<4,id:\.self) { i in
+                ForEach(0..<5,id:\.self) { i in
                     Button { model.focus = i } label: {
                         VStack(spacing:5) {
                             frame(i).frame(height:64).overlay(RoundedRectangle(cornerRadius:7)
                                 .stroke(model.focus == i ? FS.accent : FS.line,lineWidth:2))
-                            Text(i == 3 ? "后续 · 仅核对" : "输入帧 " + String(i+1))
+                            Text(i < 3 ? "输入帧 " + String(i+1) : (i == 3 ? "4 · 核对结果" : "5 · 检查变化"))
                                 .foregroundStyle(model.focus == i ? FS.accent : FS.text)
                         }.frame(maxWidth:.infinity)
                     }.buttonStyle(.plain)
@@ -381,7 +395,9 @@ struct StreamReview: View {
             } else {
                 Button(model.analyzing ? "分析中…" : "分析这组") { model.analyze() }
                     .disabled(model.analysisBlock != nil)
-                Text(model.analysisBlock ?? "对比第 3 帧与后续图，检查购买、出售或刷新。仅在本机运行。")
+                Text(model.analysisBlock ?? (model.confirmationFrame == nil
+                    ? "第 5 帧缺失或重复，仅检查购买、出售和刷新。"
+                    : "在本机检查买卖、刷新、打出和升级。第 4、5 帧仅供核对。"))
                     .foregroundStyle(FS.text)
                 Spacer(minLength:0)
             }

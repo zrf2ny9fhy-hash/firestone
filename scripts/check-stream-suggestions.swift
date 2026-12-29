@@ -29,18 +29,83 @@ enum Zone: CaseIterable {
     }
 }
 
-func hud(_ width:Int, _ gold:String?, _ changes:Set<Zone> = []) -> CGImage {
+struct RecruitHUD {
+    var board = 3
+    var hand = 2
+    var fee = "4"
+    var goldButton = false
+    var power = false
+    var tint = false
+
+    func draw(_ c: CGContext, _ zone: Zone) {
+        let r = zone.rect
+        if zone == .upgrade {
+            if goldButton { c.setFillColor(red:0.54,green:0.32,blue:0.04,alpha:1) }
+            else { c.setFillColor(red:0.13,green:0.04,blue:0.28,alpha:1) }
+            c.fill(r)
+            digits(c,fee,r)
+            return
+        }
+        let count = zone == .board ? board : hand
+        let step = r.width/CGFloat(zone.slots)
+        c.setFillColor(gray:0.32,alpha:1)
+        c.fill(r)
+        for i in 0..<count {
+            // Board slot 4 and hand slot 2 show the same patterned card.
+            let id = zone == .board ? i : (i == 1 ? 3 : 4)
+            let frame = CGRect(x:r.minX+CGFloat(i)*step,y:r.minY,width:step,height:r.height).insetBy(dx:4,dy:4)
+            c.saveGState()
+            c.translateBy(x:frame.minX,y:frame.minY)
+            c.scaleBy(x:frame.width/100,y:frame.height/100)
+            c.setFillColor(red:tint ? 0.92 : 0.06,green:0.12,blue:tint ? 0.18 : 0.85,alpha:1)
+            c.fill(CGRect(x:0,y:0,width:100,height:100))
+            c.setFillColor(red:1,green:0.8,blue:0.08,alpha:1)
+            for j in 0..<5 {
+                c.fill(CGRect(x:4+20*j,y:5,width:9,height:90))
+            }
+            c.setFillColor(red:0.06,green:0.93,blue:0.72,alpha:1)
+            c.fillEllipse(in:CGRect(x:12+id*8,y:28,width:44,height:44))
+            c.setFillColor(gray:0.07,alpha:1)
+            c.fill(CGRect(x:27+id*8,y:36,width:12,height:28))
+            c.restoreGState()
+        }
+    }
+}
+
+func digits(_ c:CGContext, _ text:String, _ r:CGRect) {
+    let font = CTFontCreateWithName("HelveticaNeue-Bold" as CFString,36,nil)
+    let str = NSAttributedString(string:text,attributes:[
+        NSAttributedString.Key(kCTFontAttributeName as String):font,
+        NSAttributedString.Key(kCTForegroundColorAttributeName as String):CGColor(gray:1,alpha:1)
+    ])
+    let line = CTLineCreateWithAttributedString(str)
+    let bounds = CTLineGetBoundsWithOptions(line,.useGlyphPathBounds)
+    c.textMatrix = .identity
+    c.textPosition = CGPoint(x:r.midX-bounds.midX,y:r.midY-bounds.midY)
+    CTLineDraw(line,c)
+}
+
+func hud(_ width:Int, _ gold:String?, _ changes:Set<Zone> = [],
+         recruit:RecruitHUD? = nil, settled:Bool = false) -> CGImage {
     let h = width*9/16
     let c = CGContext(data:nil,width:width,height:h,bitsPerComponent:8,bytesPerRow:0,
                       space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.noneSkipLast.rawValue)!
     c.scaleBy(x:CGFloat(width)/2260,y:CGFloat(h)/1271)
     c.setFillColor(red:0.26,green:0.15,blue:0.19,alpha:1)
     c.fill(CGRect(x:0,y:0,width:2260,height:1271))
+    if settled {
+        c.setFillColor(gray:0.83,alpha:1)
+        c.fill(CGRect(x:60,y:80,width:40,height:36))
+    }
     for z in Zone.allCases where z != .gold {
+        if let recruit, z == .board || z == .hand || z == .upgrade {
+            recruit.draw(c,z)
+            continue
+        }
         let r = z.rect, step = r.width/CGFloat(z.slots)
         for i in 0..<z.slots {
             let cell = CGRect(x:r.minX+CGFloat(i)*step,y:r.minY,width:step,height:r.height).insetBy(dx:3,dy:3)
-            let changed = changes.contains(z)
+            let changed = changes.contains(z) || (z == .power && recruit?.power == true)
             if changed {
                 c.setFillColor(red:0.88,green:0.55+0.04*CGFloat(i),blue:0.11,alpha:1)
             } else {
@@ -55,16 +120,7 @@ func hud(_ width:Int, _ gold:String?, _ changes:Set<Zone> = []) -> CGImage {
     c.setFillColor(red:0.075,green:0.065,blue:0.105,alpha:1)
     c.fill(r)
     if let gold {
-        let font = CTFontCreateWithName("HelveticaNeue-Bold" as CFString,36,nil)
-        let str = NSAttributedString(string:gold,attributes:[
-            NSAttributedString.Key(kCTFontAttributeName as String):font,
-            NSAttributedString.Key(kCTForegroundColorAttributeName as String):CGColor(gray:1,alpha:1)
-        ])
-        let line = CTLineCreateWithAttributedString(str)
-        let bounds = CTLineGetBoundsWithOptions(line,.useGlyphPathBounds)
-        c.textMatrix = .identity
-        c.textPosition = CGPoint(x:r.midX-bounds.midX,y:r.midY-bounds.midY)
-        CTLineDraw(line,c)
+        digits(c,gold,r)
     } else {
         c.setFillColor(gray:0.91,alpha:1)
         c.fill(r)
@@ -99,6 +155,65 @@ func hud(_ width:Int, _ gold:String?, _ changes:Set<Zone> = []) -> CGImage {
                 do {
                     let out = try StreamSuggestion.analyze(before:before,after:hud(width,gold,changes))
                     let ok = out.action == expected && out.measurements.contains("9/10 → " + (gold ?? "?"))
+                    if ok { passed += 1 }
+                    print(ok ? "PASS" : "FAIL",width,name,"expected",expected ?? "nil","got",out.action ?? "nil",out.detail)
+                } catch {
+                    print("FAIL",width,name,"threw",error)
+                }
+            }
+            for (name,gold,changes,expected) in cases where expected != nil {
+                let after = hud(width,gold,changes)
+                let returned = hud(width,"9/10",settled:true)
+                let kept = hud(width,gold,changes,settled:true)
+                let reverted = try StreamSuggestion.analyze(before:before,after:after,settled:returned)
+                let confirmed = try StreamSuggestion.analyze(before:before,after:after,settled:kept)
+                let ok = reverted.action == nil && confirmed.action == expected
+                total += 1
+                if ok { passed += 1 }
+                print(ok ? "PASS" : "FAIL",width,name,"reverted and steady")
+            }
+            let base = RecruitHUD()
+            let played = RecruitHUD(board:4,hand:1)
+            let upgraded = RecruitHUD(fee:"7",goldButton:true)
+            let origin = hud(width,"9/10",recruit:base)
+            enum Fifth { case stable, absent, reverted, otherSize, spentAgain, hidden, newPrice }
+            let stability: [(String,String,RecruitHUD,Fifth,String?)] = [
+                ("play-stable","9/10",played,.stable,"打出"),
+                ("play-no-fifth","9/10",played,.absent,nil),
+                ("play-drag-return","9/10",played,.reverted,nil),
+                ("play-reversed","9/10",RecruitHUD(board:2,hand:3),.stable,nil),
+                ("play-fifth-spend","9/10",played,.spentAgain,nil),
+                ("play-small-fifth","9/10",played,.otherSize,nil),
+                ("play-skill","9/10",RecruitHUD(board:4,hand:1,power:true),.stable,nil),
+                ("play-board-only","9/10",RecruitHUD(board:4),.stable,nil),
+                ("play-hand-only","9/10",RecruitHUD(hand:1),.stable,nil),
+                ("play-tint-only","9/10",RecruitHUD(tint:true),.stable,nil),
+                ("upgrade-stable","5/10",upgraded,.stable,"升级"),
+                ("upgrade-no-fifth","5/10",upgraded,.absent,nil),
+                ("upgrade-revert","5/10",upgraded,.reverted,nil),
+                ("upgrade-skill","5/10",RecruitHUD(fee:"7",goldButton:true,power:true),.stable,nil),
+                ("upgrade-wrong-cost","7/10",upgraded,.stable,nil),
+                ("upgrade-tint-only","9/10",RecruitHUD(goldButton:true),.stable,nil),
+                ("upgrade-hidden-gold","5/10",upgraded,.hidden,nil),
+                ("upgrade-fifth-price","5/10",upgraded,.newPrice,nil),
+                ("upgrade-plain","5/10",RecruitHUD(fee:"7"),.stable,"升级"),
+                ("upgrade-same-fee","5/10",RecruitHUD(goldButton:true),.stable,nil)
+            ]
+            for (name,gold,scene,fifth,expected) in stability {
+                total += 1
+                let last: CGImage?
+                switch fifth {
+                case .stable: last = hud(width,gold,recruit:scene,settled:true)
+                case .absent: last = nil
+                case .otherSize: last = hud(640,gold,recruit:scene,settled:true)
+                case .spentAgain: last = hud(width,"8/10",recruit:scene,settled:true)
+                case .hidden: last = hud(width,nil,recruit:scene,settled:true)
+                case .newPrice: last = hud(width,gold,recruit:RecruitHUD(fee:"8",goldButton:true),settled:true)
+                case .reverted: last = hud(width,"9/10",recruit:base,settled:true)
+                }
+                do {
+                    let out = try StreamSuggestion.analyze(before:origin,after:hud(width,gold,recruit:scene),settled:last)
+                    let ok = out.action == expected
                     if ok { passed += 1 }
                     print(ok ? "PASS" : "FAIL",width,name,"expected",expected ?? "nil","got",out.action ?? "nil",out.detail)
                 } catch {

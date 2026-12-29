@@ -1,5 +1,7 @@
 # Firestone for macOS
 
+v0.10.33 [adds play and tavern upgrade suggestions](docs/releases/v0.10.33.md) to local Battlegrounds review. A fifth frame helps rule out temporary changes such as dragging a minion back to its original position.
+
 v0.10.32 [adds on-demand action suggestions](docs/releases/v0.10.32.md) during local Battlegrounds sample review. Compare gold and board changes, then verify the action before export.
 
 v0.10.31 [adds Arena draft practice](docs/releases/v0.10.31.md) with [deck-aware recommendations and local preference training](docs/ai-arena.md).

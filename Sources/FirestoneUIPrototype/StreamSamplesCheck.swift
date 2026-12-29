@@ -67,9 +67,12 @@ enum StreamSamplesCheck {
             try fm.copyItem(at:file(1,6),to:file(4,i))
         }
         try fm.createSymbolicLink(at:file(1,5),withDestinationURL:file(1,0))
+        // Batch 2 has frame 05 but lacks 04. Neither batch may borrow the other's frames.
+        try fm.copyItem(at:file(1,6),to:file(2,5))
         var set = try StreamSamples.open(root)
-        guard set.frameCount == 15, set.clips.map(\.start) == [0,1,2,1,0,0],
-              set.clips[0].following == name(1,3), set.clips[2].following == nil else { return false }
+        guard set.frameCount == 16, set.clips.map(\.start) == [0,1,2,1,0,0],
+              set.clips.map(\.following) == [name(1,3),name(1,4),nil,nil,nil,nil],
+              set.clips.map(\.settled) == [name(1,4),nil,nil,nil,nil,nil] else { return false }
         let first = set.clips[0], next = set.clips[1], draft = set.clips[2]
         let other = set.clips[3], duplicate = set.clips[4], stalled = set.clips[5]
         let build = "37.2.258741", newer = "37.4.259999"
@@ -109,6 +112,10 @@ enum StreamSamplesCheck {
         set = try StreamSamples.open(root)
         guard set.label(draft)?.confirmed == false, set.label(duplicate)?.skip == "重复动作",
               try set.audit().pending == [5] else { return false }
+        // Replacing a fifth frame alone must not invalidate an approved three-frame input.
+        try Data(contentsOf:file(1,6)).write(to:file(1,4),options:.atomic)
+        guard first.frames == [name(1,0),name(1,1),name(1,2)],
+              set.label(first)?.fingerprints.count == 3 else { return false }
         for (version, game, clips) in [(build,"M01",[first,next]),(newer,"M02",[other])] {
             let result = try set.export(build:version)
             let rows = try Data(contentsOf:result.url).split(separator:10)
@@ -140,7 +147,13 @@ enum StreamSamplesCheck {
         set = try StreamSamples.open(root)
         let missing = try set.audit().summary(build)
         guard missing.blocked == 1, let bad = missing.rows.first(where:{ $0.issue != nil }),
-              set.clips[bad.index].id == first.id, try rejected({ try set.export(build:build) }) else { return false }
+              set.clips[bad.index] == first, try rejected({ try set.export(build:build) }) else { return false }
+        let fourth = try Data(contentsOf:file(1,3))
+        try fm.removeItem(at:file(1,3))
+        let gap = try StreamSamples.open(root)
+        guard let recovered = gap.clips.first(where:{ $0.id == first.id }),
+              recovered.following == nil, recovered.settled == nil else { return false }
+        try fourth.write(to:file(1,3),options:.withoutOverwriting)
         set = try set.saving(.init(skip:"无法确认"),for:set.clips[bad.index])
         return try StreamSamples.open(root).export(build:build).rows == 1
     }

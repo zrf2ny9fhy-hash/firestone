@@ -19,6 +19,7 @@ struct StreamSamples {
         let start: Int
         let frames: [String]
         let following: String?
+        let settled: String?
         var id: String { frames[0] }
         var range: String { String(format: "%02d – %02d", start, start + 2) }
     }
@@ -117,12 +118,19 @@ struct StreamSamples {
                   info.isRegularFile == true, info.isSymbolicLink == false else { continue }
             groups[batch,default:[:]][index] = name
         }
+        // Both audit images are optional and never part of the three training frames.
+        func clip(_ batch: String, _ start: Int, _ inputs: [String]) -> Clip {
+            let frames = groups[batch]
+            let following = frames?[start+3]
+            return Clip(batch:batch,start:start,frames:inputs,following:following,
+                        settled:following == nil ? nil : frames?[start+4])
+        }
         var clips: [Clip] = []
         for (batch,frames) in groups {
             for start in frames.keys {
                 let names = (start...start+2).compactMap { frames[$0] }
                 if names.count == 3 {
-                    clips.append(Clip(batch:batch,start:start,frames:names,following:frames[start+3]))
+                    clips.append(clip(batch,start,names))
                 }
             }
         }
@@ -133,7 +141,7 @@ struct StreamSamples {
             try Task.checkCancellation()
             guard let (batch,start) = parse(id), start <= 97 else { throw Problem("标注中有无效的样本编号。") }
             let expected = (start...start+2).map { String(format:"firestone-%@-%02d.jpg",batch,$0) }
-            clips.append(Clip(batch:batch,start:start,frames:expected,following:groups[batch]?[start+3]))
+            clips.append(clip(batch,start,expected))
         }
         clips.sort { $0.id < $1.id }
         guard !clips.isEmpty else { throw Problem("没有同批连续三帧。请选择包含 Firestone 采样 JPG 的文件夹。") }

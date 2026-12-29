@@ -2,7 +2,7 @@ import Foundation
 import CoreGraphics
 import Vision
 
-/// Retrospective review only. The following frame, measurements and suggestion
+/// Retrospective review only. The two later frames, measurements and suggestion
 /// live in the review session, never in the sample or the exported manifest.
 struct StreamSuggestion {
     let action: String?
@@ -26,6 +26,16 @@ struct StreamSuggestion {
 
     struct Change {
         let shop, board, hand, power, upgrade: Double
+
+        static func measure(_ a: CGImage, _ b: CGImage) throws -> Self {
+            try Self(shop:Region.shop.difference(a,b),board:Region.board.difference(a,b),
+                     hand:Region.hand.difference(a,b),power:Region.power.difference(a,b),
+                     upgrade:Region.upgrade.difference(a,b))
+        }
+
+        var stable: Bool {
+            max(shop,board,hand) < 0.05 && max(power,upgrade) < 0.08
+        }
 
         var text: String {
             func percent(_ ratio: Double) -> String { "\(Int((ratio*100).rounded()))%" }
@@ -53,9 +63,9 @@ struct StreamSuggestion {
         case 1 where c.board >= 0.10 && c.shop < 0.08 && c.hand < 0.08:
             return result("核对场上是否少了一个随从，并排除自动收益。","出售")
         case 0:
-            return result("金币没有净变化，请手动核对免费操作、拖动或连招。")
+            return result("金币未变，请核对免费操作、拖动或连招。")
         default:
-            return result("画面变化与单次常规买卖或刷新不吻合，请手动核对。")
+            return result("画面变化与单次常规操作不吻合，请手动核对。")
         }
     }
 
@@ -87,6 +97,34 @@ struct StreamSuggestion {
             return context
         }
 
+        // Estimate the area occupied by detailed artwork. A flash of flat
+        // colour can change most pixels without adding a card to the board.
+        func texture(_ image: CGImage) throws -> Double {
+            let height = 48
+            let width = max(1,Int((rect.width / rect.height * 8).rounded())) * 6
+            let context = try render(image,width:width,height:height)
+            return try withExtendedLifetime(context) {
+                guard let p = context.data?.assumingMemoryBound(to:UInt8.self)
+                else { throw StreamSamples.Problem("无法检查手牌和场上变化。") }
+                var textured = 0
+                for y in stride(from:0,to:height,by:6) {
+                    for x in stride(from:0,to:width,by:6) {
+                        var low = 255, high = 0
+                        for row in y..<y+6 {
+                            for column in x..<x+6 {
+                                let i = (row * width + column) * 4
+                                let luma = (Int(p[i]) + 2*Int(p[i+1]) + Int(p[i+2])) / 4
+                                low = min(low,luma)
+                                high = max(high,luma)
+                            }
+                        }
+                        if high - low > 44 { textured += 1 }
+                    }
+                }
+                return Double(textured * 36) / Double(width * height)
+            }
+        }
+
         func difference(_ before: CGImage, _ after: CGImage) throws -> Double {
             let height = 24
             let width = Int((rect.width / rect.height * CGFloat(height)).rounded())
@@ -105,8 +143,8 @@ struct StreamSuggestion {
         }
     }
 
-    private static func readGold(_ image: CGImage) throws -> Gold? {
-        let context = try Region.gold.render(image,width:372,height:186)
+    private static func readNumber(_ region: Region, in image: CGImage) throws -> String? {
+        let context = try region.render(image,width:Int(region.rect.width)*3,height:Int(region.rect.height)*3)
         guard let bytes = context.data?.assumingMemoryBound(to:UInt8.self) else { return nil }
         for i in stride(from:0,to:context.bytesPerRow*context.height,by:4) {
             let value: UInt8 = min(bytes[i],bytes[i+1],bytes[i+2]) > 146 ? 0 : 255
@@ -115,33 +153,91 @@ struct StreamSuggestion {
             bytes[i+2] = value
         }
         guard let bitmap = context.makeImage() else { return nil }
-        let request = VNRecognizeTextRequest()
-        request.usesLanguageCorrection = false
-        request.recognitionLanguages = ["en-US"]
-        request.recognitionLevel = .accurate
-        request.preferBackgroundProcessing = true
-        try Task.checkCancellation()
-        do { try VNImageRequestHandler(cgImage:bitmap).perform([request]) }
-        catch { throw StreamSamples.Problem("系统文字识别暂不可用，请手动标注。") }
-        try Task.checkCancellation()
-        guard let results = request.results, results.count == 1,
-              let candidate = results.first?.topCandidates(1).first,
-              candidate.confidence >= 0.6 else { return nil }
-        return Gold.parse(candidate.string)
+        // Vision's line recognizer often skips a lone digit on the button.
+        // Use the character recognizer there first, keeping the same confidence floor.
+        let modes: [VNRequestTextRecognitionLevel] = region == .upgrade ? [.fast,.accurate] : [.accurate]
+        for mode in modes {
+            let request = VNRecognizeTextRequest()
+            request.usesLanguageCorrection = false
+            request.recognitionLanguages = ["en-US"]
+            request.recognitionLevel = mode
+            request.preferBackgroundProcessing = true
+            try Task.checkCancellation()
+            do { try VNImageRequestHandler(cgImage:bitmap).perform([request]) }
+            catch { throw StreamSamples.Problem("系统文字识别暂不可用，请手动标注。") }
+            try Task.checkCancellation()
+            guard let results = request.results, results.count == 1,
+                  let candidate = results.first?.topCandidates(1).first,
+                  candidate.confidence >= 0.6 else { continue }
+            return candidate.string
+        }
+        return nil
     }
 
-    static func analyze(before: CGImage, after: CGImage) throws -> StreamSuggestion {
+    private static func readGold(_ image: CGImage) throws -> Gold? {
+        try readNumber(.gold,in:image).flatMap(Gold.parse)
+    }
+
+    private static func upgradeCost(_ image: CGImage) throws -> Int? {
+        guard let text = try readNumber(.upgrade,in:image), let n = Int(text),
+              (1...30).contains(n), String(n) == text else { return nil }
+        return n
+    }
+
+    static func analyze(before: CGImage, after: CGImage, settled: CGImage? = nil) throws -> StreamSuggestion {
         try Task.checkCancellation()
         guard before.width == after.width, before.height == after.height,
               before.width >= 1280, before.height >= 720,
               abs(Double(before.width)/Double(before.height)-16.0/9) < 0.01 else {
             return Self(action:nil,detail:"需要两张同尺寸、至少 720p 的 16∶9 完整画面。",measurements:"")
         }
-        let change = try Change(shop:Region.shop.difference(before,after),
-                                board:Region.board.difference(before,after),
-                                hand:Region.hand.difference(before,after),
-                                power:Region.power.difference(before,after),
-                                upgrade:Region.upgrade.difference(before,after))
-        return try classify(before:readGold(before),after:readGold(after),change:change)
+        let change = try Change.measure(before,after)
+        let start = try readGold(before)
+        let end = try readGold(after)
+        let initial = classify(before:start,after:end,change:change)
+        // Four frames still suffice for buying, selling and rolling. Reject a
+        // transient fourth frame if the original HUD then returns, even if the
+        // JPEG digest changed because of a timer or a moving cursor elsewhere.
+        if initial.action != nil, let settled, after.width == settled.width, after.height == settled.height,
+           try Change.measure(before,settled).stable, try readGold(settled) == start {
+            return Self(action:nil,detail:"第 5 帧恢复原局面和金币，请核对动画或连招。",measurements:initial.measurements)
+        }
+        guard let start, let end, start.cap == end.cap, change.power < 0.12,
+              initial.action == nil, change.shop < 0.08 else { return initial }
+
+        let spent = start.amount - end.amount
+        let play = spent == 0 && change.upgrade < 0.12 && change.board >= 0.08 && change.hand >= 0.10
+        let level = spent > 0 && change.upgrade >= 0.04 && max(change.board,change.hand) < 0.08
+        guard play || level else { return initial }
+
+        func review(_ detail: String, _ action: String? = nil) -> Self {
+            Self(action:action,detail:detail,measurements:initial.measurements)
+        }
+
+        // Do not infer a new action between frames 4 and 5. The fifth frame
+        // only rejects transient changes, including a drag that snaps back.
+        guard let settled, after.width == settled.width, after.height == settled.height else {
+            return review("需要同批第 5 帧核对结果，请手动判断或跳过。")
+        }
+        guard try Change.measure(after,settled).stable, try readGold(settled) == end else {
+            return review("第 5 帧变化较大或金币不明，请排除拖动、动画和连招。")
+        }
+        if play {
+            let board = try Region.board.texture(before)
+            let hand = try Region.hand.texture(before)
+            for frame in [after,settled] {
+                guard try Region.board.texture(frame) - board >= 0.04,
+                      try hand - Region.hand.texture(frame) >= 0.04 else {
+                    return review("手牌与场上的变化方向不明确，请核对拖动或自动触发。")
+                }
+            }
+            return review("第 5 帧仍稳定。请核对手牌是否减少、场上是否新增随从。","打出")
+        }
+        guard let cost = try upgradeCost(before), cost == spent,
+              let next = try upgradeCost(after), next != cost,
+              try upgradeCost(settled) == next else {
+            return review("升级费用与金币或后续画面不吻合，请手动核对。")
+        }
+        return review("花费 \(spent) 金，升级费用从 \(cost) 变为 \(next)。请核对酒馆是否升星。","升级")
     }
 }
