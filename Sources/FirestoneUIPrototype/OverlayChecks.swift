@@ -2,85 +2,6 @@ import Darwin
 import SwiftUI
 
 enum OverlayChecks {
-  // A child owns both ends, never connects to a remote host, and receives
-  // no target identifier from the command line.
-  static func peer() -> Int32 {
-    func pair() -> (Int32, Int32)? {
-      let listener = socket(AF_INET, SOCK_STREAM, 0)
-      defer { close(listener) }
-      var addr = sockaddr_in()
-      addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-      addr.sin_family = sa_family_t(AF_INET)
-      addr.sin_addr.s_addr = inet_addr("127.0.0.1")
-      var length = socklen_t(addr.sin_len)
-      return withUnsafeMutablePointer(to: &addr) { ptr in
-        ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { local in
-          guard bind(listener, local, length) == 0, listen(listener, 1) == 0,
-            getsockname(listener, local, &length) == 0
-          else { return nil }
-          let client = socket(AF_INET, SOCK_STREAM, 0)
-          guard connect(client, local, length) == 0 else { return nil }
-          let accepted = accept(listener, nil, nil)
-          return accepted < 0 ? nil : (client, accepted)
-        }
-      }
-    }
-    for _ in 0..<3 {
-      guard let (client, server) = pair() else { return 2 }
-      var t = timeval(tv_sec: 5, tv_usec: 0)
-      _ = setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &t, socklen_t(MemoryLayout.size(ofValue: t)))
-      FileHandle.standardOutput.write(Data([1]))
-      var value: UInt8 = 0
-      let result = recv(client, &value, 1, 0)
-      let failure = errno
-      guard
-        result == 0
-          || (result == -1 && [EBADF, ECONNRESET, ENOTCONN, ECONNABORTED].contains(failure))
-      else { return 3 }
-      close(client)
-      close(server)
-      guard let (a, b) = pair() else { return 4 }
-      value = 42
-      guard send(a, &value, 1, 0) == 1, recv(b, &value, 1, 0) == 1, value == 42 else { return 5 }
-      FileHandle.standardOutput.write(Data([2]))
-      _ = FileHandle.standardInput.readData(ofLength: 1)
-      close(a)
-      close(b)
-    }
-    return 0
-  }
-
-  static func loopback() throws {
-    let peer = Process()
-    let output = Pipe()
-    let input = Pipe()
-    peer.executableURL = Bundle.main.executableURL
-    peer.arguments = ["--loopback-peer"]
-    peer.standardOutput = output
-    peer.standardInput = input
-    try peer.run()
-    defer { try? input.fileHandleForWriting.close() }
-    for _ in 0..<3 {
-      guard output.fileHandleForReading.readData(ofLength: 1) == Data([1]) else {
-        throw CocoaError(.fileReadUnknown)
-      }
-      let pid = peer.processIdentifier
-      guard peer.isRunning, BGSocketReset.connected(pid) else { throw CocoaError(.fileReadUnknown) }
-      try BGSocketReset.disconnect(pid)
-      guard output.fileHandleForReading.readData(ofLength: 1) == Data([2]),
-        BGSocketReset.connected(pid)
-      else {
-        throw CocoaError(.fileReadCorruptFile)
-      }
-      input.fileHandleForWriting.write(Data([1]))
-    }
-    peer.waitUntilExit()
-    precondition(peer.terminationStatus == 0)
-    print(
-      "PASS isolated loopback: three disconnects and data transfers in the same process"
-    )
-  }
-
   @MainActor static func run() async throws {
     let suite = "hud-test-" + UUID().uuidString
     let defaults = UserDefaults(suiteName: suite)!
@@ -272,14 +193,11 @@ enum OverlayChecks {
     var login = BGLoginState()
     login.consume("Beginning processing login challenges")
     precondition(login.ready == false)
-    gate.connections = 2
     for tick in 0..<8 { precondition(!gate.advance(confirmed:login.ready == true, elapsed:Double(31+tick))) }
     login.consume("We are now logged in, stopping processing challenges")
     precondition(login.ready == true)
     for _ in 0..<8 { precondition(!gate.advance(confirmed:true,elapsed:14)) }
-    gate.connections = 0
-    precondition(!gate.advance(confirmed:true,elapsed:30))
-    gate.connections = 1
+    precondition(!gate.advance(confirmed:false,elapsed:30))
     for _ in 0..<5 { precondition(!gate.advance(confirmed:true,elapsed:31)) }
     precondition(gate.advance(confirmed:true,elapsed:34))
     login.consume("A repeated token was retrieved when disallowed. Setting to null token for failure")
@@ -289,8 +207,7 @@ enum OverlayChecks {
     login.consume("GLOBAL_ERROR_NETWORK_LOGIN_FAILURE")
     precondition(login.failed && login.ready == false)
     print("PASS delayed login, failure, cooldown and interrupted connection recovery")
-    try loopback()
-    try loopback()
+    try await checkReconnectState()
     var a = BGUnit(id: 11, card: "BG36_098", attack: 8, health: 8)
     a.enchantments = [BGEffect(id: 303, card: "BG31_816e", values: [1: 2])]
     let b = BGUnit(id: 12, card: "BG33_886", attack: 1, health: 1)
@@ -322,5 +239,52 @@ enum OverlayChecks {
     let odds = await BGEngine.shared.run(r, me: 1, trials: 75_000)
     precondition(odds.count > 0 && odds.count <= 49_999)
     print("PASS effects, powers and simulation cap:", odds.engine, odds.count)
+  }
+}
+
+extension OverlayChecks {
+  static func checkReconnectState() async throws {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try fm.createDirectory(at:root,withIntermediateDirectories:true)
+    defer { try? fm.removeItem(at:root) }
+    let file = root.appendingPathComponent("Login.log")
+    precondition((try? BGLoginMonitor(folder:root.path)) == nil)
+    try Data("Beginning processing login challenges\nWe are now logged in\n".utf8).write(to:file)
+    let monitor = try BGLoginMonitor(folder:root.path)
+    let stable = try await monitor.observe()
+    precondition(stable.ready == true && !stable.changed)
+    let network = root.appendingPathComponent("BattleNet.log")
+    try Data("Bnet_OnDisconnected\n".utf8).write(to:network)
+    let dropped = try await monitor.observe()
+    precondition(dropped.changed)
+    let next = try BGLoginMonitor(folder:root.path)
+    let baseline = try await next.observe()
+    precondition(!baseline.changed)
+    let handle = try FileHandle(forWritingTo:file)
+    try handle.seekToEnd()
+    try handle.write(contentsOf:Data("Beginning processing login challenges\nWe are now logged in\n".utf8))
+    try handle.close()
+    let restored = try await next.observe()
+    precondition(restored.ready == true && restored.changed)
+    try Data().write(to:file,options:.atomic)
+    let rotated = try? await monitor.observe()
+    precondition(rotated == nil)
+    let row = "*\t*\tD8KUYWS8JN\tio.github.kulibabkaaa.HSReconnect.ProxyExtension (2.2.1/52) HS [activated enabled]"
+    precondition(BGReconnectBridge.activeExtension(row))
+    precondition(!BGReconnectBridge.activeExtension(String(row.dropFirst())))
+    precondition(!BGReconnectBridge.activeExtension(row.replacingOccurrences(of:"D8KUYWS8JN",with:"other")))
+    precondition(!BGReconnectBridge.activeExtension(row.replacingOccurrences(of:"enabled",with:"disabled")))
+    var journey = BGReconnectJourney(session:"a",gameID:"match")
+    precondition(journey.observe(session:"a",scene:"GAMEPLAY",game:"match",ended:false) == nil)
+    journey.returned = true
+    precondition(journey.observe(session:"a",scene:"GAMEPLAY",game:"match",ended:true) == nil)
+    precondition(journey.observe(session:"a",scene:"LOADING",game:nil,ended:false) == nil)
+    precondition(journey.observe(session:"a",scene:"BACON",game:nil,ended:false) == "已回桌、完成结算并返回战棋大厅")
+    precondition(journey.observe(session:"b",scene:"BACON",game:nil,ended:false)?.contains("未确认") == true)
+    precondition(journey.observe(session:"a",scene:"FATAL_ERROR",game:nil,ended:false)?.contains("未确认") == true)
+    journey.loginInterrupted = true
+    precondition(journey.observe(session:"a",scene:"BACON",game:nil,ended:false)?.contains("登录发生变化") == true)
+    print("PASS signed extension selection, preserved login, login interruption and same-session lobby confirmation")
   }
 }

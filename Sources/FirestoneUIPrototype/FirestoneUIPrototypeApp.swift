@@ -46,7 +46,18 @@ struct FirestoneUIPrototypeApp: App {
             RunLoop.main.run()
             exit(1)
         }
-        if CommandLine.arguments.contains("--loopback-peer") { exit(OverlayChecks.peer()) }
+        if CommandLine.arguments.contains("--reconnect-check") {
+            Task { @MainActor in
+                if let issue = await BGReconnectBridge.check() {
+                    print(issue.rawValue)
+                    exit(1)
+                }
+                print("PASS HS Reconnect signature, extension and accessible control (read only)")
+                exit(0)
+            }
+            RunLoop.main.run()
+            exit(1)
+        }
         if CommandLine.arguments.contains("--cloud-check") {
             Task {
                 do {

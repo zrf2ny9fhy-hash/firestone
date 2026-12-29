@@ -461,6 +461,7 @@ final class LiveOverlay: ObservableObject {
                     state = next
                     ArenaStore.shared.consume(next,catalog:catalog)
                     BGStore.shared.update(next)
+                    BGReconnect.shared.observeScene(next)
                     if let message = transitions.advance(next,bg:BGStore.shared.live) { TurnAlert.show(message) }
                     refreshWidgets()
                     capture(next)

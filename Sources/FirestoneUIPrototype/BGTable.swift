@@ -281,7 +281,7 @@ struct BGSettings: View {
       }
       HStack {
         Toggle("左上角单击重新连接", isOn: heroSettings.heroBinding("bgReconnect"))
-          .help("仅在战棋中手动断开炉石进程的全部连接，可能重连失败。鼠标穿透时按钮仍可点击。")
+          .help("使用 HS Reconnect 扩展。请先在设置的重连页检查连接，仍有掉线风险。")
         Toggle("Tribes", isOn: heroSettings.heroBinding("bgShowTribes"))
         Toggle("Opponent ratings", isOn: heroSettings.heroBinding("bgShowRatings"))
       }

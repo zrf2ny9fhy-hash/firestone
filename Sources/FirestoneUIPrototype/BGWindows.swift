@@ -142,7 +142,7 @@ struct BGAPMView: View {
   private var previousHover: Int?
   private var curveActive = false
   private let store: BGStore
-  private let reconnect = BGReconnect()
+  private let reconnect = BGReconnect.shared
   var reconnectPending: Bool { reconnect.busy }
   private let ratingScanner = BGRatingScanner()
   init(store: BGStore? = nil) { self.store = store ?? BGStore.shared }
