@@ -1,5 +1,7 @@
 # Firestone for macOS
 
+v0.10.28 [adds a manual stream learning window](docs/releases/v0.10.28.md) under AI Training → Battlegrounds. Opening the window alone does not load a stream or save frames.
+
 v0.10.27 [isolates Constructed and Arena trackers between games](docs/releases/v0.10.27.md) and retires the previous deck view during loading.
 
 v0.10.26 [adds local AI practice](docs/releases/v0.10.26.md) for Constructed, Arena and Battlegrounds, with [optional offline replay and background validation](docs/ai-tavern.md). The overlay does not play the game or display live AI advice.

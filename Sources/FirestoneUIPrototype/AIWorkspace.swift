@@ -155,6 +155,14 @@ struct AIWorkspace: View {
                     }
                     Spacer()
                     if mode == .bg {
+                        if !standalone {
+                            Button("直播学习") {
+                                guard !PartnerAccess.inGame else { message = PartnerAccess.paused; return }
+                                StreamWindow.shared.show()
+                            }
+                            .help("在独立窗口打开斗鱼或虎牙，手动选择已获授权的样本")
+                            .disabled(job != nil || auto != nil || voice.busy || pending != nil)
+                        }
                         Button("连续运营复盘") { budget = true }
                             .disabled(job != nil || auto != nil || voice.busy || pending != nil)
                     }

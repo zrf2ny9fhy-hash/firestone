@@ -300,6 +300,10 @@ import SwiftUI
     let rail = AppSection.rail
     try verify(rail.map(\.tabs.count) == [7,8,5,3,1,1,2,5,1,1,1,3,1,1] &&
       Set(rail).count == 14 && rail.allSatisfy { Set($0.tabs.map(\.id)).count == $0.tabs.count }, "main routes")
+    try verify(StreamRoom.script?.contains("globalThis.firestoneProbe") == true &&
+      ["https://www.douyu.com/8834570", "https://www.huya.com/139473"].allSatisfy { StreamRoom.allowed(URL(string:$0)!) } &&
+      ["http://www.huya.com/1","https://douyu.com.example.org/","https://user@huya.com/1","https://huya.com:123/"].allSatisfy { !StreamRoom.allowed(URL(string:$0)!) },
+      "AI stream resource and room validation")
     let aiOK = try AICheck.run()
     try verify(aiOK, "AI coaching, instruction matching and offline policy")
     var damage = DamagePlan()
