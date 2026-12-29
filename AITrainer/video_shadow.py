@@ -6,7 +6,6 @@ import json
 import math
 import os
 import random
-import re
 import tempfile
 from pathlib import Path
 
@@ -17,6 +16,7 @@ from dataset import image_tensor, read_rows
 from models import ACTIONS, VideoPolicy
 from recruit import check_scene
 from video_shadow_report import render
+from video_sources import BUILD, ID, partition_sources
 
 
 def frame_bytes(path):
@@ -29,11 +29,13 @@ def frame_bytes(path):
     return raw, hashlib.sha256(raw).digest()
 
 
-def group_manifest(manifest, build, holdout):
-    if not re.fullmatch(r"[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{4,10}", build):
+def group_manifest(manifest, build, holdout, kinds):
+    if not BUILD.fullmatch(build):
         raise ValueError("需要完整的游戏构建号")
     # Strict mode rejects a broken export instead of silently dropping rows.
     rows = read_rows(manifest, "video", training=False)
+    if kinds and set(kinds) != {row["game"] for row in rows}:
+        raise ValueError("来源清单必须逐局对应导出的样本")
     groups, digests, owners, windows = {}, {}, {}, set()
     for i, row in enumerate(rows):
         if i % 16 == 0:
@@ -41,7 +43,7 @@ def group_manifest(manifest, build, holdout):
         game = row["game"]
         if row.get("build") != build or row.get("reviewed") is not True:
             raise ValueError("清单含未审核记录或不同游戏版本")
-        if row.get("action") not in ACTIONS or not re.fullmatch(r"[A-Za-z0-9_-]{1,48}", game):
+        if row.get("action") not in ACTIONS or not ID.fullmatch(game):
             raise ValueError("需要有效的匿名局号和动作")
         if row["frames"][0][10:46].lower() == game.lower():
             raise ValueError("不能用采样批次号代替对局编号")
@@ -106,16 +108,21 @@ def reveal(predictions, rows, ids):
     return stats, examples
 
 
-def fit(manifest, output, *, build, holdout, source, seed=42, epochs=1, batch=4):
+def fit(manifest, output, *, build, holdout, source, sources=None, seed=42, epochs=1, batch=4):
     check_scene()
     if source not in ("synthetic", "reviewed") or batch < 1 or epochs < 1:
         raise ValueError("请检查数据来源、训练轮数与批量大小")
     if output.exists() or output.is_symlink():
         raise ValueError("输出已存在，请换用新目录")
-    groups, digests = group_manifest(manifest, build, holdout)
+    if source == "reviewed" and sources is None:
+        raise ValueError("真实样本需要 --sources 来源清单，请先运行 video_sources.py")
+    kinds, challenges = ({}, set()) if sources is None else partition_sources(Path(sources), build, holdout)
+    groups, digests = group_manifest(manifest, build, holdout, kinds)
     ids = {name: i+1 for i, name in enumerate(groups)}
     held = [r for game, rows in groups.items() if game in holdout for r in rows]
     held_inputs = [r["frames"] for r in held]
+    highlights = [r for game, rows in groups.items() if game in challenges for r in rows]
+    highlight_inputs = [r["frames"] for r in highlights]
     folder = manifest.parent
     torch.manual_seed(seed)
     rng = random.Random(seed)
@@ -123,6 +130,10 @@ def fit(manifest, output, *, build, holdout, source, seed=42, epochs=1, batch=4)
     optimizer = torch.optim.AdamW(model.parameters(), lr=3e-4)
     report = dict(schema=1, source=source, build=build, actions=ACTIONS, seed=seed, epochs=epochs,
                   batch=batch, heldGames=len(holdout), rounds=[])
+    # Only coarse categories appear in the local report. No source identifiers go
+    # into model inputs, checkpoint, or output examples.
+    report["gameKinds"] = {str(ids[name]): kind for name, kind in kinds.items()}
+    report["challengeGames"] = len(challenges)
     learned = 0
 
     def evaluate(**metrics):
@@ -130,6 +141,9 @@ def fit(manifest, output, *, build, holdout, source, seed=42, epochs=1, batch=4)
         # their scores to pick a checkpoint, stop, tune or weight an update.
         scores = blind(model, folder, held_inputs, digests, batch)
         stats, examples = reveal(scores, held, ids)
+        if highlights:
+            extra = blind(model, folder, highlight_inputs, digests, batch)
+            metrics["challenge"], metrics["challengeExamples"] = reveal(extra, highlights, ids)
         step = len(report["rounds"])
         report["rounds"].append(dict(step=step, learnedGames=step, learnedClips=learned,
                                      holdout=stats, examples=examples, **metrics))
@@ -138,7 +152,7 @@ def fit(manifest, output, *, build, holdout, source, seed=42, epochs=1, batch=4)
 
     evaluate()
     for game, rows in groups.items():
-        if game in holdout:
+        if game in holdout or game in challenges:
             continue
         scores = blind(model, folder, [r["frames"] for r in rows], digests, batch)
         stats, predictions = reveal(scores, rows, ids)
@@ -164,7 +178,7 @@ def fit(manifest, output, *, build, holdout, source, seed=42, epochs=1, batch=4)
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
         path = Path(tmp)
         torch.save(dict(version=1, task="video", vocab={}, labels=ACTIONS, build=build, source=source,
-                        learnedGames=len(groups)-len(holdout), seed=seed, weights=model.state_dict()),
+                        learnedGames=len(groups)-len(holdout)-len(challenges), seed=seed, weights=model.state_dict()),
                    path / "model.pt")
         (path / "report.json").write_text(json.dumps(report, ensure_ascii=False, allow_nan=False), encoding="utf8")
         (path / "review.html").write_text(render(report), encoding="utf8")
@@ -182,6 +196,7 @@ if __name__ == "__main__":
     parser.add_argument("--build", required=True)
     parser.add_argument("--holdout", nargs="+", required=True, help="固定留出的匿名局号，多个编号用空格分开")
     parser.add_argument("--source", choices=["synthetic", "reviewed"], required=True)
+    parser.add_argument("--sources", type=Path, help="本机逐局来源表，真实示范必填")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--epochs", type=int, default=1)
     parser.add_argument("--batch", type=int, default=4)
@@ -191,6 +206,6 @@ if __name__ == "__main__":
     torch.set_num_threads(1)
     try:
         fit(args.manifest, args.output, build=args.build, holdout=set(args.holdout),
-            source=args.source, seed=args.seed, epochs=args.epochs, batch=args.batch)
+            source=args.source, sources=args.sources, seed=args.seed, epochs=args.epochs, batch=args.batch)
     except (ValueError, OSError, RuntimeError) as err:
         parser.error(str(err))

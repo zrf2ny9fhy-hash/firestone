@@ -7,11 +7,15 @@ def render(report: dict) -> str:
     if report["schema"] != 1 or report["source"] not in ("synthetic", "reviewed"):
         raise ValueError("unsupported video report")
     data = {key: report[key] for key in ("build", "source")}
+    data["gameKinds"] = {k: v for k, v in report.get("gameKinds", {}).items()
+                         if k.isdecimal() and v in ("personal", "stream", "tournament")}
     data["rounds"] = []
     for item in report["rounds"]:
         row = {key: item[key] for key in ("step", "learnedGames", "learnedClips")}
         row["holdout"] = {key: item["holdout"][key] for key in ("count", "top1", "top3", "loss")}
-        for key in ("examples", "beforeExamples"):
+        if "challenge" in item:
+            row["challenge"] = {key: item["challenge"][key] for key in ("count", "top1", "top3")}
+        for key in ("examples", "beforeExamples", "challengeExamples"):
             row[key] = [
                 dict(game=x["game"], clip=x["clip"], actual=x["actual"],
                      choices=[[name, prob] for name, prob in x["choices"][:3]])
@@ -89,6 +93,10 @@ tr.active{background:#4a263e;color:var(--gold)}tr.active button{border-color:var
 <div><small>首选命中率</small><b id="top1"></b><small id="delta1"></small></div>
 <div><small>前三命中率</small><b id="top3"></b><small id="delta3"></small></div>
 <div><small>交叉熵损失</small><b id="loss"></b><small>越低越好</small></div>
+</div>
+<div id="extra" hidden style="margin-top:16px;border-top:1px solid var(--line);padding-top:12px">
+<div class="flex"><h2>精彩片段挑战</h2><button id="inspect">逐条查看</button></div>
+<div id="challenge"></div><small>精选片段只考察特殊场面，单独计分。它们不参与训练，也不计入上方留出集。</small>
 </div></section>
 <div class="split">
 <section><div class="flex"><h2>逐条核对</h2><label><input id="diff" type="checkbox"> 仅看首选分歧</label></div>
@@ -114,7 +122,8 @@ tr.active{background:#4a263e;color:var(--gold)}tr.active button{border-color:var
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
-const {source,build,rounds}=JSON.parse($('data').textContent);
+const {source,build,rounds,gameKinds}=JSON.parse($('data').textContent);
+const kinds={personal:'本机',stream:'主播',tournament:'赛事'};
 const test=source==='synthetic';
 $('source').textContent=test?'合成数据测试 · 仅验证流程，不能代表真实水平':'已审核示范 · 离线评测';
 $('source').classList.toggle('test',test);
@@ -123,7 +132,8 @@ const pct=v=>(100*v).toFixed(1)+'%';
 const key=x=>JSON.stringify([x.game,x.clip]);
 const first=x=>x.choices[0]?.[0];
 const base=rounds.find(r=>r.step===0);
-const initial=new Map((base?.examples||[]).map(x=>[key(x),x]));
+const initial=new Map([...(base?.examples||[]),...(base?.challengeExamples||[])].map(x=>[key(x),x]));
+if(base?.challenge)$('stream').add(new Option('精彩片段挑战','challenge'));
 const change=(v,k)=>{
   if(!base)return '未提供第 0 轮';
   const d=+(100*(v-base.holdout[k])).toFixed(1);
@@ -146,7 +156,8 @@ function show(){
     $('position').textContent=$('diff').checked?'本轮没有符合条件的分歧样本。':'本轮没有可展示的样本。';
     return;
   }
-  $('position').textContent='匿名对局 '+x.game+'　·　样本 '+x.clip;
+  const kind=kinds[gameKinds[x.game]];
+  $('position').textContent=(kind?((test?'模拟':'')+kind+' · '):'')+'匿名对局 '+x.game+'　·　样本 '+x.clip;
   $('counter').textContent=(pos+1)+' / '+examples.length;
   $('prev').disabled=pos===0;
   $('next').disabled=pos+1>=examples.length;
@@ -175,9 +186,16 @@ function selectRound(i){
     $('delta'+k).textContent=change(h['top'+k],'top'+k);
   }
   $('loss').textContent=h.loss.toFixed(3);
-  const before=$('stream').value==='before';
-  const available=before?r.beforeExamples:r.examples;
-  $('scope').textContent=before?(r.step===0?'第 0 轮尚未开始学习，请选择后续轮次。':'先预测这一整局，再用这局标签更新模型。'):'同一组样本只用于对照，不参与更新。';
+  const c=r.challenge;
+  $('extra').hidden=!c;
+  if(c)$('challenge').textContent=c.count+' 条 · 首选 '+pct(c.top1)+' · 前三 '+pct(c.top3);
+  const selected=$('stream').value;
+  const available={held:r.examples,before:r.beforeExamples,challenge:r.challengeExamples}[selected];
+  $('scope').textContent={
+    before:r.step===0?'第 0 轮尚未开始学习，请选择后续轮次。':'先预测这一整局，再用这局标签更新模型。',
+    held:'同一组样本只用于对照，不参与更新。',
+    challenge:'这里只看精选片段，不据此推算整局表现。'
+  }[selected];
   examples=$('diff').checked?available.filter(x=>first(x)!==x.actual):available;
   pos=old?Math.max(0,examples.findIndex(x=>key(x)===key(old))):0;
   show();
@@ -193,6 +211,7 @@ rounds.forEach((r,i)=>{
   $('history').append(row);
 });
 $('round').onchange=$('diff').onchange=$('stream').onchange=()=>selectRound($('round').selectedIndex);
+$('inspect').onclick=()=>{$('stream').value='challenge';$('stream').onchange();$('stream').focus()};
 $('prev').onclick=()=>{pause();if(pos>0){pos--;show()}};
 $('next').onclick=()=>{pause();if(pos+1<examples.length){pos++;show()}};
 function reveal(){

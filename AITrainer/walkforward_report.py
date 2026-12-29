@@ -36,14 +36,15 @@ button:disabled{opacity:.4;cursor:default}.cta{font-weight:650;color:#35132d;bac
 <p>先看模型猜测，再揭晓当时的实际操作。同一阶段的模型只用更早的对局分组训练。历史选择是模仿目标，命中率不能推算胜率。</p>
 <div id="totals" class="grid"></div>
 <section><div class="toolbar"><h2>逐步对照</h2>
-<select id="filter" aria-label="筛选决策"><option value="all">全部决策</option><option value="diff">费用模型改选</option>
+<select id="filter" aria-label="筛选决策"><option value="all">全部决策</option><option value="after_sell">卖出后</option><option value="after_refresh">刷新后</option>
+<option value="diff">费用模型改选</option>
 <option value="gain">费用模型改对</option><option value="lost">费用模型改错</option><option value="spell">实际购买法术</option></select>
 <div><button id="prev">← 上一条</button> <button id="next">下一条 →</button></div></div>
 <p id="summary"></p>
 <div id="step"><div id="context"></div><div class="grid" id="picks"></div>
 <div id="answer"><button class="cta" id="show">揭晓实际操作</button><span id="reality" aria-live="polite"></span></div></div>
 </section>
-<footer>这是对已看过的旧回放做的滚动验证，最后一个分组始终隔离。每步都以当时的可见状态为准，没有接管游戏。概率是模型分配给合法动作的相对权重。未记录的动作类型不在本轮比较中。</footer>
+<footer>顶部统计随筛选更新。「卖出后」和「刷新后」仅看同一局、同一回合中紧接该动作的多选决策，跳过断点。<br>这是对已看过的旧回放做的滚动验证，最后一个分组始终隔离。每步都以当时的可见状态为准，没有接管游戏。概率是模型分配给合法动作的相对权重。未记录的动作类型不在本轮比较中。</footer>
 </main>
 <script type="application/json" id="payload">__DATA__</script>
 <script>
@@ -51,23 +52,37 @@ const $=id=>document.getElementById(id), {rows,build}=JSON.parse($('payload').te
 const names=['买随从','买法术','出售','刷新','升级'],nets={base:'原始特征',prices:'加入费用',blend:'等权混合'};
 const first=v=>v.indexOf(Math.max(...v)),hit=(r,k)=>first(r.scores[k])===r.actual;
 const pct=x=>(x*100).toFixed(1)+'%';
-const filters={all:()=>true,diff:r=>first(r.scores.base)!==first(r.scores.prices),
+const filters={all:()=>true,after_sell:r=>r.previous==='sell',after_refresh:r=>r.previous==='refresh',
+diff:r=>first(r.scores.base)!==first(r.scores.prices),
 gain:r=>!hit(r,'base')&&hit(r,'prices'),lost:r=>hit(r,'base')&&!hit(r,'prices'),spell:r=>r.actual===1};
 function card(target,a,b,c){const e=document.createElement('article');
 for(const [tag,text] of [['small',a],['b',b],['p',c]]){const n=document.createElement(tag);n.textContent=text;e.append(n)}
-$(target).append(e)}
+$(target).append(e);return e}
 $('build').textContent='游戏构建号 '+build;
-for(const [k,title] of Object.entries(nets)){
- const score=rows.filter(r=>hit(r,k)).length,loss=rows.reduce((x,r)=>x-Math.log(r.scores[k][r.actual]),0)/rows.length;
- card('totals',title,pct(score/rows.length),score+' / '+rows.length+' 次 · 平均损失 '+loss.toFixed(3));
-}
 let list=rows,i=0,revealed=false;
+function totals(){
+ $('totals').replaceChildren();
+ const optional=list.filter(r=>r.canRefresh);
+ const again=optional.filter(r=>r.actual===3),stop=optional.filter(r=>r.actual!==3);
+ for(const [k,title] of Object.entries(nets)){
+   if(!list.length){card('totals',title,'—','无匹配记录');continue}
+   const score=list.filter(r=>hit(r,k)).length,loss=list.reduce((x,r)=>x-Math.log(r.scores[k][r.actual]),0)/list.length;
+   const tile=card('totals',title,pct(score/list.length),score+' / '+list.length+' 次 · 平均损失 '+loss.toFixed(3));
+   if($('filter').value==='after_refresh'&&optional.length){
+     const note=document.createElement('small'),roll=r=>first(r.scores[k])===3;
+     note.textContent='可再刷时，猜中连刷 '+again.filter(roll).length+' / '+again.length+
+       ' 次，误报连刷 '+stop.filter(roll).length+' / '+stop.length+' 次';
+     tile.append(note);
+   }
+ }
+}
 function draw(){
  const r=list[i];revealed=false;$('reality').textContent='';$('show').textContent='揭晓实际操作';
  $('prev').disabled=!i;$('next').disabled=i+1>=list.length;$('step').hidden=!r;
  $('summary').textContent=r?'第 '+(i+1)+' / '+list.length+' 条 · 第 '+r.fold+' 轮验证 · 第 '+r.turn+' 回合':'没有符合条件的决策';
  if(!r)return;
- $('context').textContent='酒馆 '+r.tier+' 星　金币 '+(r.gold??'未知')+'　手牌 '+r.hand+' 张　场上 '+r.board+' 个随从';
+ const prior=r.previous==='sell'?'上一步卖出　':r.previous==='refresh'?'上一步刷新　':'';
+ $('context').textContent=prior+'酒馆 '+r.tier+' 星　金币 '+(r.gold??'未知')+'　手牌 '+r.hand+' 张　场上 '+r.board+' 个随从';
  $('picks').replaceChildren();
  for(const [k,title] of Object.entries(nets)){
    const p=r.scores[k],best=first(p);
@@ -75,10 +90,10 @@ function draw(){
    card('picks',title,names[best]+' '+pct(p[best]),rest.map(x=>names[x.j]+' '+pct(x.v)).join(' · '));
  }
 }
-$('filter').onchange=()=>{list=rows.filter(filters[$('filter').value]);i=0;draw()};
+$('filter').onchange=()=>{list=rows.filter(filters[$('filter').value]);i=0;totals();draw()};
 $('prev').onclick=()=>{if(i>0){i--;draw()}};
 $('next').onclick=()=>{if(i+1<list.length){i++;draw()}};
 $('show').onclick=()=>{revealed=!revealed;$('show').textContent=revealed?'隐藏实际操作':'揭晓实际操作';
  $('reality').textContent=revealed?'实际选择　'+names[list[i].actual]:''};
-draw();
+totals();draw();
 </script></body></html>"""

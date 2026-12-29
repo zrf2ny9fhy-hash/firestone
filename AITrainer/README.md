@@ -2,6 +2,8 @@
 
 [逐局跟练与本机决策对照](VIDEO-SHADOW.md) 支持正式版样本标注导出的清单。模型先猜完整一局，核对答案后更新参数，固定留出局始终隔离。
 
+[赛事、主播与精彩片段](VIDEO-SOURCES.md) 介绍黄金棋坛候选、来源核对、重复对局排查和独立挑战集。多来源示范使用 `video_shadow.py`。下方旧版 `train.py train video` 只适用于自有的单来源实验，不读取来源表或区分高光。
+
 [模型架构与版本隔离](ARCHITECTURE.md) · [打开 AI 与人机共训](COACHING.md) · [操作手册与代码说明](GUIDE.md) · [分阶段训练清单](TRAINING-CHECKLIST.md) · [第七阶段强化学习与自我对弈](SELF-PLAY.md)
 
 [八人训练、网络规模对照与 TavernAgent 同题评测](TAVERN.md) 全部离线运行，模型和数据留在本机。

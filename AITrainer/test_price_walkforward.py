@@ -40,12 +40,44 @@ class PriceWalkForwardTests(TestCase):
             review = []
             report = probe.run(None, review)
         self.assertEqual([row["fold"] for row in review], [1, 2])
-        self.assertEqual(set(review[0]), {"fold", "turn", "tier", "gold", "hand", "board", "actual", "scores"})
+        self.assertEqual(set(review[0]), {"fold", "turn", "tier", "gold", "hand", "board", "previous",
+                                          "actual", "scores", "canRefresh"})
+        self.assertTrue(review[0]["canRefresh"])
         self.assertEqual([(f["train_n"], f["valid_group"]) for f in report["folds"]], [(2, 2), (3, 3)])
         self.assertEqual(report["reserved_rows"], 1)
         for key in ("frequency", "base", "prices", "blend"):
             self.assertEqual(report["pooled"][key]["n"], 2)
         self.assertEqual(report["pooled"]["frequency"]["correct"], 2)
+        self.assertEqual(report["followups"], {"sell": {"n": 0}, "refresh": {"n": 0}})
+
+    def test_previous_only_from_immediately_adjacent_rows(self):
+        def forced(label):
+            return dict(example(label=label), allowed=[label])
+        decision = dict(example(), linked=True)
+        rows = [forced("sell"), decision, forced("refresh"), decision,
+                forced("sell"), forced("upgrade"), decision]
+        self.assertEqual(probe.previous_actions(rows), ["sell", "refresh", "upgrade"])
+        # Never select on the current decision or look through a forced action.
+        for answer in ("buy", "refresh"):
+            rows[1] = dict(decision, label=answer)
+            self.assertEqual(probe.previous_actions(rows), ["sell", "refresh", "upgrade"])
+        for overrides in (dict(linked=False), dict(linked=1), dict(group=2), dict(turn=2)):
+            self.assertEqual(probe.previous_actions([forced("sell"), dict(decision, **overrides)]), [None])
+        self.assertEqual(probe.previous_actions([decision, example()]), [None, None])
+
+    def test_followup_metrics_and_review_agree(self):
+        rows = [dict(example(label="sell"), allowed=["sell"]), dict(example(), linked=True),
+                dict(example(label="refresh"), allowed=["refresh"]), dict(example(), linked=True)]
+        y = torch.tensor([0, 0])
+        base = torch.tensor([[1., 0, 0, 0, 0], [0., 0, 0, 1, 0]])
+        scores = dict(base=base, prices=base.flip(0), blend=base, frequency=base)
+        review = probe.examples(rows, scores, 1)
+        previous = [r["previous"] for r in review]
+        self.assertEqual(previous, ["sell", "refresh"])
+        summary = probe.followups(previous, scores, torch.ones_like(base, dtype=torch.bool), y)
+        self.assertEqual(summary["sell"]["n"], 1)
+        self.assertEqual(summary["sell"]["paired"]["lost"], 1)
+        self.assertEqual(summary["refresh"]["paired"]["gained"], 1)
 
     def test_reject_unordered_groups_and_inconsistent_prices(self):
         files = fixture()

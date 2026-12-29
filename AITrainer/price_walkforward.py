@@ -96,6 +96,33 @@ def predict(train, valid):
     return scores
 
 
+def previous_actions(rows):
+    # Resolve adjacency before filtering single-option decisions. audit() checks
+    # the link against consecutive trace events, segment and snapshot continuity.
+    result = []
+    for i, row in enumerate(rows):
+        if len(set(row["allowed"])) <= 1:
+            continue
+        prior = rows[i - 1] if i else None
+        linked = (prior is not None and row.get("linked") is True
+                  and (prior["group"], prior["turn"]) == (row["group"], row["turn"]))
+        result.append(prior["label"] if linked else None)
+    return result
+
+
+def followups(previous, scores, mask, y):
+    if len(previous) != len(y):
+        raise ValueError("previous action alignment")
+    results = {}
+    for kind in ("sell", "refresh"):
+        take = torch.tensor([p == kind for p in previous], dtype=torch.bool)
+        result = {"n": int(take.sum())}
+        if result["n"]:
+            result.update(measure({k: v[take] for k, v in scores.items()}, mask[take], y[take]))
+        results[kind] = result
+    return results
+
+
 def examples(rows, scores, fold):
     # Keep anonymous, visible context only. Never include account identifiers,
     # entity names, timestamps, file paths or post-action observations.
@@ -104,8 +131,10 @@ def examples(rows, scores, fold):
     if not all(len(p) == len(choices) for p in probs.values()):
         raise ValueError("prediction alignment")
     return [dict(fold=fold, turn=r["turn"], tier=r["tier"], gold=r.get("gold"),
-                 hand=r["hand"], board=len(r["board"]), actual=a.LABELS.index(r["label"]),
-                 scores={k: values[i] for k, values in probs.items()}) for i,r in enumerate(choices)]
+                 hand=r["hand"], board=len(r["board"]), previous=prior, actual=a.LABELS.index(r["label"]),
+                 canRefresh="refresh" in r["allowed"],
+                 scores={k: values[i] for k, values in probs.items()})
+            for i, (r, prior) in enumerate(zip(choices, previous_actions(rows), strict=True))]
 
 
 def run(folder, review=None):
@@ -114,7 +143,7 @@ def run(folder, review=None):
     library = read(folder, "library.json")
     cards = verify(batch, library)
     rows, extra, groups, held_rows, held_groups = development(batch, trace)
-    folds, predictions, masks, targets = [], [], [], []
+    folds, predictions, masks, targets, previous = [], [], [], [], []
     for i, group in enumerate(groups[WARMUP:], WARMUP):
         guard()
         start = sum(r["group"] < group for r in rows)
@@ -124,17 +153,19 @@ def run(folder, review=None):
         scores = predict(train, valid[:3])
         if review is not None:
             review.extend(examples(rows[start:stop], scores, len(folds)+1))
+        previous.extend(previous_actions(rows[start:stop]))
         predictions.append(scores)
         masks.append(valid[2])
         targets.append(valid[3])
         folds.append(dict(train_groups=i, train_n=len(train[3]), valid_group=group,
                           metrics=measure(scores, valid[2], valid[3])))
     scores = {k: torch.cat([p[k] for p in predictions]) for k in predictions[0]}
+    mask, y = torch.cat(masks), torch.cat(targets)
     return dict(build=batch["build"], mode=batch["mode"], catalog=library["sha256"],
                 labels=a.LABELS, model="linear", epochs=EPOCHS, warmup=WARMUP,
                 development_groups=groups, development_rows=len(rows),
                 reserved_groups=held_groups, reserved_rows=held_rows, folds=folds,
-                pooled=measure(scores, torch.cat(masks), torch.cat(targets)))
+                pooled=measure(scores, mask, y), followups=followups(previous, scores, mask, y))
 
 
 if __name__ == "__main__":
