@@ -107,7 +107,6 @@ struct BGAPMView: View {
   private var heroPanel = BGHeroPanelState()
   private var currentStage = ""
   private var counterFolded = false
-  private var menuUntil = Date.distantPast
   private var ocr: Task<Void, Never>?
   private var lastOCR = Date.distantPast
   private var shortcut: Any?
@@ -142,8 +141,6 @@ struct BGAPMView: View {
   private var previousHover: Int?
   private var curveActive = false
   private let store: BGStore
-  private let reconnect = BGReconnect.shared
-  var reconnectPending: Bool { reconnect.busy }
   private let ratingScanner = BGRatingScanner()
   init(store: BGStore? = nil) { self.store = store ?? BGStore.shared }
   deinit { hoverTimer?.invalidate(); if let shortcut { NSEvent.removeMonitor(shortcut) } }
@@ -201,12 +198,6 @@ struct BGAPMView: View {
       for (id, p) in windows where !visible.contains(id) && p.isVisible { p.orderOut(nil) }
     }
     guard let rect else { ratingScanner.reset(); return }
-    if reconnectPending && store.live == nil, let panel = windows[3] {
-      // Keep the pending/failure message visible during a scene change.
-      // It cannot trigger a second disconnect outside a live game.
-      visible.insert(3)
-      if !panel.isVisible { panel.orderFrontRegardless() }
-    }
     guard scene == "BACON" || store.live != nil else { ratingScanner.reset(); return }
     let title = GameWindowLayout.titleHeight(for:rect)
     area = CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height - title)
@@ -226,7 +217,6 @@ struct BGAPMView: View {
       currentStage = stage
       closed = false
       resultClosed = false
-      menuUntil = .distantPast
       heroPanel.enter(gameID:last, picking:stage == "pick",
                       autoOpen:heroSettings.heroBinding("bgHeroSelectWindow").wrappedValue)
       previousHover = nil
@@ -335,24 +325,6 @@ struct BGAPMView: View {
           BGLineup(units:frame.board)
         }.padding(12).frame(width:540,height:254).background(BGInk.base.opacity(0.96))
           .environmentObject(library).hudWidth(540))
-    }
-    reconnect.observe(frame,enabled:enabled("bgReconnect") && !OverlayPosition.shared.editing && scene == "GAMEPLAY")
-    if enabled("bgReconnect") {
-      show(
-        3, "reconnect", box(0.006, 0.009, max(92, 88 * scale), max(23, 24 * scale)), false,
-        BGReconnectButton(action: reconnect, gameID: game.id))
-      if let anchor = windows[3]?.frame, !OverlayPosition.shared.editing {
-        let cursor = NSEvent.mouseLocation
-        if anchor.contains(cursor) || (windows[71]?.isVisible == true && windows[71]?.frame.contains(cursor) == true) {
-          menuUntil = Date().addingTimeInterval(0.38)
-        }
-        if Date() < menuUntil {
-          let height = 52*scale
-          let r = CGRect(x:anchor.minX,y:anchor.minY-height+1,width:173*scale,height:height)
-          show(71,"reconnect.options",r,false,BGReconnectOptions().hudWidth(173))
-          windows[71]?.orderFrontRegardless()
-        }
-      }
     }
     let tier = game.players.first { $0.id == game.me }?.tier ?? 1
     // Anchor siblings to the game, never to another widget's dragged frame.

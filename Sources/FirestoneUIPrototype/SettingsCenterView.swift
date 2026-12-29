@@ -69,7 +69,6 @@ struct SettingsCenterView: View {
               LazyVStack(alignment:.leading,spacing:16) {
                 ForEach(page.sections) { section in sectionView(section,unread) }
                 if !backend.onlyNew {
-                  if page.id == "global-reconnect" { BGReconnectSettings() }
                   if page.id == "general-data" { cloudPanel; dataFooterView }
                   if page.id == "manual-account" { cloudPanel }
                   if page.id == "manual-addons" { Button("打开目录") { act("refreshMods") } }

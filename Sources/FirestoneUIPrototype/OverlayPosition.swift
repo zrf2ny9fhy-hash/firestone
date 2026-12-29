@@ -91,7 +91,7 @@ enum TrackerGutter {
 }
 
 /// Option-drag is handled before NSHostingView, so moving a control can never
-/// click the control beneath it (particularly the reconnect button).
+/// click the control beneath it.
 final class OverlayPanel: NSPanel {
   var acceptsTextEntry = false
   override var canBecomeKey:Bool { acceptsTextEntry || super.canBecomeKey }

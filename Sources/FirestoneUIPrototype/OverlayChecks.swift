@@ -1,4 +1,3 @@
-import Darwin
 import SwiftUI
 
 enum OverlayChecks {
@@ -137,77 +136,13 @@ enum OverlayChecks {
     event("TAG_CHANGE Entity=GameEntity tag=STEP value=MAIN_END")
     event("TAG_CHANGE Entity=GameEntity tag=TURN value=5")
     event("TAG_CHANGE Entity=GameEntity tag=BACON_IN_COMBAT_PHASE value=0")
-    guard var frame = power.frame, frame.combatBegan != nil else {
+    guard let frame = power.frame, frame.combatBegan != nil else {
       throw CocoaError(.fileReadCorruptFile)
     }
-    let key = frame.game.id
     precondition(frame.turn == 3 && !frame.combat && frame.visibleTurn == 2)
-    precondition(BGReconnect.eligible(frame,gameID:key))
-    precondition(!BGReconnect.eligible(frame,gameID:key+"-stale"))
-    let original = frame.segmentID
-    precondition(!BGReconnect.resumed(frame,id:key,segment:original,round:2))
-    frame.game.mode = "GT_RANKED"
-    precondition(!BGReconnect.eligible(frame,gameID:key))
-    frame.game.mode = "GT_BATTLEGROUNDS"
-    frame.game.ended = true
-    precondition(!BGReconnect.eligible(frame,gameID:key))
     event("TAG_CHANGE Entity=GameEntity tag=BACON_IN_COMBAT_PHASE value=0",playback:true)
-    precondition(BGReconnect.eligible(power.frame,gameID:key))
-    frame.game.ended = false
-    frame.turn = 0
-    frame.animationTurn = nil
-    precondition(BGReconnect.eligible(frame,gameID:key))
-    frame.segmentID = original+"-connected"
-    frame.game.hero = "fixture"
-    precondition(!BGReconnect.resumed(frame,id:key,segment:original,round:2))
-    frame.turn = 3
-    precondition(BGReconnect.resumed(frame,id:key,segment:original,round:2))
-    print("PASS hero selection, combat, recruit, segment confirmation and non-BG guards")
-    var policy = BGReconnectPolicy()
-    func testAuto(_ waiting:Bool) -> Bool {
-      policy.advance(frame,enabled:true,start:true,waitForBoard:waiting)
-    }
-    precondition(!testAuto(true))
-    frame.combat = true
-    precondition(!testAuto(true))
-    let unit = BGUnit(id:55,card:"test",attack:1,health:1)
-    frame.game.rounds.append(BGRound(id:3,rival:4,mine:[],theirs:[unit],players:[],cap:0))
-    precondition(testAuto(true) && !testAuto(true))
-    frame.segmentID += "-new"
-    precondition(!testAuto(false))
-    frame.combat = false
-    frame.turn = 4
-    precondition(!testAuto(false))
-    frame.combat = true
-    precondition(testAuto(false) && !testAuto(false))
-    print("PASS one automatic trigger per combat with optional opponent snapshot")
-    var gate = BGReturnGate()
-    var resumed = frame
-    precondition(!gate.observe(resumed) && !gate.observe(resumed))
-    resumed.actions += 1
-    precondition(gate.observe(resumed))
-    resumed.segmentID += "-again"
-    precondition(!gate.observe(resumed))
-    resumed.turn += 1
-    precondition(gate.observe(resumed) && !gate.observe(nil))
-    var login = BGLoginState()
-    login.consume("Beginning processing login challenges")
-    precondition(login.ready == false)
-    for tick in 0..<8 { precondition(!gate.advance(confirmed:login.ready == true, elapsed:Double(31+tick))) }
-    login.consume("We are now logged in, stopping processing challenges")
-    precondition(login.ready == true)
-    for _ in 0..<8 { precondition(!gate.advance(confirmed:true,elapsed:14)) }
-    precondition(!gate.advance(confirmed:false,elapsed:30))
-    for _ in 0..<5 { precondition(!gate.advance(confirmed:true,elapsed:31)) }
-    precondition(gate.advance(confirmed:true,elapsed:34))
-    login.consume("A repeated token was retrieved when disallowed. Setting to null token for failure")
-    precondition(login.failed && login.ready == false)
-    login.consume("We are now logged in")
-    precondition(login.ready == true && !login.failed)
-    login.consume("GLOBAL_ERROR_NETWORK_LOGIN_FAILURE")
-    precondition(login.failed && login.ready == false)
-    print("PASS delayed login, failure, cooldown and interrupted connection recovery")
-    try await checkReconnectState()
+    precondition(power.frame?.visibleTurn == 3 && power.frame?.showingCombat == false)
+    print("PASS combat animation holds the displayed round until playback returns to recruit")
     var a = BGUnit(id: 11, card: "BG36_098", attack: 8, health: 8)
     a.enchantments = [BGEffect(id: 303, card: "BG31_816e", values: [1: 2])]
     let b = BGUnit(id: 12, card: "BG33_886", attack: 1, health: 1)
@@ -239,52 +174,5 @@ enum OverlayChecks {
     let odds = await BGEngine.shared.run(r, me: 1, trials: 75_000)
     precondition(odds.count > 0 && odds.count <= 49_999)
     print("PASS effects, powers and simulation cap:", odds.engine, odds.count)
-  }
-}
-
-extension OverlayChecks {
-  static func checkReconnectState() async throws {
-    let fm = FileManager.default
-    let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    try fm.createDirectory(at:root,withIntermediateDirectories:true)
-    defer { try? fm.removeItem(at:root) }
-    let file = root.appendingPathComponent("Login.log")
-    precondition((try? BGLoginMonitor(folder:root.path)) == nil)
-    try Data("Beginning processing login challenges\nWe are now logged in\n".utf8).write(to:file)
-    let monitor = try BGLoginMonitor(folder:root.path)
-    let stable = try await monitor.observe()
-    precondition(stable.ready == true && !stable.changed)
-    let network = root.appendingPathComponent("BattleNet.log")
-    try Data("Bnet_OnDisconnected\n".utf8).write(to:network)
-    let dropped = try await monitor.observe()
-    precondition(dropped.changed)
-    let next = try BGLoginMonitor(folder:root.path)
-    let baseline = try await next.observe()
-    precondition(!baseline.changed)
-    let handle = try FileHandle(forWritingTo:file)
-    try handle.seekToEnd()
-    try handle.write(contentsOf:Data("Beginning processing login challenges\nWe are now logged in\n".utf8))
-    try handle.close()
-    let restored = try await next.observe()
-    precondition(restored.ready == true && restored.changed)
-    try Data().write(to:file,options:.atomic)
-    let rotated = try? await monitor.observe()
-    precondition(rotated == nil)
-    let row = "*\t*\tD8KUYWS8JN\tio.github.kulibabkaaa.HSReconnect.ProxyExtension (2.2.1/52) HS [activated enabled]"
-    precondition(BGReconnectBridge.activeExtension(row))
-    precondition(!BGReconnectBridge.activeExtension(String(row.dropFirst())))
-    precondition(!BGReconnectBridge.activeExtension(row.replacingOccurrences(of:"D8KUYWS8JN",with:"other")))
-    precondition(!BGReconnectBridge.activeExtension(row.replacingOccurrences(of:"enabled",with:"disabled")))
-    var journey = BGReconnectJourney(session:"a",gameID:"match")
-    precondition(journey.observe(session:"a",scene:"GAMEPLAY",game:"match",ended:false) == nil)
-    journey.returned = true
-    precondition(journey.observe(session:"a",scene:"GAMEPLAY",game:"match",ended:true) == nil)
-    precondition(journey.observe(session:"a",scene:"LOADING",game:nil,ended:false) == nil)
-    precondition(journey.observe(session:"a",scene:"BACON",game:nil,ended:false) == "已回桌、完成结算并返回战棋大厅")
-    precondition(journey.observe(session:"b",scene:"BACON",game:nil,ended:false)?.contains("未确认") == true)
-    precondition(journey.observe(session:"a",scene:"FATAL_ERROR",game:nil,ended:false)?.contains("未确认") == true)
-    journey.loginInterrupted = true
-    precondition(journey.observe(session:"a",scene:"BACON",game:nil,ended:false)?.contains("登录发生变化") == true)
-    print("PASS signed extension selection, preserved login, login interruption and same-session lobby confirmation")
   }
 }

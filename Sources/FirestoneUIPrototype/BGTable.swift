@@ -280,8 +280,6 @@ struct BGSettings: View {
         Toggle("选将时自动展开", isOn: heroSettings.heroBinding("bgHeroSelectWindow"))
       }
       HStack {
-        Toggle("左上角单击重新连接", isOn: heroSettings.heroBinding("bgReconnect"))
-          .help("使用 HS Reconnect 扩展。请先在设置的重连页检查连接，仍有掉线风险。")
         Toggle("Tribes", isOn: heroSettings.heroBinding("bgShowTribes"))
         Toggle("Opponent ratings", isOn: heroSettings.heroBinding("bgShowRatings"))
       }

@@ -202,7 +202,7 @@ import SwiftUI
     func verify(_ value:Bool,_ name:String) throws {
       if !value { throw NSError(domain:name,code:1) }
     }
-    try verify(prefs.pages.count == 41 && prefs.groups.count == 13,"catalog")
+    try verify(prefs.pages.count == 40 && prefs.groups.count == 13,"catalog")
     try verify(items.filter { $0.kind == "button" }.count == 15,"actions")
     try verify(!items.contains { $0.label.contains("{{") },"placeholders")
     try verify(items.first { $0.id == "bgsSimulatorNumberOfSims" }?.max == 49999,"simulation")
@@ -214,7 +214,19 @@ import SwiftUI
     try verify(Set(newRows.map(\.id)) == prefs.unread,"new items")
     prefs.clearFilters()
     try verify(SettingsCenterBackend.key("bgsFullToggle") == "bgHUD","aliases")
-    try verify(prefs.page("global-reconnect")?.sections.first?.items.first?.id == "bgReconnect","reconnect route")
+    let retired: Set<String> = ["bgReconnect", "bgAutoReconnect", "bgReconnectAfterBoard"]
+    try verify(prefs.page("global-reconnect") == nil && retired.isDisjoint(with: items.map(\.id)),
+               "active reconnect controls removed")
+    let legacy = """
+    {"groups":[{"id":"general","label":"General","pageIds":["global-reconnect","test"]}],
+     "pages":[{"id":"global-reconnect","title":"Old","group":"General","sections":[]},
+              {"id":"test","title":"Keep","group":"General","sections":[{"items":[
+                {"id":"bgAutoReconnect","kind":"toggle","label":"Old"},
+                {"id":"keep","kind":"toggle","label":"Keep"}]}]}]}
+    """
+    let migrated = try SettingsCenterBackend.decodeCatalog(Data(legacy.utf8))
+    try verify(migrated.groups.first?.pageIds == ["test"] && migrated.pages.map(\.id) == ["test"]
+      && migrated.pages.first?.sections.first?.items.map(\.id) == ["keep"], "legacy settings migration")
     try verify(SettingsShortcut.valid("Ctrl+Shift+G",for:"bgShortcut") &&
       !SettingsShortcut.valid("Shift+G",for:"bgShortcut") && !SettingsShortcut.valid("Tab",for:"mainShortcut"),"safe shortcuts")
     let history = ReplaysBackend()

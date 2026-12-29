@@ -613,12 +613,6 @@ struct BGImport: Codable {
       pendingSettlement = saved.id
     }
   }
-  func markReconnect(gameID:String, round:Int) {
-    guard var game = live?.game, game.id == gameID else { return }
-    game.reconnectRound = round
-    record(game)
-  }
-
   func saveForecast(_ result:BGForecast,gameID:String,round:Int) {
     guard result.count > 0, var game = games.first(where: { $0.id == gameID }),
           let index = game.rounds.firstIndex(where: { $0.id == round }) else { return }

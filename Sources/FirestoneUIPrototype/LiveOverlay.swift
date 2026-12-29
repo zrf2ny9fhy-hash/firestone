@@ -461,7 +461,6 @@ final class LiveOverlay: ObservableObject {
                     state = next
                     ArenaStore.shared.consume(next,catalog:catalog)
                     BGStore.shared.update(next)
-                    BGReconnect.shared.observeScene(next)
                     if let message = transitions.advance(next,bg:BGStore.shared.live) { TurnAlert.show(message) }
                     refreshWidgets()
                     capture(next)
@@ -479,10 +478,9 @@ final class LiveOverlay: ObservableObject {
                 }
                 let isBG = state.scene=="BACON" || (state.scene=="GAMEPLAY" && state.battleground != nil)
                 let needsArea = !state.phase.isEmpty || state.drafting
-                let needsBG = isBG || bgPanels.reconnectPending
-                let gameRect = enabled && (needsArea || needsBG) ? Self.gameRect() : nil
+                let gameRect = enabled && (needsArea || isBG) ? Self.gameRect() : nil
                 let area = needsArea ? gameRect : nil
-                bgPanels.update(needsBG ? gameRect : nil,scene:state.scene,library:library,locked:locked)
+                bgPanels.update(isBG ? gameRect : nil,scene:state.scene,library:library,locked:locked)
                 arenaPanels.update(area:(state.drafting || state.isArenaRecapPhase) ? area : nil,state:state,catalog:catalog,locked:locked)
                 present(area, library: library)
                 // Retry any writes that failed before present.
