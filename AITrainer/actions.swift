@@ -1,7 +1,7 @@
 import Foundation
 @testable import FirestoneUIPrototype
 
-// Targets and after-state are used strictly to verify the demonstration.
+// Slot labels are kept separate from pre-action features. No raw entity IDs.
 struct ActionRow: Encodable {
     let group, turn, tier, hand: Int
     let gold: Int?
@@ -10,6 +10,10 @@ struct ActionRow: Encodable {
     let spells: Int
     let allowed: [String]
     let label: String
+    let boardStrength, boardStars: [Int]
+    let golden, protectedUnit, entered: [Bool]
+    let linked: Bool
+    let soldSlot, boughtSlot, previousShopSlot: Int?
 }
 
 struct ActionAudit: Encodable {
@@ -17,6 +21,7 @@ struct ActionAudit: Encodable {
     var rejected = [String:Int]()
     var rows = [ActionRow]()
 
+    private var previous: ActionStep?
     var recovered = [String:Int]()
     private(set) var purchases = [RecruitSample]()
     enum CodingKeys: String, CodingKey { case attempts, rejected, rows, recovered }
@@ -65,10 +70,31 @@ struct ActionAudit: Encodable {
             purchases.append(RecruitSample(game:step.group,turn:pre.turn,shop:pre.shop,board:pre.board,picked:slot))
         }
         if recoveredEnd { recovered[kind,default:0] += 1 }
+        // Count even omitted or rejected root PLAY blocks. Never stitch over
+        // hand plays, reconnects, another player, or a missing confirmation.
+        let history = previous.flatMap { prior -> AIShopState? in
+            let p = prior.before
+            guard prior.group == step.group, p.turn == pre.turn, p.me == pre.me,
+                  p.segment == pre.segment else { return nil }
+            return p
+        }
+        let linked = history != nil && previous?.serial == step.serial - 1
+        let sold = kind == "sell" ? pre.board.firstIndex { $0.id == step.target?.0 } : nil
+        let bought = kind == "buy" ? pre.shop.firstIndex { $0.id == step.target?.0 } : nil
+        let earlierSlot = linked && bought != nil ? history?.shop.firstIndex {
+            $0.id == step.target?.0 && $0.card == step.target?.1
+        } : nil
+        previous = step
         rows.append(ActionRow(group:step.group,turn:pre.turn,tier:pre.tier,hand:pre.hand,gold:pre.gold,
                               shop:pre.shop.map(\.card),board:pre.board.map(\.card),
                               strength:pre.shop.map(\.strength),stars:pre.shop.map(\.tier),
-                              spells:pre.spells.count,allowed:step.allowed,label:kind))
+                              spells:pre.spells.count,allowed:step.allowed,label:kind,
+                              boardStrength:pre.board.map(\.strength),boardStars:pre.board.map(\.tier),
+                              golden:pre.board.map(\.golden),
+                              protectedUnit:pre.board.map { $0.shield || $0.reborn || $0.venom || $0.poison },
+                              entered:pre.board.map { unit in
+                                  history?.board.contains { $0.id == unit.id } == false
+                              },linked:linked,soldSlot:sold,boughtSlot:bought,previousShopSlot:earlierSlot))
     }
 }
 
@@ -100,7 +126,7 @@ struct ActionButton: Equatable {
 }
 
 struct ActionStep {
-    let group: Int
+    let group, serial: Int
     let source: ActionButton
     let before: AIShopState
     let allowed: [String]
@@ -114,6 +140,7 @@ struct ActionParser {
     private var options = [Int:ActionButton]()
     private var segment = ""
     private var step: ActionStep?
+    private var serial = 0
     private var counted = false
     private var seen = Set<String>()
 
@@ -149,8 +176,9 @@ struct ActionParser {
             segment = power.trainingSegment
             return
         }
-        guard line.contains("GameState.DebugPrintPower() - BLOCK_START BlockType=PLAY "),
-              let split = line.range(of:" Target="),
+        guard line.contains("GameState.DebugPrintPower() - BLOCK_START BlockType=PLAY ") else { return }
+        serial += 1
+        guard let split = line.range(of:" Target="),
               let source = ActionButton(line[..<split.lowerBound]),
               let pre = power.trainingShop, let group = mapping[pre.segment],
               source.owner == pre.me else { return }
@@ -170,6 +198,6 @@ struct ActionParser {
             audit.rejected[source.kind+".duplicate",default:0] += 1
             return
         }
-        step = ActionStep(group:group,source:source,before:pre,allowed:allowed,target:target)
+        step = ActionStep(group:group,serial:serial,source:source,before:pre,allowed:allowed,target:target)
     }
 }
