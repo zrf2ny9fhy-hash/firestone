@@ -30,13 +30,14 @@ enum StreamSamplesCheck {
         for i in 0...2 {
             try fm.copyItem(at:file(1,i+2),to:file(2,i+1))
             try fm.copyItem(at:file(1,i),to:file(3,i))
+            try fm.copyItem(at:file(1,6),to:file(4,i))
         }
         try fm.createSymbolicLink(at:file(1,5),withDestinationURL:file(1,0))
         var set = try StreamSamples.open(root)
-        guard set.frameCount == 12, set.clips.map(\.start) == [0,1,2,1,0],
+        guard set.frameCount == 15, set.clips.map(\.start) == [0,1,2,1,0,0],
               set.clips[0].following == name(1,3), set.clips[2].following == nil else { return false }
         let first = set.clips[0], next = set.clips[1], draft = set.clips[2]
-        let other = set.clips[3], duplicate = set.clips[4]
+        let other = set.clips[3], duplicate = set.clips[4], stalled = set.clips[5]
         let build = "37.2.258741", newer = "37.4.259999"
         func label(_ clip:StreamSamples.Clip, _ game:String, _ version:String) throws -> StreamSamples.Label {
             let hashes = try clip.frames.map { try set.preview($0).digest }
@@ -50,12 +51,30 @@ enum StreamSamplesCheck {
               try rejected({ try set.saving(label(next,"M02",build),for:next) }),
               try rejected({ try set.saving(label(other,"M01",newer),for:other) }) else { return false }
         set = try set.saving(label(next,"M01",build),for:next)
+        // The overlapping first and next clips are legal in one game. Frame 2
+        // appears in both and must flag both when reused by M02 in this build.
+        set = try set.saving(label(other,"M02",build),for:other)
+        let shared = try set.audit().summary(build)
+        guard shared.blocked == 3, shared.games == 0, shared.counts.isEmpty,
+              try rejected({ try set.export(build:build) }) else { return false }
         set = try set.saving(label(other,"M02",newer),for:other)
         set = try set.saving(label(duplicate,"M01",build),for:duplicate)
-        guard try rejected({ try set.export(build:build) }) else { return false }
+        let repeated = try set.audit().summary(build)
+        guard repeated.blocked == 2, repeated.clean.map(\.index) == [1],
+              try rejected({ try set.export(build:build) }), try set.export(build:newer).rows == 1 else { return false }
+        set = try set.saving(label(duplicate,"M02",newer),for:duplicate)
+        guard try set.audit().rows.allSatisfy({ $0.issue == nil }) else { return false }
         set = try set.saving(.init(skip:"重复动作"),for:duplicate)
+        set = try set.saving(label(stalled,"M01",build),for:stalled)
+        let audit = try set.audit()
+        let summary = audit.summary(build)
+        guard audit.drafts == [2], audit.skipped == [4], audit.pending.isEmpty,
+              summary.blocked == 1, summary.games == 1, summary.counts == ["刷新":2],
+              summary.clean.map(\.index) == [0,1], try rejected({ try set.export(build:build) }) else { return false }
+        set = try set.saving(nil,for:stalled)
         set = try StreamSamples.open(root)
-        guard set.label(draft)?.confirmed == false, set.label(duplicate)?.skip == "重复动作" else { return false }
+        guard set.label(draft)?.confirmed == false, set.label(duplicate)?.skip == "重复动作",
+              try set.audit().pending == [5] else { return false }
         for (version, game, clips) in [(build,"M01",[first,next]),(newer,"M02",[other])] {
             let result = try set.export(build:version)
             let rows = try Data(contentsOf:result.url).split(separator:10)
@@ -67,7 +86,28 @@ enum StreamSamplesCheck {
                       row["build"] as? String == version, row["game"] as? String == game else { return false }
             }
         }
+        // A hand-merged progress file must not report incompatible games as usable.
+        let progress = root.appendingPathComponent(StreamSamples.stateFile)
+        let original = try Data(contentsOf:progress)
+        guard var state = try JSONSerialization.jsonObject(with:original) as? [String:Any],
+              var entries = state["labels"] as? [String:[String:Any]] else { return false }
+        entries[next.id]?["game"] = "different-game"
+        state["labels"] = entries
+        try JSONSerialization.data(withJSONObject:state).write(to:progress,options:.atomic)
+        let merged = try StreamSamples.open(root)
+        guard try merged.audit().summary(build).blocked == 2,
+              try rejected({ try merged.export(build:build) }),
+              try merged.export(build:newer).rows == 1 else { return false }
+        try original.write(to:progress,options:.atomic)
         try Data(contentsOf:file(1,6)).write(to:file(1,0), options:.atomic)
-        return try rejected { try set.export(build:build) }
+        guard try set.audit().summary(build).blocked == 1,
+              try rejected({ try set.export(build:build) }) else { return false }
+        try fm.removeItem(at:file(1,0))
+        set = try StreamSamples.open(root)
+        let missing = try set.audit().summary(build)
+        guard missing.blocked == 1, let bad = missing.rows.first(where:{ $0.issue != nil }),
+              set.clips[bad.index].id == first.id, try rejected({ try set.export(build:build) }) else { return false }
+        set = try set.saving(.init(skip:"无法确认"),for:set.clips[bad.index])
+        return try StreamSamples.open(root).export(build:build).rows == 1
     }
 }

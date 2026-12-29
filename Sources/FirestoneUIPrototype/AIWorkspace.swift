@@ -58,7 +58,7 @@ struct AIWorkspace: View {
     @State private var job: Task<Void,Never>?
     @State private var auto: Task<Void,Never>?
     @State private var budget = false
-    @State private var reviewing = false
+    @State private var reviewing: StreamReview.Entry?
     @StateObject private var voice = AIVoice()
 
     private func train() {
@@ -163,9 +163,14 @@ struct AIWorkspace: View {
                                     StreamWindow.shared.show()
                                 }
                                 .help("在独立窗口打开斗鱼或虎牙，手动选择已获授权的样本")
+                                Button("样本库") {
+                                    guard !PartnerAccess.inGame else { message = PartnerAccess.paused; return }
+                                    reviewing = .catalog
+                                }
+                                .help("按版本检查可用样本、独立对局、动作分布和异常")
                                 Button("样本标注") {
                                     guard !PartnerAccess.inGame else { message = PartnerAccess.paused; return }
-                                    reviewing = true
+                                    reviewing = .label
                                 }
                                 .help("审核本机的连续三帧，按游戏版本导出训练清单")
                             }
@@ -200,7 +205,7 @@ struct AIWorkspace: View {
         }
         .background(FS.background).foregroundStyle(FS.textBright).font(FSFont.ui(14))
         .onDisappear { job?.cancel(); reset() }
-        .sheet(isPresented:$reviewing) { StreamReview() }
+        .sheet(item:$reviewing) { StreamReview(entry:$0) }
         .sheet(isPresented:$budget) { AIBudgetReview() }
     }
 

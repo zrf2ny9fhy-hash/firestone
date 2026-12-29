@@ -3,7 +3,7 @@ import ImageIO
 import CryptoKit
 
 /// Local review state is separate from trainer input. Only filenames found by
-/// the scanner are used for reads. Never resolve a path supplied by a sidecar.
+/// the scanner or reconstructed from validated batch and frame numbers are read.
 struct StreamSamples {
     struct Problem: LocalizedError {
         let errorDescription: String?
@@ -94,30 +94,6 @@ struct StreamSamples {
     static func open(_ directory: URL) throws -> Self {
         let folder = directory.standardizedFileURL.resolvingSymlinksInPath()
         let names = try FileManager.default.contentsOfDirectory(atPath:folder.path)
-        var groups: [String:[Int:String]] = [:]
-        for name in names {
-            try Task.checkCancellation()
-            guard name.hasPrefix("firestone-"), name.hasSuffix(".jpg"), name.utf8.count == 53,
-                  name.range(of:#"^firestone-[0-9a-fA-F-]{36}-[0-9]{2}\.jpg$"#,options:.regularExpression) != nil else { continue }
-            let batch = String(name.dropFirst(10).prefix(36))
-            guard UUID(uuidString:batch) != nil,
-                  let index = Int(name.dropLast(4).suffix(2)) else { continue }
-            let file = folder.appendingPathComponent(name)
-            guard let info = try? file.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey]),
-                  info.isRegularFile == true, info.isSymbolicLink == false else { continue }
-            groups[batch,default:[:]][index] = name
-        }
-        var clips: [Clip] = []
-        for batch in groups.keys.sorted() {
-            guard let frames = groups[batch] else { continue }
-            for start in frames.keys.sorted() {
-                let names = (start...start+2).compactMap { frames[$0] }
-                if names.count == 3 {
-                    clips.append(Clip(batch:batch,start:start,frames:names,following:frames[start+3]))
-                }
-            }
-        }
-        guard !clips.isEmpty else { throw Problem("没有同批连续三帧。请选择包含 Firestone 采样 JPG 的文件夹。") }
         let raw = try progress(folder.appendingPathComponent(stateFile))
         var state = State()
         if let raw {
@@ -125,11 +101,47 @@ struct StreamSamples {
             else { throw Problem("标注文件无法读取，已保留原文件。请检查 " + stateFile) }
             state = saved
         }
+        func parse(_ name: String) -> (String,Int)? {
+            guard name.hasPrefix("firestone-"), name.hasSuffix(".jpg"), name.utf8.count == 53,
+                  name.range(of:#"^firestone-[0-9a-fA-F-]{36}-[0-9]{2}\.jpg$"#,options:.regularExpression) != nil else { return nil }
+            let batch = String(name.dropFirst(10).prefix(36))
+            guard UUID(uuidString:batch) != nil, let index = Int(name.dropLast(4).suffix(2)) else { return nil }
+            return (batch,index)
+        }
+        var groups: [String:[Int:String]] = [:]
+        for name in names {
+            try Task.checkCancellation()
+            guard let (batch,index) = parse(name) else { continue }
+            let file = folder.appendingPathComponent(name)
+            guard let info = try? file.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey]),
+                  info.isRegularFile == true, info.isSymbolicLink == false else { continue }
+            groups[batch,default:[:]][index] = name
+        }
+        var clips: [Clip] = []
+        for (batch,frames) in groups {
+            for start in frames.keys {
+                let names = (start...start+2).compactMap { frames[$0] }
+                if names.count == 3 {
+                    clips.append(Clip(batch:batch,start:start,frames:names,following:frames[start+3]))
+                }
+            }
+        }
+        // A removed input must not silently turn a previously approved row into
+        // a smaller, apparently clean dataset. Reconstruct only canonical names.
+        let present = Set(clips.map(\.id))
+        for (id,entry) in state.labels where entry.approved && !present.contains(id) {
+            try Task.checkCancellation()
+            guard let (batch,start) = parse(id), start <= 97 else { throw Problem("标注中有无效的样本编号。") }
+            let expected = (start...start+2).map { String(format:"firestone-%@-%02d.jpg",batch,$0) }
+            clips.append(Clip(batch:batch,start:start,frames:expected,following:groups[batch]?[start+3]))
+        }
+        clips.sort { $0.id < $1.id }
+        guard !clips.isEmpty else { throw Problem("没有同批连续三帧。请选择包含 Firestone 采样 JPG 的文件夹。") }
         return Self(folder:folder,clips:clips,frameCount:groups.values.reduce(0) { $0 + $1.count },
                     state:state,revision:raw)
     }
 
-    func preview(_ name: String) throws -> Preview {
+    func preview(_ name: String, maxPixels: Int = 1440) throws -> Preview {
         try Task.checkCancellation()
         let data = try Self.local(folder.appendingPathComponent(name),maxSize:24*1024*1024)
         guard let source = CGImageSourceCreateWithData(data as CFData,nil),
@@ -140,7 +152,7 @@ struct StreamSamples {
               let image = CGImageSourceCreateThumbnailAtIndex(source,0,[
                 kCGImageSourceCreateThumbnailFromImageAlways:true,
                 kCGImageSourceShouldCacheImmediately:true,
-                kCGImageSourceThumbnailMaxPixelSize:1440] as CFDictionary),
+                kCGImageSourceThumbnailMaxPixelSize:maxPixels] as CFDictionary),
               CGImageSourceGetStatusAtIndex(source,0) == .statusComplete
         else { throw Problem("图片损坏或尺寸不支持，请跳过 " + name) }
         return Preview(image:image,digest:Data(SHA256.hash(data:data)).base64EncodedString())
@@ -157,21 +169,22 @@ struct StreamSamples {
         return next
     }
 
-    private func validateGrouping() throws {
-        var batches: [String:String] = [:]
-        var builds: [String:String] = [:]
+    private func groupingIssues() throws -> [String:String] {
+        var gamesByBatch = [String:Set<String>]()
+        var buildsByGame = [String:Set<String>]()
+        for clip in clips {
+            try Task.checkCancellation()
+            guard let entry = label(clip), entry.approved else { continue }
+            gamesByBatch[clip.batch,default:[]].insert(entry.game)
+            buildsByGame[entry.game,default:[]].insert(entry.build)
+        }
+        var conflicts = [String:String]()
         for clip in clips {
             guard let entry = label(clip), entry.approved else { continue }
-            try entry.validate(batch:clip.batch)
-            if let previous = batches[clip.batch], previous != entry.game {
-                throw Problem("本批已有对局编号 " + previous + "。跨局片段请跳过，改组前请撤销该批原标注。")
-            }
-            if let previous = builds[entry.game], previous != entry.build {
-                throw Problem("同一局不能使用两个游戏版本，请核对对局编号和构建号。")
-            }
-            batches[clip.batch] = entry.game
-            builds[entry.game] = entry.build
+            if gamesByBatch[clip.batch]?.count != 1 { conflicts[clip.id] = "同批多个局号" }
+            else if buildsByGame[entry.game]?.count != 1 { conflicts[clip.id] = "同局多个版本" }
         }
+        return conflicts
     }
 
     func saving(_ entry: Label?, for clip: Clip) throws -> Self {
@@ -181,7 +194,9 @@ struct StreamSamples {
             try verify(clip,entry)
         }
         next.state.labels[clip.id] = entry
-        try next.validateGrouping()
+        if entry?.approved == true, let issue = try next.groupingIssues()[clip.id] {
+            throw Problem(issue + "，请核对局号和构建号，跨局片段请跳过。")
+        }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         let data = try encoder.encode(next.state)
@@ -215,32 +230,127 @@ struct StreamSamples {
         let games: Int
     }
 
-    func export(build: String) throws -> Export {
-        try validateGrouping()
+    struct AuditRow: Identifiable {
+        var id: Int { index }
+        let index: Int
+        let game, build, action: String
+        var issue: String?
+    }
+
+    struct Audit {
+        let id = UUID()
+        let rows: [AuditRow]
+        let pending, drafts, skipped: [Int]
+
+        struct Summary {
+            let rows: [AuditRow]
+            let clean: [AuditRow]
+            let games: Int
+            let counts: [String:Int]
+            var blocked: Int { rows.count - clean.count }
+        }
+
+        func summary(_ build: String) -> Summary {
+            let selected = rows.filter { $0.build == build }
+            let valid = selected.filter { $0.issue == nil }
+            return Summary(rows:selected,clean:valid,games:Set(valid.map(\.game)).count,
+                           counts:Dictionary(grouping:valid,by:\.action).mapValues(\.count))
+        }
+    }
+
+    /// Check the same three inputs used by the trainer. Index overlapping windows
+    /// once per filename and keep only their digests, not the decoded pictures.
+    func audit(only selected: String? = nil) throws -> Audit {
         try ensureCurrent()
+        let conflicts = try groupingIssues()
+        var rows: [AuditRow] = []
+        var pending = [Int](), drafts = [Int](), skipped = [Int]()
+        var hashes = [String:String]()
+        var unreadable = Set<String>()
+        struct FrameKey: Hashable { let build, hash: String }
+        struct SequenceKey: Hashable { let build: String; let hashes: [String] }
+        var owners = [FrameKey:String]()
+        var shared = Set<FrameKey>()
+        var sequences = [SequenceKey:Int]()
+        func flag(_ i: Int, _ reason: String) {
+            if rows[i].issue == nil { rows[i].issue = reason }
+        }
+        for (index,clip) in clips.enumerated() {
+            try Task.checkCancellation()
+            guard let entry = label(clip) else { pending.append(index); continue }
+            if !entry.skip.isEmpty { skipped.append(index); continue }
+            guard entry.approved else { drafts.append(index); continue }
+            if let selected, selected != entry.build { continue }
+            let n = rows.count
+            rows.append(AuditRow(index:index,game:entry.game,build:entry.build,action:entry.action))
+            if let issue = conflicts[clip.id] { flag(n,issue); continue }
+            do { try entry.validate(batch:clip.batch) }
+            catch { flag(n,"标注不完整"); continue }
+            for (name,expected) in zip(clip.frames,entry.fingerprints) {
+                if hashes[name] == nil && !unreadable.contains(name) {
+                    do {
+                        hashes[name] = try autoreleasepool { try preview(name,maxPixels:32).digest }
+                    } catch is CancellationError { throw CancellationError() }
+                    catch { unreadable.insert(name) }
+                }
+                guard let actual = hashes[name] else {
+                    flag(n,"原图缺失或损坏 · " + name.dropLast(4).suffix(2)); break
+                }
+                if actual != expected {
+                    flag(n,"原图已变化 · " + name.dropLast(4).suffix(2)); break
+                }
+            }
+            guard rows[n].issue == nil else { continue }
+            if Set(entry.fingerprints).count == 1 {
+                flag(n,"连续三帧相同"); continue
+            }
+            let key = SequenceKey(build:entry.build,hashes:entry.fingerprints)
+            if let prior = sequences[key] {
+                flag(prior,"三帧重复")
+                flag(n,"三帧重复")
+            } else { sequences[key] = n }
+            // Adjacent decisions in one game normally share frames. Sharing
+            // between game IDs can leak an input across the evaluation split.
+            for digest in entry.fingerprints {
+                let frame = FrameKey(build:entry.build,hash:digest)
+                if let prior = owners[frame] {
+                    if prior != entry.game { shared.insert(frame) }
+                } else { owners[frame] = entry.game }
+            }
+        }
+        // Mark both sides, including earlier same-game neighbours.
+        for i in rows.indices where !shared.isEmpty && rows[i].issue == nil {
+            try Task.checkCancellation()
+            guard let entry = label(clips[rows[i].index]) else { continue }
+            if entry.fingerprints.contains(where:{ shared.contains(FrameKey(build:entry.build,hash:$0)) }) {
+                flag(i,"跨局共用输入图")
+            }
+        }
+        try ensureCurrent()
+        return Audit(rows:rows,pending:pending,drafts:drafts,skipped:skipped)
+    }
+
+    func export(build: String) throws -> Export {
+        let summary = try audit(only:build).summary(build)
+        if let bad = summary.rows.first(where:{ $0.issue != nil }) {
+            let clip = clips[bad.index]
+            throw Problem((bad.issue ?? "样本异常") + "，请在样本库核对批次 " + clip.batch.prefix(8) + " · " + clip.range)
+        }
+        guard !summary.clean.isEmpty else { throw Problem("所选版本没有已审核样本。") }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         var data = Data()
-        var games = Set<String>()
-        var fingerprints = Set<[String]>()
-        for clip in clips {
+        for row in summary.clean {
             try Task.checkCancellation()
-            guard let entry = label(clip), entry.approved, entry.build == build else { continue }
-            try verify(clip,entry)
-            guard fingerprints.insert(entry.fingerprints).inserted else {
-                throw Problem("三帧内容重复，请将重复窗口标为跳过。批次 " + clip.batch.prefix(8) + " · " + clip.range)
-            }
-            let row = TrainingRow(game:entry.game,build:build,action:entry.action,frames:clip.frames)
-            data.append(try encoder.encode(row))
+            let item = TrainingRow(game:row.game,build:build,action:row.action,frames:clips[row.index].frames)
+            data.append(try encoder.encode(item))
             data.append(10)
-            games.insert(entry.game)
         }
-        guard !data.isEmpty else { throw Problem("所选版本没有已审核样本。") }
         let name = "clips-" + build + "-" + UUID().uuidString + ".jsonl"
         let url = folder.appendingPathComponent(name)
         try ensureCurrent()
         try Task.checkCancellation()
         try data.write(to:url,options:.withoutOverwriting)
-        return Export(url:url,rows:fingerprints.count,games:games.count)
+        return Export(url:url,rows:summary.clean.count,games:summary.games)
     }
 }

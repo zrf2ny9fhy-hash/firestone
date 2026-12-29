@@ -6,6 +6,7 @@ import Combine
 final class StreamReviewSession: ObservableObject {
     typealias Library = StreamSamples
     @Published private(set) var library: Library?
+    @Published private(set) var catalog: Library.Audit?
     @Published private(set) var index = 0
     @Published private(set) var pictures = [Library.Preview?]()
     @Published private(set) var busy = false
@@ -14,7 +15,9 @@ final class StreamReviewSession: ObservableObject {
     @Published private(set) var approved = 0
     @Published private(set) var skipped = 0
     @Published private(set) var builds = [String]()
-    @Published var build = ""
+    @Published var build = "" {
+        didSet { if oldValue != build { status = ""; failure = "" } }
+    }
     @Published var draft = Library.Label()
     @Published var focus = 2
     @Published var skip = Library.skips[0]
@@ -65,22 +68,35 @@ final class StreamReviewSession: ObservableObject {
         }
     }
 
-    func choose() {
+    func choose(catalog: Bool) {
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
         panel.prompt = "打开样本"
         panel.message = "选择 Firestone 采样图片所在文件夹。保存时会在原目录写入标注，原图保持不变。"
-        if panel.runModal() == .OK, let url = panel.url { open(url) }
+        if panel.runModal() == .OK, let url = panel.url { open(url,catalog:catalog) }
     }
 
-    func open(_ url: URL) {
-        run({ try Library.open(url) }) { [weak self] data in
+    func open(_ url: URL, catalog inspect: Bool = false) {
+        let previous = library?.folder == url ? current?.id : nil
+        run({
+            let data = try Library.open(url)
+            return (data, inspect ? try data.audit() : nil)
+        }) { [weak self] data, report in
             guard let self else { return }
+            self.catalog = nil
             self.update(data)
             let first = data.clips.firstIndex { data.label($0) == nil } ?? 0
-            self.visit(first)
+            if let report {
+                self.index = data.clips.firstIndex { $0.id == previous } ?? first
+                self.pictures = []
+                self.saved = Library.Label()
+                self.draft = self.saved
+                self.catalog = report
+            } else {
+                self.visit(first)
+            }
         }
     }
 
@@ -90,12 +106,13 @@ final class StreamReviewSession: ObservableObject {
         let reviews = entries.filter(\.approved)
         approved = reviews.count
         skipped = entries.filter { !$0.skip.isEmpty }.count
-        builds = Set(reviews.map(\.build)).sorted()
+        builds = Set(reviews.map(\.build)).sorted { $0.compare($1,options:.numeric) == .orderedDescending }
         if !builds.contains(build) { build = builds.first ?? "" }
     }
 
     func visit(_ i: Int, message: String = "") {
         guard let data = library, data.clips.indices.contains(i), !busy else { return }
+        catalog = nil
         let clip = data.clips[i]
         let entry = data.suggested(clip)
         index = i
@@ -173,6 +190,11 @@ final class StreamReviewSession: ObservableObject {
 }
 
 struct StreamReview: View {
+    enum Entry: String, Identifiable {
+        case label, catalog
+        var id: String { rawValue }
+    }
+    var entry: Entry = .label
     @Environment(\.dismiss) private var dismiss
     @StateObject private var model = StreamReviewSession()
     @State private var discard: (() -> Void)?
@@ -183,22 +205,38 @@ struct StreamReview: View {
         if model.dirty { discard = action; confirmDiscard = true } else { action() }
     }
 
+    private var inCatalog: Bool { model.library == nil ? entry == .catalog : model.catalog != nil }
+
     var body: some View {
         VStack(alignment:.leading,spacing:14) {
             HStack(spacing:12) {
-                Label("三帧动作标注",systemImage:"square.stack.3d.up").font(FSFont.ui(20,weight:.bold))
+                Label(inCatalog ? "战棋样本库" : "三帧动作标注",systemImage:inCatalog ? "books.vertical" : "square.stack.3d.up").font(FSFont.ui(20,weight:.bold))
                     .foregroundStyle(FS.accent)
                 if let data = model.library {
                     Text(data.folder.lastPathComponent).lineLimit(1).truncationMode(.middle)
                     Text("\(data.frameCount) 帧").foregroundStyle(FS.textDim)
-                    Button("切换文件夹") { leave { expanded = false; model.choose() } }.disabled(model.busy)
+                    Button("切换文件夹") { leave { expanded = false; model.choose(catalog:inCatalog) } }.disabled(model.busy)
                 }
                 Spacer()
-                if model.busy { ProgressView().controlSize(.small) }
+                if model.busy {
+                    ProgressView().controlSize(.small)
+                    if inCatalog { Button("取消") { model.cancel() } }
+                } else if let data = model.library {
+                    if model.catalog != nil {
+                        Button("重新检查") { model.open(data.folder,catalog:true) }
+                        Button("进入标注") { model.visit(model.index) }
+                    } else {
+                        Button("样本库") { leave { expanded = false; model.open(data.folder,catalog:true) } }
+                    }
+                }
                 Button("完成") { leave { dismiss() } }.disabled(model.busy)
             }
             if let data = model.library, let clip = model.current {
-                if expanded {
+                if let report = model.catalog {
+                    StreamCatalog(model:model,library:data,report:report)
+                        .id(report.id)
+                        .disabled(model.busy)
+                } else if expanded {
                     frame(model.focus).onTapGesture { expanded = false }
                     Button("返回标注") { expanded = false }
                 } else {
@@ -207,14 +245,14 @@ struct StreamReview: View {
                         editor(data,clip).frame(width:315)
                     }.disabled(model.busy)
                 }
-                footer
+                if model.catalog == nil { footer }
             } else {
                 VStack(spacing:16) {
                     Image(systemName:"photo.on.rectangle.angled").font(.system(size:40)).foregroundStyle(FS.accent)
-                    Text("先看动作前的三帧，再核对下一步").font(FSFont.ui(22,weight:.bold))
+                    Text(inCatalog ? "按游戏版本检查训练样本" : "先看动作前的三帧，再核对下一步").font(FSFont.ui(22,weight:.bold))
                     Text("打开直播学习保存的 JPG 文件夹。只读取本机图片，不会连接直播间。")
-                    Text("每批 30 张图最多组成 28 个重叠窗口，同一个动作只标一次。")
-                    Button("选择样本文件夹…") { model.choose() }
+                    Text(inCatalog ? "查看可用样本、独立对局和十类动作分布，定位缺图和重复记录。" : "每批 30 张图最多组成 28 个重叠窗口，同一个动作只标一次。")
+                    Button("选择样本文件夹…") { model.choose(catalog:inCatalog) }
                         .buttonStyle(.borderedProminent).tint(FS.surfaceRaised).disabled(model.busy)
                 }.frame(maxWidth:.infinity,maxHeight:.infinity).background(FS.surface,in:RoundedRectangle(cornerRadius:14))
             }
@@ -343,7 +381,7 @@ struct StreamReview: View {
             if !model.builds.isEmpty {
                 Picker("导出版本",selection:$model.build) {
                     ForEach(model.builds,id:\.self) { Text($0).tag($0) }
-                }.frame(width:200)
+                }.frame(width:200).disabled(model.busy)
                 Button("导出训练清单") { model.export() }.disabled(model.dirty || model.busy)
             }
         }
