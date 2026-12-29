@@ -46,6 +46,7 @@ struct FirestoneUIPrototypeApp: App {
             RunLoop.main.run()
             exit(1)
         }
+        if CommandLine.arguments.contains("--loopback-peer") { exit(OverlayChecks.peer()) }
         if CommandLine.arguments.contains("--cloud-check") {
             Task {
                 do {

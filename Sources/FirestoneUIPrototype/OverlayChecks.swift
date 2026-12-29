@@ -1,6 +1,86 @@
+import Darwin
 import SwiftUI
 
 enum OverlayChecks {
+  // A child owns both ends, never connects to a remote host, and receives
+  // no target identifier from the command line.
+  static func peer() -> Int32 {
+    func pair() -> (Int32, Int32)? {
+      let listener = socket(AF_INET, SOCK_STREAM, 0)
+      guard listener >= 0 else { return nil }
+      defer { close(listener) }
+      var addr = sockaddr_in()
+      addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+      addr.sin_family = sa_family_t(AF_INET)
+      addr.sin_addr.s_addr = inet_addr("127.0.0.1")
+      var length = socklen_t(addr.sin_len)
+      return withUnsafeMutablePointer(to: &addr) { ptr in
+        ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { local in
+          guard bind(listener, local, length) == 0, listen(listener, 1) == 0,
+            getsockname(listener, local, &length) == 0
+          else { return nil }
+          let client = socket(AF_INET, SOCK_STREAM, 0)
+          guard connect(client, local, length) == 0 else { return nil }
+          let accepted = accept(listener, nil, nil)
+          return accepted < 0 ? nil : (client, accepted)
+        }
+      }
+    }
+    for _ in 0..<3 {
+      guard let (client, server) = pair() else { return 2 }
+      var t = timeval(tv_sec: 5, tv_usec: 0)
+      _ = setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &t, socklen_t(MemoryLayout.size(ofValue: t)))
+      FileHandle.standardOutput.write(Data([1]))
+      var value: UInt8 = 0
+      let result = recv(client, &value, 1, 0)
+      let failure = errno
+      guard
+        result == 0
+          || (result == -1 && [EBADF, ECONNRESET, ENOTCONN, ECONNABORTED].contains(failure))
+      else { return 3 }
+      close(client)
+      close(server)
+      guard let (a, b) = pair() else { return 4 }
+      value = 42
+      guard send(a, &value, 1, 0) == 1, recv(b, &value, 1, 0) == 1, value == 42 else { return 5 }
+      FileHandle.standardOutput.write(Data([2]))
+      _ = FileHandle.standardInput.readData(ofLength: 1)
+      close(a)
+      close(b)
+    }
+    return 0
+  }
+
+  static func loopback() throws {
+    let peer = Process()
+    let output = Pipe()
+    let input = Pipe()
+    peer.executableURL = Bundle.main.executableURL
+    peer.arguments = ["--loopback-peer"]
+    peer.standardOutput = output
+    peer.standardInput = input
+    try peer.run()
+    defer { try? input.fileHandleForWriting.close() }
+    for _ in 0..<3 {
+      guard output.fileHandleForReading.readData(ofLength: 1) == Data([1]) else {
+        throw CocoaError(.fileReadUnknown)
+      }
+      let pid = peer.processIdentifier
+      guard peer.isRunning else { throw CocoaError(.fileReadUnknown) }
+      try BGSocketReset.disconnect(pid)
+      guard output.fileHandleForReading.readData(ofLength: 1) == Data([2])
+      else {
+        throw CocoaError(.fileReadCorruptFile)
+      }
+      input.fileHandleForWriting.write(Data([1]))
+    }
+    peer.waitUntilExit()
+    precondition(peer.terminationStatus == 0)
+    print(
+      "PASS isolated loopback: three disconnects and data transfers in the same process"
+    )
+  }
+
   @MainActor static func run() async throws {
     let suite = "hud-test-" + UUID().uuidString
     let defaults = UserDefaults(suiteName: suite)!
@@ -143,6 +223,8 @@ enum OverlayChecks {
     event("TAG_CHANGE Entity=GameEntity tag=BACON_IN_COMBAT_PHASE value=0",playback:true)
     precondition(power.frame?.visibleTurn == 3 && power.frame?.showingCombat == false)
     print("PASS combat animation holds the displayed round until playback returns to recruit")
+    try checkManualDisconnect(frame,session:dir.path)
+    try loopback()
     var a = BGUnit(id: 11, card: "BG36_098", attack: 8, health: 8)
     a.enchantments = [BGEffect(id: 303, card: "BG31_816e", values: [1: 2])]
     let b = BGUnit(id: 12, card: "BG33_886", attack: 1, health: 1)
@@ -174,5 +256,79 @@ enum OverlayChecks {
     let odds = await BGEngine.shared.run(r, me: 1, trials: 75_000)
     precondition(odds.count > 0 && odds.count <= 49_999)
     print("PASS effects, powers and simulation cap:", odds.engine, odds.count)
+  }
+}
+
+extension OverlayChecks {
+  static func checkManualDisconnect(_ frame: BGFrame, session: String) throws {
+    let target = BGDisconnectTarget(frame)!
+    let snapshot = LiveSnapshot(scene:"GAMEPLAY", battleground:frame, session:session)
+    precondition(target.matches(snapshot, live:frame))
+    for scene in ["BACON", "HUB", "LOADING", "LOGIN"] {
+      var lobby = snapshot
+      lobby.scene = scene
+      precondition(!target.matches(lobby, live:frame))
+    }
+    var wrong = snapshot
+    wrong.session += "-old"
+    precondition(!target.matches(wrong, live:frame))
+    var other = frame
+    other.game.mode = "GT_RANKED"
+    precondition(BGDisconnectTarget(other) == nil)
+    other = frame
+    other.game.ended = true
+    precondition(BGDisconnectTarget(other) == nil)
+    other = frame
+    other.game.me = 0
+    precondition(BGDisconnectTarget(other) == nil)
+    var gate = BGDisconnectGate()
+    let now = Date()
+    precondition(!gate.request(target, now:now, confirmation:nil))
+    let cancelled = gate.prompt!
+    gate.cancel()
+    precondition(!gate.request(target, now:now, confirmation:cancelled))
+    precondition(!gate.request(target, now:now, confirmation:nil))
+    let confirm = gate.prompt!
+    precondition(!gate.request(target, now:now.addingTimeInterval(11), confirmation:confirm))
+    var next = frame
+    next.segmentID += "-new"
+    next.game.segments = [frame.game.id, next.segmentID]
+    let updated = BGDisconnectTarget(next)!
+    precondition(!target.matches(snapshot,live:next))
+    precondition(!gate.request(updated, now:now, confirmation:confirm))
+    precondition(gate.request(target, now:now, confirmation:confirm))
+    precondition(!gate.request(target, now:now, confirmation:confirm))
+    gate.sent(target, now:now)
+    let later = now.addingTimeInterval(31)
+    precondition(!gate.request(target, now:later, confirmation:nil))
+    var resumed = snapshot
+    resumed.battleground = next
+    precondition(updated.matches(resumed, live:next))
+    precondition(!gate.request(updated, now:now.addingTimeInterval(29), confirmation:nil))
+    precondition(gate.request(updated, now:later, confirmation:nil))
+    next.game.id += "-next"
+    precondition(!gate.request(BGDisconnectTarget(next)!, now:later, confirmation:nil))
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at:root,withIntermediateDirectories:true)
+    defer { try? FileManager.default.removeItem(at:root) }
+    let scene = root.appendingPathComponent("LoadingScreen.log")
+    let login = root.appendingPathComponent("Login.log")
+    let net = root.appendingPathComponent("GameNetLogger.log")
+    precondition(!BGDisconnectTarget.connected(folder:root.path))
+    try Data("currMode=GAMEPLAY\n".utf8).write(to:scene)
+    try Data("We are now logged in\n".utf8).write(to:login)
+    try Data("Network.SendGameServerHandshake()\n".utf8).write(to:net)
+    precondition(!BGDisconnectTarget.connected(folder:root.path))
+    try Data("GameMgr.OnGameSetup()\n".utf8).write(to:net)
+    precondition(BGDisconnectTarget.connected(folder:root.path))
+    try Data("currMode=GAMEPLAY\nnextMode=BACON\n".utf8).write(to:scene)
+    precondition(!BGDisconnectTarget.connected(folder:root.path))
+    try Data("currMode=GAMEPLAY\n".utf8).write(to:scene)
+    try Data("GameMgr.OnGameSetup()\nNetwork.OnGameServerDisconnectEvent()\n".utf8).write(to:net)
+    precondition(!BGDisconnectTarget.connected(folder:root.path))
+    try Data("GameMgr.OnGameSetup()\n".utf8).write(to:net)
+    try Data("We are now logged in\nGLOBAL_ERROR_NETWORK_LOGIN_FAILURE\n".utf8).write(to:login)
+    precondition(!BGDisconnectTarget.connected(folder:root.path))
+    print("PASS manual-only disconnect, consent, snapshot, live game, login, and cooldown guards")
   }
 }

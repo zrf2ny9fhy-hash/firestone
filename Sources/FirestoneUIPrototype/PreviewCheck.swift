@@ -26,6 +26,7 @@
         try rep.representation(using: .png, properties: [:])!.write(
           to: root.appendingPathComponent(file + ".png"))
       }
+      try await save(BGDisconnectConfirmation(confirm:{}, cancel:{}), "manual-disconnect", 246, 116)
       try await save(VStack(spacing: 4) {
         ForEach(["Standard","Wild"],id: \.self) { mode in
           HStack(spacing: 10) {

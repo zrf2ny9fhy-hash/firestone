@@ -141,6 +141,7 @@ struct BGAPMView: View {
   private var previousHover: Int?
   private var curveActive = false
   private let store: BGStore
+  private let manualDisconnect = BGManualDisconnect()
   private let ratingScanner = BGRatingScanner()
   init(store: BGStore? = nil) { self.store = store ?? BGStore.shared }
   deinit { hoverTimer?.invalidate(); if let shortcut { NSEvent.removeMonitor(shortcut) } }
@@ -188,6 +189,7 @@ struct BGAPMView: View {
     visible.removeAll()
     var watchingPool = false
     defer {
+      if !visible.contains(71) { manualDisconnect.cancel() }
       if !watchingPool {
         hoverTimer?.invalidate()
         hoverTimer = nil
@@ -325,6 +327,18 @@ struct BGAPMView: View {
           BGLineup(units:frame.board)
         }.padding(12).frame(width:540,height:254).background(BGInk.base.opacity(0.96))
           .environmentObject(library).hudWidth(540))
+    }
+    if scene == "GAMEPLAY", settings.flag("bgManualDisconnect"), let target = BGDisconnectTarget(frame) {
+      show(3, "reconnect", box(0.006,0.009,max(95,88*scale),max(24,24*scale)), false,
+           manualDisconnect.button(target))
+      if !OverlayPosition.shared.editing, let prompt = manualDisconnect.prompt, let anchor = windows[3]?.frame {
+        let y = anchor.minY - 120 >= area.minY ? anchor.minY - 120 : anchor.maxY + 4
+        let popup = OverlayPosition.clamp(CGRect(x:anchor.minX,y:y,width:246,height:116),in:area)
+        show(71, "", popup, false, BGDisconnectConfirmation(
+          confirm: { [manualDisconnect] in manualDisconnect.request(prompt.target,confirmation:prompt) },
+          cancel: { [manualDisconnect] in manualDisconnect.cancel() }))
+        windows[71]?.orderFrontRegardless()
+      }
     }
     let tier = game.players.first { $0.id == game.me }?.tier ?? 1
     // Anchor siblings to the game, never to another widget's dragged frame.

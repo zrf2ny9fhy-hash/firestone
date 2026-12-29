@@ -79,7 +79,7 @@ struct SettingsItemDef: Codable, Identifiable {
   @Published var readIDs = Set(UserDefaults.standard.stringArray(forKey:"readSettings.017") ?? []) {
     didSet { UserDefaults.standard.set(Array(readIDs),forKey:"readSettings.017") }
   }
-  static let newIDs:Set<String> = ["onLaunch","editShortcuts","arenaShowCardSelectionOverlay","notificationsScale","bgsShowOverlayButton","bgsForceShowPostMatchStats2","useGroupedCounters"]
+  static let newIDs:Set<String> = ["onLaunch","editShortcuts","bgManualDisconnect","arenaShowCardSelectionOverlay","notificationsScale","bgsShowOverlayButton","bgsForceShowPostMatchStats2","useGroupedCounters"]
   var unread:Set<String> { Self.newIDs.intersection(pages.flatMap(\.sections).flatMap(\.items).map(\.id)).subtracting(readIDs) }
   func clearFilters() { search = ""; onlyNew = false }
   func markRead(_ id:String) {
@@ -158,7 +158,7 @@ struct SettingsItemDef: Codable, Identifiable {
   static func decodeCatalog(_ data:Data) throws -> SettingsCatalog {
     guard data.count < 4_000_000 else { throw CocoaError(.fileReadCorruptFile) }
     var c = try JSONDecoder().decode(SettingsCatalog.self,from:data)
-    // Local or downloaded catalogs can outlive the active reconnect feature.
+    // Local or downloaded catalogs can still include the retired automatic and third-party controls.
     c.pages.removeAll { $0.id == "global-reconnect" }
     for index in c.groups.indices {
       c.groups[index].pageIds.removeAll { $0 == "global-reconnect" }

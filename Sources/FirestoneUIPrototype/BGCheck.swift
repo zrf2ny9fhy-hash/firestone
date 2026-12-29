@@ -469,6 +469,8 @@ enum BGCheck {
     g.rounds = [BGRound(id:5,rival:1,mine:[],theirs:[],players:[],cap:0)]
     book.update(LiveSnapshot(scene:"GAMEPLAY",battleground:BGFrame(game:g,turn:5)))
     precondition(book.live?.game.before == 2557)
+    book.markReconnect(gameID:g.id,round:5)
+    precondition(book.live?.game.reconnectRound == 5)
     var resumed = BGGame(id:"second",start:now.addingTimeInterval(5),mode:g.mode,me:2,hero:"A",seed:9876)
     var missingSeed = resumed
     missingSeed.seed = nil

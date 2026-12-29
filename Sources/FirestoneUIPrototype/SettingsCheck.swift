@@ -214,9 +214,11 @@ import SwiftUI
     try verify(Set(newRows.map(\.id)) == prefs.unread,"new items")
     prefs.clearFilters()
     try verify(SettingsCenterBackend.key("bgsFullToggle") == "bgHUD","aliases")
+    let manual = prefs.page("battlegrounds-overlay")?.sections.flatMap(\.items).first { $0.id == "bgManualDisconnect" }
+    try verify(manual?.defaultBool == true && manual.map(SettingsCenterBackend.supported) == true, "manual disconnect setting")
     let retired: Set<String> = ["bgReconnect", "bgAutoReconnect", "bgReconnectAfterBoard"]
     try verify(prefs.page("global-reconnect") == nil && retired.isDisjoint(with: items.map(\.id)),
-               "active reconnect controls removed")
+               "legacy reconnect controls removed")
     let legacy = """
     {"groups":[{"id":"general","label":"General","pageIds":["global-reconnect","test"]}],
      "pages":[{"id":"global-reconnect","title":"Old","group":"General","sections":[]},
