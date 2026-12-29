@@ -68,6 +68,25 @@ def key(e):
     return e["group"], e["segment"], e["turn"]
 
 
+def check_previous_shop(row, event, previous):
+    # Swift omits the slot when the exact instance was not visible before
+    # the previous linked action. A same-name replacement is a new target.
+    tokens = ids(event["before"]["shop"])
+    if any(type(t) is not int or t <= 0 for t in tokens) or len(tokens) != len(set(tokens)):
+        raise ValueError("invalid or duplicate shop token")
+    expected = None
+    if row["linked"] and event["kind"] == "buy":
+        target = event["target"]
+        if type(target["token"]) is not int:
+            raise ValueError("invalid purchase token")
+        expected = next((i for i, card in enumerate(previous["before"]["shop"])
+                         if card == target), None)
+    if "previousShopSlot" in row and type(row["previousShopSlot"]) is not int:
+        raise ValueError("invalid previousShopSlot")
+    if row.get("previousShopSlot") != expected:
+        raise ValueError("previousShopSlot does not match linked shop instance")
+
+
 def audit(trace, batch):
     if (trace["build"] != batch["build"] or trace["build"] not in CATALOGS or
             trace["mode"] != batch["mode"] or trace["mode"] != "GT_BATTLEGROUNDS"):
@@ -84,12 +103,15 @@ def audit(trace, batch):
                     and previous.get("after") != e["before"])
         if "row" in e:
             ix = e["row"]
-            if ix != len(indices) or status != "confirmed" or e["kind"] not in MARKET:
+            if (type(ix) is not int or ix != len(indices) or ix >= len(rows)
+                    or status != "confirmed" or e["kind"] not in MARKET):
                 raise ValueError(f"unverified training event {ix}: {status}")
             indices.append(ix)
             row, pre = rows[ix], e["before"]
             if (row["group"], row["turn"], row["label"]) != (e["group"], e["turn"], e["kind"]):
                 raise ValueError("action misalignment")
+            if type(row.get("linked")) is not bool:
+                raise ValueError("invalid action link")
             if row["linked"] and (e["gap"] or not previous or key(previous) != key(e) or previous.get("row") != ix-1):
                 raise ValueError("link crosses a decision or reconnect")
             if (row.get("gold") != pre.get("gold") or row["tier"] != pre["tier"]
@@ -100,9 +122,11 @@ def audit(trace, batch):
             for kind, slot in (("sell", "soldSlot"), ("buy", "boughtSlot")):
                 if e["kind"] == kind:
                     options = pre[ZONE[kind]]
-                    if (not 0 <= row[slot] < len(options) or options[row[slot]] != e["target"]
+                    if (type(row.get(slot)) is not int or not 0 <= row[slot] < len(options)
+                            or options[row[slot]] != e["target"]
                             or any(c not in e["candidates"] for c in options)):
                         raise ValueError("illegal target in ranking data")
+            check_previous_shop(row, e, previous)
             e["allowed"] = row["allowed"]
             if e["kind"] not in row["allowed"] or not set(row["allowed"]) <= MARKET:
                 raise ValueError("illegal source")

@@ -20,7 +20,79 @@ def fixture():
                                               rows=[dict(common, target=1)])
 
 
+def sale_then_buy(shop=(B, A)):
+    trace, batch = fixture()
+    buy = trace["events"][0]
+    buy["row"] = 1
+    unit = dict(card="C", token=3)
+    before = dict(buy["before"], gold=4, board=[unit], shop=list(shop))
+    sale = dict(buy, kind="sell", target=unit, candidates=[unit], before=before,
+                after=buy["before"], row=0)
+    trace["events"].insert(0, sale)
+    row = batch["actions"]["rows"][0]
+    sold = dict(row, label="sell", allowed=["sell", "buy"], board=["C"], gold=4,
+                shop=[c["card"] for c in shop], soldSlot=0)
+    del sold["boughtSlot"]
+    batch["actions"]["rows"].insert(0, sold)
+    row["linked"] = True
+    return trace, batch
+
+
 class PhaseOneTests(unittest.TestCase):
+    def test_previous_shop_tracks_instances_across_reordering(self):
+        trace, batch = sale_then_buy()
+        buy = batch["actions"]["rows"][1]
+        with self.assertRaisesRegex(ValueError, "previousShopSlot"):
+            audit(trace, batch)
+        buy["previousShopSlot"] = 0
+        self.assertEqual(audit(trace, batch)["labels"], 2)
+        for bad in (1, -1, 2, False, True, 0.0, None):
+            with self.subTest(slot=bad), self.assertRaisesRegex(ValueError, "previousShopSlot"):
+                buy["previousShopSlot"] = bad
+                audit(trace, batch)
+
+    def test_new_and_transformed_targets_have_no_previous_slot(self):
+        for replacement in (dict(B, token=4), dict(B, card="D")):
+            trace, batch = sale_then_buy((replacement, A))
+            self.assertEqual(audit(trace, batch)["labels"], 2)
+            batch["actions"]["rows"][1]["previousShopSlot"] = 0
+            with self.assertRaisesRegex(ValueError, "previousShopSlot"):
+                audit(trace, batch)
+
+    def test_duplicate_shop_tokens_are_ambiguous(self):
+        for duplicate in (B, dict(B, card="D")):
+            trace, batch = sale_then_buy((B, duplicate))
+            batch["actions"]["rows"][1]["previousShopSlot"] = 0
+            with self.assertRaisesRegex(ValueError, "duplicate shop token"):
+                audit(trace, batch)
+
+    def test_previous_slot_requires_linked_purchase(self):
+        trace, batch = sale_then_buy()
+        sold, buy = batch["actions"]["rows"]
+        buy["linked"] = False
+        self.assertEqual(audit(trace, batch)["labels"], 2)
+        for row in (sold, buy):
+            row["previousShopSlot"] = 0
+            with self.assertRaisesRegex(ValueError, "previousShopSlot"):
+                audit(trace, batch)
+            del row["previousShopSlot"]
+
+    def test_matching_token_cannot_bridge_reconnect_or_intervening_event(self):
+        for boundary in ("reconnect", "intervening", "gap"):
+            trace, batch = sale_then_buy()
+            sold, buy = trace["events"]
+            batch["actions"]["rows"][1]["previousShopSlot"] = 0
+            if boundary == "reconnect":
+                buy["segment"] += 1
+            elif boundary == "intervening":
+                extra = dict(sold, kind="move", before=sold["after"])
+                del extra["row"]
+                trace["events"].insert(1, extra)
+            else:
+                sold["after"] = dict(sold["after"], gold=6)
+            with self.subTest(boundary=boundary), self.assertRaisesRegex(ValueError, "link crosses"):
+                audit(trace, batch)
+
     def test_same_name_is_not_same_instance(self):
         trace, batch = fixture()
         self.assertEqual(audit(trace, batch)["labels"], 1)
