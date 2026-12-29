@@ -1,6 +1,6 @@
 # Firestone 战棋 AI 操作与开发手册
 
-[打开 AI 与人机共训](COACHING.md) · [训练清单](TRAINING-CHECKLIST.md) · [第七阶段详解](SELF-PLAY.md) · [现有工具](README.md)
+[模型架构与版本隔离](ARCHITECTURE.md) · [打开 AI 与人机共训](COACHING.md) · [训练清单](TRAINING-CHECKLIST.md) · [第七阶段详解](SELF-PLAY.md) · [现有工具](README.md)
 
 ## 从哪里开始
 

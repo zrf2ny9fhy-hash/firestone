@@ -5,7 +5,7 @@ struct RecruitSample {
     let shop, board: [BGUnit]
     let picked: Int
 
-    static func extract(_ games: [BGGame], excluded: Set<String>, logs: URL,
+    static func extract(_ games: [BGGame], excluded: Set<String>, logs: URL, requiredBuild: Int? = nil,
                         check: () throws -> Void) throws -> (rows: [Self], attempts: Int) {
         let merged = Set(games.flatMap { g in (g.segments ?? []).filter { $0 != g.id } })
         var mapping = [String:Int]()
@@ -24,6 +24,7 @@ struct RecruitSample {
             let file = try FileHandle(forReadingFrom:url)
             defer { try? file.close() }
             var power = BGPower(), buffer = Data()
+            var build: Int?
             var pending: (sample: Self, segment: String)?
             while let chunk = try file.read(upToCount:131072), !chunk.isEmpty {
                 try check()
@@ -34,9 +35,14 @@ struct RecruitSample {
                     guard raw.dropFirst(18).starts(with:" GameState.DebugPrint".utf8) else { continue }
                     let line = String(decoding:raw,as:UTF8.self)
                     let root = "GameState.DebugPrintPower() - "
+                    if line.contains(root+"CREATE_GAME") { build = nil; pending = nil }
+                    if let field = line.range(of:"GameState.DebugPrintGame() - BuildNumber=") {
+                        build = Int(line[field.upperBound...].prefix(while: \.isNumber))
+                    }
                     if line.contains(root+"BLOCK_START ") {
                         pending = nil
-                        if line.contains("BlockType=PLAY "), line.contains("cardId=TB_BaconShop_DragBuy "),
+                        if requiredBuild == nil || requiredBuild == build,
+                           line.contains("BlockType=PLAY "), line.contains("cardId=TB_BaconShop_DragBuy "),
                            let f = power.frame, !f.combat, !f.game.ended, f.turn > 0,
                            let game = mapping[f.segmentID], let target = line.range(of:" Target=["),
                            line[..<target.lowerBound].contains("player=\(f.game.me)]") {

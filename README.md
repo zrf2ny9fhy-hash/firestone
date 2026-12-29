@@ -1,5 +1,7 @@
 # Firestone for macOS
 
+实验分支 · [AI 模型架构和训练原理](AITrainer/ARCHITECTURE.md) · [人机共训操作](AITrainer/COACHING.md) · [分阶段训练清单](AITrainer/TRAINING-CHECKLIST.md)
+
 v0.10.25 [restores the compact Battlegrounds reconnect menu](docs/releases/v0.10.25.md). One click disconnects immediately without a confirmation or cooldown. Optional automation can wait for the opponent’s board. Both modes also disconnect Battle.net and may require restarting Hearthstone during or after a match.
 
 v0.10.24 [adds a standalone manual disconnect button for Battlegrounds](docs/releases/v0.10.24.md). It closes all of Hearthstone’s current connections, including Battle.net. You may need to restart Hearthstone after the match.
