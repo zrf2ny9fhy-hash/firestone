@@ -1,5 +1,7 @@
 # Firestone for macOS
 
+v0.10.34 [screens one local batch at a time](docs/releases/v0.10.34.md) and adds freeze and unfreeze suggestions. Review uncertain groups separately and confirm actions before export.
+
 v0.10.33 [adds play and tavern upgrade suggestions](docs/releases/v0.10.33.md) to local Battlegrounds review. A fifth frame helps rule out temporary changes such as dragging a minion back to its original position.
 
 v0.10.32 [adds on-demand action suggestions](docs/releases/v0.10.32.md) during local Battlegrounds sample review. Compare gold and board changes, then verify the action before export.

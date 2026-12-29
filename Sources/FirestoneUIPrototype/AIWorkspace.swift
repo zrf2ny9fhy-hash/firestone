@@ -182,7 +182,7 @@ struct AIWorkspace: View {
                                     guard !PartnerAccess.inGame else { message = PartnerAccess.paused; return }
                                     reviewing = .label
                                 }
-                                .help("从本机样本分析买卖、刷新、打出和升级，人工核对后按版本导出")
+                                .help("按批初筛本机样本，核对七类动作候选后按版本导出")
                             }
                             .disabled(job != nil || auto != nil || voice.busy || pending != nil)
                         }

@@ -85,8 +85,37 @@ func digits(_ c:CGContext, _ text:String, _ r:CGRect) {
     CTLineDraw(line,c)
 }
 
+enum ShopIce {
+    case clear, frozen, single, blue, solidShop, solidScreen
+
+    func draw(_ c:CGContext) {
+        guard self != .clear else { return }
+        let r = Zone.shop.rect
+        c.saveGState()
+        defer { c.restoreGState() }
+        c.setFillColor(red:0.21,green:0.94,blue:1,alpha:1)
+        if self == .solidScreen { c.fill(CGRect(x:0,y:0,width:2260,height:1271)); return }
+        if self == .solidShop { c.fill(r); return }
+        // Six hollow cyan rims cover about 23% of the row. The underlying
+        // orange/purple card art stays visible in the middle of every slot.
+        let step = r.width/CGFloat(Zone.shop.slots)
+        c.setStrokeColor(red:0.21,green:0.94,blue:1,alpha:1)
+        c.setLineWidth(17)
+        for i in 0..<Zone.shop.slots {
+            if self == .single && i != 2 { continue }
+            let slot = CGRect(x:r.minX+CGFloat(i)*step,y:r.minY,width:step,height:r.height)
+            if self == .blue {
+                c.setFillColor(red:0.09,green:0.45,blue:0.98,alpha:1)
+                c.fillEllipse(in:slot.insetBy(dx:42,dy:39))
+            } else {
+                c.strokeEllipse(in:slot.insetBy(dx:18,dy:14))
+            }
+        }
+    }
+}
+
 func hud(_ width:Int, _ gold:String?, _ changes:Set<Zone> = [],
-         recruit:RecruitHUD? = nil, settled:Bool = false) -> CGImage {
+         recruit:RecruitHUD? = nil, settled:Bool = false, ice:ShopIce = .clear) -> CGImage {
     let h = width*9/16
     let c = CGContext(data:nil,width:width,height:h,bitsPerComponent:8,bytesPerRow:0,
                       space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.noneSkipLast.rawValue)!
@@ -125,6 +154,7 @@ func hud(_ width:Int, _ gold:String?, _ changes:Set<Zone> = [],
         c.setFillColor(gray:0.91,alpha:1)
         c.fill(r)
     }
+    ice.draw(c)
     let bytes = NSMutableData()
     let dest = CGImageDestinationCreateWithData(bytes,"public.jpeg" as CFString,1,nil)!
     CGImageDestinationAddImage(dest,c.makeImage()!,[kCGImageDestinationLossyCompressionQuality:0.88] as CFDictionary)
@@ -171,6 +201,41 @@ func hud(_ width:Int, _ gold:String?, _ changes:Set<Zone> = [],
                 total += 1
                 if ok { passed += 1 }
                 print(ok ? "PASS" : "FAIL",width,name,"reverted and steady")
+            }
+            // Each tuple describes frame 3, frame 4, optional frame 5, then
+            // the gold and other zone changes shared by frames 4 and 5.
+            let iceCases: [(String,ShopIce,ShopIce,ShopIce?,String,Set<Zone>,String?)] = [
+                ("freeze-stable",.clear,.frozen,.frozen,"9/10",[],"冻结"),
+                ("thaw-stable",.frozen,.clear,.clear,"9/10",[],"解冻"),
+                ("freeze-single",.clear,.single,.single,"9/10",[],nil),
+                ("freeze-blue",.clear,.blue,.blue,"9/10",[],nil),
+                ("freeze-cyan-shop",.clear,.solidShop,.solidShop,"9/10",[],nil),
+                ("freeze-cyan-screen",.clear,.solidScreen,.solidScreen,"9/10",[],nil),
+                ("freeze-flash",.clear,.frozen,.clear,"9/10",[],nil),
+                ("thaw-flash",.frozen,.clear,.frozen,"9/10",[],nil),
+                ("freeze-late",.clear,.clear,.frozen,"9/10",[],nil),
+                ("freeze-gold",.clear,.frozen,.frozen,"8/10",[],nil),
+                ("freeze-skill",.clear,.frozen,.frozen,"9/10",[.power],nil),
+                ("freeze-reroll",.clear,.frozen,.frozen,"9/10",[.shop],nil),
+                ("thaw-reroll",.frozen,.clear,.clear,"9/10",[.shop],nil),
+                ("freeze-no-fifth",.clear,.frozen,nil,"9/10",[],nil),
+                ("thaw-no-fifth",.frozen,.clear,nil,"9/10",[],nil),
+                ("freeze-existing",.frozen,.frozen,.frozen,"9/10",[],nil)
+            ]
+            let frozen = hud(width,"9/10",ice:.frozen)
+            for (name,initial,change,fifth,gold,changes,expected) in iceCases {
+                total += 1
+                let start = initial == .frozen ? frozen : before
+                let after = hud(width,gold,changes,ice:change)
+                let last = fifth.map { hud(width,gold,changes,settled:true,ice:$0) }
+                do {
+                    let out = try StreamSuggestion.analyze(before:start,after:after,settled:last)
+                    let ok = out.action == expected
+                    if ok { passed += 1 }
+                    print(ok ? "PASS" : "FAIL",width,name,"expected",expected ?? "nil","got",out.action ?? "nil",out.detail)
+                } catch {
+                    print("FAIL",width,name,"threw",error)
+                }
             }
             let base = RecruitHUD()
             let played = RecruitHUD(board:4,hand:1)

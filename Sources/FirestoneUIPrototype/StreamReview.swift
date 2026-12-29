@@ -11,6 +11,8 @@ final class StreamReviewSession: ObservableObject {
     @Published private(set) var pictures = [Library.Preview?]()
     @Published private(set) var suggestion: StreamSuggestion?
     @Published private(set) var analyzing = false
+    @Published private(set) var scanning = false
+    @Published private(set) var screened = [Int:StreamScreening.Result]()
     @Published private(set) var busy = false
     @Published private(set) var status = ""
     @Published private(set) var failure = ""
@@ -40,6 +42,8 @@ final class StreamReviewSession: ObservableObject {
     func cancel() {
         task?.cancel()
         analyzing = false
+        scanning = false
+        screened = [:]
         suggestion = nil
         task = nil
         busy = false
@@ -61,12 +65,14 @@ final class StreamReviewSession: ObservableObject {
                 let value = try await Self.work(operation)
                 guard let self, !Task.isCancelled else { return }
                 self.analyzing = false
+                self.scanning = false
                 self.busy = false
                 self.task = nil
                 then(value)
             } catch {
                 guard let self, !Task.isCancelled else { return }
                 self.analyzing = false
+                self.scanning = false
                 self.busy = false
                 self.task = nil
                 self.failure = error.localizedDescription
@@ -93,6 +99,7 @@ final class StreamReviewSession: ObservableObject {
             guard let self else { return }
             self.catalog = nil
             self.suggestion = nil
+            self.screened = [:]
             self.update(data)
             let first = data.clips.firstIndex { data.label($0) == nil } ?? 0
             if let report {
@@ -121,6 +128,7 @@ final class StreamReviewSession: ObservableObject {
         guard let data = library, data.clips.indices.contains(i), !busy else { return }
         catalog = nil
         let clip = data.clips[i]
+        if clip.batch != current?.batch { screened = [:] }
         let entry = data.suggested(clip)
         index = i
         suggestion = nil
@@ -135,6 +143,7 @@ final class StreamReviewSession: ObservableObject {
             guard let self else { return }
             self.pictures = frames
             self.status = message
+            self.restoreSuggestion()
             if !self.usable {
                 self.failure = "缺少可读取的原图，无法审核。可跳过此组。"
             } else if entry.approved && entry.fingerprints != frames.prefix(3).compactMap({ $0?.digest }) {
@@ -143,28 +152,46 @@ final class StreamReviewSession: ObservableObject {
         }
     }
 
-    var analysisBlock: String? {
-        guard let clip = current, usable else { return "输入帧不完整，无法分析。" }
-        guard clip.following != nil, pictures.count >= 4, let following = pictures[3] else {
-            return "缺少同批后续图，可从原对局手动核对。"
+    var analysisBlock: String? { StreamScreening.block(pictures,saved:saved) }
+    var confirmationFrame: Library.Preview? { StreamScreening.settled(pictures) }
+
+    private func restoreSuggestion() {
+        guard let result = screened[index] else { return }
+        guard result.matches(pictures) else {
+            screened[index] = nil
+            suggestion = nil
+            failure = "样本已变更，旧结果已移除。请重新打开本组并初筛。"
+            return
         }
-        let inputs = pictures.prefix(3).compactMap { $0?.digest }
-        guard !saved.approved || saved.fingerprints == inputs else { return "原图已变化，请重新核对标注。" }
-        guard Set(inputs).count > 1, !inputs.contains(following.digest) else {
-            return "画面重复，请检查停帧或原位操作。"
-        }
-        if pictures.count == 5, let fifth = pictures[4], inputs.contains(fifth.digest) {
-            return "第 5 帧回到输入画面，请排除拖动或回放跳转。"
-        }
-        return nil
+        suggestion = result.hint
     }
 
-    // Preserve the frame positions, including a nil preview for a failed decode.
-    // A repeated image cannot establish that an animation actually settled.
-    var confirmationFrame: Library.Preview? {
-        guard current?.settled != nil, pictures.count == 5, let last = pictures[4],
-              pictures[3]?.digest != last.digest else { return nil }
-        return last
+    func scanBatch() {
+        guard !busy, !dirty, !PartnerAccess.inGame, catalog == nil,
+              let data = library, let clip = current else { return }
+        scanning = true
+        run({ try StreamScreening.scan(data,batch:clip.batch) }) { [weak self] results in
+            guard let self, !PartnerAccess.inGame, self.current == clip,
+                  self.library?.folder == data.folder else { return }
+            self.screened = results
+            self.suggestion = nil
+            if results.isEmpty {
+                self.status = "本批没有未标注的组。"
+            } else if results[self.index] != nil {
+                self.restoreSuggestion()
+            } else if let first = results.keys.min() {
+                self.visit(first)
+            }
+        }
+    }
+
+    func group(hasAction: Bool) -> [Int] {
+        screened.compactMap { ($0.value.hint.action != nil) == hasAction ? $0.key : nil }.sorted()
+    }
+
+    func nextScreened(hasAction: Bool) {
+        let list = group(hasAction:hasAction)
+        if let i = list.first(where:{ $0 > index }) ?? list.first { visit(i) }
     }
 
     func analyze() {
@@ -231,7 +258,13 @@ final class StreamReviewSession: ObservableObject {
             self.update(updated)
             if let entry, entry.approved { self.build = entry.build }
             let advance = choice == .accept || choice == .skip
-            let i = advance ? min(updated.clips.count-1,self.index+1) : self.index
+            let reviewed = self.screened.removeValue(forKey:self.index)
+            var i = advance ? min(updated.clips.count-1,self.index+1) : self.index
+            if advance, let reviewed, !self.screened.isEmpty {
+                let same = self.group(hasAction:reviewed.hint.action != nil)
+                let remaining = same.isEmpty ? self.screened.keys.sorted() : same
+                i = remaining.first(where:{ $0 > self.index }) ?? remaining.first ?? i
+            }
             self.visit(i,message:choice == .reset ? "已撤销本组标注" : "已保存到本机")
         }
     }
@@ -278,12 +311,18 @@ struct StreamReview: View {
                 Spacer()
                 if model.busy {
                     ProgressView().controlSize(.small)
-                    if inCatalog || model.analyzing { Button("取消") { model.cancel() } }
+                    if model.scanning { Text("正在初筛本批…") }
+                    if inCatalog || model.analyzing || model.scanning { Button("取消") { model.cancel() } }
                 } else if let data = model.library {
                     if model.catalog != nil {
                         Button("重新检查") { model.open(data.folder,catalog:true) }
                         Button("进入标注") { model.visit(model.index) }
                     } else {
+                        if !expanded {
+                            Button("初筛本批") { model.scanBatch() }
+                                .disabled(model.dirty)
+                                .help(model.dirty ? "先保存当前标注" : "仅处理当前批次未标注的组，不改草稿，不自动通过")
+                        }
                         Button("样本库") { leave { expanded = false; model.open(data.folder,catalog:true) } }
                     }
                 }
@@ -397,7 +436,7 @@ struct StreamReview: View {
                     .disabled(model.analysisBlock != nil)
                 Text(model.analysisBlock ?? (model.confirmationFrame == nil
                     ? "第 5 帧缺失或重复，仅检查购买、出售和刷新。"
-                    : "在本机检查买卖、刷新、打出和升级。第 4、5 帧仅供核对。"))
+                    : "本机检查买卖、刷新、打出、升级、冻结和解冻。核对图不导出。"))
                     .foregroundStyle(FS.text)
                 Spacer(minLength:0)
             }
@@ -407,10 +446,28 @@ struct StreamReview: View {
         .background(FS.surface,in:RoundedRectangle(cornerRadius:8))
     }
 
+    private func screenedButton(_ hasAction: Bool) -> some View {
+        let count = model.group(hasAction:hasAction).count
+        return Button((hasAction ? "有候选 " : "待判断 ") + String(count)) {
+            leave { model.nextScreened(hasAction:hasAction) }
+        }.disabled(count == 0)
+    }
+
     private func editor(_ data: StreamSamples,_ clip: StreamSamples.Clip) -> some View {
         let entry = data.label(clip)
         return ScrollView {
             VStack(alignment:.leading,spacing:10) {
+                if !model.screened.isEmpty {
+                    HStack {
+                        Text("本批").foregroundStyle(FS.text)
+                        Spacer()
+                        screenedButton(true)
+                        screenedButton(false)
+                    }
+                    Text("点分类逐组核对，草稿和已处理的组不参与初筛。")
+                        .font(FSFont.ui(11)).foregroundStyle(FS.textDim)
+                    Divider()
+                }
                 HStack {
                     Text("下一步做了什么？").font(FSFont.ui(16,weight:.bold))
                     Spacer()

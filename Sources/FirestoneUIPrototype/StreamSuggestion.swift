@@ -184,6 +184,90 @@ struct StreamSuggestion {
         return n
     }
 
+    // Split the shop into seven equal image bands, independent of card count.
+    // Ice should enclose artwork, not just tint a card or span the screen as a banner.
+    private struct Shop {
+        enum State { case clear, frozen, uncertain }
+        let state: State
+        let pixels: [UInt8]
+        let ice: [Bool]
+
+        init(_ image: CGImage) throws {
+            let width = 224, height = 40
+            let context = try Region.shop.render(image,width:width,height:height)
+            guard let bytes = context.data?.assumingMemoryBound(to:UInt8.self)
+            else { throw StreamSamples.Problem("无法检查商店画面。") }
+            pixels = withExtendedLifetime(context) {
+                Array(UnsafeBufferPointer(start:bytes,count:width*height*4))
+            }
+            var mask = [Bool](repeating:false,count:width*height)
+            var rims = [Int](repeating:0,count:7)
+            var coverage = 0
+            for x in 0..<width {
+                var upper = 0, lower = 0, middle = 0
+                for y in 0..<height {
+                    let offset = y*width+x, i = offset*4
+                    guard pixels[i+1] > 183, pixels[i+2] > 222,
+                          Int(pixels[i+2])-Int(pixels[i]) > 42 else { continue }
+                    mask[offset] = true
+                    coverage += 1
+                    if y < 14 { upper += 1 }
+                    else if y >= 26 { lower += 1 }
+                    else { middle += 1 }
+                }
+                if upper >= 2, lower >= 2, middle <= 3 { rims[x*7/width] += 1 }
+            }
+            ice = mask
+            let ratio = Double(coverage) / Double(width*height)
+            let count = rims.filter { $0 >= 6 }.count
+            if count >= 4, (0.075...0.45).contains(ratio) { state = .frozen }
+            else if count <= 1, ratio < 0.055 { state = .clear }
+            else { state = .uncertain }
+        }
+
+        // Check that the card art stayed in place outside the possible ice.
+        func sameContents(as other: Self) -> Bool {
+            var visible = 0, different = 0
+            for n in ice.indices where !ice[n] && !other.ice[n] {
+                visible += 1
+                for j in n*4...n*4+2 where abs(Int(pixels[j])-Int(other.pixels[j])) > 44 {
+                    different += 1
+                }
+            }
+            return visible > ice.count/2 && Double(different) / Double(3*visible) < 0.10
+        }
+    }
+
+    private static func checkIce(before: CGImage, after: CGImage, settled: CGImage?,
+                                 change: Change, gold: Gold, end: Gold,
+                                 measurements: String) throws -> Self? {
+        let old = try Shop(before)
+        let new = try Shop(after)
+        guard (old.state == .clear && new.state == .frozen) ||
+              (old.state == .frozen && new.state == .clear) else { return nil }
+
+        func result(_ detail: String, _ action: String? = nil) -> Self {
+            Self(action:action,detail:detail,measurements:measurements)
+        }
+        guard gold == end, max(change.board,change.hand) < 0.08,
+              max(change.power,change.upgrade) < 0.12, old.sameContents(as:new) else {
+            return result("冰层和其他区域同时变化，请核对是否有多步操作。")
+        }
+        guard let settled, settled.width == after.width, settled.height == after.height else {
+            return result("需要第 5 帧确认冰层变化是否持续。")
+        }
+        let last = try Shop(settled)
+        let drift = try Change.measure(after,settled)
+        guard new.state == last.state, new.sameContents(as:last), old.sameContents(as:last),
+              max(drift.board,drift.hand) < 0.05, max(drift.power,drift.upgrade) < 0.08,
+              try readGold(settled) == end else {
+            return result("冰层或局面未保持，请排除闪光、切换回合和连招。")
+        }
+        return new.state == .frozen
+            ? result("多处卡牌边缘出现冰层，牌面保持。请核对是否主动冻结。","冻结")
+            : result("多处冰层消失，牌面保持。请排除回合切换或自动解冻。","解冻")
+    }
+
     static func analyze(before: CGImage, after: CGImage, settled: CGImage? = nil) throws -> StreamSuggestion {
         try Task.checkCancellation()
         guard before.width == after.width, before.height == after.height,
@@ -195,6 +279,11 @@ struct StreamSuggestion {
         let start = try readGold(before)
         let end = try readGold(after)
         let initial = classify(before:start,after:end,change:change)
+        if change.shop >= 0.045, let start, let end,
+           let ice = try checkIce(before:before,after:after,settled:settled,change:change,
+                                  gold:start,end:end,measurements:initial.measurements) {
+            return ice
+        }
         // Four frames still suffice for buying, selling and rolling. Reject a
         // transient fourth frame if the original HUD then returns, even if the
         // JPEG digest changed because of a timer or a moving cursor elsewhere.

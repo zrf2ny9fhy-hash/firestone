@@ -61,6 +61,8 @@ enum StreamSamplesCheck {
             CGImageDestinationAddImage(out,image,nil)
             guard CGImageDestinationFinalize(out) else { return false }
         }
+        let thumbnails = try (0...4).map { try Data(contentsOf:file(1,$0)) }
+        guard try screening(thumbnails) else { return false }
         for i in 0...2 {
             try fm.copyItem(at:file(1,i+2),to:file(2,i+1))
             try fm.copyItem(at:file(1,i),to:file(3,i))
@@ -156,5 +158,58 @@ enum StreamSamplesCheck {
         try fourth.write(to:file(1,3),options:.withoutOverwriting)
         set = try set.saving(.init(skip:"无法确认"),for:set.clips[bad.index])
         return try StreamSamples.open(root).export(build:build).rows == 1
+    }
+
+    // Five distinct synthetic thumbnails below the Vision size threshold.
+    private static func screening(_ images:[Data]) throws -> Bool {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString,isDirectory:true)
+        try fm.createDirectory(at:root,withIntermediateDirectories:false)
+        defer { try? fm.removeItem(at:root) }
+        func file(_ i:Int, batch:Int = 1) -> URL {
+            root.appendingPathComponent(String(format:"firestone-%08d-1111-4111-8111-111111111111-%02d.jpg",batch,i))
+        }
+        func snapshot() throws -> [String:Data] {
+            let files = try fm.contentsOfDirectory(at:root,includingPropertiesForKeys:nil)
+            return try Dictionary(uniqueKeysWithValues:files.map { ($0.lastPathComponent,try Data(contentsOf:$0)) })
+        }
+        for i in 0...7 { try images[i%5].write(to:file(i)) }
+        for i in 0...2 { try images[i].write(to:file(i,batch:2)) }
+        var data = try StreamSamples.open(root)
+        let clips = data.clips
+        guard clips.count == 7 else { return false }
+        let batch = clips[0].batch
+        let hashes = try clips[2].frames.map { try data.preview($0).digest }
+        data = try data.saving(.init(action:"刷新"),for:clips[0])
+        data = try data.saving(.init(skip:"重复动作"),for:clips[1])
+        data = try data.saving(.init(game:"M01",build:"37.2.258741",action:"刷新",confirmed:true,
+                                     fingerprints:hashes),for:clips[2])
+        let before = try snapshot()
+        let results = try StreamScreening.scan(data,batch:batch)
+        guard results.keys.sorted() == [3,4,5], results.values.allSatisfy({ $0.hint.action == nil }),
+              let result = results[3], try snapshot() == before,
+              try StreamSamples.open(root).audit().pending == [3,4,5,6] else { return false }
+        let pics:[StreamSamples.Preview?] = try (3...7).map { try data.preview(file($0).lastPathComponent) }
+        var changed = pics
+        changed[3] = pics[4]
+        guard result.matches(pics), !result.matches(changed), StreamScreening.settled(pics) != nil else { return false }
+        changed = pics
+        changed[4] = pics[3]
+        guard !result.matches(changed), StreamScreening.settled(changed) == nil else { return false }
+        changed[4] = pics[0]
+        guard StreamScreening.block(changed,saved:.init()) != nil else { return false }
+
+        // A failed decode must keep frame 4's empty slot, never shift frame 5 into it.
+        try Data([0]).write(to:file(6))
+        let damaged = try snapshot()
+        guard let broken = try StreamScreening.scan(data,batch:batch)[3] else { return false }
+        changed = pics
+        changed[3] = nil
+        guard broken.matches(changed), !result.matches(changed),
+              !broken.matches([pics[0],pics[1],pics[2],pics[4],nil]),
+              StreamScreening.block(changed,saved:.init()) != nil,
+              StreamScreening.settled(changed) == nil, broken.hint.action == nil,
+              try snapshot() == damaged else { return false }
+        return true
     }
 }
