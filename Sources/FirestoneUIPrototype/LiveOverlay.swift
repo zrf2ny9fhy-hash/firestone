@@ -348,7 +348,7 @@ final class LiveOverlay: ObservableObject {
             self?.showDetail(slot:slot,mid:0,ref:nil)
             self?.hidden.insert(slot)
         })
-        if slot == 0, state.match.isArena, state.match.phase == .battle, let run = ArenaStore.shared.current {
+        if slot == 0, state.match.isArena, state.match.phase == .battle, let run = arenaRun, run.id == ArenaStore.shared.current?.id {
             let key = state.gameKey, id = run.id
             actions.includesCorrection = run.includesCorrection
             actions.correctArenaScore = { [weak self] win in
@@ -392,9 +392,14 @@ final class LiveOverlay: ObservableObject {
     func cardReference(_ id:String) -> RefCard? {
         OfficialCardCatalog.shared.reference(id, fallback:catalog[id])
     }
+    private var columnScope: String?
+    private var showingArenaOverview = false
+    fileprivate var arenaRun: DraftRun? { state.arenaRun(ArenaStore.shared.current) }
+
     var selected: LiveDeck? {
+        guard state.trackerReady else { return nil }
         if state.scene == "GAMEPLAY", state.match.isArena {
-            guard let run = ArenaStore.shared.current, !run.awaitingDeckConfirmation else { return nil }
+            guard let run = arenaRun else { return nil }
             return LiveDeck(name:run.mode+" · "+run.heroClass,code:"",cards:run.counts,format:state.match.format)
         }
         if state.scene == "TOURNAMENT", let code = manualCode ?? ocrCode {
@@ -449,7 +454,7 @@ final class LiveOverlay: ObservableObject {
                     }
                     if next.session != state.session || next.scene != state.scene ||
                         next.decks.selected != state.decks.selected { manualCode = nil }
-                    if next.session != state.session || next.match.serial != state.match.serial || next.scene != state.scene { resetTrackers() }
+                    if next.session != state.session || next.match.serial != state.match.serial || next.scene != state.scene || next.gameKey != state.gameKey { resetTrackers() }
                     if next.scene != state.scene || next.gameKey != state.gameKey {
                         epoch = UUID()
                         candidate = nil
@@ -477,7 +482,7 @@ final class LiveOverlay: ObservableObject {
                     objectWillChange.send()
                 }
                 let isBG = state.scene=="BACON" || (state.scene=="GAMEPLAY" && state.battleground != nil)
-                let needsArea = !state.phase.isEmpty || state.drafting
+                let needsArea = !state.phase.isEmpty || (state.drafting && state.trackerReady)
                 let gameRect = enabled && (needsArea || isBG) ? Self.gameRect() : nil
                 let area = needsArea ? gameRect : nil
                 bgPanels.update(isBG ? gameRect : nil,scene:state.scene,library:library,locked:locked)
@@ -486,7 +491,7 @@ final class LiveOverlay: ObservableObject {
                 // Retry any writes that failed before present.
                 if !pending.isEmpty { flushGames() }
                 let now = Date()
-                let lobbySize = enabled && state.scene == "TOURNAMENT" ? area?.size : nil
+                let lobbySize = enabled && state.trackerReady && state.scene == "TOURNAMENT" ? area?.size : nil
                 if lobbyScans.due(size:lobbySize, at:now, busy:scanning,
                                   settling:postKey != nil && now.timeIntervalSince(lobbyEntered) < 15,
                                   confirming:candidate != nil && candidate != ladder) {
@@ -499,7 +504,8 @@ final class LiveOverlay: ObservableObject {
                         guard let self else { return }
                         defer { self.scanning = false }
                         let scan = await DeckSelectOCR.scan(known:known)
-                        guard token == self.epoch, self.enabled, scanGeneration == self.lobbyScans.generation,
+                        guard token == self.epoch, self.enabled, self.state.trackerReady, self.state.scene == "TOURNAMENT",
+                              scanGeneration == self.lobbyScans.generation,
                               Self.gameRect()?.size == lobbySize else { return }
                         self.receive(scan)
                     }
@@ -577,7 +583,7 @@ final class LiveOverlay: ObservableObject {
         rates = [:]
         matchup = nil
         record = nil
-        guard let run = ArenaStore.shared.current, let deck = selected else { return }
+        guard let run = arenaRun, let deck = selected else { liveDeck = nil; settlement = nil; return }
         liveDeck = summary(match,deck,session:state.session,sample:nil)
         let score = run.score.map { String(format:"☆ %.1f",$0) } ?? "☆ –"
         record = TrackerStatRecord(deckID:run.id,deckName:deck.name,mode:run.mode,rank:score,
@@ -899,10 +905,36 @@ final class LiveOverlay: ObservableObject {
         return Self.attackSpace(reference:reference,field:field)
     }
 
+    // Retain the NSPanel and its saved geometry, never a prior match's
+    // hosting tree or scroll position. The left Arena column switches roles
+    // from the player's mulligan overview to the opponent's battle tracker.
+    private func retirePreviousColumns() {
+        let scope = state.phase.isEmpty ? nil : state.scene == "TOURNAMENT" ?
+            "lobby|"+state.session : "\(state.session)|\(state.match.serial)|\(state.match.startStamp)|\(state.match.type)"
+        let overview = scope != nil && state.scene == "GAMEPLAY" && state.match.isArena && state.match.phase == .mulligan
+        let changedGame = scope != columnScope
+        guard changedGame || showingArenaOverview != overview else { return }
+        columnScope = scope
+        showingArenaOverview = overview
+        for slot in changedGame ? [0,1,8] : [1] {
+            guard let window = panels[slot] else { continue }
+            window.orderOut(nil)
+            window.contentView = nil
+            fitProbes[slot] = nil
+        }
+        detail?.orderOut(nil)
+        detailSlot = nil
+        if changedGame { playerListHeight = 0 }
+        opponentListHeight = 0
+        compactOpponentLimit = nil
+        phaseFitPending = true
+    }
+
     // Return the number of windows brought on-screen so repeated layout passes
     // can be checked for an otherwise invisible orderOut/orderFront cycle.
     @discardableResult
     func present(_ area: CGRect?, library: ReferenceLibraryBackend) -> Int {
+        retirePreviousColumns()
         var shown = 0
         let prefs = SettingsCenterBackend.shared
         let modes = ["GT_RANKED":"Ranked","GT_CASUAL":"Casual","GT_FRIENDLY":"Friendly","GT_VS_AI":"Practice","GT_PRACTICE":"Practice","GT_TAVERNBRAWL":"TavernBrawl"]
@@ -1077,6 +1109,9 @@ final class LiveOverlay: ObservableObject {
                 window.hasShadow = false
                 window.hidesOnDeactivate = false
                 window.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary,.ignoresCycle]
+                panels[slot] = window
+            }
+            if !(window.contentView is TrackerWindowContainer) {
                 let view = OverlayHost(rootView: LiveWidget(model:self, slot:slot).environmentObject(library).preferredColorScheme(.dark))
                 view.sizingOptions = []
                 // Use an AppKit container so the bottom resize grip is a real sibling NSView
@@ -1102,7 +1137,6 @@ final class LiveOverlay: ObservableObject {
                     container.grip = grip
                 }
                 window.contentView = container
-                panels[slot] = window
                 if slot < 2 {
                     // sizingOptions=[] reports fittingSize 0, so briefly enable intrinsic sizing
                     // to read the ideal content height, then restore. Used for the deck-select
@@ -1187,7 +1221,14 @@ final class LiveOverlay: ObservableObject {
                 hover.area = area
                 hover.theme = arenaHUD ? .arena : .constructed
             }
-            if !window.isVisible { window.orderFrontRegardless(); shown += 1 }
+            if !window.isVisible {
+                if slot < 2 || slot == 8 {
+                    window.contentView?.layoutSubtreeIfNeeded()
+                    window.displayIfNeeded()
+                }
+                window.orderFrontRegardless()
+                shown += 1
+            }
             if slot == 1, let box = window.contentView as? TrackerWindowContainer { box.grip?.isHidden = opening || minimizedColumn }
             if guide || compactColumn || minimizedColumn { continue }
             // Auto-fit: deck-select tracks content continuously (unless manually dragged);
@@ -1198,7 +1239,7 @@ final class LiveOverlay: ObservableObject {
             // live column is visible by default.
             if slot < 2, state.scene == "GAMEPLAY", state.match.phase == .mulligan {
                 // Fit the arena overview to the active run, including its header.
-                let n = state.match.isArena ? ArenaStore.shared.current?.counts.count ?? 0 : selected?.cards.count ?? 0
+                let n = state.match.isArena ? arenaRun?.counts.count ?? 0 : selected?.cards.count ?? 0
                 let leftContentH:CGFloat = n > 0 ? CGFloat(n)*22 + 51 : area.height - 12
                 let target = slot == 1 ? max(120, min(area.height - 12, leftContentH)) : max(120, area.height - 12)
                 if abs((heights[slot] ?? -1) - target) > 0.5 {
@@ -1454,7 +1495,29 @@ final class LiveOverlay: ObservableObject {
               panels.filter({ $0.key != 0 }).allSatisfy({ !$0.value.isVisible }) else { print("Overlay check failed at", #line); return false }
         state.scene = "TOURNAMENT"
         present(bounds,library:library)
-        return panels[0]?.isVisible == true
+        guard panels[0]?.isVisible == true else { return false }
+        let lobbyHost = right.contentView
+        state.scene = "GAMEPLAY"
+        state.match.phase = .battle
+        for (i,mode) in ["GT_RANKED","GT_RANKED","GT_ARENA","GT_UNDERGROUND_ARENA","GT_CASUAL"].enumerated() {
+            let oldLeft = left.contentView, oldRight = right.contentView
+            state.match.serial += 1
+            state.match.type = mode
+            state.match.startStamp = "13:00:0"+String(i)
+            present(bounds,library:library)
+            guard panels[0] === right, panels[1] === left, right.isVisible, left.isVisible,
+                  right.contentView !== oldRight, right.contentView !== lobbyHost, left.contentView !== oldLeft,
+                  oldRight?.window == nil, oldLeft?.window == nil,
+                  right.contentView?.subviews.count == 1, left.contentView?.subviews.count == 2,
+                  panels[8]?.isVisible != true else { print("Window isolation failed",mode); return false }
+            let stable = right.contentView
+            guard present(bounds,library:library) == 0, right.contentView === stable else { return false }
+        }
+        state.trackerLoading = true
+        present(bounds,library:library)
+        guard panels.values.allSatisfy({ !$0.isVisible }), right.contentView == nil, left.contentView == nil else { return false }
+        print("PASS window isolation: no stale hosting views across 5 games and loading")
+        return true
     }
 
     /// Self-test for the arena mulligan left pick-rate panel (slot1) content-fit height.
@@ -1477,9 +1540,13 @@ final class LiveOverlay: ObservableObject {
                 guard present(bounds,library:library) == 0, panels[9] === timer, panels[30] === counters,
                       timer.isVisible, counters.isVisible else { print("Unstable Arena opening",mode); return false }
             }
+            let overviewHost = panels[1]?.contentView
+            let playerHost = panels[0]?.contentView
             state.match.phase = .battle
             present(bounds,library:library)
-            guard panels[9] === timer, panels[30] === counters, timer.isVisible, counters.isVisible else { return false }
+            guard overviewHost?.window == nil, panels[1]?.contentView !== overviewHost,
+                  panels[0]?.contentView === playerHost,
+                  panels[9] === timer, panels[30] === counters, timer.isVisible, counters.isVisible else { return false }
         }
         print("PASS Arena mulligan: 64 stable refreshes, no reordering, timer and counters survive battle transition")
         guard let run = ArenaStore.shared.current, run.counts.count > 0 else { return true }
@@ -1679,7 +1746,7 @@ struct LiveWidget: View {
 
     @ViewBuilder private var column: some View {
         if match.phase == .ended, match.isArena,
-                let run = ArenaStore.shared.current, !run.finished, run.cards.count >= 30 {
+                let run = model.arenaRun, !run.finished, run.cards.count >= 30 {
             // Arena已由 ArenaOverlay 的 ArenaDeckPanel（战士 ☆–）显示牌表；
             // 这里再画 settlementColumn（带胜率的 deckOverview）会先后出现两个记牌器。
             EmptyView()
@@ -1744,7 +1811,7 @@ struct LiveWidget: View {
     }
 
     private func liveColumn(_ player: Int) -> some View {
-        let arenaClass = arenaBattle ? match.arenaTrackerClass(for:player,run:ArenaStore.shared.current) : nil
+        let arenaClass = arenaBattle ? match.arenaTrackerClass(for:player,run:model.arenaRun) : nil
         let opponent = own ? match.classes[3-player] : nil
         let totals = opponent == nil ? nil : model.matchup
         let side = TrackerSideSeed(
@@ -1844,7 +1911,7 @@ struct LiveWidget: View {
                     }.padding(.horizontal,5)
                 }
                 HStack {
-                    if own && match.isArena, let run = ArenaStore.shared.current {
+                    if own && match.isArena, let run = model.arenaRun {
                         ArenaEmblem(underground:run.mode == "Underground",size:20)
                         ArenaWinsMedal(wins:run.wins,size:21)
                     } else if own {
@@ -2072,8 +2139,10 @@ struct LiveWidget: View {
     }
 
     @ViewBuilder private var center: some View {
-        if match.isArena && match.phase == .mulligan, let run = ArenaStore.shared.current {
-            ArenaDeckPanel(run:run,stats:ArenaStore.shared.displayStats(run),catalog:model.catalog,mulligan:true)
+        if match.isArena && match.phase == .mulligan {
+            if let run = model.arenaRun {
+                ArenaDeckPanel(run:run,stats:ArenaStore.shared.displayStats(run),catalog:model.catalog,mulligan:true)
+            }
         } else {
             TimelineView(.periodic(from: .now, by:1)) { ctx in
                 let seconds = max(0,Int(ctx.date.timeIntervalSince(match.started)))
@@ -2126,7 +2195,7 @@ struct LiveWidget: View {
                         ForEach(Array(ordered.enumerated()), id:\.offset) { i, card in
                             Group {
                                 if match.isArena {
-                                    if let run = ArenaStore.shared.current {
+                                    if let run = model.arenaRun {
                                         ArenaOpeningPanel(metrics:ArenaStore.shared.displayStats(run).metrics(card,run:run))
                                             .frame(width:boxWidth)
                                     }

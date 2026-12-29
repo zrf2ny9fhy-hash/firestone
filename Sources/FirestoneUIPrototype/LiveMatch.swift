@@ -42,20 +42,35 @@ struct LiveDeckLog {
     var decks = [String:LiveDeck]()
     var selectionStamp = ""
     var queues = [(String,LiveDeck)]()
-    func queued(for match:LiveMatch) -> LiveDeck? {
-        func seconds(_ s:String) -> Double? {
-            let t = s.split(separator:":").compactMap { Double($0) }
-            guard t.count == 3 else { return nil }
-            return t[0]*3600+t[1]*60+t[2]
-        }
-        guard let start = seconds(match.startStamp) else { return nil }
-        let previous = seconds(match.previousStart)
-        func age(_ t:Double) -> Double { t <= start ? start-t : start-t+86400 }
-        return queues.reversed().first { q in
-            guard let time = seconds(q.0) else { return false }
-            return age(time) <= 1200 && age(time) < (previous.map(age) ?? 86400)
-        }?.1
+    // Keep failed/incomplete queue headers as boundaries. A missing new code
+    // must never make a cancelled, older queue the winner.
+    private var attempts = [String]()
+    private var arenaStarts = [String]()
+    static func seconds(_ stamp:String) -> Double? {
+        let t = stamp.split(separator:":").compactMap { Double($0) }
+        guard t.count == 3 else { return nil }
+        return t[0]*3600+t[1]*60+t[2]
     }
+    private func belongs(_ stamp:String, to match:LiveMatch) -> Bool {
+        guard let start = Self.seconds(match.startStamp), let time = Self.seconds(stamp) else { return false }
+        func age(_ t:Double) -> Double { t <= start ? start-t : start-t+86400 }
+        return age(time) <= 1200 && age(time) < (Self.seconds(match.previousStart).map(age) ?? 86400)
+    }
+    func queued(for match:LiveMatch) -> LiveDeck? {
+        guard !match.isArena else { return nil }
+        let attempt = attempts.last { belongs($0,to:match) }
+        guard let entry = queues.last(where:{ belongs($0.0,to:match) }),
+              attempt == nil || attempt == entry.0,
+              match.format.isEmpty || match.format == entry.1.format else { return nil }
+        return entry.1
+    }
+    func arenaLaunch(for match:LiveMatch) -> (started:Bool, deck:ArenaLaunch?) {
+        guard match.isArena, let stamp = arenaStarts.last(where:{ belongs($0,to:match) }) else {
+            return (false,nil)
+        }
+        return (true, arenaRecords.last { !$0.edited && $0.launchStamp == stamp }?.deck)
+    }
+    private var launchStamp = ""
     var selected: LiveDeck?
     // Arena launch codes can have an empty "###" line. They never belong
     // to the constructed selection history or the player's saved decks.
@@ -67,6 +82,7 @@ struct LiveDeckLog {
         let deck:ArenaLaunch
         let stamp:String
         let edited:Bool
+        var launchStamp:String?
         var cards:[String] {
             deck.cards.keys.sorted().flatMap { Array(repeating:$0,count:deck.cards[$0] ?? 0) }
         }
@@ -86,9 +102,13 @@ struct LiveDeckLog {
         if body.hasSuffix("With Deck:") || body == "Deck Contents Received:" || body == "Finished Editing Deck:" {
             readingEdit = body == "Finished Editing Deck:"
             readingArena = body == "Starting Arena Game With Deck:"
-            if readingArena { arenaDeck = nil }
+            if readingArena {
+                arenaDeck = nil
+                launchStamp = String(fields[1])
+                arenaStarts.append(launchStamp)
+            }
             finding = body == "Finding Game With Deck:"
-            if finding { selected = nil; selectionStamp = String(fields[1]) }
+            if finding { selected = nil; selectionStamp = String(fields[1]); attempts.append(selectionStamp) }
             name = ""; key = ""
         } else if body.hasPrefix("### ") { name = String(body.dropFirst(4)) }
         else if body.hasPrefix("# Deck ID: ") { key = String(body.dropFirst(11)) }
@@ -102,7 +122,7 @@ struct LiveDeckLog {
                   !deck.cards.keys.contains(where:{ $0.hasPrefix("#") }) else { return }
             let record = ArenaLaunch(id:key,cards:deck.cards)
             if !edit { arenaDeck = record }
-            arenaRecords.append(.init(deck:record,stamp:String(fields[1]),edited:edit))
+            arenaRecords.append(.init(deck:record,stamp:String(fields[1]),edited:edit,launchStamp:edit ? nil : launchStamp))
         } else if !name.isEmpty, let deck = LiveDeck.decode(body, name: name) {
             decks[key.isEmpty ? name : key] = deck
             if finding { selected = deck; queues.append((selectionStamp,deck)) }

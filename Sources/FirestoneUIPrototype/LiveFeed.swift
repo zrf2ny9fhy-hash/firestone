@@ -2,13 +2,42 @@ import Foundation
 
 struct LiveSnapshot {
     var scene = ""
+    // LoadingScreen and Power arrive independently. Keep the last match for
+    // history, but retire its tracker as soon as its scene begins unloading.
+    var trackerLoading = false
+    var lastGameExit: Double?
+    private func clock(_ raw:String) -> Double? {
+        guard let time = LiveDeckLog.seconds(raw) else { return nil }
+        let base = match.sessionDate.map { Calendar.current.dateComponents([.hour,.minute,.second], from:$0) }
+        let start = (base?.hour ?? 0)*3600 + (base?.minute ?? 0)*60 + (base?.second ?? 0)
+        return time < Double(start) ? time + 86400 : time
+    }
+    mutating func consumeScene(_ line:String) {
+        let leaving = line.contains(" prevMode=GAMEPLAY ")
+        if line.contains(" nextMode=") && (line.contains("OnScenePreUnload()") || line.contains("OnSceneUnloaded()")) {
+            trackerLoading = true
+            if leaving { lastGameExit = clock(String(line.dropFirst(2).prefix(16))) }
+        } else if let r = line.range(of:" currMode=") {
+            let next = String(line[r.upperBound...].prefix { !$0.isWhitespace })
+            if !trackerLoading && (leaving || scene == "GAMEPLAY") && next != "GAMEPLAY" {
+                lastGameExit = clock(String(line.dropFirst(2).prefix(16)))
+            }
+            trackerLoading = false
+            scene = next
+        }
+    }
+    var trackerReady: Bool {
+        if trackerLoading { return false }
+        guard scene == "GAMEPLAY", let exit = lastGameExit else { return true }
+        return clock(match.startStamp).map { $0 >= exit } ?? false
+    }
     var battleground: BGFrame?
     var bgCompleted = [BGGame]()
     var arenaMessages = [ArenaMessage]()
     var arenaCount = 0
     var arenaResume:ArenaResume?
     var isArenaRecapPhase: Bool {
-        scene == "GAMEPLAY" && battleground == nil && match.isArena &&
+        trackerReady && scene == "GAMEPLAY" && battleground == nil && match.isArena &&
             (match.phase == .mulligan || match.phase == .battle)
     }
     var drafting:Bool { ["DRAFT","ARENA","UNDERGROUND_ARENA"].contains(scene) }
@@ -18,12 +47,38 @@ struct LiveSnapshot {
     var queuedDeck: LiveDeck? {
         // In the deck-select lobby Decks.log has no line when the user switches decks;
         // selected is also updated by DeckSelectOCR from the highlighted screen tile.
-        if scene == "TOURNAMENT" { return decks.selected }
+        guard trackerReady else { return nil }
+        if scene == "TOURNAMENT" {
+            if let start = clock(match.startStamp), let queued = clock(decks.selectionStamp), queued <= start {
+                return nil
+            }
+            return decks.selected
+        }
         return decks.queued(for:match)
+    }
+    // Both the left mulligan overview and the right remaining list use this
+    // same run. A launch header with an incomplete code blocks the saved run.
+    func arenaRun(_ saved: DraftRun?) -> DraftRun? {
+        guard trackerReady, scene == "GAMEPLAY", match.isArena else { return nil }
+        let launch = decks.arenaLaunch(for:match)
+        let mode = match.type == "GT_UNDERGROUND_ARENA" ? "Underground" : "Arena"
+        if launch.started {
+            guard let deck = launch.deck else { return nil }
+            var run = saved.flatMap { $0.id == deck.id ? $0 : nil } ?? DraftRun(id:deck.id,season:"")
+            run.mode = mode
+            if run.counts != deck.cards {
+                run.cards = deck.cards.keys.sorted().flatMap { Array(repeating:$0,count:deck.cards[$0] ?? 0) }
+            }
+            return run
+        }
+        guard let saved, saved.mode == mode, !saved.awaitingDeckConfirmation,
+              !saved.finished || saved.games.contains(where:{ $0.key == gameKey }) else { return nil }
+        return saved
     }
     var gameKey: String { URL(fileURLWithPath:session).lastPathComponent + "-" + match.startStamp }
     var completed: [FinishedMatch] = []
     var phase: String {
+        guard trackerReady else { return "" }
         if scene == "TOURNAMENT" { return "Choose Your Deck" }
         guard scene == "GAMEPLAY", match.constructed || match.isArena else { return "" }
         switch match.phase {
@@ -119,9 +174,7 @@ actor LiveFeed {
                 for line in lines {
                     switch file {
                     case "LoadingScreen":
-                        if let r = line.range(of: " currMode=") {
-                            state.scene = String(line[r.upperBound...].prefix { !$0.isWhitespace })
-                        }
+                        state.consumeScene(line)
                     case "Arena":
                         state.arenaMessages.append(.init(time:String(line.dropFirst(2).prefix(16)),event:.draft(line)))
                     case "Decks": state.decks.consume(line)
@@ -160,6 +213,8 @@ actor LiveFeed {
                 }
             }
             if changed {
+                // Once Power has caught up, avoid parsing clocks during redraws.
+                if state.scene == "GAMEPLAY", state.trackerReady { state.lastGameExit = nil }
                 settleConcession()
                 state.battleground = bg.frame
             }

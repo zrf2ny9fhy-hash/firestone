@@ -785,7 +785,61 @@ enum LiveChecks {
         print("PASS lobby backoff, click, resize, focus, settlement and 100 dismissals without global redraw")
     }
 
+    private static func checkTrackerBoundaries() {
+        var state = LiveSnapshot(scene:"GAMEPLAY",session:"/fixture/Hearthstone_2026_11_10_23_00_00")
+        state.match.sessionDate = LiveFeed.date(URL(fileURLWithPath:state.session))
+        func queue(_ stamp:String, _ lines:[String]) {
+            for line in lines { state.decks.consume("I "+stamp+".0000000 "+line) }
+        }
+        func game(_ stamp:String,_ mode:String) {
+            state.match.consume("D "+stamp+".0000000 GameState.DebugPrintPower() - CREATE_GAME")
+            state.match.type = mode
+            state.match.phase = .mulligan
+            state.match.me = 1
+        }
+        let code = Data([0,1,1,1,7,1,9,0,1,8,29,0]).base64EncodedString()
+        let finding = "Finding Game With Deck:"
+        queue("23:57:00",[finding,"### First","# Deck ID: 12",code])
+        game("23:57:12","GT_RANKED")
+        precondition(state.queuedDeck?.name == "First")
+        state.match.phase = .ended
+        state.consumeScene("D 23:59:57.0000000 LoadingScreen.OnScenePreUnload() - prevMode=GAMEPLAY nextMode=TOURNAMENT")
+        precondition(state.phase.isEmpty && state.queuedDeck == nil)
+        state.consumeScene("D 23:59:58.0000000 LoadingScreen.OnSceneLoaded() - prevMode=GAMEPLAY currMode=TOURNAMENT")
+        precondition(state.queuedDeck == nil)
+        queue("23:59:59",[finding,"### Cancelled",code])
+        queue("00:00:01",[finding,"### New"])
+        state.consumeScene("D 00:00:03.0000000 LoadingScreen.OnSceneLoaded() - prevMode=TOURNAMENT currMode=GAMEPLAY")
+        precondition(state.phase.isEmpty && state.queuedDeck == nil)
+        game("00:00:04","GT_CASUAL")
+        precondition(!state.phase.isEmpty && state.queuedDeck == nil)
+        queue("00:00:05",[code])
+        precondition(state.queuedDeck?.name == "New")
+        state.consumeScene("D 00:01:00.0000000 LoadingScreen.OnSceneUnloaded() - prevMode=GAMEPLAY nextMode=GAMEPLAY")
+        precondition(state.phase.isEmpty)
+        game("00:01:01","GT_CASUAL")
+        state.consumeScene("D 00:01:02.0000000 LoadingScreen.OnSceneLoaded() - prevMode=GAMEPLAY currMode=GAMEPLAY")
+        precondition(!state.phase.isEmpty && state.queuedDeck == nil)
+        var stale = DraftRun(id:"old",season:"")
+        stale.cards = Array(repeating:"STALE",count:30)
+        let launch = ["Starting Arena Game With Deck:","### ","# Deck ID: 42"]
+        for (i,mode) in ["GT_ARENA","GT_UNDERGROUND_ARENA","GT_DRAFT"].enumerated() {
+            queue("00:0"+String(i+2)+":00",launch)
+            game("00:0"+String(i+2)+":05",mode)
+            precondition(state.arenaRun(stale) == nil && state.queuedDeck == nil)
+            queue("00:0"+String(i+2)+":06",[code])
+            let current = state.arenaRun(stale)
+            precondition(current?.id == "42" && current?.cards.count == 30 && current?.counts["STALE"] == nil)
+            state.consumeScene("D 00:0"+String(i+2)+":30.0000000 LoadingScreen.OnSceneLoaded() - prevMode=GAMEPLAY currMode=DRAFT")
+            precondition(state.arenaRun(stale) == nil)
+            state.consumeScene("D 00:0"+String(i+2)+":40.0000000 LoadingScreen.OnSceneLoaded() - prevMode=DRAFT currMode=GAMEPLAY")
+            precondition(!state.isArenaRecapPhase && state.phase.isEmpty)
+        }
+        print("PASS tracker isolation: midnight, cancelled queue, late code, reconnect, Arena and Underground")
+    }
+
     static func run(_ path:String?) throws {
+        checkTrackerBoundaries()
         checkIdleOverlayWork()
         checkBattleWidgets()
         checkOpponentZones()

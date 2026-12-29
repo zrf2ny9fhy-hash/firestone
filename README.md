@@ -1,5 +1,7 @@
 # Firestone for macOS
 
+v0.10.27 [isolates Constructed and Arena trackers between games](docs/releases/v0.10.27.md) and retires the previous deck view during loading.
+
 v0.10.26 [adds local AI practice](docs/releases/v0.10.26.md) for Constructed, Arena and Battlegrounds, with [optional offline replay and background validation](docs/ai-tavern.md). The overlay does not play the game or display live AI advice.
 
 v0.10.25 [restores the compact Battlegrounds reconnect menu](docs/releases/v0.10.25.md). One click disconnects immediately without a confirmation or cooldown. Optional automation can wait for the opponent’s board. Both modes also disconnect Battle.net and may require restarting Hearthstone during or after a match.
