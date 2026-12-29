@@ -2,7 +2,41 @@ import Foundation
 import ImageIO
 
 enum StreamSamplesCheck {
+    private static func suggestions() -> Bool {
+        typealias Gold = StreamSuggestion.Gold
+        let valid = ["0/1","1/1","9/10","11/10","60/30"]
+        let invalid = ["","1","1/","/10","1/0","61/10","1/31","100/10","00/10","09/10",
+                       "1/01","1/010","-1/10","+1/10"," 1/10","1/10\n","1 /10","1/1/0",
+                       "１/10","1/١٠","1／10","1/1O"]
+        guard valid.allSatisfy({ Gold.parse($0) != nil }),
+              invalid.allSatisfy({ Gold.parse($0) == nil }) else { return false }
+
+        func candidate(_ before:String, _ after:String, shop:Double = 0.01, board:Double = 0.01,
+                       hand:Double = 0.01, power:Double = 0.01, upgrade:Double = 0.01) -> String? {
+            let change = StreamSuggestion.Change(shop:shop,board:board,hand:hand,power:power,upgrade:upgrade)
+            return StreamSuggestion.classify(before:Gold.parse(before),after:Gold.parse(after),change:change).action
+        }
+        guard candidate("3/10","0/10",shop:0.5,hand:0.5) == "购买",
+              candidate("9/10","8/10",shop:0.5) == "刷新",
+              candidate("10/10","11/10",board:0.5) == "出售" else { return false }
+        let ambiguous = [
+            candidate("","8/10",shop:0.5), candidate("9/10","?",shop:0.5),
+            candidate("6/9","3/10",shop:0.5,hand:0.5),
+            candidate("9/10","9/10"), candidate("9/10","9/10",shop:0.5),
+            candidate("9/10","9/10",board:0.5), candidate("9/10","8/10"),
+            candidate("9/10","6/10",shop:0.5), candidate("9/10","6/10",hand:0.5),
+            candidate("9/10","7/10",shop:0.5,hand:0.5),
+            candidate("9/10","8/10",shop:0.5,power:0.5),
+            candidate("9/10","6/10",shop:0.5,hand:0.5,upgrade:0.5),
+            candidate("9/10","6/10",shop:0.5,board:0.5,hand:0.5),
+            candidate("9/10","8/10",shop:0.5,hand:0.5),
+            candidate("9/10","10/10",board:0.5,hand:0.5)
+        ]
+        return ambiguous.allSatisfy { $0 == nil }
+    }
+
     static func run() throws -> Bool {
+        guard suggestions() else { return false }
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory:true)
         try fm.createDirectory(at:root, withIntermediateDirectories:false)

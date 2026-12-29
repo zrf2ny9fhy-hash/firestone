@@ -1,5 +1,7 @@
 # Firestone for macOS
 
+v0.10.32 [adds on-demand action suggestions](docs/releases/v0.10.32.md) during local Battlegrounds sample review. Compare gold and board changes, then verify the action before export.
+
 v0.10.31 [adds Arena draft practice](docs/releases/v0.10.31.md) with [deck-aware recommendations and local preference training](docs/ai-arena.md).
 
 v0.10.30 [adds a local sample library](docs/releases/v0.10.30.md) with per-build action counts, game grouping and image checks before export.

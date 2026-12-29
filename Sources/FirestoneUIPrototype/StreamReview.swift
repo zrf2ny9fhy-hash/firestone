@@ -9,6 +9,8 @@ final class StreamReviewSession: ObservableObject {
     @Published private(set) var catalog: Library.Audit?
     @Published private(set) var index = 0
     @Published private(set) var pictures = [Library.Preview?]()
+    @Published private(set) var suggestion: StreamSuggestion?
+    @Published private(set) var analyzing = false
     @Published private(set) var busy = false
     @Published private(set) var status = ""
     @Published private(set) var failure = ""
@@ -37,6 +39,8 @@ final class StreamReviewSession: ObservableObject {
 
     func cancel() {
         task?.cancel()
+        analyzing = false
+        suggestion = nil
         task = nil
         busy = false
     }
@@ -56,11 +60,13 @@ final class StreamReviewSession: ObservableObject {
             do {
                 let value = try await Self.work(operation)
                 guard let self, !Task.isCancelled else { return }
+                self.analyzing = false
                 self.busy = false
                 self.task = nil
                 then(value)
             } catch {
                 guard let self, !Task.isCancelled else { return }
+                self.analyzing = false
                 self.busy = false
                 self.task = nil
                 self.failure = error.localizedDescription
@@ -86,6 +92,7 @@ final class StreamReviewSession: ObservableObject {
         }) { [weak self] data, report in
             guard let self else { return }
             self.catalog = nil
+            self.suggestion = nil
             self.update(data)
             let first = data.clips.firstIndex { data.label($0) == nil } ?? 0
             if let report {
@@ -116,6 +123,7 @@ final class StreamReviewSession: ObservableObject {
         let clip = data.clips[i]
         let entry = data.suggested(clip)
         index = i
+        suggestion = nil
         pictures = []
         focus = 2
         draft = entry
@@ -133,6 +141,42 @@ final class StreamReviewSession: ObservableObject {
                 self.failure = "原图发生变化，请重新核对或撤销标注。"
             }
         }
+    }
+
+    var analysisBlock: String? {
+        guard let clip = current, usable else { return "输入帧不完整，无法分析。" }
+        guard clip.following != nil, pictures.count == 4, let following = pictures[3] else {
+            return "缺少同批后续图，可从原对局手动核对。"
+        }
+        let inputs = pictures.prefix(3).compactMap { $0?.digest }
+        guard !saved.approved || saved.fingerprints == inputs else { return "原图已变化，请重新核对标注。" }
+        guard Set(inputs).count > 1, !inputs.contains(following.digest) else {
+            return "画面重复，请检查停帧或原位操作。"
+        }
+        return nil
+    }
+
+    func analyze() {
+        guard !busy, !PartnerAccess.inGame, catalog == nil, analysisBlock == nil,
+              let folder = library?.folder, let clip = current,
+              let before = pictures[2], let after = pictures[3] else { return }
+        analyzing = true
+        run({ try StreamSuggestion.analyze(before:before.image,after:after.image) }) { [weak self] result in
+            guard let self, !PartnerAccess.inGame, self.library?.folder == folder,
+                  self.current == clip, self.analysisBlock == nil,
+                  self.pictures[2]?.digest == before.digest, self.pictures[3]?.digest == after.digest else { return }
+            self.suggestion = result
+        }
+    }
+
+    var canUseSuggestion: Bool {
+        suggestion?.action != nil && draft.action.isEmpty && !saved.approved && saved.skip.isEmpty
+    }
+
+    func useSuggestion() {
+        guard canUseSuggestion, !busy, !PartnerAccess.inGame, let action = suggestion?.action else { return }
+        draft.action = action
+        verified = false
     }
 
     func nextPending() {
@@ -220,7 +264,7 @@ struct StreamReview: View {
                 Spacer()
                 if model.busy {
                     ProgressView().controlSize(.small)
-                    if inCatalog { Button("取消") { model.cancel() } }
+                    if inCatalog || model.analyzing { Button("取消") { model.cancel() } }
                 } else if let data = model.library {
                     if model.catalog != nil {
                         Button("重新检查") { model.open(data.folder,catalog:true) }
@@ -311,9 +355,40 @@ struct StreamReview: View {
                     }.buttonStyle(.plain)
                 }
             }
-            Text("前三帧都要早于动作。若快速连招无法分清，请跳过，避免重复标记同一次决策。")
+            assistance
+            Text("只标第三帧后的首个明确动作。快速连招无法分清时请跳过，同一次操作只标一次。")
                 .foregroundStyle(FS.text).font(FSFont.ui(12))
         }
+    }
+
+    private var assistance: some View {
+        HStack(spacing:10) {
+            if let hint = model.suggestion {
+                VStack(alignment:.leading,spacing:4) {
+                    HStack(spacing:10) {
+                        Text(hint.action.map { "候选 · " + $0 } ?? "需人工判断")
+                            .font(FSFont.ui(14,weight:.bold)).foregroundStyle(FS.accent)
+                        Text(hint.measurements).monospacedDigit().foregroundStyle(FS.text)
+                            .help("第 3 帧与后续图的金币读数，以及各区域颜色变化的比例")
+                    }
+                    Text(hint.detail).foregroundStyle(FS.textBright)
+                }
+                Spacer(minLength:0)
+                if model.canUseSuggestion {
+                    Button("填入动作") { model.useSuggestion() }
+                        .help("仅填入动作，核实后再通过")
+                }
+            } else {
+                Button(model.analyzing ? "分析中…" : "分析这组") { model.analyze() }
+                    .disabled(model.analysisBlock != nil)
+                Text(model.analysisBlock ?? "对比第 3 帧与后续图，检查购买、出售或刷新。仅在本机运行。")
+                    .foregroundStyle(FS.text)
+                Spacer(minLength:0)
+            }
+        }
+        .font(FSFont.ui(12)).frame(minHeight:36)
+        .padding(.horizontal,10).padding(.vertical,6)
+        .background(FS.surface,in:RoundedRectangle(cornerRadius:8))
     }
 
     private func editor(_ data: StreamSamples,_ clip: StreamSamples.Clip) -> some View {
