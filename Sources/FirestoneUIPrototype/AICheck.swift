@@ -52,7 +52,7 @@ enum AICheck {
         report.policy.build = "another-build"
         try AILesson.apply(to:&report,root:root)
         guard report.lessons == 1 else { return false }
-        return try checkBudget(small,big)
+        return try checkBudget(small,big) && ArenaAICheck.run()
     }
 
     private static func checkBudget(_ small:BGUnit,_ big:BGUnit) throws -> Bool {

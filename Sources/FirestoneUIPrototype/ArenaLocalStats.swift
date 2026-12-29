@@ -3,6 +3,10 @@ import Foundation
 struct ArenaPick: Codable, Equatable {
     let offered:[String]
     let selected:String
+    // Missing on old records. A nil deck cannot be reconstructed from the
+    // final 30 cards or from later choices.
+    var deckBefore:[String]? = nil
+    var phase:String? = nil
 }
 
 private struct ArenaCounts {

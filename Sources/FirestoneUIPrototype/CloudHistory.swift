@@ -100,6 +100,15 @@ enum CloudLocal {
         }
     }
 
+    static func arenaRow(_ run:DraftRun) throws -> CloudRow {
+        // Preserve the existing cloud schema and digest. Decision-time snapshots
+        // and training metadata belong to the local draft book only.
+        var history = run
+        history.picks = run.picks?.map { ArenaPick(offered:$0.offered,selected:$0.selected) }
+        let detail = "\(run.wins) 胜 \(run.losses) 负  ·  \(run.games.count) 场"
+        return try CloudRow("arena",run.id,run.created,run.heroClass,detail,history)
+    }
+
     static func collect(root:URL = ReferenceLibraryCache.directoryURL) throws -> [CloudRow] {
         let decoder = JSONDecoder()
         var records = [CloudRow]()
@@ -121,8 +130,7 @@ enum CloudLocal {
         }
         for blob in try rows(root,"arena","SELECT snapshot FROM arena_book") {
             for run in try decoder.decode(DraftBook.self,from:blob).runs where !run.games.isEmpty {
-                let detail = "\(run.wins) 胜 \(run.losses) 负  ·  \(run.games.count) 场"
-                records.append(try CloudRow("arena",run.id,run.created,run.heroClass,detail,run))
+                records.append(try arenaRow(run))
             }
         }
         guard Set(records.map(\.id)).count == records.count else { throw CloudFailure.invalid }

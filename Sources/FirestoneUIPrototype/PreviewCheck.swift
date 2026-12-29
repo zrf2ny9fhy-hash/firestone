@@ -26,6 +26,10 @@
         try rep.representation(using: .png, properties: [:])!.write(
           to: root.appendingPathComponent(file + ".png"))
       }
+      if CommandLine.arguments.contains("--arena-ai-only") {
+        try await save(AIWorkspace(mode:.arena,initial:ArenaAI.demo()), "arena-ai", 1190, 760)
+        return
+      }
       try await save(VStack(alignment:.leading,spacing:0) {
         BGManualDisconnectButton(title:"单击重新连接",disabled:false,action:{})
           .frame(width:92,height:23)

@@ -10,6 +10,7 @@ struct AILesson: Codable {
     let input: String
     let build: String?
     let version: Int
+    let arenaScope: String?
     init(_ practice: AIPractice, selected: Int, input: String) {
         mode = practice.policy.mode.rawValue
         cards = practice.options.map(\.card)
@@ -18,10 +19,12 @@ struct AILesson: Codable {
         self.selected = selected
         self.input = input
         build = practice.policy.build
-        version = 1
+        version = practice.policy.mode == .arena ? ArenaAI.schema : 1
+        arenaScope = practice.policy.arenaScope
     }
 
     func save(root: URL) throws {
+        if mode == AIMode.arena.rawValue && (arenaScope == nil || build == nil) { throw CocoaError(.fileWriteUnknown) }
         let folder = root.appendingPathComponent("AITrainer/coaching-v1")
         try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
         let stamp = String(Int64(Date().timeIntervalSince1970 * 1_000_000))
@@ -37,9 +40,14 @@ struct AILesson: Codable {
         for url in files.sorted(by:{ $0.path < $1.path }) where url.pathExtension == "json" {
             try Task.checkCancellation()
             let r = try JSONDecoder().decode(Self.self,from:Data(contentsOf:url))
-            guard r.mode == report.policy.mode.rawValue, r.version == 1, r.build == report.policy.build,
+            let arena = report.policy.mode == .arena
+            guard r.mode == report.policy.mode.rawValue, r.version == (arena ? ArenaAI.schema : 1),
+                  r.build == report.policy.build, r.arenaScope == report.policy.arenaScope,
+                  !arena || (r.arenaScope != nil && r.build != nil && r.features.count == 3 &&
+                      Set(r.cards).count == 3 && r.features.allSatisfy { $0.count == ArenaAI.features.count &&
+                          $0.allSatisfy { $0.isFinite && abs($0) <= 10 } }),
                   r.features.indices.contains(r.selected), r.features.count == r.cards.count else { continue }
-            report.policy.learn(r.features,label:r.selected,rate:0.12)
+            report.policy.learn(r.features,label:r.selected,rate:0.12,coached:r.cards)
             report.lessons += 1
         }
     }
@@ -101,7 +109,7 @@ struct AIPractice {
     mutating func perform(_ index: Int, taught: Bool) {
         guard !done, options.indices.contains(index) else { return }
         let picked = options[index]
-        if taught { policy.learn(options.map(\.features),label:index,rate:0.12) }
+        if taught { policy.learn(options.map(\.features),label:index,rate:0.12,coached:options.map(\.card)) }
         switch policy.mode {
         case .bg:
             guard let u = picked.unit else { return }

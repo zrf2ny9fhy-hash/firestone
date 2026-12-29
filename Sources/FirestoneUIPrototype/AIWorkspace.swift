@@ -19,10 +19,10 @@ enum AITraining {
               !key.contains("GAMEPLAY"), !key.contains("LOADING"), !key.contains("FATAL_ERROR") else { throw InMatch() }
     }
 
-    static func run(_ mode: AIMode) async throws -> AIReport? {
+    static func run(_ mode: AIMode, arenaPool: ArenaAI.Pool = .latest) async throws -> AIReport? {
         let root = ReferenceLibraryCache.directoryURL
         var next = Date.distantPast
-        var result = try AIReport.load(mode,root:root) {
+        var result = try AIReport.load(mode,root:root,arenaPool:arenaPool) {
             try Task.checkCancellation()
             if Date() >= next {
                 try checkScene()
@@ -51,6 +51,7 @@ struct AIWorkspace: View {
     }
     @State private var report: AIReport?
     @State private var practice: AIPractice?
+    @State private var arenaPool = ArenaAI.Pool.latest
     @State private var offset = 0
     @State private var pending: Int?
     @State private var source = "text"
@@ -69,7 +70,7 @@ struct AIWorkspace: View {
         job = Task(priority:.utility) {
             defer { job = nil }
             do {
-                let result = try await AITraining.run(mode)
+                let result = try await AITraining.run(mode,arenaPool:arenaPool)
                 try Task.checkCancellation()
                 report = result
                 offset = 0
@@ -77,7 +78,7 @@ struct AIWorkspace: View {
                     practice = AIPractice(result.policy,example:result.test[0])
                     message = ""
                 } else {
-                    message = "样本不足。需要至少两组可核验的\(mode.title)记录。"
+                    message = mode == .arena ? "该模式暂无可核验版本的三选一记录，可先体验对照练习。" : "样本不足。需要至少两组可核验的\(mode.title)记录。"
                 }
             } catch is CancellationError { message = "已停止训练。" }
             catch is AITraining.InMatch { message = "请在炉石大厅或退出游戏后训练。" }
@@ -113,6 +114,15 @@ struct AIWorkspace: View {
 
     private func teach() {
         guard var p = practice, let i = pending, p.options.indices.contains(i), !p.done else { return }
+        if report?.arena?.demo == true {
+            p.perform(i,taught:false)
+            practice = p
+            pending = nil
+            voice.cancel()
+            voice.text = ""
+            message = "已完成示例，点击下一题比较套牌变化。"
+            return
+        }
         do {
             try AILesson(p,selected:i,input:source).save(root:ReferenceLibraryCache.directoryURL)
         } catch { message = "指导保存失败，本步未执行。"; return }
@@ -123,7 +133,7 @@ struct AIWorkspace: View {
         pending = nil
         voice.cancel()
         voice.text = ""
-        message = "已在本机保存这次指导，策略已更新。"
+        message = mode == .arena ? "已更新本机个人偏好。套牌评分与留出成绩保持不变。" : "已在本机保存这次指导，策略已更新。"
     }
 
     private func play() {
@@ -152,7 +162,7 @@ struct AIWorkspace: View {
                 HStack {
                     VStack(alignment:.leading,spacing:6) {
                         Text("AI 训练  /  "+mode.title).foregroundStyle(FS.accent).font(FSFont.ui(15,weight:.bold))
-                        Text(mode.action+"演练").font(FSFont.ui(28,weight:.bold))
+                        Text(mode == .arena ? "智能选牌" : mode.action+"演练").font(FSFont.ui(28,weight:.bold))
                     }
                     Spacer()
                     if mode == .bg {
@@ -180,11 +190,22 @@ struct AIWorkspace: View {
                             .disabled(job != nil || auto != nil || voice.busy || pending != nil)
                     }
 
+                    if mode == .arena {
+                        Picker("记录",selection:$arenaPool) {
+                            ForEach(ArenaAI.Pool.allCases,id:\.self) { pool in Text(pool.rawValue).tag(pool) }
+                        }.frame(width:170).onChange(of:arenaPool) { _ in reset(); message = "" }
+                            .disabled(job != nil || auto != nil || pending != nil || voice.busy)
+                        Button("对照练习") {
+                            reset()
+                            report = ArenaAI.demo()
+                            loadExample(0)
+                        }.disabled(job != nil || auto != nil || pending != nil || voice.busy)
+                    }
                     if job != nil {
                         ProgressView().controlSize(.small)
                         Button("停止训练") { job?.cancel() }
                     } else {
-                        Button(report == nil ? "从本机记录训练" : "重新训练",action:train)
+                        Button(report == nil || report?.arena?.demo == true ? "从本机记录训练" : "重新训练",action:train)
                             .buttonStyle(.borderedProminent).tint(FS.surfaceRaised)
                             .disabled(voice.busy || auto != nil || pending != nil)
                     }
@@ -193,7 +214,9 @@ struct AIWorkspace: View {
                 if mode == .bg && !standalone { AIShadowPanel() }
                 if !message.isEmpty { Text(message).foregroundStyle(FS.accent) }
                 if let report, let p = practice {
-                    metrics(report)
+                    if let info = report.arena {
+                        ArenaAIOverview(report:report,summary:info)
+                    } else { metrics(report) }
                     HStack(alignment:.top,spacing:16) {
                         choices(report,p).frame(maxWidth:.infinity,alignment:.leading)
                         coaching(p).frame(width:350)
@@ -212,12 +235,26 @@ struct AIWorkspace: View {
     private var description: String {
         switch mode {
         case .bg: "每题还原一次购买前的商店。练习金 6，每张 3 金，自动上场，场满留手。暂不结算特效和三连。"
-        case .arena: "按历史选牌顺序重新选择，不改动实际套牌。"
+        case .arena: "只用选牌前的已知信息。分数用于比较候选，不能换算成胜率。"
         case .constructed: "逐张判断起手留换，跳过无法区分的重名牌。"
         }
     }
 
-    private var intro: some View {
+    @ViewBuilder private var intro: some View {
+        if mode == .arena {
+            VStack(alignment:.leading,spacing:16) {
+                Label("同样三张牌，换副套牌会怎么选？",systemImage:"rectangle.stack").font(FSFont.ui(20,weight:.bold))
+                Text("打开「对照练习」，先看两副示例套牌的费用曲线，再比较三张候选的排序。")
+                Text("从本机记录训练时，最新一轮留作演练。普通与地下竞技场按版本和赛季分开。")
+                Text("套牌建议会考虑站场、解场、补牌和种族配合。切换到个人偏好，可查看历史选择和指导学到的倾向。")
+                Text("旧记录仅做单卡比较。无法确认的版本、重复候选、已标记的传说组合和重选会跳过。")
+                    .foregroundStyle(FS.textDim).font(FSFont.ui(13))
+            }.padding(26).frame(maxWidth:.infinity,alignment:.leading)
+                .background(FS.surface,in:RoundedRectangle(cornerRadius:14))
+        } else { genericIntro }
+    }
+
+    private var genericIntro: some View {
         VStack(alignment:.leading,spacing:18) {
             Label("人机共训",systemImage:"person.2.fill").foregroundStyle(FS.accent).font(FSFont.ui(20,weight:.bold))
             Text("1    在大厅点击上方训练按钮。最近的整组记录将留作测试和练习。")
@@ -255,6 +292,17 @@ struct AIWorkspace: View {
             HStack {
                 Text("练习 \(offset+1) / \(r.test.count)").font(FSFont.ui(17,weight:.bold))
                 Spacer()
+                if let info = r.arena, !info.demo {
+                    Picker("排序",selection:Binding(get:{ p.policy.arenaPersonal },set:{ personal in
+                        practice?.policy.arenaPersonal = personal
+                        report?.policy.arenaPersonal = personal
+                        voice.text = ""
+                    })) {
+                        Text("套牌建议").tag(false)
+                        Text("个人偏好").tag(true)
+                    }.labelsHidden().pickerStyle(.segmented).frame(width:190)
+                        .disabled(pending != nil || (r.trained == 0 && r.lessons == 0))
+                }
                 Button("重置") { loadExample(offset) }
                 Button("下一题") { loadExample((offset+1)%r.test.count) }
             }.disabled(voice.busy || auto != nil)
@@ -266,7 +314,26 @@ struct AIWorkspace: View {
                         .foregroundStyle(FS.text).font(FSFont.ui(12)).fixedSize(horizontal:false,vertical:true)
                 }
             }
-            if p.done {
+            if r.arena != nil {
+                ArenaAIDeckView(deck:r.test[offset].arenaDeck)
+                ForEach(Array(p.order.enumerated()),id:\.offset) { pos,i in
+                    Button {
+                        pending = i
+                        source = "tap"
+                        message = ""
+                    } label: {
+                        ArenaAIOptionView(practice:p,index:i,position:pos,selected:pending == i,
+                                          hasDeck:r.test[offset].arenaDeck != nil)
+                    }.buttonStyle(.plain).disabled(auto != nil || voice.busy)
+                }
+                if p.done {
+                    Label("本题已完成",systemImage:"checkmark.circle.fill").foregroundStyle(FS.win)
+                    let row = r.test[offset]
+                    if row.options.indices.contains(row.label) {
+                        Text("历史选择　"+row.options[row.label].name)
+                    }
+                }
+            } else if p.done {
                 Label("本题已完成",systemImage:"checkmark.circle.fill").foregroundStyle(FS.win)
                 Text("历史首步　"+r.test[offset].options[r.test[offset].label].name)
             } else {
@@ -307,8 +374,11 @@ struct AIWorkspace: View {
                 let choice = p.options[first]
                 let verb = mode == .bg ? "买入" : mode == .arena ? "选" : ""
                 let next = mode == .bg ? (p.board.count < 7 ? "，放到最右侧" : "，场满留手") : ""
-                Text("我建议"+verb+choice.name+next+"。")
+                Text((p.policy.arenaPersonal ? "你可能会" : "我建议")+verb+choice.name+next+"。")
                     .font(FSFont.ui(16,weight:.semibold)).foregroundStyle(FS.accent)
+                if mode == .arena {
+                    Text(p.arenaAdvice).foregroundStyle(FS.text).fixedSize(horizontal:false,vertical:true)
+                }
                 Text(mode == .bg ? "试试「买第二个」「优先买圣盾」「优先凑对子」「选身材最大的」" : mode == .arena ? "试试「优先低费」「按推荐」" : "试试「保留」「换掉」「按推荐」").foregroundStyle(FS.text)
                 TextField("输入指令或按住说话",text:$voice.text)
                     .textFieldStyle(.roundedBorder).onSubmit(understand)
@@ -334,7 +404,7 @@ struct AIWorkspace: View {
                     Text("我会\(action)\(p.options[i].name)（方案 \(number)）")
                         .foregroundStyle(FS.accent).font(FSFont.ui(16,weight:.bold))
                     HStack {
-                        Button("确认执行并学习",action:teach).disabled(voice.busy)
+                        Button(report?.arena?.demo == true ? "确认试选" : "确认执行并学习",action:teach).disabled(voice.busy)
                         Button("取消") { pending = nil; voice.text = ""; voice.status = "" }
                     }
                 }

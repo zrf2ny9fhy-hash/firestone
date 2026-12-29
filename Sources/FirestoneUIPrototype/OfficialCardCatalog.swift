@@ -10,11 +10,18 @@ struct ArenaOfficialCard: Codable {
     var text: String?
     var health: Int?
     var relatedCardDbfIds: [Int]?
+    // Optional in older zhCN caches and the compact token catalog.
+    var attack: Int?
+    var races: [String]?
+    var mechanics: [String]?
 
     func fillingGaps(_ fallback: Self?) -> Self {
         var result = self
         if name.isEmpty { result.name = fallback?.name ?? "" }
         result.health = health ?? fallback?.health
+        result.attack = attack ?? fallback?.attack
+        result.races = races ?? fallback?.races
+        result.mechanics = mechanics ?? fallback?.mechanics
         result.cost = cost ?? fallback?.cost
         result.rarity = (rarity ?? fallback?.rarity)?.uppercased()
         result.type = (type ?? fallback?.type)?.uppercased()

@@ -229,6 +229,7 @@ struct DraftBook: Codable {
     var completedRedraftGame:String?
     var choices = [String]()
     var observedOffer:[String]?
+    var observedDeck:[String]?
     var opening:ArenaOpening?
     // Persist across log chunks and restarts until SetDraftMode closes the list.
     var beforeSnapshot:[String]?
@@ -238,6 +239,24 @@ struct DraftBook: Codable {
     var awaitingRedraft:Bool {
         guard let r = current else { return false }
         return r.mode == "Underground" && !r.finished && (completedRedraftGame == nil || completedRedraftGame != r.games.last?.key) && (1...2).contains(r.losses) && r.games.last?.won == false
+    }
+
+    // An Arena.log list can be distinct-only after re-entry. Require the
+    // independent n/30 count from the same frame as all three candidates.
+    func checkedPickDeck(_ scan:ArenaScan, index i:Int) -> [String]? {
+        let run = runs[i]
+        guard scan.stage == .pick, scan.ids.count == 3, !scan.ids.contains(nil),
+              opening == nil, activeDeck != true, !redrafting, !run.hasScore,
+              (4..<30).contains(run.cards.count), scan.deckCount == run.cards.count,
+              !run.cards.contains("") else { return nil }
+        if !scan.deckRows.isEmpty {
+            var remaining = run.cards
+            for id in scan.deckRows {
+                guard let slot = remaining.firstIndex(of:id) else { return nil }
+                remaining.remove(at:slot)
+            }
+        }
+        return run.cards
     }
 
     // Only label a live draft when the installed build can be associated with
@@ -259,6 +278,7 @@ struct DraftBook: Codable {
         redraftStarted = nil
         completedRedraftGame = nil
         observedOffer = nil
+        observedDeck = nil
         redrafting = false
         replacements = []
         redraftID = nil
@@ -280,6 +300,7 @@ struct DraftBook: Codable {
                 return String(text.prefix { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "-" })
             }
             if line.contains("SetDraftMode - NO_ACTIVE_DRAFT") {
+                observedDeck = nil
                 active = nil
                 beforeSnapshot = nil
                 activeDeck = nil
@@ -296,6 +317,7 @@ struct DraftBook: Codable {
                 return
             }
             if let raw = after("Got new redraft deck with ID:") {
+                observedDeck = nil
                 if active == nil { start(identifier(raw),date:date) }
                 redrafting = true
                 opening = nil
@@ -333,6 +355,7 @@ struct DraftBook: Codable {
                 opening = ArenaOpening()
             }
             if snapshot != nil {
+                observedDeck = nil
                 let hero = after("Hero Card = ").map(identifier) ?? ""
                 beforeSnapshot = !redrafting && runs[i].mode == "Arena" && runs[i].hero == hero &&
                     !hero.isEmpty && runs[i].counts.values.contains(where: { $0 > 1 }) ? runs[i].cards : nil
@@ -344,13 +367,22 @@ struct DraftBook: Codable {
                 let id = identifier(raw)
                 if !id.isEmpty { runs[i].cards.append(id) }
             } else if let raw = after("OnChosen(): hero=") {
+                observedDeck = nil
                 runs[i].setHero(identifier(raw))
             } else if let raw = after("Client chooses: ") {
+                let prior = observedDeck
+                observedDeck = nil
                 let id = identifier(raw)
                 guard !id.isEmpty else { return }
                 if id.hasPrefix("HERO_") { runs[i].setHero(id); choices = []; return }
                 beforeSnapshot = nil
                 let offered = choices.count == 3 ? choices : observedOffer ?? []
+                // Bind once, before any click, preview or opening resolution
+                // mutates the deck. Unknown or conflicting evidence stays nil.
+                let phase = redrafting || runs[i].hasScore ? "redraft" : "draft"
+                let deck = phase == "draft" && opening == nil && activeDeck != true &&
+                    observedOffer == offered && (choices.isEmpty || choices == offered) &&
+                    prior == runs[i].cards ? prior : nil
                 let legendary = catalog[id]?.rarity?.uppercased() == "LEGENDARY"
                 if !redrafting, runs[i].games.isEmpty, runs[i].cards.isEmpty,
                    opening?.hasEnteredPicks != true,
@@ -375,7 +407,7 @@ struct DraftBook: Codable {
                 } else if opening != nil { finishOpening(index:i) }
                 if !previewOffer, offered.count == 3, offered.contains(id) {
                     if runs[i].picks == nil { runs[i].picks = [] }
-                    runs[i].picks?.append(.init(offered:offered,selected:id))
+                    runs[i].picks?.append(.init(offered:offered,selected:id,deckBefore:deck,phase:phase))
                 }
                 observedOffer = nil
                 choices = []
@@ -392,6 +424,7 @@ struct DraftBook: Codable {
             }
         case .game(let m, let key):
             guard m.isArena, let me = m.me else { return }
+            observedDeck = nil
             if active == nil || current?.finished == true {
                 if runs.contains(where:{$0.games.contains(where:{$0.key == key})}) { return }
                 start("game-"+key,date:m.startDate ?? date)
@@ -525,6 +558,11 @@ final class ArenaStore: ObservableObject {
                 changed = true
             }
         }
+        let deck = book.checkedPickDeck(scan,index:i)
+        if book.observedDeck != deck {
+            book.observedDeck = deck
+            changed = true
+        }
         if changed { save() }
     }
     init(root:URL) {
@@ -603,6 +641,7 @@ final class ArenaStore: ObservableObject {
         if repaired || !messages.isEmpty || (changed && !records.isEmpty) {
             var next = book
             if next.session != state.session {
+                next.observedDeck = nil
                 next.session = state.session
                 next.cursor = 0
             }
@@ -620,6 +659,7 @@ final class ArenaStore: ObservableObject {
                    return false
                }) { next.redraftStarted = timestamp(begin.time) }
             let offset = state.arenaCount - messages.count
+            if next.cursor < offset { next.observedDeck = nil }
             if next.cursor > offset {
                 // On upgrade this whole entry may be behind the saved cursor.
                 for message in messages.prefix(next.cursor-offset).reversed() where next.activeDeck == nil {

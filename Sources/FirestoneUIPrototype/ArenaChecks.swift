@@ -504,7 +504,7 @@ enum ArenaChecks {
         precondition(store.current?.cards.isEmpty == true)
         store.observe(.init(stage:.pick,deckCount:4,deckRows:[team[0]]))
         store.observe(.init(stage:.pick,deckCount:4,deckRows:team))
-        precondition(store.current?.cards == team && store.current?.picks == [.init(offered:leaders,selected:team[0])])
+        precondition(store.current?.cards == team && store.current?.picks == [.init(offered:leaders,selected:team[0],phase:"legendary")])
         let confirmed = [header] + team.map { "Draft deck contains card " + $0 }
         lines(confirmed)
         lines(confirmed)
@@ -559,7 +559,54 @@ enum ArenaChecks {
         print("PASS Arena legendary preview, repeated clicks, team changes, resume, legacy repair, confirmed copies and stable row geometry")
     }
 
+    private static func checkPickEvidence() throws {
+        let legacy = Data(#"{"offered":["A","B","C"],"selected":"A"}"#.utf8)
+        let old = try JSONDecoder().decode(ArenaPick.self,from:legacy)
+        precondition(old.deckBefore == nil && old.phase == nil)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:root) }
+        var store = ArenaStore(root:root)
+        var state = LiveSnapshot(scene:"DRAFT",session:"/fixture/Hearthstone_2026_11_10_23_00_00")
+        func lines(_ events:[String]) {
+            state.arenaMessages = events.map { .init(time:"23:04:10",event:.draft($0)) }
+            state.arenaCount += events.count
+            store.consume(state,catalog:[:])
+        }
+        let header = "OnChoicesAndContents - Draft Deck ID: 52, Hero Card = HERO_08"
+        let initial = ["LEG","X","X","A"]
+        let contents = [header] + initial.map { "Draft deck contains card " + $0 } + ["SetDraftMode - DRAFTING"]
+        let offer = ["A","B","C"]
+        let click = "Client chooses: duplicate (A)"
+        lines(contents)
+        store.observe(.init(stage:.pick,ids:offer,deckCount:4,deckRows:["X","X"]))
+        store = ArenaStore(root:root)
+        lines([click])
+        let expected = ArenaPick(offered:offer,selected:"A",deckBefore:initial,phase:"draft")
+        precondition(store.current?.picks == [expected] && store.current?.cards == initial + ["A"])
+        store.observe(.init(stage:.pick,ids:offer,deckCount:6)) // one unseen card
+        lines([click])
+        precondition(store.current?.picks?.last?.deckBefore == nil)
+        store.observe(.init(stage:.pick,ids:offer,deckCount:6,deckRows:["X","X","X"]))
+        lines([click])
+        precondition(store.current?.picks?.last?.deckBefore == nil)
+        store.observe(.init(stage:.pick,ids:offer,deckCount:7))
+        lines(["Draft choice: A","Draft choice: D","Draft choice: E",click])
+        precondition(store.current?.picks?.last?.offered == ["A","D","E"] && store.current?.picks?.last?.deckBefore == nil)
+        store.observe(.init(stage:.pick,ids:offer,deckCount:8))
+        lines(contents + [click])
+        precondition(store.current?.picks?.last?.deckBefore == nil)
+        store.observe(.init(stage:.pick,ids:offer,deckCount:5))
+        lines(["Got new redraft deck with ID: 53"])
+        store.observe(.init(stage:.redraft,ids:offer,deckCount:5))
+        lines([click])
+        let restored = ArenaStore(root:root).current?.picks
+        precondition(restored?.last?.phase == "redraft" && restored?.last?.deckBefore == nil)
+        precondition(restored?.first == expected && restored?.count == 6)
+        print("PASS Arena pre-pick evidence: legacy decode, copies, count, conflicting offer, re-entry, redraft, SQLite")
+    }
+
     static func run(_ paths:[String]) async throws {
+        try checkPickEvidence()
         try checkOpening()
         checkRecap()
         checkTrackerClasses()

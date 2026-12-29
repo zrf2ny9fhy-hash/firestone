@@ -156,9 +156,11 @@ extension DraftBook {
         if matches.count == 1 {
             runs[i].first = matches[0]
             if pending.leaders.count == 3 {
-                let pick = ArenaPick(offered:pending.leaders,selected:matches[0])
+                let pick = ArenaPick(offered:pending.leaders,selected:matches[0],phase:"legendary")
                 if runs[i].picks == nil { runs[i].picks = [] }
-                if runs[i].picks?.first != pick { runs[i].picks?.insert(pick,at:0) }
+                if let first = runs[i].picks?.first, first.offered == pick.offered, first.selected == pick.selected {
+                    runs[i].picks?[0] = pick
+                } else { runs[i].picks?.insert(pick,at:0) }
             }
         }
         opening = nil

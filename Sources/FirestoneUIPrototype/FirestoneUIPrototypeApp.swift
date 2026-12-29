@@ -77,6 +77,17 @@ struct FirestoneUIPrototypeApp: App {
         }
         FSFonts.registerAll()
         #if DEBUG
+        if CommandLine.arguments.contains("--arena-ai-evaluate") {
+            do {
+                let result = try AIReport.load(.arena,root:ReferenceLibraryCache.directoryURL,check:AITraining.checkScene)
+                if let r = result, let summary = r.arena {
+                    print("Arena AI: groups",r.groups,"trained",r.trained,"test",r.test.count,
+                          "snapshots",summary.snapshotCount,"strategy",r.correct,"preference",summary.personalHits,
+                          "low-cost",r.baseline)
+                } else { print("No eligible Arena draft records") }
+                exit(0)
+            } catch { print("Arena evaluation unavailable"); exit(1) }
+        }
         if let i = CommandLine.arguments.firstIndex(of:"--overlay-previews"),i+1 < CommandLine.arguments.count {
             Task { @MainActor in
                 do { try await PreviewCheck.run(CommandLine.arguments[i+1]); exit(0) } catch { print(error); exit(1) }

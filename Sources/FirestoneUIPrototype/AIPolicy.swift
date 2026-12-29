@@ -10,7 +10,8 @@ enum AIMode: String, CaseIterable, Identifiable {
         switch self { case .constructed: "起手留换"; case .arena: "选牌"; case .bg: "招募随从" }
     }
     var factors: [String] {
-        self == .bg ? ["攻击","生命","星级","圣盾","嘲讽","复生","风怒","同名随从","前期身材"] :
+        if self == .arena { return ArenaAI.features }
+        return self == .bg ? ["攻击","生命","星级","圣盾","嘲讽","复生","风怒","同名随从","前期身材"] :
             ["保留倾向","费用","低费","随从","法术","武器","高稀有度"]
     }
 }
@@ -19,6 +20,7 @@ struct AICandidate {
     let card, name, detail: String
     let features: [Double]
     var unit: BGUnit?
+    var arena: ArenaAI.Assessment?
 }
 
 struct AIExample {
@@ -27,6 +29,7 @@ struct AIExample {
     let options: [AICandidate]
     let label: Int
     var recruit: RecruitSample?
+    var arenaDeck: ArenaAI.Deck?
 }
 
 // The target is never passed to inference. A shared linear score and per-set
@@ -34,6 +37,9 @@ struct AIExample {
 struct AIPolicy {
     let mode: AIMode
     var build: String?
+    var arenaScope: String?
+    var arenaPersonal = false
+    private(set) var coachedCards = [String:Double]()
     private(set) var weights: [Double]
     init(_ mode: AIMode) {
         self.mode = mode
@@ -44,36 +50,68 @@ struct AIPolicy {
         x.map { zip($0,weights).reduce(0) { $0 + $1.0 * $1.1 } }
     }
 
+    func rankingValues(_ options: [AICandidate]) -> [Double] {
+        if mode == .arena && !arenaPersonal {
+            let prior = options.compactMap { $0.arena?.score }
+            if prior.count == options.count { return prior.map(Double.init) }
+        }
+        let linear = scores(options.map(\.features))
+        guard mode == .arena else { return linear }
+        return options.indices.map { linear[$0] + coachedCards[options[$0].card,default:0] }
+    }
+
     func rank(_ options: [AICandidate]) -> [Int] {
-        let values = scores(options.map(\.features))
+        let values = rankingValues(options)
         return values.indices.sorted { values[$0] == values[$1] ? $0 < $1 : values[$0] > values[$1] }
     }
 
     func explain(_ options: [AICandidate], index: Int) -> String {
         guard options.count > 1 else { return "仅剩一个候选" }
+        if mode == .arena, !arenaPersonal, let value = options[index].arena {
+            return value.reasons.joined(separator:" · ")
+        }
+        guard options.allSatisfy({ $0.features.count == weights.count }) else { return "特征不匹配" }
         let contributions = weights.indices.map { j -> Double in
             let mean = options.reduce(0.0) { $0 + $1.features[j] } / Double(options.count)
             return weights[j] * (options[index].features[j] - mean)
+        }
+        if mode == .arena && arenaPersonal {
+            let shift = coachedCards[options[index].card,default:0]
+            if abs(shift) > (contributions.map(abs).max() ?? 0) {
+                return shift > 0 ? "本机指导 · 加分" : "本机指导 · 减分"
+            }
         }
         guard let j = contributions.indices.max(by:{ abs(contributions[$0]) < abs(contributions[$1]) }),
               abs(contributions[j]) > 0.0001 else { return "特征相近，按原序" }
         let chosen = options[index]
         let sign = contributions[j] > 0 ? "加分" : "减分"
         if mode == .constructed { return mode.factors[j] + "影响留换" }
-        if (mode == .bg && (3...7).contains(j)) || (mode == .arena && j >= 2) {
+        if (mode == .bg && (3...7).contains(j)) || (mode == .arena && (2...19).contains(j)) {
             return (chosen.features[j] > 0 ? "有" : "无") + mode.factors[j] + " · " + sign
         }
         let mean = options.reduce(0.0) { $0 + $1.features[j] } / Double(options.count)
         return mode.factors[j] + (chosen.features[j] > mean ? "偏高" : "偏低") + " · " + sign
     }
 
-    mutating func learn(_ x: [[Double]], label: Int, rate: Double) {
+    mutating func learn(_ x: [[Double]], label: Int, rate: Double, coached: [String] = []) {
         guard x.count >= 2, x.count <= 12, x.indices.contains(label),
               x.allSatisfy({ $0.count == weights.count && $0.allSatisfy { $0.isFinite && abs($0) < 100 } }) else { return }
-        let logits = scores(x)
+        // Only confirmed guidance can teach a card-specific preference. This
+        // lets the user distinguish cards with identical numeric features.
+        let explicit = mode == .arena && coached.count == x.count
+        var logits = scores(x)
+        if explicit {
+            for i in x.indices { logits[i] += coachedCards[coached[i],default:0] }
+        }
         let peak = logits.max() ?? 0
         let p = logits.map { exp($0-peak) }
         let z = p.reduce(0,+)
+        if explicit {
+            for i in x.indices {
+                let change = rate * ((i == label ? 1.0 : 0) - p[i]/z)
+                coachedCards[coached[i]] = min(1,max(-1,coachedCards[coached[i],default:0]+change))
+            }
+        }
         for j in weights.indices {
             var expected = 0.0
             for i in x.indices { expected += x[i][j] * p[i] / z }
@@ -88,10 +126,11 @@ struct AIReport {
     let random: Double
     let test: [AIExample]
     var lessons = 0
+    var arena: ArenaAI.Summary?
 
     static func train(_ mode: AIMode, rows: [AIExample], attempts: Int) throws -> Self? {
         let groups = Set(rows.map(\.group)).sorted()
-        guard groups.count >= 2 else { return nil }
+        guard groups.count >= (mode == .arena ? 1 : 2) else { return nil }
         let heldOut = Set(groups.suffix(max(1,groups.count / 5)))
         let train = rows.filter { !heldOut.contains($0.group) }
         let test = rows.filter { heldOut.contains($0.group) }
@@ -123,7 +162,7 @@ struct AIReport {
 
 extension AIReport {
     static let logs = URL(fileURLWithPath:"/Applications/Hearthstone/Logs")
-    static func load(_ mode: AIMode, root: URL, check: () throws -> Void) throws -> Self? {
+    static func load(_ mode: AIMode, root: URL, arenaPool: ArenaAI.Pool = .latest, check: () throws -> Void) throws -> Self? {
         try check()
         let decoder = JSONDecoder()
         let file = root.appendingPathComponent("restored-ids.json")
@@ -153,18 +192,7 @@ extension AIReport {
                 }
             }
         case .arena:
-            let runs = try CloudLocal.rows(root,"arena","SELECT snapshot FROM arena_book")
-                .flatMap { try decoder.decode(DraftBook.self,from:$0).runs }.sorted { $0.created < $1.created }
-            for (n,run) in runs.enumerated() where !excluded.contains(CloudRow.hash("arena:"+run.id)) {
-                try check()
-                for (i,p) in (run.picks ?? []).enumerated() {
-                    attempts += 1
-                    let list = p.offered.compactMap(candidate)
-                    guard list.count == p.offered.count, (2...12).contains(list.count), Set(p.offered).count == list.count,
-                          let selected = p.offered.firstIndex(of:p.selected) else { continue }
-                    rows.append(AIExample(group:n,context:"第 \(i+1) 次选牌",options:list,label:selected))
-                }
-            }
+            return try ArenaAI.load(root:root,pool:arenaPool,excluded:excluded,catalog:cards,check:check)
         case .bg:
             let games = try CloudLocal.rows(root,"battlegrounds","SELECT snapshot FROM bg_games")
                 .map { try decoder.decode(BGGame.self,from:$0) }
