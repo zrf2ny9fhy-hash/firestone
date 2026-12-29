@@ -88,6 +88,17 @@ function show(i){
   if(active.offsetTop-list.offsetTop<list.scrollTop||active.offsetTop-list.offsetTop+active.offsetHeight>list.scrollTop+list.clientHeight)list.scrollTop=active.offsetTop-list.offsetTop;
   if(list.scrollWidth>list.clientWidth)list.scrollLeft=active.offsetLeft-list.offsetLeft;
   let detail='<div class="line"><h2>'+words[e.kind]+'　'+(c?name(c)+' <sup>'+c.token+'</sup>':'')+'</h2><span class="'+(e.status==='confirmed'?'good':'hot')+'">'+status[e.status]+'</span></div>';
+  const ctx=e.context, obs=e.observation;
+  if(ctx){
+    const costs=unique(ctx.prices.map(p=>words[p.kind]+' '+(p.cost??'?')+' 金'));
+    const hero=[ctx.hero,ctx.power].filter(Boolean).map(card=>name({card})).join(' · ');
+    detail+='<p class="muted">'+hero+'　生命 '+(ctx.health??'?')+' · 护甲 '+(ctx.armor??'?')+'<br>按钮费用　'+(costs.join('、')||'缺失')+'</p>';
+  }
+  if(obs){
+    const outcome=obs.kind==='unknown'?'待核':(obs.kind===e.kind?'类别相符':'类别误判');
+    detail+='<p>仅看前后状态　<b>'+outcome+'</b> · '+esc(obs.effect)+'</p>';
+    if(obs.intent==='inferred')detail+='<p class="hot">事后推测　'+esc(obs.reason)+'。下一步购入 '+name({card:obs.next_card})+'，净支出 '+obs.spend+' 金。动机未经本人确认。</p>';
+  }
   if(e.gap||prev&&e.segment!==prev.segment) detail+='<p class="bad">'+(e.gap?'中间有状态变化，分开核对。':'连接片段切换，实例已重新编号。')+'</p>';
   detail+='<p class="muted">'+(e.allowed?'商店样本 · 可选 '+e.allowed.map(k=>words[k]).join('、'):'仅供复盘 · 未纳入商店样本')+'</p>';
   if(e.prediction){

@@ -22,6 +22,8 @@ ACTIONS = 245
 def validate_row(row, build):
     if row.get("reviewed") is not True or row.get("build") != build:
         raise ValueError("unreviewed clip or wrong build")
+    if row.get("view") != "self" or row.get("outcome_confirmed") is not True:
+        raise ValueError("require the creator's own action and a confirmed outcome")
     for field in ("creator", "source", "game", "rights_ref"):
         if not isinstance(row.get(field), str) or not row[field].strip():
             raise ValueError("missing provenance")

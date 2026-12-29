@@ -60,27 +60,43 @@ def tensors(rows, cards):
     return torch.tensor(x, dtype=torch.float64), torch.tensor(mask), torch.tensor(labels)
 
 
-def model(kind):
+def model(kind, width=len(FEATURES)):
     if kind == "linear":
-        layer = nn.Linear(len(FEATURES), len(LABELS))
+        layer = nn.Linear(width, len(LABELS))
         nn.init.zeros_(layer.weight)
         nn.init.zeros_(layer.bias)
         return layer.double()
     if kind == "mlp":
-        return nn.Sequential(nn.Linear(len(FEATURES), 12), nn.Tanh(), nn.Linear(12, len(LABELS))).double()
+        return nn.Sequential(nn.Linear(width, 12), nn.Tanh(), nn.Linear(12, len(LABELS))).double()
     raise ValueError(kind)
 
 
-def fit(kind, data, epochs):
+def fit(kind, data, epochs, *, balance=False):
     x, mask, y = data
+    weights = None
+    if balance:
+        counts = torch.bincount(y, minlength=len(LABELS)).double()
+        weights = counts.clamp_min(1).rsqrt()
     states = []
     for seed in ((42,) if kind == "linear" else (42, 43, 44)):
         torch.manual_seed(seed)
         net = model(kind)
+        if x.size(1) > len(FEATURES):
+            # Preserve the baseline seed and initial logits for paired ablations.
+            first = net if kind == "linear" else net[0]
+            wider = nn.Linear(x.size(1), first.out_features).double()
+            with torch.no_grad():
+                wider.weight.zero_()
+                wider.weight[:, :len(FEATURES)].copy_(first.weight)
+                wider.bias.copy_(first.bias)
+            if kind == "linear":
+                net = wider
+            else:
+                net[0] = wider
         opt = torch.optim.Adam(net.parameters(), lr=.035, weight_decay=.015)
         for _ in range(epochs):
             opt.zero_grad()
-            loss = F.cross_entropy(net(x).masked_fill(~mask, -torch.inf), y)
+            loss = F.cross_entropy(net(x).masked_fill(~mask, -torch.inf), y, weight=weights)
             loss.backward()
             opt.step()
         states.append(net.state_dict())
@@ -91,7 +107,7 @@ def fit(kind, data, epochs):
 def infer(kind, states, x, mask):
     logits = []
     for state in states:
-        net = model(kind)
+        net = model(kind, x.size(1))
         net.load_state_dict(state)
         logits.append(net(x))
     return torch.stack(logits).mean(0).masked_fill(~mask, -torch.inf)

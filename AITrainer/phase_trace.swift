@@ -20,6 +20,18 @@ struct PhaseState: Encodable {
     let frozen: [Int]
 }
 
+struct PhasePrice: Encodable {
+    let kind: String
+    let cost: Int?
+    let targets: [Int]
+}
+
+struct PhaseContext: Encodable {
+    let hero, power: String?
+    let health, armor: Int?
+    let prices: [PhasePrice]
+}
+
 struct PhaseEvent: Encodable {
     let group, segment, turn: Int
     let kind: String
@@ -28,6 +40,7 @@ struct PhaseEvent: Encodable {
     let offered: [String]
     let candidates: [PhaseCard]
     let optionOK: Bool
+    var context: PhaseContext?
     var after: PhaseState?
     var row: Int?
     var boundary = "truncated"
@@ -35,6 +48,7 @@ struct PhaseEvent: Encodable {
 
 private struct Offer {
     let card: String
+    let market: ActionButton?
     var targets = [Int:String]()
 }
 
@@ -98,6 +112,19 @@ struct PhaseRecorder {
         return result
     }
 
+    // Include all enabled market buttons, even when a different action was
+    // taken. Never use the selected source to decide which prices are visible.
+    private func context(_ power: BGPower, _ me: Int) -> PhaseContext {
+        let hero = power.trainingHero
+        let prices = offers.keys.sorted().compactMap { id -> PhasePrice? in
+            guard let offer = offers[id], let button = offer.market, button.owner == me,
+                  button.kind != "sell" else { return nil }
+            let cost = power.trainingButtonCost(id,card:button.card)
+            return PhasePrice(kind:button.kind,cost:cost,targets:offer.targets.keys.compactMap { tokens[$0] }.sorted())
+        }
+        return PhaseContext(hero:hero.hero,power:hero.power,health:hero.health,armor:hero.armor,prices:prices)
+    }
+
     func allOffered(_ button: String, _ units: [BGUnit]) -> Bool {
         let legal = targets(button)
         return units.allSatisfy { legal[$0.id] == $0.card }
@@ -138,7 +165,7 @@ struct PhaseRecorder {
             activeButton = nil
             if line.contains(" error=NONE "), let (key, name) = entity(raw) {
                 activeButton = key
-                offers[key] = Offer(card:name)
+                offers[key] = Offer(card:name, market:ActionButton(raw))
             }
         } else if line.contains("GameState.DebugPrintOptions() -     target ") {
             if let source = activeButton, line.contains(" error=NONE "), let (key,name) = entity(raw) {
@@ -171,6 +198,7 @@ struct PhaseRecorder {
             let first = line[..<split.lowerBound]
             guard field(first," player=").flatMap(Int.init) == pre.me else { return }
             let before = snapshot(pre)
+            let visible = context(power,pre.me)
             let source = entity(first)
             let object = entity(line[split.upperBound...])
             let option = source.flatMap { offers[$0.0] }
@@ -191,7 +219,7 @@ struct PhaseRecorder {
             pending = events.count
             events.append(PhaseEvent(group:group,segment:sequence,turn:pre.turn,kind:kind,
                                     before:before,source:from,target:to,offered:offers.values.map(\.card).sorted(),
-                                    candidates:menu,optionOK:valid))
+                                    candidates:menu,optionOK:valid,context:visible))
         }
     }
 }

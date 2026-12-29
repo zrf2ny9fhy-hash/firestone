@@ -170,6 +170,6 @@ python3 AITrainer/train.py predict "$MODEL" "$CLIPS/clips.jsonl" --device cpu
 
 有权用于模型训练的纯游戏 MP4 或 MOV 可以从本地打开。暂停在动作开始时，选择样本目录。系统尝试向前取 750、450、150 毫秒的三帧，核对解码时间并默认标为未审核。需预先去掉人像、聊天与账号，当前工具没有自动遮挡。采样文件不进入仓库。
 
-人工核对每个 review-*.jsonl 的三帧及紧接其后的动作。creator、game、source 使用匿名且全局唯一的分组编号，rights_ref 记录授权台账编号，build 为完整客户端版本，split 为 train、validation 或 test。legal 只填人工确认的动作前合法编号，target 为实际执行的编号，reviewed 初始为 false。以 37.0.2 模拟器为例，购买商店第一个槽位为 8，第二个为 9，出售己方第一个位置为 16。不能把模拟器编号直接当真实屏幕坐标。其他补丁必须逐项核实动作意义。目标不确定时保持未审核。
+先看[主播录播观察与核对](OBSERVATION.md)。人工核对每个 review-*.jsonl 的三帧及紧接其后的动作。确认由主播本人操作并观察到结果后，填入 `view="self"` 和 `outcome_confirmed=true`。观战、剪辑切换或触发来源不明时保持未审核。creator、game、source 使用匿名且全局唯一的分组编号，rights_ref 记录授权台账编号，build 为完整客户端版本，split 为 train、validation 或 test。legal 只填人工确认的动作前合法编号，target 为实际执行的编号，reviewed 初始为 false。以 37.0.2 模拟器为例，购买商店第一个槽位为 8，第二个为 9，出售己方第一个位置为 16。不能把模拟器编号直接当真实屏幕坐标。其他补丁必须逐项核实动作意义。目标不确定时保持未审核。
 
 `nice -n 15 python3 AITrainer/stream_policy.py 样本目录 --build 37.2.258741` 是单独的视觉实验入口。使用 CNN、GRU 和两层 Transformer，按已审核的候选掩码输出动作及位置编号。按主播、场次、来源和帧摘要检查集合交叉，至少要有互不重叠的训练、验证和测试组。它不能自动读取整场直播的候选，也没有把视觉权重接入八人策略。当前只核验了合成视频取帧、标签检查和掩码前向计算。

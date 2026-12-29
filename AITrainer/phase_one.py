@@ -10,6 +10,7 @@ import torch
 import actions
 import recruit
 from action_review import join
+from observer import analyze
 from recruit_catalog import CATALOGS, verify
 
 MARKET = set(actions.LABELS)
@@ -181,6 +182,10 @@ def main(folder, render):
     used = {c["card"] for e in trace["events"] for c in e["candidates"]+[e.get("source"),e.get("target")] if c}
     used.update(c["card"] for e in trace["events"] for s in (e["before"],e.get("after") or {})
                 for k in ("board","shop","spells","hand") for c in s.get(k, []))
+    for e in trace["events"]:
+        used.update(v for k,v in e.get("context", {}).items() if k in ("hero", "power") and v)
+    observations = analyze(trace["events"])
+    (folder/"observations.json").write_text(json.dumps(observations, indent=2))
     payload = dict(trace, report=report, names={k:names.get(k,k) for k in sorted(used)})
     html = Path(__file__).with_name("phase_one.html").read_text()
     data = json.dumps(payload, ensure_ascii=False, separators=(",",":")).replace("<", r"\u003c")

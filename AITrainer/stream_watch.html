@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; media-src blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>战棋实验室 · 逐步观察</title>
+<style>
+:root{color-scheme:dark;--muted:#c9b6d2;--gold:#ffcf88;--line:#523852}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top left,#38243e,transparent 65%),#160e1c;color:#fff3f5;font:15px/1.55 system-ui}
+main{max-width:1340px;margin:auto;padding:25px 3%}header,nav,.bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+h1,h2,p{margin:4px 0 12px}h1{font-size:26px}h2{font-size:17px}
+b,a{color:var(--gold)}small,.hint{color:var(--muted);font-size:13px}
+input,button,select{min-width:0;background:#312037;color:inherit;border:1px solid var(--line);padding:8px;border-radius:7px;font:inherit}
+button,select{cursor:pointer}button:disabled{opacity:.45;cursor:default}button:hover:enabled,.active{border-color:var(--gold)}
+button.primary{background:#ffc77e;color:#271421;font-weight:650}
+section{background:#221626;border:1px solid var(--line);border-radius:12px;padding:15px;margin-top:14px}
+.layout{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(310px,1fr);gap:16px;align-items:start}
+video{width:100%;aspect-ratio:16/9;background:#0f0a12;border-radius:7px}
+#list{max-height:250px;overflow:auto;display:grid;gap:5px}#list button{text-align:left}
+form{display:grid;gap:10px}form label{display:grid;gap:4px;color:var(--muted);font-size:14px}
+#status{color:#97e9d3;margin-top:10px}#file{max-width:270px}hr{border:0;border-top:1px solid var(--line);margin:14px 0}
+@media(max-width:840px){.layout{display:block}}
+</style>
+<main>
+<header><div><b>FIRESTONE　/　主播观察</b><h1>逐步核对招募操作</h1></div><nav id="rooms"></nav></header>
+<p class="hint">离线试验 · 只打开可用于本地分析的录播。先定位到招募阶段，再点“扫描并播放”。请避开实战，切出页面会暂停扫描。</p>
+<section class="bar"><label>来源 <select id="creator"><option value="a">来源 A</option><option value="b">来源 B</option></select></label>
+<label>构建号 <input id="build" placeholder="未知时留空" size="16"></label>
+<input id="file" type="file" accept="video/mp4,video/quicktime,video/webm" aria-label="本地录播">
+<button id="save" disabled>导出观察记录</button></section>
+<div class="layout"><section>
+<video id="v" controls playsinline preload="metadata"></video>
+<div class="bar"><button id="scan" class="primary" disabled>扫描并播放</button>
+<button id="back">− 0.1 秒</button><button id="ahead">+ 0.1 秒</button><button id="add" disabled>补记当前时刻</button></div>
+<p id="status" role="status">等待本地录播</p>
+<p class="hint">按 16∶9 游戏画面估算商店、场面、手牌和金币区域。每秒最多比较 12 帧。镜头切换、特效和鼠标悬停也可能触发，请人工核对。缩放、遮挡或快速连招可能造成漏记。</p>
+<hr><h2>时间线　<span id="count">0</span></h2><p class="hint" id="stats"></p><div id="list"></div>
+</section>
+<section><h2 id="title">选择一个待核时刻</h2>
+<form id="edit">
+<label>画面归属<select id="view"><option value="unknown">无法确认</option><option value="self">主播本人操作</option><option value="spectator">观战或解说</option><option value="cut">剪辑、切镜头或非招募</option></select></label>
+<label>实际动作<select id="kind"></select></label>
+<label>来源和目标<input id="target" placeholder="例如，出售场上第 2 位的随从"></label>
+<label>可见结果<input id="effect" placeholder="金币、手牌、场面发生了什么变化"></label>
+<label>意图证据<select id="basis"><option value="unknown">动机未知</option><option value="inferred">根据连续操作推测</option><option value="spoken">主播在此处明确说明</option></select></label>
+<label>操作意义<input id="reason" placeholder="只记录有依据的解释，允许未知"></label>
+<div class="bar"><button type="button" id="anchor" disabled>用当前帧校准起点</button><button id="apply" class="primary" disabled>保存核对</button></div>
+</form><hr><p class="hint">标注仅保存在此页，关闭前请导出。导出只包含时间、区域变化和人工记录，不含视频或声音。候选不会直接进入训练。标注里请勿填写账号或个人信息。</p>
+</section></div></main>
+<script>
+'use strict';
+const $=k=>document.getElementById(k), v=$('v');
+const labels={unknown:'待核',noop:'原位放回或无效点击',automatic:'自动触发',buy:'购买随从',spell:'购买法术',sell:'卖出',play:'打出随从',cast:'施放法术',move:'换位',refresh:'刷新',upgrade:'升级',freeze:'冻结',thaw:'解冻',choice:'发现或选择',power:'英雄技能',activate:'激活随从',end:'主动结束',other:'其他'};
+for(const [k,n] of Object.entries(labels)) $('kind').add(new Option(n,k));
+const canvas=document.createElement('canvas'),w=192,h=108;
+canvas.width=w;canvas.height=h;
+const ctx=canvas.getContext('2d',{willReadFrequently:true});
+const zones=[['商店',44,23,148,48],['场面',44,49,148,74],['手牌',47,89,130,108],['金币',130,95,157,106]];
+function changes(a,b){
+  return zones.filter(([,x,y,r,t])=>{
+    let diff=0;
+    for(let j=y;j<t;j++)for(let i=x;i<r;i++){
+      const p=(j*w+i)*4;
+      diff+=Math.abs(a[p]-b[p])+Math.abs(a[p+1]-b[p+1])+Math.abs(a[p+2]-b[p+2])>112;
+    }
+    return diff/((t-y)*(r-x))>.105;
+  }).map(z=>z[0]);
+}
+const fields=['view','kind','target','effect','basis','reason'];
+let rows=[],current=null,old=null,last=-1,scanning=false,frameID=null,url='',dirty=false,latest=null;
+const clock=ms=>Math.floor(ms/60000)+':'+((ms%60000)/1000).toFixed(2).padStart(5,'0');
+function draw(){
+  $('count').textContent=rows.length;
+  const self=rows.filter(r=>r.view==='self'&&!['unknown','noop','automatic','other'].includes(r.kind));
+  $('stats').textContent='本人操作 '+self.length+' · 人工补记 '+self.filter(r=>r.manual).length+' · 观战 '+rows.filter(r=>r.view==='spectator').length+' · 动机未知 '+self.filter(r=>r.basis==='unknown').length;
+  $('save').disabled=!rows.length;
+  $('list').replaceChildren(...rows.map(row=>{
+    const b=document.createElement('button');
+    b.textContent=clock(row.ms)+'　'+row.zones.join('、')+'　·　'+labels[row.kind];
+    b.className=row===current?'active':'';
+    b.onclick=()=>select(row);return b;
+  }));
+}
+function add(ms,areas,manual){
+  // Ignore replays of the same detected change. Manual additions stay independent.
+  if(!manual && rows.some(r=>!r.manual && ms>=r.ms-50 && ms<=r.end_ms+50))return null;
+  const row={ms,end_ms:ms,zones:areas,manual,view:'unknown',kind:'unknown',basis:'unknown',target:'',effect:'',reason:''};
+  rows.push(row);rows.sort((a,b)=>a.ms-b.ms);dirty=true;draw();return row;
+}
+function sample(ms,frame){
+  if(old && ms>last && ms-last<320){
+    const areas=changes(old,frame);
+    if(areas.length){
+      if(latest && ms-latest.end_ms<180 && ms-latest.ms<450){
+        latest.zones=[...new Set(latest.zones.concat(areas))]; latest.end_ms=ms;
+      }else latest=add(ms,areas,false);
+    }
+  }
+  old=frame;last=ms;
+}
+function tick(_,meta){
+  if(!scanning)return;
+  const ms=Math.round(meta.mediaTime*1000);
+  if(last<0 || ms-last>=80){
+    ctx.drawImage(v,0,0,w,h); sample(ms,ctx.getImageData(0,0,w,h).data);
+    $('status').textContent='扫描至 '+clock(ms)+'　·　发现 '+rows.length+' 个变化片段';
+  }
+  frameID=v.requestVideoFrameCallback(tick);
+}
+function stop(){
+  if(!scanning)return;
+  scanning=false;v.pause();v.cancelVideoFrameCallback(frameID);
+  $('scan').textContent='扫描并播放';$('status').textContent='已停止扫描，选择时间线中的记录可跳到变化前。';draw();
+}
+function select(row){
+  stop();v.pause();current=row;
+  v.currentTime=Math.max(0,row.ms/1000-.65);
+  for(const f of fields)$(f).value=row[f];
+  $('title').textContent='核对 '+clock(row.ms)+'　'+row.zones.join('、');
+  $('apply').disabled=$('anchor').disabled=false;draw();
+}
+$('file').onchange=()=>{
+  const file=$('file').files[0];if(!file)return;
+  if(dirty&&!confirm('切换录播会清空未导出的标记。继续吗？')){$('file').value='';return}
+  stop();if(url)URL.revokeObjectURL(url);
+  rows=[];current=null;dirty=false;draw();$('edit').reset();$('title').textContent='选择一个待核时刻';
+  $('apply').disabled=$('anchor').disabled=$('scan').disabled=$('add').disabled=true;
+  $('creator').disabled=$('build').disabled=false;
+  v.src=url=URL.createObjectURL(file);
+};
+v.onloadedmetadata=()=>{
+  $('add').disabled=false;
+  $('scan').disabled=!v.requestVideoFrameCallback;
+  $('status').textContent=$('scan').disabled?'当前浏览器仅支持手动记录':'已载入 · '+clock(Math.round(v.duration*1000));
+};
+v.onerror=()=>{$('status').textContent='浏览器无法解码，请使用本机可播放的录播。'};
+v.onpause=stop;v.onended=stop;v.onseeking=()=>{old=null;last=-1;latest=null};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
+$('scan').onclick=async()=>{
+  if(scanning){stop();return}
+  old=latest=null;last=-1;scanning=true;$('scan').textContent='暂停扫描';
+  try{await v.play();if(scanning)frameID=v.requestVideoFrameCallback(tick)}catch{stop()}
+};
+$('add').onclick=()=>select(add(Math.round(v.currentTime*1000),['人工补记'],true));
+$('back').onclick=()=>{stop();v.pause();v.currentTime=Math.max(0,v.currentTime-.1)};
+$('ahead').onclick=()=>{stop();v.pause();v.currentTime+=.1};
+$('anchor').onclick=()=>{stop();current.action_ms=Math.round(v.currentTime*1000);dirty=true;$('status').textContent='动作起点 '+clock(current.action_ms)};
+$('edit').onsubmit=e=>{
+  e.preventDefault();if(!current)return;
+  if($('view').value!=='self'&&$('basis').value!=='unknown'){ $('status').textContent='观战、剪辑或身份不明不能归因给主播。';return }
+  if($('basis').value!=='unknown'&&!$('reason').value.trim()){ $('status').textContent='请补充意图证据，或保留未知。';return }
+  for(const f of fields)current[f]=$(f).value.trim();
+  if(current.basis==='unknown')current.reason='';
+  dirty=true;draw();$('status').textContent='已保存到当前页面，尚未导出。';
+};
+$('save').onclick=()=>{
+  const doc={version:1,reviewed:false,creator:$('creator').value,build:$('build').value,events:[...rows].sort((a,b)=>(a.action_ms??a.ms)-(b.action_ms??b.ms))};
+  const a=document.createElement('a');
+  a.download='observations-'+doc.creator+'.json';
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(doc,null,2)],{type:'application/json'}));
+  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);dirty=false;
+};
+window.onbeforeunload=e=>{if(dirty){e.preventDefault();e.returnValue=true}};
+</script>
+</html>

@@ -692,6 +692,21 @@ struct AIShopState {
 
 extension BGPower {
   var trainingSegment: String { data.segmentID }
+
+  // Read only pre-action values for the offline trace. Missing tags stay unknown.
+  func trainingButtonCost(_ id: Int, card: String) -> Int? {
+    guard let e = objects[id], e.card == card, e.owner == data.game.me,
+          let cost = e.tags["COST"], cost >= 0 else { return nil }
+    return cost
+  }
+
+  var trainingHero: (hero: String?, power: String?, health: Int?, armor: Int?) {
+    guard let id = heroes[data.game.me], let e = objects[id] else { return (nil,nil,nil,nil) }
+    let power = objects[e["HERO_POWER_ENTITY"]]?.card
+    return (e.base.isEmpty ? nil : e.base, power == "" ? nil : power,
+            e.tags["HEALTH"].map { max(0, $0 - e["DAMAGE"]) }, e.tags["ARMOR"])
+  }
+
   var trainingShop: AIShopState? {
     guard active, !data.combat, !data.game.ended, data.turn > 0,
           data.game.me > 0, dummy > 0, let player = objects[playerID] else { return nil }

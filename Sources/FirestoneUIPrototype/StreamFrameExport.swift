@@ -34,7 +34,8 @@ enum StreamFrameExport {
             }
             let row: [String:Any] = ["frames":files.map(\.lastPathComponent),"frame_ms":times,"action_ms":start,
                                      "creator":"","game":"","source":"","build":"","rights_ref":"","split":"",
-                                     "legal":[],"target":NSNull(),"reviewed":false]
+                                     "legal":[],"target":NSNull(),"reviewed":false,
+                                     "view":"unknown","outcome_confirmed":false]
             let line = try JSONSerialization.data(withJSONObject:row,options:.sortedKeys)
             try (line+Data([10])).write(to:directory.appendingPathComponent("review-"+key+".jsonl"),
                                       options:.withoutOverwriting)
