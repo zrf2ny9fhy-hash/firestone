@@ -1,6 +1,6 @@
 # Firestone 本地训练实验
 
-[分阶段训练清单](TRAINING-CHECKLIST.md)
+[操作手册与代码说明](GUIDE.md) · [分阶段训练清单](TRAINING-CHECKLIST.md) · [第七阶段强化学习与自我对弈](SELF-PLAY.md)
 
 本实验分支基于 v0.10.25，沿用 feature/live-learning-v1 的 Python 模型。直播学习窗口仍保留在原分支。实验分支的「酒馆战棋 → 模拟器 → 战棋 AI 实验」可以手动训练本地 Swift 轻量模型，关闭面板即释放。它只学习对称的战力差和回合特征，不能判断站位，也不影响实战模拟器。
 
@@ -48,7 +48,7 @@ FIRST 和 SECOND 分别为第一次与第二次输出目录。日志、样本、
 
 ## 3. 直播动作模型
 
-用手机分支的直播学习窗口将获授权的多批 JPEG 放进同一目录。保留原文件名。不要提交视频帧或个人数据。示例目录为 ~/Movies/FirestoneSamples。
+以下命令从 AITrainer 目录运行。用手机分支的直播学习窗口将获授权的多批 JPEG 放进同一目录。保留原文件名。不要提交视频帧或个人数据。示例目录为 ~/Movies/FirestoneSamples。
 
 ```sh
 python train.py prepare ~/Movies/FirestoneSamples
