@@ -1,5 +1,7 @@
 # Firestone for macOS
 
+**实验分支** · [酒馆战棋直播学习与本地训练指南](docs/116-LIVE-TRAINING.md) · [直播采样](docs/115-STREAM-LEARNING.md) · [训练命令](AITrainer/README.md)
+
 v0.9.22 fixes [long filter menus and card origins](docs/114-MENUS-AND-RUNES.md) and shows rune requirements for the selected deck. The [settings report](docs/111-SETTINGS-COVERAGE.md) tracks 369 connected controls, 6 notes and 78 save-only options.
 
 v0.9.21 wires 25 more [settings](docs/111-SETTINGS-COVERAGE.md), expands replay filters and corrects board order indicators. See the [ten-page UI review batches and test scope](docs/113-UI-BATCHES.md).
