@@ -1,6 +1,8 @@
 # 酒馆战棋直播学习与本地训练指南
 
-适用分支 `feature/live-learning-v1`，对应[训练代码 7088fb8](https://github.com/zrf2ny9fhy-hash/firestone/commit/7088fb894f0ad0c9ca4f03fad354d650cd50509a)。本文介绍实验功能，正式版 v0.9.22 安装包不含这些改动。
+设计背景请参阅[从 AlphaStar 的模仿学习到 Firestone 酒馆战棋训练原型](117-ALPHASTAR-TO-FIRESTONE.md)。
+
+适用分支 `feature/live-learning-v1` 和 `feature/live-training-v2`，对应[训练代码 7088fb8](https://github.com/zrf2ny9fhy-hash/firestone/commit/7088fb894f0ad0c9ca4f03fad354d650cd50509a)。本文介绍实验功能，正式版 v0.9.22 安装包不含这些改动。
 
 **第一步先验证一件事：只给模型看决策发生前的三帧，它能否预测玩家接下来会做哪一类操作？** 这条路线不依赖主播的游戏日志。它需要可以用于训练的画面，也需要人工核对标签。现阶段不会在看直播时自动训练，也不会操作游戏。
 
