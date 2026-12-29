@@ -140,3 +140,9 @@ nice -n 15 "$PY37" AITrainer/tavern_large.py "$SRC37" "$RUN" 43
 nice -n 15 "$PY37" AITrainer/tavern_large.py "$SRC37" "$RUN" 44
 nice -n 15 "$PY37" AITrainer/tavern_results.py "$RUN"
 ```
+
+## 补充基线与真人统计题
+
+运行 `nice -n 15 "$PY37" AITrainer/tavern_reference.py "$RUN" 42`，再分别对 43、44 运行。脚本检查原批次后，使用相同开局和受测座位，以规则机器人代替神经网络。追加的 12,288 次模拟和原来卡表对照的 24,576 次共用开局，不能相加为独立样本数。结果与后续验收见[迭代复盘](ITERATION.md)。
+
+历史题库的 D1 与 D2 独立评分。在上述历史命令的 predict 和 score 后分别加 `--human-stats`。D1 只提取已有候选英雄 ID 放入固定的四选一模板，剔除首回合商店。D2 从保存的第 0 座位取观察。仅用于检查能否利用可见属性做选择。对方公开回答与本地模型的输入表达不同，评测不等同于相同条件下的完整对战。

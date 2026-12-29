@@ -30,7 +30,13 @@ struct Lab: App {
         }
         if CommandLine.arguments.contains("--check") {
             do {
-                guard try AICheck.run() else { exit(1) }
+                guard try AICheck.run(),
+                      TrainingRoom.url("12345", huya:false)?.absoluteString == "https://www.douyu.com/12345",
+                      TrainingRoom.url("https://www.huya.com/demo?trace=1", huya:true)?.absoluteString == "https://www.huya.com/demo",
+                      TrainingRoom.url("https://www.huya.com.evil.invalid/demo", huya:true) == nil,
+                      TrainingRoom.url("https://www.douyu.com/123", huya:true) == nil,
+                      TrainingRoom.url("https://user@www.huya.com/demo", huya:true) == nil else { exit(1) }
+                print("PASS official room URLs")
                 print("PASS AI coaching")
                 exit(0)
             } catch { exit(1) }

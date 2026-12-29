@@ -57,6 +57,9 @@ struct AIWorkspace: View {
     @State private var message = ""
     @State private var job: Task<Void,Never>?
     @State private var auto: Task<Void,Never>?
+    #if DEBUG
+    @State private var streams = false
+    #endif
     @State private var combat = false
     @State private var budget = false
     @StateObject private var voice = AIVoice()
@@ -172,6 +175,13 @@ struct AIWorkspace: View {
                     }
                 }
                 Text("离线演练 · 不操作炉石客户端　｜　"+description).foregroundStyle(FS.text)
+                #if DEBUG
+                if mode == .bg {
+                    Button("主播学习 · 斗鱼 / 虎牙与本地录播") { streams = true }
+                        .disabled(job != nil || auto != nil || voice.busy || pending != nil)
+                        .sheet(isPresented:$streams) { AIStreamLab() }
+                }
+                #endif
                 if !message.isEmpty { Text(message).foregroundStyle(FS.accent) }
                 if let report, let p = practice {
                     metrics(report)

@@ -36,7 +36,8 @@ def paired(small, large):
     if len(small) != len(large) or not len(small):
         raise ValueError("unpaired placements")
     diff = np.array(large)-np.array(small)
-    samples = np.random.default_rng(42).choice(diff, size=(10000, len(diff))).mean(1)
+    rng = np.random.default_rng(42)
+    samples = np.concatenate([rng.choice(diff, size=(100, len(diff))).mean(1) for _ in range(100)])
     return dict(delta=float(diff.mean()), interval=np.percentile(samples, [2.5, 97.5]).tolist(),
                 better=int((diff < 0).sum()), equal=int((diff == 0).sum()), worse=int((diff > 0).sum()))
 
