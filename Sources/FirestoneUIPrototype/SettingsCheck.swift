@@ -304,6 +304,12 @@ import SwiftUI
       ["https://www.douyu.com/8834570", "https://www.huya.com/139473"].allSatisfy { StreamRoom.allowed(URL(string:$0)!) } &&
       ["http://www.huya.com/1","https://douyu.com.example.org/","https://user@huya.com/1","https://huya.com:123/"].allSatisfy { !StreamRoom.allowed(URL(string:$0)!) },
       "AI stream resource and room validation")
+    try verify(!StreamRoom.needsNewBatch(lastWrite:nil,now:2,cut:true) &&
+      !StreamRoom.needsNewBatch(lastWrite:2,now:4,cut:false) &&
+      StreamRoom.needsNewBatch(lastWrite:2,now:6,cut:false) &&
+      StreamRoom.needsNewBatch(lastWrite:2,now:4,cut:true), "stream continuity after dropped callbacks")
+    let samplesOK = try StreamSamplesCheck.run()
+    try verify(samplesOK, "AI three-frame review, grouping, export and image changes")
     let aiOK = try AICheck.run()
     try verify(aiOK, "AI coaching, instruction matching and offline policy")
     var damage = DamagePlan()

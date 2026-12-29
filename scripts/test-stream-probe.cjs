@@ -8,7 +8,7 @@ const source = require('node:fs').readFileSync(require('node:path').join(__dirna
 function setup(hostname = 'www.douyu.com') {
   const v = {clientWidth:900, clientHeight:600, readyState:4, currentTime:1,
     videoWidth:1920, videoHeight:1080, muted:false};
-  const ctx = {location:{hostname,protocol:'https:'}, document:{
+  const ctx = {performance:{now:()=>0},location:{hostname,protocol:'https:'}, document:{
     addEventListener(){}, querySelectorAll:s=>s==='video'?[v]:[],
     createElement:()=>({getContext:()=>({drawImage(){}}),toDataURL:()=>{
       if (v.blocked) throw Error('SecurityError');
@@ -61,4 +61,22 @@ test('仅观看时不读取视频像素，超过 4K 停止采样',()=>{
   v.videoWidth=4096;
   assert.match(probe(true,1080).error,/4K/);
   assert.equal(draws,0);
+});
+
+test('视频跳时、页面停顿和分辨率变化均需拆分三帧窗口',()=>{
+  const {v,probe,ctx}=setup();
+  const tick=(time,wall)=>{
+    v.currentTime=time;
+    ctx.performance.now=()=>wall;
+    return probe(true,720).cut;
+  };
+  assert.equal(tick(0,0),undefined);
+  assert.equal(tick(2,2000),true);
+  assert.equal(tick(4,4000),false);
+  assert.equal(tick(15,6000),true);
+  assert.equal(tick(17,11000),true);
+  assert.equal(tick(19,13000),false);
+  v.videoHeight=720;
+  assert.equal(tick(21,15000),true);
+  assert.equal(tick(23,17000),false);
 });

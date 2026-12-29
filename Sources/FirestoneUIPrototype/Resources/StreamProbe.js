@@ -20,6 +20,8 @@
     return '请展开播放器画质菜单，手动选择可用的最高画质';
   }
 
+  // Consecutive filenames alone cannot prove consecutive video frames.
+  let saved;
   let previous, time, page = location.href;
   globalThis.firestoneProbe = (capture, minimum, select) => {
     if (page !== location.href) {
@@ -51,7 +53,11 @@
       canvas.getContext('2d').drawImage(v, 0, 0);
       const url = canvas.toDataURL('image/jpeg', 0.9);
       if (!url.startsWith('data:image/jpeg;base64,')) throw new Error();
-      return {status, jpeg:url.split(',')[1]};
+      const now = performance.now();
+      const cut = !saved || saved.video !== v || saved.w !== w || saved.h !== h ||
+        time <= saved.time || time - saved.time > 3.5 || now - saved.at > 3500;
+      saved = {video:v, time, at:now, w, h};
+      return {status, cut, jpeg:url.split(',')[1]};
     } catch {
       return {status, error:'播放器限制取帧或编码失败，已停止采样'};
     }

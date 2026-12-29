@@ -10,6 +10,13 @@ enum StreamRoom {
         }.first
     }
 
+    // A page may encode a frame that the native callback subsequently drops.
+    // Check the last successful write as well as the player's own timeline.
+    static func needsNewBatch(lastWrite: TimeInterval?, now: TimeInterval, cut: Bool) -> Bool {
+        guard let lastWrite else { return false }
+        return cut || now - lastWrite > 3.5
+    }
+
     static func allowed(_ url: URL) -> Bool {
         guard url.scheme == "https", let host = url.host?.lowercased(),
               ["www.douyu.com","douyu.com","www.huya.com","huya.com"].contains(host),
@@ -70,6 +77,7 @@ final class StreamPlayer: NSObject, ObservableObject, WKNavigationDelegate {
     private var task: Task<Void, Never>?
     private var directory: URL?
     private var batch = UUID().uuidString
+    private var lastWrite: TimeInterval?
     private var generation = 0
     private var selectQuality = false
     private var busy = false
@@ -155,6 +163,7 @@ final class StreamPlayer: NSObject, ObservableObject, WKNavigationDelegate {
         generation += 1
         batch = UUID().uuidString
         directory = url
+        lastWrite = nil
         count = 0
         note = "每约 2 秒保存一帧，最多 30 帧"
         sampling = true
@@ -203,8 +212,14 @@ final class StreamPlayer: NSObject, ObservableObject, WKNavigationDelegate {
             guard self.sampling, let folder = self.directory,
                   let jpeg = value["jpeg"] as? String, let data = Data(base64Encoded: jpeg) else { return }
             do {
+                if StreamRoom.needsNewBatch(lastWrite:self.lastWrite,now:ProcessInfo.processInfo.systemUptime,
+                                            cut:value["cut"] as? Bool == true) {
+                    batch = UUID().uuidString
+                    note = "画面中断或尺寸变化，已从新批次继续保存。"
+                }
                 let name = "firestone-\(batch)-\(String(format: "%02d", self.count + 1)).jpg"
                 try data.write(to: folder.appendingPathComponent(name), options: .withoutOverwriting)
+                self.lastWrite = ProcessInfo.processInfo.systemUptime
                 self.count += 1
                 if self.count >= 30 { self.stop(); self.note = "本批采样完成" }
             } catch {

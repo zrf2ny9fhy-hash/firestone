@@ -58,6 +58,7 @@ struct AIWorkspace: View {
     @State private var job: Task<Void,Never>?
     @State private var auto: Task<Void,Never>?
     @State private var budget = false
+    @State private var reviewing = false
     @StateObject private var voice = AIVoice()
 
     private func train() {
@@ -156,11 +157,18 @@ struct AIWorkspace: View {
                     Spacer()
                     if mode == .bg {
                         if !standalone {
-                            Button("直播学习") {
-                                guard !PartnerAccess.inGame else { message = PartnerAccess.paused; return }
-                                StreamWindow.shared.show()
+                            Group {
+                                Button("直播学习") {
+                                    guard !PartnerAccess.inGame else { message = PartnerAccess.paused; return }
+                                    StreamWindow.shared.show()
+                                }
+                                .help("在独立窗口打开斗鱼或虎牙，手动选择已获授权的样本")
+                                Button("样本标注") {
+                                    guard !PartnerAccess.inGame else { message = PartnerAccess.paused; return }
+                                    reviewing = true
+                                }
+                                .help("审核本机的连续三帧，按游戏版本导出训练清单")
                             }
-                            .help("在独立窗口打开斗鱼或虎牙，手动选择已获授权的样本")
                             .disabled(job != nil || auto != nil || voice.busy || pending != nil)
                         }
                         Button("连续运营复盘") { budget = true }
@@ -192,6 +200,7 @@ struct AIWorkspace: View {
         }
         .background(FS.background).foregroundStyle(FS.textBright).font(FSFont.ui(14))
         .onDisappear { job?.cancel(); reset() }
+        .sheet(isPresented:$reviewing) { StreamReview() }
         .sheet(isPresented:$budget) { AIBudgetReview() }
     }
 

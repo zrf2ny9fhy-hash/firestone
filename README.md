@@ -1,5 +1,7 @@
 # Firestone for macOS
 
+v0.10.29 [adds local three-frame review](docs/releases/v0.10.29.md) and build-specific JSONL export for the Battlegrounds video trainer.
+
 v0.10.28 [adds a manual stream learning window](docs/releases/v0.10.28.md) under AI Training → Battlegrounds. Opening the window alone does not load a stream or save frames.
 
 v0.10.27 [isolates Constructed and Arena trackers between games](docs/releases/v0.10.27.md) and retires the previous deck view during loading.

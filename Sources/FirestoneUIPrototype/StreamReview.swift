@@ -1,0 +1,351 @@
+import AppKit
+import SwiftUI
+import Combine
+
+@MainActor
+final class StreamReviewSession: ObservableObject {
+    typealias Library = StreamSamples
+    @Published private(set) var library: Library?
+    @Published private(set) var index = 0
+    @Published private(set) var pictures = [Library.Preview?]()
+    @Published private(set) var busy = false
+    @Published private(set) var status = ""
+    @Published private(set) var failure = ""
+    @Published private(set) var approved = 0
+    @Published private(set) var skipped = 0
+    @Published private(set) var builds = [String]()
+    @Published var build = ""
+    @Published var draft = Library.Label()
+    @Published var focus = 2
+    @Published var skip = Library.skips[0]
+    @Published var verified = false
+    private var saved = Library.Label()
+    private var task: Task<Void,Never>?
+
+    var dirty: Bool { saved != draft }
+    var current: Library.Clip? {
+        guard let library, library.clips.indices.contains(index) else { return nil }
+        return library.clips[index]
+    }
+    var usable: Bool { pictures.prefix(3).compactMap { $0 }.count == 3 }
+    var canApprove: Bool {
+        usable && verified && !draft.game.isEmpty && !draft.build.isEmpty && !draft.action.isEmpty
+    }
+
+    func cancel() {
+        task?.cancel()
+        task = nil
+        busy = false
+    }
+
+    // File access and JPEG decoding run on the cooperative pool, never in the overlay.
+    private nonisolated static func work<T>(_ action: @Sendable () throws -> T) async throws -> T {
+        try Task.checkCancellation()
+        return try action()
+    }
+
+    private func run<T>(_ operation: @escaping @Sendable () throws -> T, then: @escaping (T) -> Void) {
+        guard !busy, !PartnerAccess.inGame else { return }
+        busy = true
+        failure = ""
+        status = ""
+        task = Task(priority:.utility) { [weak self] in
+            do {
+                let value = try await Self.work(operation)
+                guard let self, !Task.isCancelled else { return }
+                self.busy = false
+                self.task = nil
+                then(value)
+            } catch {
+                guard let self, !Task.isCancelled else { return }
+                self.busy = false
+                self.task = nil
+                self.failure = error.localizedDescription
+            }
+        }
+    }
+
+    func choose() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.prompt = "打开样本"
+        panel.message = "选择 Firestone 采样图片所在文件夹。保存时会在原目录写入标注，原图保持不变。"
+        if panel.runModal() == .OK, let url = panel.url { open(url) }
+    }
+
+    func open(_ url: URL) {
+        run({ try Library.open(url) }) { [weak self] data in
+            guard let self else { return }
+            self.update(data)
+            let first = data.clips.firstIndex { data.label($0) == nil } ?? 0
+            self.visit(first)
+        }
+    }
+
+    private func update(_ data: Library) {
+        library = data
+        let entries = data.clips.compactMap { data.label($0) }
+        let reviews = entries.filter(\.approved)
+        approved = reviews.count
+        skipped = entries.filter { !$0.skip.isEmpty }.count
+        builds = Set(reviews.map(\.build)).sorted()
+        if !builds.contains(build) { build = builds.first ?? "" }
+    }
+
+    func visit(_ i: Int, message: String = "") {
+        guard let data = library, data.clips.indices.contains(i), !busy else { return }
+        let clip = data.clips[i]
+        let entry = data.suggested(clip)
+        index = i
+        pictures = []
+        focus = 2
+        draft = entry
+        saved = entry
+        skip = entry.skip.isEmpty ? Library.skips[0] : entry.skip
+        verified = false
+        let names = clip.frames + [clip.following].compactMap { $0 }
+        run({ names.map { try? data.preview($0) } }) { [weak self] frames in
+            guard let self else { return }
+            self.pictures = frames
+            self.status = message
+            if !self.usable {
+                self.failure = "缺少可读取的原图，无法审核。可跳过此组。"
+            } else if entry.approved && entry.fingerprints != frames.prefix(3).compactMap({ $0?.digest }) {
+                self.failure = "原图发生变化，请重新核对或撤销标注。"
+            }
+        }
+    }
+
+    func nextPending() {
+        guard let data = library else { return }
+        let n = data.clips.count
+        for step in 1...n {
+            let i = (index + step) % n
+            if let entry = data.label(data.clips[i]), entry.approved || !entry.skip.isEmpty { continue }
+            visit(i)
+            return
+        }
+        status = "所有窗口均已处理。"
+    }
+
+    enum Decision { case accept, skip, draft, reset }
+
+    func save(_ choice: Decision) {
+        guard let data = library, let clip = current else { return }
+        var item = draft
+        item.game = item.game.trimmingCharacters(in:.whitespacesAndNewlines)
+        item.build = item.build.trimmingCharacters(in:.whitespacesAndNewlines)
+        item.skip = ""
+        item.fingerprints = []
+        item.confirmed = false
+        switch choice {
+        case .accept:
+            guard canApprove else { return }
+            item.confirmed = true
+            item.fingerprints = pictures.prefix(3).compactMap { $0?.digest }
+        case .skip:
+            item = Library.Label()
+            item.skip = skip
+        case .draft, .reset: break
+        }
+        let entry = choice == .reset ? nil : item
+        run({ try data.saving(entry,for:clip) }) { [weak self] updated in
+            guard let self else { return }
+            self.update(updated)
+            if let entry, entry.approved { self.build = entry.build }
+            let advance = choice == .accept || choice == .skip
+            let i = advance ? min(updated.clips.count-1,self.index+1) : self.index
+            self.visit(i,message:choice == .reset ? "已撤销本组标注" : "已保存到本机")
+        }
+    }
+
+    func export() {
+        guard let data = library, !dirty, !build.isEmpty else { return }
+        let selected = build
+        run({ try data.export(build:selected) }) { [weak self] result in
+            self?.status = "已导出 " + String(result.rows) + " 组 · " + String(result.games) + " 局" +
+                (result.games < 2 ? " · 训练还需另一局" : "")
+            NSWorkspace.shared.activateFileViewerSelecting([result.url])
+        }
+    }
+}
+
+struct StreamReview: View {
+    @Environment(\.dismiss) private var dismiss
+    @StateObject private var model = StreamReviewSession()
+    @State private var discard: (() -> Void)?
+    @State private var confirmDiscard = false
+    @State private var expanded = false
+
+    private func leave(_ action: @escaping () -> Void) {
+        if model.dirty { discard = action; confirmDiscard = true } else { action() }
+    }
+
+    var body: some View {
+        VStack(alignment:.leading,spacing:14) {
+            HStack(spacing:12) {
+                Label("三帧动作标注",systemImage:"square.stack.3d.up").font(FSFont.ui(20,weight:.bold))
+                    .foregroundStyle(FS.accent)
+                if let data = model.library {
+                    Text(data.folder.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                    Text("\(data.frameCount) 帧").foregroundStyle(FS.textDim)
+                    Button("切换文件夹") { leave { expanded = false; model.choose() } }.disabled(model.busy)
+                }
+                Spacer()
+                if model.busy { ProgressView().controlSize(.small) }
+                Button("完成") { leave { dismiss() } }.disabled(model.busy)
+            }
+            if let data = model.library, let clip = model.current {
+                if expanded {
+                    frame(model.focus).onTapGesture { expanded = false }
+                    Button("返回标注") { expanded = false }
+                } else {
+                    HStack(alignment:.top,spacing:18) {
+                        viewer(data,clip)
+                        editor(data,clip).frame(width:315)
+                    }.disabled(model.busy)
+                }
+                footer
+            } else {
+                VStack(spacing:16) {
+                    Image(systemName:"photo.on.rectangle.angled").font(.system(size:40)).foregroundStyle(FS.accent)
+                    Text("先看动作前的三帧，再核对下一步").font(FSFont.ui(22,weight:.bold))
+                    Text("打开直播学习保存的 JPG 文件夹。只读取本机图片，不会连接直播间。")
+                    Text("每批 30 张图最多组成 28 个重叠窗口，同一个动作只标一次。")
+                    Button("选择样本文件夹…") { model.choose() }
+                        .buttonStyle(.borderedProminent).tint(FS.surfaceRaised).disabled(model.busy)
+                }.frame(maxWidth:.infinity,maxHeight:.infinity).background(FS.surface,in:RoundedRectangle(cornerRadius:14))
+            }
+            if !model.failure.isEmpty { Text(model.failure).foregroundStyle(FS.loss).lineLimit(2).help(model.failure) }
+        }
+        .padding(20).frame(width:960,height:620,alignment:.topLeading)
+        .foregroundStyle(FS.textBright).background(FS.background).font(FSFont.ui(13))
+        .preferredColorScheme(.dark)
+        .interactiveDismissDisabled(model.dirty || model.busy)
+        .onReceive(LiveOverlay.shared.$state.map(\.scene).removeDuplicates()) { scene in
+            if PartnerAccess.busy(scene) { model.cancel(); dismiss() }
+        }
+        .onDisappear { model.cancel() }
+        .alert("放弃尚未保存的标注？",isPresented:$confirmDiscard) {
+            Button("继续编辑",role:.cancel) { discard = nil }
+            Button("放弃修改",role:.destructive) { let go = discard; discard = nil; go?() }
+        }
+    }
+
+    private func frame(_ i: Int) -> some View {
+        ZStack {
+            Color.black.opacity(0.66)
+            if model.pictures.indices.contains(i), let picture = model.pictures[i] {
+                Image(decorative:picture.image,scale:1).resizable().scaledToFit()
+            } else if !model.busy {
+                Text(i == 3 ? "无后续图，请从原对局核对" : "原图不可用").foregroundStyle(FS.text)
+            }
+        }.clipShape(RoundedRectangle(cornerRadius:7))
+    }
+
+    private func viewer(_ data: StreamSamples,_ clip: StreamSamples.Clip) -> some View {
+        VStack(alignment:.leading,spacing:10) {
+            HStack {
+                Text("第 \(model.index+1) / \(data.clips.count) 组").monospacedDigit()
+                Text("批次 \(clip.batch.prefix(8)) · \(clip.range)").foregroundStyle(FS.textDim)
+                Spacer()
+                Button("上一组") { leave { model.visit(model.index-1) } }.disabled(model.index == 0)
+                Button("下一组") { leave { model.visit(model.index+1) } }.disabled(model.index+1 >= data.clips.count)
+                Button("下一待审") { leave { model.nextPending() } }
+            }
+            frame(model.focus)
+                .overlay(alignment:.topTrailing) {
+                    Button { expanded = true } label: { Image(systemName:"arrow.up.left.and.arrow.down.right") }
+                        .help("放大查看").padding(6)
+                }
+                .onTapGesture { expanded = true }
+            HStack(spacing:9) {
+                ForEach(0..<4,id:\.self) { i in
+                    Button { model.focus = i } label: {
+                        VStack(spacing:5) {
+                            frame(i).frame(height:64).overlay(RoundedRectangle(cornerRadius:7)
+                                .stroke(model.focus == i ? FS.accent : FS.line,lineWidth:2))
+                            Text(i == 3 ? "后续 · 仅核对" : "输入帧 " + String(i+1))
+                                .foregroundStyle(model.focus == i ? FS.accent : FS.text)
+                        }.frame(maxWidth:.infinity)
+                    }.buttonStyle(.plain)
+                }
+            }
+            Text("前三帧都要早于动作。若快速连招无法分清，请跳过，避免重复标记同一次决策。")
+                .foregroundStyle(FS.text).font(FSFont.ui(12))
+        }
+    }
+
+    private func editor(_ data: StreamSamples,_ clip: StreamSamples.Clip) -> some View {
+        let entry = data.label(clip)
+        return ScrollView {
+            VStack(alignment:.leading,spacing:10) {
+                HStack {
+                    Text("下一步做了什么？").font(FSFont.ui(16,weight:.bold))
+                    Spacer()
+                    Text(badge(entry)).foregroundStyle(FS.accent)
+                }
+                HStack {
+                    TextField("匿名局号 M01",text:$model.draft.game)
+                    TextField("版本 37.2.258741",text:$model.draft.build)
+                }
+                Text("同局跨批沿用同一局号。未知版本先存草稿。").font(FSFont.ui(12)).foregroundStyle(FS.text)
+                LazyVGrid(columns:Array(repeating:GridItem(.flexible()),count:5),spacing:6) {
+                    ForEach(StreamSamples.actions,id:\.self) { action in
+                        Button { model.draft.action = action; model.verified = false } label: {
+                            Text(action).frame(maxWidth:.infinity).padding(.vertical,6)
+                                .background(model.draft.action == action ? FS.accent : FS.surfaceRaised,in:RoundedRectangle(cornerRadius:6))
+                                .foregroundStyle(model.draft.action == action ? FS.background : FS.textBright)
+                        }.buttonStyle(.plain)
+                    }
+                }
+                Picker("操作意义",selection:$model.draft.basis) {
+                    ForEach(StreamSamples.evidence,id:\.self) { Text($0).tag($0) }
+                }
+                TextField("对象、可见结果或意图依据，仅本机保存",text:$model.draft.note,axis:.vertical)
+                    .lineLimit(2...3)
+                Toggle("已核实授权、本人视角、时序和结果",isOn:$model.verified)
+                    .toggleStyle(.checkbox).fixedSize(horizontal:false,vertical:true)
+                HStack {
+                    Button("存草稿") { model.save(.draft) }
+                    Spacer()
+                    Button("通过并继续") { model.save(.accept) }
+                        .buttonStyle(.borderedProminent).tint(FS.surfaceRaised).disabled(!model.canApprove)
+                }
+                Divider()
+                HStack {
+                    Picker("原因",selection:$model.skip) {
+                        ForEach(StreamSamples.skips,id:\.self) { Text($0).tag($0) }
+                    }
+                    Button("跳过") { model.save(.skip) }
+                }
+                if entry != nil {
+                    Button("撤销本组标注") { model.save(.reset) }
+                }
+            }.padding(14)
+        }.background(FS.surface,in:RoundedRectangle(cornerRadius:12))
+    }
+
+    private func badge(_ entry: StreamSamples.Label?) -> String {
+        if model.dirty { return "未保存" }
+        guard let entry else { return "待审核" }
+        if !entry.skip.isEmpty { return "已跳过" }
+        return entry.approved ? "已通过" : "草稿"
+    }
+
+    private var footer: some View {
+        HStack(spacing:12) {
+            Text("通过 \(model.approved) · 跳过 \(model.skipped)").foregroundStyle(FS.accent)
+            Text(model.status).foregroundStyle(FS.text).lineLimit(1)
+            Spacer()
+            if !model.builds.isEmpty {
+                Picker("导出版本",selection:$model.build) {
+                    ForEach(model.builds,id:\.self) { Text($0).tag($0) }
+                }.frame(width:200)
+                Button("导出训练清单") { model.export() }.disabled(model.dirty || model.busy)
+            }
+        }
+    }
+}
