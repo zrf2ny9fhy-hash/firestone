@@ -33,7 +33,8 @@ def prepare(folder, cache):
     digest = hashlib.sha256(raw).hexdigest()
     if digest != CATALOGS[build]:
         raise ValueError("卡表校验失败，检查版本、下载完整性或上游更新")
-    used = {c for row in batch["rows"] for c in row["shop"] + row["board"]}
+    examples = batch["rows"] + batch.get("actions", {}).get("rows", [])
+    used = {c for row in examples for c in row["shop"] + row["board"]}
     cards = [{k: c[k] for k in ("id", "name", "mechanics", "races") if k in c}
              for c in json.loads(raw) if c["id"] in used]
     lib = dict(build=build, source=url, sha256=digest, minions=cards)

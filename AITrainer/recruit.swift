@@ -13,6 +13,7 @@ struct Batch: Encodable {
     let build, mode: String
     let attempts: Int
     let rows: [Choice]
+    let actions: ActionAudit
     let historicalBoards: [[[String]]]
     let legacyWeights: [Double]
 }
@@ -44,8 +45,12 @@ func run() throws {
         exit(2)
     }
     let compatible = games.filter { $0.mode == mode && CommunityAnalytics.patch($0.clientBuild) == build }
-    let result = try RecruitSample.extract(compatible,excluded:excluded,logs:AIReport.logs,requiredBuild:number,check:check)
-    let groups = Set(result.rows.map(\.game)).sorted()
+    var parser = ActionParser()
+    _ = try RecruitSample.extract(compatible,excluded:excluded,logs:AIReport.logs,requiredBuild:number,
+        observe:{ parser.read($0,$1,$2) },check:check)
+    parser.finish()
+    let purchases = parser.audit.purchases
+    let groups = Set(purchases.map(\.game)).sorted()
     guard groups.count >= 3, let first = groups.first else {
         print("至少需要三局含可核验购买的单人战棋。")
         exit(2)
@@ -63,15 +68,17 @@ func run() throws {
     }.filter { !$0.isEmpty }
     var examples = [AIExample]()
     var rows = [Choice]()
-    for r in result.rows {
+    for r in purchases {
         try check()
         let options = r.shop.map { AIReport.option($0,board:r.board,turn:r.turn) }
         examples.append(AIExample(group:r.game,context:"",options:options,label:r.picked))
         rows.append(Choice(group:r.game,turn:r.turn,target:r.picked,shop:r.shop.map(\.card),
                            board:r.board.map(\.card),strength:r.shop.map(\.strength),base:options.map(\.features)))
     }
-    guard let original = try AIReport.train(.bg,rows:examples,attempts:result.attempts) else { exit(2) }
-    let batch = Batch(build:build,mode:mode,attempts:result.attempts,rows:rows,historicalBoards:past,legacyWeights:original.policy.weights)
+    let attempts = parser.audit.attempts["buy",default:0]
+    guard let original = try AIReport.train(.bg,rows:examples,attempts:attempts) else { exit(2) }
+    let batch = Batch(build:build,mode:mode,attempts:attempts,rows:rows,actions:parser.audit,
+                      historicalBoards:past,legacyWeights:original.policy.weights)
     try JSONEncoder().encode(batch).write(to:folder.appendingPathComponent("batch.json"),options:.withoutOverwriting)
     print("Build",build,"Original",original.correct,original.top3,original.test.count,"history",past.count)
 }

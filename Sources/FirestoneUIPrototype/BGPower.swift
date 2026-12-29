@@ -677,3 +677,32 @@ extension BGPower {
     return card.owner == data.game.me && card.zone == "HAND"
   }
 }
+
+// Computed only while replaying a saved log for the offline action experiment.
+// Exclude button, drag and target entities from predictive state.
+struct AIShopState {
+  let segment: String
+  let turn, me, tier, hand: Int
+  let gold: Int?
+  let shop, board: [BGUnit]
+  let spells: [Int:String]
+}
+
+extension BGPower {
+  var trainingSegment: String { data.segmentID }
+  var trainingShop: AIShopState? {
+    guard active, !data.combat, !data.game.ended, data.turn > 0,
+          data.game.me > 0, dummy > 0, let player = objects[playerID] else { return nil }
+    let me = data.game.me
+    let gold = player.tags["RESOURCES"].map { $0 + player["TEMP_RESOURCES"] - player["RESOURCES_USED"] }
+    let tier = max(player["PLAYER_TECH_LEVEL"], objects[heroes[me] ?? 0]?["PLAYER_TECH_LEVEL"] ?? 0)
+    var spells = [Int:String](), hand = 0
+    for (id, e) in objects {
+      if e.owner == dummy, e.zone == "PLAY", !e.card.isEmpty,
+         e.kind == "BATTLEGROUND_SPELL" || e.kind == "SPELL" { spells[id] = e.card }
+      if e.owner == me && e.zone == "HAND" { hand += 1 }
+    }
+    return AIShopState(segment:data.segmentID,turn:data.turn,me:me,tier:tier,hand:hand,
+                       gold:gold,shop:board(dummy),board:board(me),spells:spells)
+  }
+}

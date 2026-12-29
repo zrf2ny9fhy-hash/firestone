@@ -6,6 +6,7 @@ struct RecruitSample {
     let picked: Int
 
     static func extract(_ games: [BGGame], excluded: Set<String>, logs: URL, requiredBuild: Int? = nil,
+                        observe: ((String, BGPower, [String:Int]) -> Void)? = nil,
                         check: () throws -> Void) throws -> (rows: [Self], attempts: Int) {
         let merged = Set(games.flatMap { g in (g.segments ?? []).filter { $0 != g.id } })
         var mapping = [String:Int]()
@@ -39,7 +40,15 @@ struct RecruitSample {
                     if let field = line.range(of:"GameState.DebugPrintGame() - BuildNumber=") {
                         build = Int(line[field.upperBound...].prefix(while: \.isNumber))
                     }
-                    if line.contains(root+"BLOCK_START ") {
+                    if let observe, let requiredBuild, build == requiredBuild,
+                       line.contains(root+"BLOCK_") || line.contains("GameState.DebugPrintOptions() - id=") ||
+                       line.contains("GameState.DebugPrintOptions() -   option ") ||
+                       line.contains(" tag=NUM_OPTIONS_PLAYED_THIS_TURN ") {
+                        observe(line,power,mapping)
+                    }
+                    // A versioned observer handles its own labels. The in-app
+                    // legacy extractor is kept separate for the original lab.
+                    if observe == nil, line.contains(root+"BLOCK_START ") {
                         pending = nil
                         if requiredBuild == nil || requiredBuild == build,
                            line.contains("BlockType=PLAY "), line.contains("cardId=TB_BaconShop_DragBuy "),
