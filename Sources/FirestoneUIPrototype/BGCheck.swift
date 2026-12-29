@@ -5,6 +5,7 @@ enum BGCheck {
   @MainActor static func run(_ paths: [String]) async throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
+    try await checkLearner()
     let cat = "BG_CFM_315"
     let blank = BGTavernCard.imageURL(BGTavernCard.bundled[cat]?.art)
     let tiger = OfficialArt.url("CFM_315",face:false)
@@ -735,5 +736,58 @@ enum BGCheck {
       print("PASS cached hero curves",covered.count,"mapped powers",rows.filter { powers[$0.id] != nil }.count)
       print("PASS live stats",reopened.statsLabel,rows.count,"heroes",rows.reduce(0) { $0 + ($1.games ?? 0) },"samples")
     }
+  }
+}
+
+extension BGCheck {
+  static func checkLearner() async throws {
+    var games = [BGGame]()
+    for i in 0..<10 {
+      var g = BGGame(id:"Hearthstone_test-\(i)",start:Date(timeIntervalSince1970:Double(i)),mode:"GT_BATTLEGROUNDS")
+      g.ended = true
+      g.me = 1
+      let players = [BGPlayer(id:1,hero:"h1",health:30,rank:1,tier:2),
+                     BGPlayer(id:2,hero:"h2",health:30,rank:2,tier:2)]
+      let a = BGUnit(id:1,card:"A",attack:18,health:16)
+      let b = BGUnit(id:2,card:"B",attack:2,health:3)
+      var round = BGRound(id:1,rival:2,mine:[a],theirs:[b],players:players,cap:10)
+      round.forecast = BGForecast(wins:100,engine:"Firestone test")
+      var reverse = round
+      reverse.id = 2
+      reverse.mine = [b]
+      reverse.theirs = [a]
+      reverse.forecast = BGForecast(losses:100,engine:"Firestone test")
+      g.rounds = [round,round,reverse]
+      games.append(g)
+    }
+    typealias Export = CombatTrainingExport
+    let rows = Export.samples(games.reversed(),excluded:[])
+    let split = BGCombatLearner.Split(rows)!
+    precondition(split.train.count == 12 && split.validation.count == 4 && split.test.count == 4)
+    precondition(Set(split.test.map(\.game)) == ["8","9"])
+    precondition(BGCombatLearner.Split(Array(rows.prefix(8))) == nil)
+    var invalid = games[0]
+    invalid.mode = "GT_BATTLEGROUNDS_DUO"
+    precondition(Export.samples([invalid],excluded:[]).isEmpty)
+    invalid = games[0]
+    invalid.ended = false
+    precondition(Export.samples([invalid],excluded:[]).isEmpty)
+    invalid = games[0]
+    invalid.rounds[1].forecast?.engine = "Basic estimate"
+    invalid.rounds[2].forecast?.losses = 99
+    precondition(Export.samples([invalid],excluded:[]).isEmpty)
+    let clean = try JSONEncoder().encode(rows[0])
+    let text = String(decoding:clean,as:UTF8.self)
+    precondition(!text.contains("Hearthstone_test") && !text.contains("damage") && !text.contains("placement"))
+    let report = try await BGCombatLearner.evaluate(games,excluded:[])!
+    precondition(report.error < report.baseline)
+    let a = rows[0], b = rows[1]
+    let win = report.model.predict(.init(a.mine,a.theirs,turn:1))
+    let lose = report.model.predict(.init(b.mine,b.theirs,turn:1))
+    precondition(win[0] > win[2] && abs(win[0]-lose[2]) < 1e-9 && abs(win.reduce(0,+)-1) < 1e-9)
+    games[0].segments = [games[0].id,games[1].id]
+    let filtered = Export.samples(games,excluded:[CloudRow.hash("bg:"+games[2].id)])
+    precondition(filtered.count == 16)
+    print("PASS AI split, deduplication, exclusions, feature privacy, symmetry and fitting")
   }
 }

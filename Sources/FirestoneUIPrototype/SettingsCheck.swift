@@ -298,8 +298,10 @@ import SwiftUI
     }
     try verifyPackHistory(verify)
     let rail = AppSection.rail
-    try verify(rail.map(\.tabs.count) == [7,8,5,3,1,1,2,5,1,1,1,1,1] &&
-      Set(rail).count == 13 && rail.allSatisfy { Set($0.tabs.map(\.id)).count == $0.tabs.count },"main routes")
+    try verify(rail.map(\.tabs.count) == [7,8,5,3,1,1,2,5,1,1,1,3,1,1] &&
+      Set(rail).count == 14 && rail.allSatisfy { Set($0.tabs.map(\.id)).count == $0.tabs.count }, "main routes")
+    let aiOK = try AICheck.run()
+    try verify(aiOK, "AI coaching, instruction matching and offline policy")
     var damage = DamagePlan()
     damage.attacks = [4,6,7,2,8,0,0]
     damage.direct = 5

@@ -115,7 +115,9 @@ struct ShellView: View {
     }
 
     @ViewBuilder private var pageBody: some View {
-        if store.section == .profile {
+        if store.section == .ai {
+            AIWorkspace(mode:AIMode(rawValue:store.activeTabID) ?? .bg).id(store.activeTabID)
+        } else if store.section == .profile {
             ProfileView(tabID: store.activeTabID)
         } else if store.section == .constructed && store.activeTabID == "decks" {
             ConstructedDecksView()
@@ -205,7 +207,7 @@ private struct NavigationRail: View {
                     ForEach(Array(AppSection.rail.enumerated()), id: \.element.id) { index, section in
                         if section == .premium { Spacer(minLength: 0) }
                         railButton(section)
-                        if [4, 7, 10, 11].contains(index) {
+                        if [4, 7, 11, 12].contains(index) {
                             Rectangle().fill(FS.line).frame(width: 46, height: 1).padding(.vertical, 5)
                         }
                     }
@@ -231,7 +233,9 @@ private struct NavigationRail: View {
                             Rectangle().fill(FS.accent).frame(width: 2, height: 50)
                         }
                 }
-                if let asset = section.iconAsset {
+                if section == .ai {
+                    Text("AI").font(.system(size:20,weight:.bold,design:.rounded)).foregroundStyle(FS.accent)
+                } else if let asset = section.iconAsset {
                     FSIcon(name: asset, size: 30)
                         .opacity(selected ? 1.0 : (hovered == section ? 0.95 : 0.72))
                 } else if let symbol = section.symbol {

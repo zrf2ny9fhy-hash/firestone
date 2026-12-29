@@ -78,7 +78,11 @@ actor LiveFeed {
         f.dateFormat = "'Hearthstone_'yyyy_MM_dd_HH_mm_ss"
         return f.date(from:dir.lastPathComponent)
     }
-    func poll(root: URL) -> LiveSnapshot? {
+    private var shadow = AIShadowObserver()
+    private var shadowID: UUID?
+    func poll(root: URL, model:AIShadowModel? = nil) -> LiveSnapshot? {
+        let continuing = shadowID == model?.id && !state.session.isEmpty
+        if !continuing { shadow = AIShadowObserver(); shadowID = model?.id }
         do {
             let dirs = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
             guard let dir = dirs.filter({ $0.lastPathComponent.hasPrefix("Hearthstone_") })
@@ -86,7 +90,9 @@ actor LiveFeed {
             state.completed.removeAll()
             state.bgCompleted.removeAll()
             var changed = false
+            let observe = continuing && state.session == dir.path ? model : nil
             if state.session != dir.path {
+                shadow = AIShadowObserver()
                 tails.removeAll()
                 state = LiveSnapshot(session: dir.path)
                 bg = BGPower()
@@ -126,6 +132,10 @@ actor LiveFeed {
                                 settleConcession(before:BGConcessionLog.timestamp(line,session:session))
                             }
                             let ended = bg.finished
+                            if let observe, let result = shadow.read(line,bg,observe) {
+                                let id = observe.id
+                                Task { @MainActor in AIShadowControl.shared.record(result,id:id) }
+                            }
                             bg.consume(line,session:dir)
                             if bg.finished && (!ended || line.contains("tag=PLAYER_LEADERBOARD_PLACE ") ||
                                                 line.contains("tag=STATE value=COMPLETE")),let done=bg.frame {

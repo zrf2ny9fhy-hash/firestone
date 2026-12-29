@@ -433,7 +433,7 @@ final class LiveOverlay: ObservableObject {
                     catalog = Dictionary(((library.data?.cards ?? []) + (library.data?.tokens ?? []) + ArenaVision.heroes).map { ($0.id,$0) }, uniquingKeysWith: { a,_ in a })
                     objectWillChange.send()
                 }
-                if enabled, let next = await feed.poll(root: root) {
+                if enabled, let next = await feed.poll(root: root,model:AIShadowControl.shared.model) {
                     if !next.session.isEmpty, next.session != lastConcessionSession {
                         lastConcessionSession = next.session
                         let current = URL(fileURLWithPath:next.session).lastPathComponent + "-"

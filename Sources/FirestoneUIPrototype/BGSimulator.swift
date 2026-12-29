@@ -56,6 +56,7 @@ struct BGSimulator: View {
   @State private var initialized = false
   @State private var libraryReady = false
   @State private var hasEngine = false
+  @State private var labOpen = false
 
   var body: some View {
     GeometryReader { proxy in
@@ -162,8 +163,12 @@ struct BGSimulator: View {
           .help("分别测试原站位及每对随从交换位置后的胜率，保留实测胜率最高的方案")
       }.buttonStyle(BGSimAction())
         .frame(height:48)
-      Text(message.isEmpty ? helpMessage : message)
-        .font(FSFont.ui(11)).foregroundStyle(BGInk.light).lineLimit(2)
+      HStack(spacing:12) {
+        Text(message.isEmpty ? helpMessage : message)
+          .font(FSFont.ui(11)).foregroundStyle(BGInk.light).lineLimit(2)
+        Button("战棋 AI 实验") { labOpen = true }.disabled(task != nil)
+          .font(FSFont.ui(12,weight:.semibold)).foregroundStyle(BGInk.gold)
+      }.sheet(isPresented:$labOpen) { BGCombatLab(setup:setup,store:store) }
     }
   }
   private var helpMessage:String {
