@@ -37,7 +37,11 @@
 	<string>13.0</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>按住说话时，将语音转成 AI 演练指令。松开停止录音。</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>仅在本机识别普通话指导，不上传录音。识别后可检查并修改文字。</string>
 </dict>
 </plist>

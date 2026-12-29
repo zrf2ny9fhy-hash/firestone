@@ -669,3 +669,11 @@ struct BGPower {
     data.game.ended = true
   }
 }
+
+// Used only by the offline trainer after the matching root PLAY block closes.
+extension BGPower {
+  func confirmsPurchase(_ id: Int, segment: String) -> Bool {
+    guard active, segment == data.segmentID, let card = objects[id] else { return false }
+    return card.owner == data.game.me && card.zone == "HAND"
+  }
+}

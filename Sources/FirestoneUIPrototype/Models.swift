@@ -25,6 +25,7 @@ enum AppSection: String, CaseIterable, Identifiable {
     case communities
     case streams
     case live
+    case ai
     case premium
     case login
     case general
@@ -33,7 +34,7 @@ enum AppSection: String, CaseIterable, Identifiable {
 
     static let rail: [AppSection] = [
         .constructed, .battlegrounds, .arena, .tavernBrawl, .mercenaries,
-        .replays, .achievements, .collection, .profile, .streams, .live,
+        .replays, .achievements, .collection, .profile, .streams, .live, .ai,
         .premium, .login
     ]
 
@@ -51,6 +52,7 @@ enum AppSection: String, CaseIterable, Identifiable {
         case .communities: "Communities"
         case .streams: "直播"
         case .live: "局面推演"
+        case .ai: "AI 训练"
         case .premium: "高级会员"
         case .login: "账号"
         case .general: "Settings"
@@ -73,7 +75,7 @@ enum AppSection: String, CaseIterable, Identifiable {
         case .premium: "go_premium"
         case .general: "general"
         case .login: "firestone_logo_no_text"
-        case .live: nil
+        case .live, .ai: nil
         }
     }
 
@@ -118,6 +120,8 @@ enum AppSection: String, CaseIterable, Identifiable {
             [PageTab(id: "my-communities", title: "My communities"), PageTab(id: "manage", title: "Manage")]
         case .streams:
             [PageTab(id: "live-streams", title: "直播")]
+        case .ai:
+            AIMode.allCases.map { PageTab(id: $0.rawValue, title: $0.title) }
         case .live:
             [PageTab(id: "overview", title: "局面推演")]
         case .premium:
@@ -129,7 +133,7 @@ enum AppSection: String, CaseIterable, Identifiable {
         }
     }
 
-    var preferredTab: String { tabs[0].id }
+    var preferredTab: String { self == .ai ? AIMode.bg.rawValue : tabs[0].id }
 }
 
 // MARK: - Mock content (UI-only, not real game or log data)

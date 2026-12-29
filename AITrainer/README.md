@@ -1,6 +1,6 @@
 # Firestone 本地训练实验
 
-[操作手册与代码说明](GUIDE.md) · [分阶段训练清单](TRAINING-CHECKLIST.md) · [第七阶段强化学习与自我对弈](SELF-PLAY.md)
+[打开 AI 与人机共训](COACHING.md) · [操作手册与代码说明](GUIDE.md) · [分阶段训练清单](TRAINING-CHECKLIST.md) · [第七阶段强化学习与自我对弈](SELF-PLAY.md)
 
 本实验分支基于 v0.10.25，沿用 feature/live-learning-v1 的 Python 模型。直播学习窗口仍保留在原分支。实验分支的「酒馆战棋 → 模拟器 → 战棋 AI 实验」可以手动训练本地 Swift 轻量模型，关闭面板即释放。它只学习对称的战力差和回合特征，不能判断站位，也不影响实战模拟器。
 

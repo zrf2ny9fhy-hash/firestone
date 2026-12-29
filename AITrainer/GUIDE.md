@@ -1,10 +1,10 @@
 # Firestone 战棋 AI 操作与开发手册
 
-[训练清单](TRAINING-CHECKLIST.md) · [第七阶段详解](SELF-PLAY.md) · [现有工具](README.md)
+[打开 AI 与人机共训](COACHING.md) · [训练清单](TRAINING-CHECKLIST.md) · [第七阶段详解](SELF-PLAY.md) · [现有工具](README.md)
 
 ## 从哪里开始
 
-本机实验分支为 `experiment/bg-combat-v1`，基于 v0.10.25。手机分支为 `feature/live-learning-v1`。正式版仍是 v0.10.25，尚无实验按钮。当前能执行战斗概率训练、已标注视频动作分类和战后站位复盘。完整商店策略、八人环境、强化学习和自我对弈还处在设计阶段。
+本机实验分支为 `experiment/bg-combat-v1`，基于 v0.10.25。手机分支为 `feature/live-learning-v1`。正式版仍是 v0.10.25，尚无实验按钮。当前能执行三个模式的本地选择练习、文字与语音指导、战斗概率训练、已标注视频动作分类和战后站位复盘。完整商店策略、八人环境、强化学习和自我对弈还处在设计阶段。
 
 在 Mac 终端执行以下命令。后文默认工作目录为仓库根目录。本机已有 Python、PyTorch、NumPy 和 Pillow，可先测试。若缺少依赖，按 [README](README.md) 的虚拟环境步骤安装，再返回仓库根目录。
 
@@ -39,7 +39,9 @@ open "$RUN/report.html"
 
 **现在能做**　查看实验报告，抽取五局手动对照日志和视频。先记录一百步并统计有多少步能确定商店、金币、对象、动作和顺序。现有战斗快照无法反推所有买卖选择。不能把未选择的商店牌自动标成坏牌。
 
-**准备实现**　[LiveFeed.poll](../Sources/FirestoneUIPrototype/LiveFeed.swift) 读取增量日志，[BGPower.consume](../Sources/FirestoneUIPrototype/BGPower.swift) 处理选择、资源、位置和区域变化。[BGFrame](../Sources/FirestoneUIPrototype/BGMatch.swift) 有当前场面和商店。需要在事件发生前复制可见快照，事件确认后才写动作。只在界面刷新时采样可能漏掉快速连招。
+**已接入买牌子集**　[招募提取器](../Sources/FirestoneUIPrototype/AIRecruit.swift) 会离线核验购买前商店与购买后手牌归属，完整动作记录仍待实现。
+
+**其他动作的扩展计划**　[LiveFeed.poll](../Sources/FirestoneUIPrototype/LiveFeed.swift) 读取增量日志，[BGPower.consume](../Sources/FirestoneUIPrototype/BGPower.swift) 处理选择、资源、位置和区域变化。[BGFrame](../Sources/FirestoneUIPrototype/BGMatch.swift) 有当前场面和商店。需要在事件发生前复制可见快照，事件确认后才写动作。只在界面刷新时采样可能漏掉快速连招。
 
 拟增加 `BGDecisionRecorder.swift` 与 `AITrainer/decisions.py`。前者用对局、回合、动作序号合并多条日志，后者验证合法动作和去重。以下为拟议格式的删减示例，不能直接交给现有 train.py。
 
@@ -129,6 +131,10 @@ python3 AITrainer/train.py predict "$MODEL" "$CLIPS/clips.jsonl" --device cpu
 [BGSimulationSetup.candidates](../Sources/FirestoneUIPrototype/BGSimulationSetup.swift) 生成原阵容与所有单次两两交换，七个随从有 22 种候选。[position.swift](position.swift) 只在验证局选择双方信息齐全且有不确定性的战斗，初筛预算每个候选 256 次，原位和选出的候选各重新模拟最多 2,048 次。报告用实际完成次数作分母。在报告中展开案例，检查换位是否稳定、胜率提升是否以更高败率为代价。
 
 未来新增位置编码和相对收益排序。已知对手快照用于复盘。实战策略只能依据上次交手、公开种族和可见状态推断可能对手。对多个可能阵容分别测试。对不稳定的建议保留原位，避免照搬事后最优解。
+
+## 第 5.5 阶段 · 人机共训
+
+按[共训手册](COACHING.md)操作。AI 排序并解释候选，你可以让它自主选择，或通过文字、语音、点选指导它。先比较未经指导的模型，再用新的整局评估指导后的表现。
 
 ## 第六阶段 · 独立完成一局
 
