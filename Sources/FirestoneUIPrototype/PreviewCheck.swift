@@ -26,7 +26,11 @@
         try rep.representation(using: .png, properties: [:])!.write(
           to: root.appendingPathComponent(file + ".png"))
       }
-      try await save(BGDisconnectConfirmation(confirm:{}, cancel:{}), "manual-disconnect", 246, 116)
+      try await save(VStack(alignment:.leading,spacing:0) {
+        BGManualDisconnectButton(title:"单击重新连接",disabled:false,action:{})
+          .frame(width:92,height:23)
+        BGReconnectOptions().frame(width:173,height:52)
+      }, "manual-button",173,75)
       try await save(VStack(spacing: 4) {
         ForEach(["Standard","Wild"],id: \.self) { mode in
           HStack(spacing: 10) {

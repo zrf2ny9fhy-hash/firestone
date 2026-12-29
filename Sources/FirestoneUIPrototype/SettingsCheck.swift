@@ -325,6 +325,16 @@ import SwiftUI
     // Preference writes are restricted to the standalone SwiftPM binary's test domain.
     if Bundle.main.bundleIdentifier == nil {
       defer { try? prefs.restore(before) }
+      prefs.setFlag("bgAutoReconnect",true)
+      prefs.setFlag("bgReconnectAfterBoard",true)
+      try verify(BGDisconnectMode.current == .off,"retired flags cannot enable automatic disconnect")
+      prefs.setFlag(BGDisconnectMode.automaticKey,true)
+      try verify(BGDisconnectMode.current == .start,"automatic disconnect on combat")
+      prefs.setFlag(BGDisconnectMode.boardKey,true)
+      try verify(BGDisconnectMode.current == .board,"wait for opponent board")
+      prefs.setFlag(BGDisconnectMode.automaticKey,false)
+      try verify(BGDisconnectMode.current == .off,"board option requires automatic disconnect")
+      print("PASS reconnect menu defaults and both trigger modes")
       prefs.advanced = false
       try verify(count("bgsSimulatorNumberOfSims") == 0 && count("模拟次数") == 1,"advanced off")
       prefs.advanced = true

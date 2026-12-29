@@ -1,5 +1,7 @@
 # Firestone for macOS
 
+v0.10.25 [restores the compact Battlegrounds reconnect menu](docs/releases/v0.10.25.md). One click disconnects immediately without a confirmation or cooldown. Optional automation can wait for the opponent’s board. Both modes also disconnect Battle.net and may require restarting Hearthstone during or after a match.
+
 v0.10.24 [adds a standalone manual disconnect button for Battlegrounds](docs/releases/v0.10.24.md). It closes all of Hearthstone’s current connections, including Battle.net. You may need to restart Hearthstone after the match.
 
 v0.10.23 [removes active Battlegrounds reconnect controls and the HS Reconnect integration](docs/releases/v0.10.23.md). Firestone continues tracking matches when Hearthstone reconnects on its own.

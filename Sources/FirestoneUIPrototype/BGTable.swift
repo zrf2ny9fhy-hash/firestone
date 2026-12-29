@@ -280,8 +280,8 @@ struct BGSettings: View {
         Toggle("选将时自动展开", isOn: heroSettings.heroBinding("bgHeroSelectWindow"))
       }
       HStack {
-        Toggle("左上角手动拔线", isOn: heroSettings.heroBinding("bgManualDisconnect"))
-          .help("每局首次需要确认。会断开炉石的全部连接，可能需要重启炉石。")
+        Toggle("左上角单击重新连接", isOn: heroSettings.heroBinding("bgManualDisconnect"))
+          .help("单击直接拔线，悬停可设置自动重连。会断开炉石全部连接，可能需要重启炉石。")
         Toggle("Tribes", isOn: heroSettings.heroBinding("bgShowTribes"))
         Toggle("Opponent ratings", isOn: heroSettings.heroBinding("bgShowRatings"))
       }

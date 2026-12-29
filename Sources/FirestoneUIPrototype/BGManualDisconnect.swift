@@ -43,7 +43,7 @@ struct BGDisconnectTarget: Equatable {
     return raw.game.id == game || raw.game.resumes(live.game)
   }
 
-  // Read bounded tails only on an explicit request. No polling of sockets,
+  // Read bounded tails only when an action is triggered. No polling of sockets,
   // external utilities, packet capture or log changes.
   static func connected(folder: String) -> Bool {
     func lines(_ file: String) -> [String] {
@@ -75,83 +75,94 @@ struct BGDisconnectTarget: Equatable {
   }
 }
 
-// Authorization is local to this match. The confirmation is tied to the
-// snapshot shown to the player, including the visible combat round.
-struct BGDisconnectGate {
-  struct Prompt: Equatable {
-    let target: BGDisconnectTarget
-    let until: Date
-  }
-  private(set) var prompt: Prompt?
-  private var approvedGame: String?
-  private var lastSegment: String?
-  private var retryAfter: Date
+enum BGDisconnectMode {
+  case off, start, board
 
-  init(lastSegment: String? = nil, retryAfter: Date = .distantPast) {
-    self.lastSegment = lastSegment
-    self.retryAfter = retryAfter
+  // New keys keep previously retired automatic preferences from opting anyone in.
+  static let automaticKey = "bgDisconnectOnCombat"
+  static let boardKey = "bgDisconnectWaitForBoard"
+
+  @MainActor static var current: Self {
+    let settings = SettingsCenterBackend.shared
+    guard settings.flag(automaticKey,false) else { return .off }
+    return settings.flag(boardKey,false) ? .board : .start
   }
 
-  func blocked(_ target: BGDisconnectTarget, now: Date) -> String? {
-    if target.segment == lastSegment { return "等待炉石重连" }
-    if retryAfter > now { return "冷却 · \(Int(ceil(retryAfter.timeIntervalSince(now)))) 秒" }
-    return nil
-  }
-
-  mutating func cancel() { prompt = nil }
-
-  mutating func request(_ target: BGDisconnectTarget, now: Date, confirmation: Prompt?) -> Bool {
-    guard blocked(target, now: now) == nil else { return false }
-    if let confirmation {
-      guard prompt == confirmation, confirmation.target == target, confirmation.until > now else { return false }
-      prompt = nil
-      return true
+  func ready(_ frame: BGFrame, turn: Int) -> Bool {
+    guard frame.skipRound == turn else { return false }
+    switch self {
+    case .off: return false
+    case .start: return true
+    case .board:
+      return frame.game.rounds.last(where: { $0.id == turn }).map {
+        $0.rival > 0 && !$0.theirs.isEmpty
+      } ?? false
     }
-    if approvedGame == target.game { return true }
-    prompt = Prompt(target: target, until: now.addingTimeInterval(10))
-    return false
+  }
+}
+
+// Only a recruit-to-combat transition seen on the same connection can arm
+// automation. Manual clicks never consult this per-combat limit.
+struct BGCombatDisconnect {
+  private var previous: BGDisconnectTarget?
+  private var recruiting = false
+  private var pending: BGDisconnectTarget?
+  private var attempted = 0
+
+  mutating func pause() {
+    recruiting = false
+    pending = nil
   }
 
-  mutating func sent(_ target: BGDisconnectTarget, now: Date) {
-    approvedGame = target.game
-    lastSegment = target.segment
-    retryAfter = now.addingTimeInterval(30)
-    prompt = nil
+  mutating func advance(_ frame: BGFrame, target: BGDisconnectTarget, mode: BGDisconnectMode) -> Bool {
+    if previous?.game != target.game { attempted = 0 }
+    let sameConnection = previous?.game == target.game && previous?.segment == target.segment
+    previous = target
+    let start = sameConnection && recruiting && frame.showingCombat
+    recruiting = !frame.showingCombat && frame.turn > 0 && mode != .off
+    guard mode != .off, frame.showingCombat, target.turn > attempted else {
+      pending = nil
+      return false
+    }
+    // Unchecking the wait option mid-combat must not itself trigger a reset.
+    if start { pending = target }
+    else if mode != .board { pending = nil }
+    guard pending == target else { pending = nil; return false }
+    guard mode.ready(frame,turn:target.turn) else { return false }
+    mark(target)
+    return true
   }
 
-  func save(_ defaults: UserDefaults) {
-    defaults.set(lastSegment, forKey:"bgManualLastSegment")
-    defaults.set(retryAfter, forKey:"bgManualRetryAfter")
+  mutating func mark(_ target: BGDisconnectTarget) {
+    pending = nil
+    attempted = max(attempted,target.turn)
   }
 }
 
 @MainActor final class BGManualDisconnect {
-  private var gate = BGDisconnectGate(
-    lastSegment: UserDefaults.standard.string(forKey:"bgManualLastSegment"),
-    retryAfter: UserDefaults.standard.object(forKey:"bgManualRetryAfter") as? Date ?? .distantPast)
+  private var automation = BGCombatDisconnect()
   private var busy = false
   private var feedback: (text: String, until: Date)?
-  var prompt: BGDisconnectGate.Prompt? { gate.prompt }
-  func cancel() { gate.cancel() }
+
+  func pause() { automation.pause() }
+
+  func observe(_ frame: BGFrame, target: BGDisconnectTarget) {
+    let mode = BGDisconnectMode.current
+    if automation.advance(frame,target:target,mode:mode) {
+      request(target,automatic:mode)
+    }
+  }
 
   func button(_ target: BGDisconnectTarget) -> some View {
-    let now = Date()
-    if let prompt, prompt.target != target || prompt.until <= now { cancel() }
-    if let feedback, feedback.until <= now { self.feedback = nil }
-    let blocked = gate.blocked(target, now:now)
-    let title = busy ? "检查连接中" : feedback?.text ?? blocked ?? (prompt == nil ? "拔线重连" : "等待确认")
-    return Button { self.request(target) } label: {
-      Text(title).font(FSFont.ui(11,weight:.semibold)).lineLimit(1).minimumScaleFactor(0.7)
-        .padding(.horizontal,4).frame(maxWidth:.infinity,maxHeight:.infinity)
-        .foregroundStyle(blocked == nil ? TrackerColors.gold : Color(hex:0xD9A0BE))
-        .background(Color(hex:0x310623).opacity(0.95)).contentShape(Rectangle())
-    }.buttonStyle(.plain).disabled(busy || blocked != nil || prompt != nil)
-      .help("手动断开炉石的全部连接，可能导致掉线或赛后需重启。每局首次需确认。")
+    if let feedback, feedback.until <= Date() { self.feedback = nil }
+    let title = busy ? "检查连接中" : feedback?.text ?? "单击重新连接"
+    return BGManualDisconnectButton(title:title,disabled:busy) {
+      self.request(target)
+    }
   }
 
   private func showFailure(_ text: String) {
     feedback = (text, Date().addingTimeInterval(3))
-    gate.cancel()
   }
 
   private func foreground(_ target: BGDisconnectTarget) -> NSRunningApplication? {
@@ -169,11 +180,11 @@ struct BGDisconnectGate {
     return app
   }
 
-  func request(_ target: BGDisconnectTarget, confirmation: BGDisconnectGate.Prompt? = nil) {
+  private func request(_ target: BGDisconnectTarget, automatic: BGDisconnectMode? = nil) {
     guard !busy else { return }
     guard let app = foreground(target) else { showFailure("请返回战棋对局"); return }
     feedback = nil
-    guard gate.request(target, now:Date(), confirmation:confirmation) else { return }
+    if automatic == nil, BGStore.shared.live?.showingCombat == true { automation.mark(target) }
     busy = true
     let folder = LiveOverlay.shared.state.session
     let started = ProcessInfo.processInfo.systemUptime
@@ -185,12 +196,16 @@ struct BGDisconnectGate {
       guard online else { showFailure("未确认游戏连接"); return }
       guard ProcessInfo.processInfo.systemUptime - started < 2,
             !app.isTerminated, LiveOverlay.shared.state.session == folder,
-            foreground(target)?.processIdentifier == app.processIdentifier,
-            gate.blocked(target, now:Date()) == nil else { showFailure("对局状态已变"); return }
+            foreground(target)?.processIdentifier == app.processIdentifier
+      else { showFailure("对局状态已变"); return }
+      if let automatic {
+        guard automatic == BGDisconnectMode.current, let live = BGStore.shared.live,
+              automatic.ready(live,turn:target.turn) else { return }
+      }
       do {
         try BGSocketReset.disconnect(app.processIdentifier)
-        gate.sent(target, now:Date())
-        gate.save(.standard)
+        automation.pause()
+        feedback = ("已请求重连", Date().addingTimeInterval(1))
         BGStore.shared.markReconnect(gameID:target.game, round:target.turn)
       } catch BGSocketReset.Failure.denied {
         showFailure("系统拒绝拔线")
@@ -199,23 +214,39 @@ struct BGDisconnectGate {
   }
 }
 
-struct BGDisconnectConfirmation: View {
-  let confirm: () -> Void
-  let cancel: () -> Void
+struct BGManualDisconnectButton: View {
+  let title: String
+  let disabled: Bool
+  let action: () -> Void
+  @State private var hover = false
+
   var body: some View {
-    VStack(alignment:.leading,spacing:6) {
-      Text("本局启用手动拔线？").font(FSFont.ui(13, weight:.semibold)).foregroundStyle(TrackerColors.gold)
-      Text("会断开炉石全部连接，战网也可能掉线，赛后可能需要重启炉石。本局后续单击即拔线。")
-        .font(FSFont.ui(11)).fixedSize(horizontal:false,vertical:true)
-      HStack(spacing:12) {
-        Button("取消",action:cancel)
-        Spacer()
-        Button(action:confirm) {
-          Text("确认拔线").padding(.horizontal,12).padding(.vertical,4)
-            .background(Color(hex:0x6B2043),in:RoundedRectangle(cornerRadius:4))
-        }.foregroundStyle(TrackerColors.gold)
-      }.font(FSFont.ui(12,weight:.semibold)).buttonStyle(.plain)
-    }.padding(10).frame(width:246,height:116).foregroundStyle(BGInk.light)
-      .background(BGInk.base.opacity(0.98)).overlay(Rectangle().stroke(BGInk.gold.opacity(0.5)))
+    Button(action:action) {
+      Text(title).font(FSFont.ui(11, weight: .semibold))
+        .lineLimit(1)
+        .minimumScaleFactor(0.7).padding(.horizontal, 5)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .foregroundStyle(hover ? TrackerColors.gold : Color(hex: 0xD9A0BE))
+        .background(Color(hex: hover ? 0x57113D : 0x310623).opacity(0.94))
+        .contentShape(Rectangle())
+    }.buttonStyle(.plain).disabled(disabled)
+      .onHover { hover = $0 }
+      .help("单击立即断开炉石的全部连接，由游戏尝试重连。战网也可能掉线，对局中或赛后可能需要重启炉石。")
+  }
+}
+
+struct BGReconnectOptions: View {
+  @ObservedObject private var settings = SettingsCenterBackend.shared
+  var body: some View {
+    VStack(alignment:.leading,spacing:5) {
+      option("战斗开始时自动重连",BGDisconnectMode.automaticKey)
+      option("获取对手的阵容后自动重连",BGDisconnectMode.boardKey)
+        .disabled(!settings.flag(BGDisconnectMode.automaticKey,false))
+    }.toggleStyle(.checkbox).controlSize(.mini).font(FSFont.ui(10)).foregroundStyle(BGInk.light)
+      .padding(7).frame(width:173,alignment:.leading).background(BGInk.glass.opacity(0.98))
+      .help("默认关闭。勾选第二项后会等到看到本轮对方随从再触发。每场战斗最多自动拔线一次。战网可能掉线，对局中也可能需要重启炉石。")
+  }
+  private func option(_ label:String,_ key:String) -> some View {
+    Toggle(label,isOn:Binding(get:{settings.flag(key,false)},set:{settings.setFlag(key,$0)}))
   }
 }

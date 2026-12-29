@@ -281,33 +281,22 @@ extension OverlayChecks {
     other = frame
     other.game.me = 0
     precondition(BGDisconnectTarget(other) == nil)
-    var gate = BGDisconnectGate()
-    let now = Date()
-    precondition(!gate.request(target, now:now, confirmation:nil))
-    let cancelled = gate.prompt!
-    gate.cancel()
-    precondition(!gate.request(target, now:now, confirmation:cancelled))
-    precondition(!gate.request(target, now:now, confirmation:nil))
-    let confirm = gate.prompt!
-    precondition(!gate.request(target, now:now.addingTimeInterval(11), confirmation:confirm))
+    var selection = frame
+    selection.turn = 0
+    selection.animationTurn = nil
+    precondition(BGDisconnectTarget(selection)?.turn == 0)
+    other = frame
+    other.game.conceded = true
+    precondition(BGDisconnectTarget(other) == nil)
     var next = frame
     next.segmentID += "-new"
     next.game.segments = [frame.game.id, next.segmentID]
     let updated = BGDisconnectTarget(next)!
     precondition(!target.matches(snapshot,live:next))
-    precondition(!gate.request(updated, now:now, confirmation:confirm))
-    precondition(gate.request(target, now:now, confirmation:confirm))
-    precondition(!gate.request(target, now:now, confirmation:confirm))
-    gate.sent(target, now:now)
-    let later = now.addingTimeInterval(31)
-    precondition(!gate.request(target, now:later, confirmation:nil))
     var resumed = snapshot
     resumed.battleground = next
-    precondition(updated.matches(resumed, live:next))
-    precondition(!gate.request(updated, now:now.addingTimeInterval(29), confirmation:nil))
-    precondition(gate.request(updated, now:later, confirmation:nil))
-    next.game.id += "-next"
-    precondition(!gate.request(BGDisconnectTarget(next)!, now:later, confirmation:nil))
+    precondition(updated.matches(resumed,live:next))
+    checkCombatDisconnect(frame)
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try FileManager.default.createDirectory(at:root,withIntermediateDirectories:true)
     defer { try? FileManager.default.removeItem(at:root) }
@@ -329,6 +318,78 @@ extension OverlayChecks {
     try Data("GameMgr.OnGameSetup()\n".utf8).write(to:net)
     try Data("We are now logged in\nGLOBAL_ERROR_NETWORK_LOGIN_FAILURE\n".utf8).write(to:login)
     precondition(!BGDisconnectTarget.connected(folder:root.path))
-    print("PASS manual-only disconnect, consent, snapshot, live game, login, and cooldown guards")
+    print("PASS one-click disconnect, current match, segment, scene and login guards")
+  }
+
+  static func checkCombatDisconnect(_ frame: BGFrame) {
+    var policy = BGCombatDisconnect()
+    var live = frame
+    func advance(_ mode: BGDisconnectMode) -> Bool {
+      policy.advance(live,target:BGDisconnectTarget(live)!,mode:mode)
+    }
+    // Launch mid-fight, replay the same frame and toggle mid-fight.
+    precondition(!advance(.start) && !advance(.off) && !advance(.start))
+    live.animationTurn = nil
+    live.turn = 3
+    precondition(!advance(.board))
+    live.combat = true
+    let unit = BGUnit(id:55,card:"test",attack:1,health:1)
+    live.game.rounds = [BGRound(id:2,rival:4,mine:[],theirs:[unit],players:[],cap:0)]
+    precondition(!advance(.board))
+    live.game.rounds.append(BGRound(id:3,rival:4,mine:[],theirs:[],players:[],cap:0))
+    precondition(!advance(.board))
+    live.game.rounds[1].theirs = [unit]
+    precondition(advance(.board) && !advance(.board))
+    live.segmentID += "-new"
+    precondition(!advance(.start))
+    live.combat = false
+    precondition(!advance(.start))
+    live.combat = true
+    precondition(!advance(.start))
+    live.combat = false
+    live.turn = 4
+    precondition(!advance(.start))
+    live.combat = true
+    precondition(advance(.start) && !advance(.start))
+    live.combat = false
+    live.turn = 5
+    precondition(!advance(.board))
+    live.combat = true
+    precondition(!advance(.board))
+    policy.mark(BGDisconnectTarget(live)!) // Manual click cancels a pending automatic action.
+    live.game.rounds[1].id = 5
+    precondition(!advance(.board))
+    live.combat = false
+    live.turn = 6
+    precondition(!advance(.board))
+    live.combat = true
+    precondition(!advance(.board))
+    live.segmentID += "-rejoined"
+    live.game.rounds[1].id = 6
+    precondition(!advance(.board))
+    live.combat = false
+    live.turn = 7
+    precondition(!advance(.start))
+    policy.pause()
+    live.combat = true
+    precondition(!advance(.start))
+    live.combat = false
+    live.turn = 8
+    precondition(!advance(.off))
+    live.combat = true
+    precondition(!advance(.off) && !advance(.start))
+    live.combat = false
+    live.turn = 9
+    precondition(!advance(.board))
+    live.combat = true
+    precondition(!advance(.board) && !advance(.start))
+    live.combat = false
+    live.turn = 10
+    precondition(!advance(.board))
+    live.game.rounds[1].id = 10
+    live.animationTurn = 10
+    live.turn = 11
+    precondition(advance(.board) && !advance(.board))
+    print("PASS opt-in combat disconnect, current rival board, manual override, resume and duplicate guards")
   }
 }
