@@ -5,9 +5,29 @@ import SwiftUI
 @main
 struct Lab: App {
     @State private var mode = AIMode.bg
+    @State private var openBudget = CommandLine.arguments.contains("--budget-review")
 
     init() {
         FSFonts.registerAll()
+        if CommandLine.arguments.contains("--check-budget") {
+            do {
+                let a = try AIBudgetArchive.load()
+                if let d = a.items.first(where:{ $0.step.task == "plan" }) {
+                    let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+                    try FileManager.default.createDirectory(at:tmp,withIntermediateDirectories:true)
+                    defer { try? FileManager.default.removeItem(at:tmp) }
+                    var test = AIBudgetArchive(folder:tmp,build:a.build,items:[d],annotations:[:])
+                    try test.annotate(d,reason:"腾位置")
+                    let file = tmp.appendingPathComponent("sale-intents.json")
+                    let saved = try JSONDecoder().decode([String:String].self,from:Data(contentsOf:file))
+                    guard saved[d.key] == "腾位置" else { exit(1) }
+                    try test.annotate(d,reason:"")
+                    guard test.annotations.isEmpty else { exit(1) }
+                }
+                print("PASS Swift budget replay",a.build,a.items.count,a.items.filter(\.correct).count)
+                exit(0)
+            } catch { print(error); exit(1) }
+        }
         if CommandLine.arguments.contains("--check") {
             do {
                 guard try AICheck.run() else { exit(1) }
@@ -36,6 +56,7 @@ struct Lab: App {
                     Text("本机实验版").foregroundStyle(FS.textDim)
                 }.padding(.horizontal,28).background(FS.rail)
                 AIWorkspace(mode:mode,standalone:true).id(mode)
+                    .sheet(isPresented:$openBudget) { AIBudgetReview() }
             }.frame(minWidth:940,minHeight:650).preferredColorScheme(.dark)
         }.defaultSize(width:1120,height:800)
     }

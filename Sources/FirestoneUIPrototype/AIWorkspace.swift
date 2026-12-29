@@ -58,6 +58,7 @@ struct AIWorkspace: View {
     @State private var job: Task<Void,Never>?
     @State private var auto: Task<Void,Never>?
     @State private var combat = false
+    @State private var budget = false
     @StateObject private var voice = AIVoice()
 
     private func train() {
@@ -154,6 +155,10 @@ struct AIWorkspace: View {
                         Text(mode.action+"演练").font(FSFont.ui(28,weight:.bold))
                     }
                     Spacer()
+                    if mode == .bg {
+                        Button("连续运营复盘") { budget = true }
+                            .disabled(job != nil || auto != nil || voice.busy || pending != nil)
+                    }
                     if mode == .bg && !standalone {
                         Button("战斗预测实验") { combat = true }.disabled(job != nil || auto != nil || voice.busy)
                     }
@@ -181,6 +186,7 @@ struct AIWorkspace: View {
         }
         .background(FS.background).foregroundStyle(FS.textBright).font(FSFont.ui(14))
         .onDisappear { job?.cancel(); reset() }
+        .sheet(isPresented:$budget) { AIBudgetReview() }
         .sheet(isPresented:$combat) { BGCombatLab(setup:BGSimulationSetup(),store:.shared) }
     }
 

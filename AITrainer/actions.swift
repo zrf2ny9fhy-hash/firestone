@@ -8,6 +8,7 @@ struct ActionRow: Encodable {
     let shop, board: [String]
     let strength, stars: [Int]
     let spells: Int
+    let spellCards: [String]
     let allowed: [String]
     let label: String
     let boardStrength, boardStars: [Int]
@@ -88,7 +89,8 @@ struct ActionAudit: Encodable {
         rows.append(ActionRow(group:step.group,turn:pre.turn,tier:pre.tier,hand:pre.hand,gold:pre.gold,
                               shop:pre.shop.map(\.card),board:pre.board.map(\.card),
                               strength:pre.shop.map(\.strength),stars:pre.shop.map(\.tier),
-                              spells:pre.spells.count,allowed:step.allowed,label:kind,
+                              spells:pre.spells.count,spellCards:pre.spells.values.sorted(),
+                              allowed:step.allowed,label:kind,
                               boardStrength:pre.board.map(\.strength),boardStars:pre.board.map(\.tier),
                               golden:pre.board.map(\.golden),
                               protectedUnit:pre.board.map { $0.shield || $0.reborn || $0.venom || $0.poison },

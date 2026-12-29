@@ -35,9 +35,12 @@ def prepare(folder, cache):
         raise ValueError("卡表校验失败，检查版本、下载完整性或上游更新")
     examples = batch["rows"] + batch.get("actions", {}).get("rows", [])
     used = {c for row in examples for c in row["shop"] + row["board"]}
+    spells = {c for row in examples for c in row.get("spellCards", [])}
+    catalog = json.loads(raw)
+    spell_costs = {c["id"]: c.get("cost") for c in catalog if c["id"] in spells}
     cards = [{k: c[k] for k in ("id", "name", "mechanics", "races") if k in c}
-             for c in json.loads(raw) if c["id"] in used]
-    lib = dict(build=build, source=url, sha256=digest, minions=cards)
+             for c in catalog if c["id"] in used]
+    lib = dict(build=build, source=url, sha256=digest, minions=cards, spell_costs=spell_costs)
     if used != set(verify(batch, lib)):
         raise ValueError("部分商店或场上卡牌在指定构建中找不到")
     with (folder/"library.json").open("x") as f:
