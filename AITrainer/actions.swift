@@ -100,7 +100,7 @@ struct ActionAudit: Encodable {
     }
 }
 
-private func field(_ part: Substring, _ key: String) -> String? {
+func field(_ part: Substring, _ key: String) -> String? {
     guard let start = part.range(of:key) else { return nil }
     return String(part[start.upperBound...].prefix { !$0.isWhitespace && $0 != "]" })
 }
@@ -139,6 +139,7 @@ struct ActionStep {
 // option list and discard the step if that list does not confirm the choice.
 struct ActionParser {
     var audit = ActionAudit()
+    var trace = PhaseRecorder()
     private var options = [Int:ActionButton]()
     private var segment = ""
     private var step: ActionStep?
@@ -147,11 +148,23 @@ struct ActionParser {
     private var seen = Set<String>()
 
     mutating func finish() {
+        trace.clear()
+        segment = ""
+        options.removeAll()
+        counted = false
         if let step { audit.rejected[step.source.kind+".truncated",default:0] += 1 }
         step = nil
     }
 
     mutating func read(_ line:String, _ power:BGPower, _ mapping:[String:Int]) {
+        let index = audit.rows.count
+        defer { trace.consume(line, power, mapping, row:audit.rows.count > index ? index : nil) }
+        if line.contains("GameState.DebugPrintOptions() -     target ") ||
+           line.contains("GameState.DebugPrintEntityChoices()") ||
+           line.contains("GameState.DebugPrintEntitiesChosen()") {
+            if line.contains("GameState.DebugPrintEntitiesChosen() - id=") { serial += 1 }
+            return
+        }
         if line.contains("GameState.DebugPrintOptions() -   option ") {
             if line.contains(" error=NONE "), let button = ActionButton(line[...]) {
                 options[button.id] = button
@@ -178,6 +191,10 @@ struct ActionParser {
             segment = power.trainingSegment
             return
         }
+        if line.contains("GameState.DebugPrintPower() - BLOCK_START BlockType=MOVE_MINION ") {
+            serial += 1
+            return
+        }
         guard line.contains("GameState.DebugPrintPower() - BLOCK_START BlockType=PLAY ") else { return }
         serial += 1
         guard let split = line.range(of:" Target="),
@@ -194,6 +211,15 @@ struct ActionParser {
         var target: (Int,String)?
         if let id = field(info," id=").flatMap(Int.init), let card = field(info," cardId="), !card.isEmpty {
             target = (id,card)
+        }
+        if ["sell","buy","spell"].contains(source.kind), !trace.permits(source.id, target) {
+            audit.rejected[source.kind+".illegalTarget",default:0] += 1
+            return
+        }
+        if (source.kind == "buy" && !trace.allOffered(source.card, pre.shop)) ||
+           (source.kind == "sell" && !trace.allOffered(source.card, pre.board)) {
+            audit.rejected[source.kind+".partialMenu",default:0] += 1
+            return
         }
         let key = "\(group)-\(pre.turn)-\(line.prefix(18))-\(source.id)-\(target?.0 ?? 0)"
         guard seen.insert(key).inserted else {

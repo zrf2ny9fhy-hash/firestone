@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>酒馆战棋 · 招募复盘</title>
+<style>
+:root{color-scheme:dark;--ink:#f8eff6;--dim:#c4adca;--edge:#483650;--mint:#7ee9cc;--gold:#ffcd86}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:radial-gradient(ellipse at top left,#341e40,transparent 60%),#140f1d;font:15px/1.6 system-ui,sans-serif;min-height:100vh}
+main{max-width:1240px;margin:auto;padding:36px 4%}h1,h2,p{margin:0 0 10px}h1{font-size:30px;letter-spacing:1px}h2{font-size:19px}
+small,.hint{color:var(--dim);font-size:13px}b,.hot{color:var(--gold)}.good{color:var(--mint)}.bad{color:#ff9eac}
+header,nav,.line,footer{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+nav,footer{margin:18px 0}button,select{font:inherit;cursor:pointer;background:#291e34;border:1px solid var(--edge);border-radius:9px;padding:7px 13px;color:inherit}
+button:hover,select:hover,button.on{background:#463050;border-color:var(--gold)}button:disabled{opacity:.35;cursor:default}
+.layout{display:grid;grid-template-columns:260px minmax(0,1fr);gap:18px;align-items:start}
+#steps{display:grid;gap:6px;max-height:72vh;overflow:auto;padding:2px}#steps button{text-align:left;padding:12px;overflow-wrap:anywhere}
+#steps .on{box-shadow:inset 3px 0 var(--gold)}article{background:#211827;border:1px solid var(--edge);border-radius:14px;padding:18px}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:15px 0}
+.state{background:#17111e;border-radius:10px;padding:14px;overflow-wrap:anywhere}
+.zone{margin-top:12px;border-top:1px solid #382b40;padding-top:8px}
+.chip{display:inline-block;padding:3px 7px;background:#352840;border-radius:6px;margin:4px 4px 0 0;font-size:14px}
+.chip.hot{background:#513439}sup{font-size:10px;color:var(--dim)}.muted{color:var(--dim);font-size:14px}
+#review{border-top:1px solid var(--edge);padding-top:14px;margin-top:16px}#summary{text-align:right}
+@media(max-width:810px){.layout{grid-template-columns:1fr}#steps{display:flex;max-height:none}#steps button{flex:none}#summary{text-align:left}main{padding:18px 3%}article{padding:12px}.state{padding:8px}.pair{gap:6px}}
+</style>
+<main>
+<header><div><b>FIRESTONE　/　战棋实验室　 01</b><h1>招募回合复盘</h1></div><div id="summary"></div></header>
+<nav><div><select id="game" aria-label="回放来源"></select> <select id="turn" aria-label="回合"></select></div>
+<select id="skip" aria-label="定位排除步骤"></select>
+<div><button id="prev">← 上一步</button> <button id="next">下一步 →</button></div></nav>
+<div class="layout"><aside id="steps"></aside>
+<article><section id="focus" aria-live="polite"></section>
+<div id="review" class="line"><span id="progress"></span><div><button>符合</button> <button>有误</button> <button>待核</button></div></div></article></div>
+<footer><span class="hint">标记仅保留到页面关闭，重复点击可撤销。导出只含序号与标记。</span><button id="save">导出核对记录</button></footer>
+<p class="hint">数字上标区分同名实例，连接切换后重新编号。商店按随从位编号，法术单列。手牌只列内容，顺序不代表手牌位置。金色标出涉及的牌。</p>
+<p class="hint">仅在开发回放的多选商店步骤展示模型预测。选牌预测以已决定购买为前提。出牌只检查牌是否离手，选择只核对候选。记录末尾不代表主动结束回合。</p>
+</main>
+<script type="application/json" id="trace">__TRACE__</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), data=JSON.parse($('trace').textContent), report=data.report;
+const words={buy:'购买随从',sell:'出售',spell:'购买法术',freeze:'冻结切换',play:'从手牌打出',power:'英雄技能',activate:'场上激活',choice:'选择',refresh:'刷新',upgrade:'升级',move:'调整站位',other:'其他'};
+const status={confirmed:'变化已核对',unchanged:'原位放回',partial_menu:'候选不完整',selection:'选择在候选中',ambiguous:'结果待核',incomplete:'缺少完整结算',missing_target:'目标未核实',missing_option:'选项未核实'};
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const name=c=>esc(data.names[c.card]||c.card||'未知牌');
+const unique=a=>[...new Set(a)];
+const events=data.events.map((e,i)=>({...e,id:i+1})), groups=unique(events.map(e=>e.group));
+const groupName=g=>(g<0?'归档片段 ':'本机回放 ')+(groups.filter(x=>(x<0)===(g<0)).indexOf(g)+1);
+const reviews=new Map(), picks=[...document.querySelectorAll('#review button')];
+let rows=[], index=0;
+$('summary').innerHTML='<b>'+report.labels+' / '+report.market_attempts+'</b> 商店步骤通过校验<br><small>单人战棋 · '+esc(data.build)+' · '+report.events+' 条记录 · 本机离线</small>';
+function choose(game,turn){
+  $('game').value=game;
+  const list=events.filter(e=>e.group===Number(game));
+  $('turn').replaceChildren(...unique(list.map(e=>e.turn)).map(t=>new Option('第 '+t+' 回合',t)));
+  if(turn!==undefined) $('turn').value=turn;
+  openTurn();
+}
+function openTurn(){
+  rows=events.filter(e=>e.group===Number($('game').value)&&e.turn===Number($('turn').value));
+  show(0);
+}
+function subject(e){return ['buy','sell','spell','choice'].includes(e.kind)?e.target:['play','move','activate','power'].includes(e.kind)?e.source:null}
+function state(s,e,label){
+  if(!s) return '<div class="state">'+label+' · 缺少独立快照</div>';
+  const parts=Object.entries({shop:'商店随从',spells:'商店法术',board:'己方场面',hand:'手牌'}).map(([k,title])=>{
+    const cards=s[k].map((c,i)=>{
+      const mark=[e.target?.token,e.source?.token].includes(c.token);
+      return '<span class="chip '+(mark?'hot':'')+'">'+(['shop','board'].includes(k)?(i+1)+' · ':'')+(s.frozen.includes(c.token)?'❄ ':'')+name(c)+' <sup>'+c.token+'</sup></span>';
+    }).join('');
+    return '<div class="zone"><small>'+title+'　'+s[k].length+'</small><br>'+(cards||'—')+'</div>';
+  });
+  return '<div class="state"><div class="line">'+label+'<b>'+(s.gold??'?')+' 金 · '+s.tier+' 本</b></div>'+parts.join('')+'</div>';
+}
+function show(i){
+  if(i<0||i>=rows.length)return;
+  index=i;
+  $('skip').selectedIndex=0;
+  const e=rows[i], c=subject(e), prev=rows[i-1];
+  $('prev').disabled=i===0;$('next').disabled=i===rows.length-1;
+  $('steps').replaceChildren(...rows.map((r,n)=>{
+    const btn=document.createElement('button'), item=subject(r);
+    btn.className=n===i?'on':'';
+    btn.innerHTML='<div class="line"><span><small>'+String(n+1).padStart(2,'0')+'</small>　'+words[r.kind]+'</span><b>'+(r.before.gold??'?')+' → '+(r.after?.gold??'?')+'</b></div><small>'+(item?name(item):status[r.status])+'　'+(reviews.get(r.id)||'')+'</small>';
+    btn.onclick=()=>show(n);return btn;
+  }));
+  const active=$('steps').children[i], list=$('steps');
+  if(active.offsetTop-list.offsetTop<list.scrollTop||active.offsetTop-list.offsetTop+active.offsetHeight>list.scrollTop+list.clientHeight)list.scrollTop=active.offsetTop-list.offsetTop;
+  if(list.scrollWidth>list.clientWidth)list.scrollLeft=active.offsetLeft-list.offsetLeft;
+  let detail='<div class="line"><h2>'+words[e.kind]+'　'+(c?name(c)+' <sup>'+c.token+'</sup>':'')+'</h2><span class="'+(e.status==='confirmed'?'good':'hot')+'">'+status[e.status]+'</span></div>';
+  if(e.gap||prev&&e.segment!==prev.segment) detail+='<p class="bad">'+(e.gap?'中间有状态变化，分开核对。':'连接片段切换，实例已重新编号。')+'</p>';
+  detail+='<p class="muted">'+(e.allowed?'商店样本 · 可选 '+e.allowed.map(k=>words[k]).join('、'):'仅供复盘 · 未纳入商店样本')+'</p>';
+  if(e.prediction){
+    detail+='<p>模型预测　<span class="'+(e.prediction===e.kind?'good':'bad')+'">'+words[e.prediction]+'</span>';
+    if(e.buy_rank!==undefined){
+      const pick=e.before.shop[e.buy_rank];
+      detail+='　若购买，首选 <span class="'+(pick.token===e.target.token?'good':'bad')+'">第 '+(e.buy_rank+1)+' 位 · '+name(pick)+'</span>';
+    }
+    detail+='</p>';
+  }
+  if(e.target&&c!==e.target)detail+='<p>目标　'+name(e.target)+' <sup>'+e.target.token+'</sup></p>';
+  if(e.candidates.length)detail+='<div class="muted">候选　'+e.candidates.map(x=>name(x)+' <sup>'+x.token+'</sup>').join('、')+'</div>';
+  $('focus').innerHTML=detail+'<div class="pair">'+state(e.before,e,'操作前')+state(e.after,e,'操作后')+'</div>';
+  picks.forEach(b=>b.className=reviews.get(e.id)===b.textContent?'on':'');
+  $('progress').textContent='记录 '+e.id+'　已标记 '+reviews.size+' / '+events.length;
+  $('save').disabled=!reviews.size;
+}
+picks.forEach(b=>b.onclick=()=>{
+  const id=rows[index].id;
+  if(reviews.get(id)===b.textContent)reviews.delete(id);else reviews.set(id,b.textContent);
+  show(index);
+});
+$('save').onclick=()=>{
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(new Blob([JSON.stringify([...reviews])],{type:'application/json'}));
+  link.download='phase-one-review.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+};
+$('game').replaceChildren(...groups.map(g=>new Option(groupName(g),g)));
+$('game').onchange=()=>choose($('game').value);$('turn').onchange=openTurn;
+$('prev').onclick=()=>show(index-1);$('next').onclick=()=>show(index+1);
+document.addEventListener('keydown',e=>{
+  if(e.target.tagName==='SELECT')return;
+  if(e.key==='ArrowLeft')show(index-1);
+  if(e.key==='ArrowRight')show(index+1);
+});
+$('skip').replaceChildren(new Option('定位排除步骤 · '+report.exclusions.length,''),
+  ...report.exclusions.map(x=>new Option('#'+x.event+' '+words[x.kind]+' · '+status[x.status],x.event)));
+$('skip').onchange=()=>{
+  const step=events[Number($('skip').value)-1];
+  if(!step)return;
+  choose(step.group,step.turn);show(rows.indexOf(step));
+};
+const example=events.find((e,i)=>e.prediction&&e.kind==='buy'&&events[i+1]?.kind==='sell'&&events[i+2]?.kind==='buy'&&
+  events.slice(i+1,i+3).every(x=>x.segment===e.segment&&x.turn===e.turn&&!x.gap))||events.find(e=>e.prediction)||events[0];
+$('game').value=example.group;choose(example.group,example.turn);
+</script>
+</html>

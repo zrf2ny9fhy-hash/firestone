@@ -20,7 +20,7 @@ temp=$(mktemp -d)
 trap 'rm -rf "$temp"' EXIT
 grep -v 'FirestoneUIPrototypeApp.swift.o' "$bin/FirestoneUIPrototype.product/Objects.LinkFileList" | sed "s/^'//;s/'\$//" > "$temp/objects"
 cp AITrainer/recruit.swift "$temp/main.swift"
-nice -n 15 swiftc -target "$(uname -m)-apple-macosx13.0" -I "$bin/Modules" "$temp/main.swift" AITrainer/actions.swift \
+nice -n 15 swiftc -target "$(uname -m)-apple-macosx13.0" -I "$bin/Modules" "$temp/main.swift" AITrainer/actions.swift AITrainer/phase_trace.swift \
   -Xlinker -filelist -Xlinker "$temp/objects" -o "$temp/export"
 if [[ "${2:-}" == "--archives" ]]; then
     nice -n 15 python3 AITrainer/archive_power.py "$1" | nice -n 15 "$temp/export" "$folder" "$@"
@@ -28,6 +28,7 @@ else
     nice -n 15 "$temp/export" "$folder" "$@"
 fi
 nice -n 15 python3 AITrainer/recruit_catalog.py "$folder" "$root/AITrainer/catalogs"
+nice -n 15 python3 AITrainer/phase_one.py "$folder"
 nice -n 15 python3 AITrainer/recruit.py "$folder"
 nice -n 15 python3 AITrainer/recruit_report.py "$folder"
 nice -n 15 python3 AITrainer/actions.py "$folder"
@@ -35,3 +36,4 @@ nice -n 15 python3 AITrainer/action_review.py "$folder"
 nice -n 15 python3 AITrainer/operations.py "$folder"
 nice -n 15 python3 AITrainer/operations_review.py "$folder"
 nice -n 15 python3 AITrainer/budget.py "$folder"
+nice -n 15 python3 AITrainer/phase_one.py "$folder" --render

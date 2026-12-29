@@ -43,6 +43,9 @@ struct RecruitSample {
                     if let observe, let requiredBuild, build == requiredBuild,
                        line.contains(root+"BLOCK_") || line.contains("GameState.DebugPrintOptions() - id=") ||
                        line.contains("GameState.DebugPrintOptions() -   option ") ||
+                       line.contains("GameState.DebugPrintOptions() -     target ") ||
+                       line.contains("GameState.DebugPrintEntityChoices()") ||
+                       line.contains("GameState.DebugPrintEntitiesChosen()") ||
                        line.contains(" tag=NUM_OPTIONS_PLAYED_THIS_TURN ") {
                         observe(line,power,mapping)
                     }

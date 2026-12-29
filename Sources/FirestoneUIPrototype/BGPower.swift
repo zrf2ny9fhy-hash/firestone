@@ -686,6 +686,8 @@ struct AIShopState {
   let gold: Int?
   let shop, board: [BGUnit]
   let spells: [Int:String]
+  let handCards: [Int:String]
+  let frozen: Set<Int>
 }
 
 extension BGPower {
@@ -696,13 +698,14 @@ extension BGPower {
     let me = data.game.me
     let gold = player.tags["RESOURCES"].map { $0 + player["TEMP_RESOURCES"] - player["RESOURCES_USED"] }
     let tier = max(player["PLAYER_TECH_LEVEL"], objects[heroes[me] ?? 0]?["PLAYER_TECH_LEVEL"] ?? 0)
-    var spells = [Int:String](), hand = 0
+    var spells = [Int:String](), handCards = [Int:String](), frozen = Set<Int>()
     for (id, e) in objects {
       if e.owner == dummy, e.zone == "PLAY", !e.card.isEmpty,
          e.kind == "BATTLEGROUND_SPELL" || e.kind == "SPELL" { spells[id] = e.card }
-      if e.owner == me && e.zone == "HAND" { hand += 1 }
+      if e.owner == me && e.zone == "HAND" { handCards[id] = e.card }
+      if e.owner == dummy && e.zone == "PLAY" && e["FROZEN"] > 0 { frozen.insert(id) }
     }
-    return AIShopState(segment:data.segmentID,turn:data.turn,me:me,tier:tier,hand:hand,
-                       gold:gold,shop:board(dummy),board:board(me),spells:spells)
+    return AIShopState(segment:data.segmentID,turn:data.turn,me:me,tier:tier,hand:handCards.count,
+                       gold:gold,shop:board(dummy),board:board(me),spells:spells,handCards:handCards,frozen:frozen)
   }
 }

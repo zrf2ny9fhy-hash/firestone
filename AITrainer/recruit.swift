@@ -84,6 +84,9 @@ func run() throws {
             if versionOK && modeOK && (line.contains("GameState.DebugPrintPower() - BLOCK_") ||
                 line.contains("GameState.DebugPrintOptions() - id=") ||
                 line.contains("GameState.DebugPrintOptions() -   option ") ||
+                line.contains("GameState.DebugPrintOptions() -     target ") ||
+                line.contains("GameState.DebugPrintEntityChoices()") ||
+                line.contains("GameState.DebugPrintEntitiesChosen()") ||
                 line.contains(" tag=NUM_OPTIONS_PLAYED_THIS_TURN ")) {
                 parser.read(raw, power, mapping)
             }
@@ -97,6 +100,8 @@ func run() throws {
     _ = try RecruitSample.extract(compatible,excluded:excluded,logs:AIReport.logs,requiredBuild:number,
         observe:{ parser.read($0,$1,$2) },check:check)
     parser.finish()
+    let trace = PhaseTrace(build:build,mode:mode,events:parser.trace.events)
+    try JSONEncoder().encode(trace).write(to:folder.appendingPathComponent("trace.json"),options:.withoutOverwriting)
     let purchases = parser.audit.purchases
     let groups = Set(purchases.map(\.game)).sorted()
     guard groups.filter({ $0 >= 0 }).count >= 3, let first = groups.first else {

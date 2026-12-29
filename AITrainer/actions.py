@@ -48,7 +48,7 @@ def tensors(rows, cards):
         if row["label"] not in allowed or not allowed.issubset(LABELS):
             raise ValueError("action not in prior options")
         current = row["group"], row["turn"]
-        if current != state:
+        if current != state or row.get("linked") is False:
             state, last = current, None
         if len(allowed) > 1:
             x.append(encode(row, cards, last))
