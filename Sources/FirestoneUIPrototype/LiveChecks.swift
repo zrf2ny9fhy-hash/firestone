@@ -663,6 +663,60 @@ enum LiveChecks {
         send("FULL_ENTITY - Creating ID=163 CardID=TIME_020t4")
         send("tag=CONTROLLER value=1"); send("tag=CARDTYPE value=SPELL"); send("tag=ZONE value=DECK")
         precondition((m.argusPortalShuffles[1] ?? 0) == 2, "battle-shuffled 第三道 portal must count 2")
+        let overlay = LiveOverlay()
+        m.me = 1
+        m.type = "GT_RANKED"
+        overlay.state.scene = "GAMEPLAY"
+        for (index,token) in ["TIME_020t2t","TIME_020t3t","TIME_020t4t","TIME_020t5t"].enumerated() {
+            send("FULL_ENTITY - Creating ID=\(200+index) CardID="+token)
+            send("tag=CONTROLLER value=2"); send("tag=CARDTYPE value=MINION"); send("tag=ZONE value=PLAY")
+            overlay.state.match = m
+            precondition(overlay.counterItems(1).first { $0.id == "argus-portal" }?.value == "2")
+            precondition(!overlay.counterItems(2).contains { $0.id == "argus-portal" })
+        }
+        send("FULL_ENTITY - Creating ID=210 CardID=TIME_020t2")
+        send("tag=CONTROLLER value=2"); send("tag=CARDTYPE value=SPELL"); send("tag=ZONE value=PLAY")
+        overlay.state.match = m
+        precondition(overlay.counterItems(2).first { $0.id == "argus-portal" }?.value == "0")
+        print("PASS Argus: opponent summons do not start a counter, an opponent's actual portal does")
+        // No assigned deck. The game shows the new portal, conceals its
+        // position, then reveals the same entity again when drawn.
+        var shuffled = LiveMatch()
+        func event(_ text:String) { shuffled.consume("D 12:00:01.0000000 GameState.DebugPrintPower() - "+text) }
+        event("CREATE_GAME")
+        shuffled.me = 2
+        shuffled.type = "GT_RANKED"
+        shuffled.format = "Wild"
+        for id in 10...12 {
+            event("FULL_ENTITY - Creating ID=\(id) CardID=")
+            event("tag=ZONE value=DECK"); event("tag=CONTROLLER value=2")
+        }
+        shuffled.phase = .battle
+        let right = LiveWidget(model:overlay,slot:0)
+        for (index,card) in ["TIME_020t3","TIME_020t4","TIME_020t5"].enumerated() {
+            let id = 100+index
+            event("FULL_ENTITY - Creating ID=\(id) CardID=")
+            event("tag=ZONE value=DECK"); event("tag=CONTROLLER value=2")
+            event("SHOW_ENTITY - Updating Entity=\(id) CardID="+card)
+            event("tag=CARDTYPE value=SPELL"); event("tag=ZONE value=DECK")
+            event("tag=CREATOR value=88"); event("tag=REVEALED value=1")
+            event("HIDE_ENTITY - Entity=\(id) tag=ZONE value=DECK")
+            event("TAG_CHANGE Entity=\(id) tag=REVEALED value=0")
+            event("SHUFFLE_DECK PlayerID=2")
+            overlay.state.match = shuffled
+            let deck = right.trackerZones(grouped:true,showUnknown:true).first { $0.id == "Deck" }
+            precondition(overlay.selected == nil && deck?.total == 4)
+            precondition(deck?.cards.first { $0.cardID == card }?.count == 1)
+            precondition(deck?.cards.first { $0.cardID == nil }?.count == 3)
+            event("SHOW_ENTITY - Updating Entity=\(id) CardID="+card)
+            event("tag=ZONE value=HAND")
+            overlay.state.match = shuffled
+            let zones = right.trackerZones(grouped:true,showUnknown:true)
+            precondition(zones.first { $0.id == "Deck" }?.cards.contains { $0.cardID == card } == false)
+            precondition(zones.first { $0.id == "Hand" }?.cards.first { $0.cardID == card }?.count == 1)
+            precondition(shuffled.argusPortalShuffles[2] == index+1)
+        }
+        print("PASS Argus: second through final portals stay known after a shuffle without a deck code, then leave on draw")
         // Location round badge: LOCATION entering PLAY records entered turn.
         send("FULL_ENTITY - Creating ID=41 CardID=FIR_907")
         send("tag=CONTROLLER value=2"); send("tag=CARDTYPE value=LOCATION"); send("tag=ZONE value=PLAY")
@@ -785,6 +839,114 @@ enum LiveChecks {
         print("PASS lobby backoff, click, resize, focus, settlement and 100 dismissals without global redraw")
     }
 
+    // Exercise the real incremental reader. In particular, a network-only
+    // change must publish a snapshot even if Power and LoadingScreen stop.
+    static func checkTrackerFeed() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let dir = root.appendingPathComponent("Hearthstone_2026_11_10_23_00_00")
+        try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
+        defer { try? FileManager.default.removeItem(at:root) }
+        func append(_ file:String, _ time:String, _ body:String) throws {
+            let url = dir.appendingPathComponent(file+".log")
+            let data = Data("D \(time).0000000 \(body)\n".utf8)
+            if !FileManager.default.fileExists(atPath:url.path) { try data.write(to:url); return }
+            let handle = try FileHandle(forWritingTo:url)
+            defer { try? handle.close() }
+            try handle.seekToEnd()
+            try handle.write(contentsOf:data)
+        }
+        func start(_ stamp:String, _ type:String) throws {
+            try append("Power",stamp,"GameState.DebugPrintPower() - CREATE_GAME")
+            try append("Power",stamp,"GameState.DebugPrintGame() - GameType="+type)
+            try append("Power",stamp,"GameState.DebugPrintPower() - TAG_CHANGE Entity=GameEntity tag=STEP value=MAIN_READY")
+        }
+        let feed = LiveFeed()
+        try append("LoadingScreen","23:59:31","LoadingScreen.OnSceneLoaded() - prevMode=TOURNAMENT currMode=GAMEPLAY")
+        try start("23:59:30","GT_RANKED")
+        let first = await feed.poll(root:root)
+        precondition(first?.phase == "Battle")
+        try append("GameNetLogger","23:59:57","Network.DisconnectFromGameServer()")
+        let retired = await feed.poll(root:root)
+        guard retired?.phase == "", retired?.match.serial == 1 else {
+            print("FAIL: disconnect alone left the previous battle on screen")
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        try append("LoadingScreen","23:59:59","LoadingScreen.OnSceneLoaded() - prevMode=GAMEPLAY currMode=HUB")
+        let menu = await feed.poll(root:root)
+        precondition(menu?.phase == "" && menu?.queuedDeck == nil)
+        try append("GameNetLogger","00:00:10","GameMgr.OnGameSetup()")
+        try append("LoadingScreen","00:00:13","LoadingScreen.OnSceneLoaded() - prevMode=DRAFT currMode=GAMEPLAY")
+        let waiting = await feed.poll(root:root)
+        precondition(waiting?.phase == "")
+        try start("00:00:12","GT_ARENA")
+        let arena = await feed.poll(root:root)
+        precondition(arena?.phase == "Battle" && arena?.match.serial == 2)
+        try append("GameNetLogger","00:00:15","GameMgr.OnGameSetup()")
+        let next = await feed.poll(root:root)
+        precondition(next?.phase == "" && next?.isArenaRecapPhase == false)
+        try start("00:00:17","GT_UNDERGROUND_ARENA")
+        let resumed = await feed.poll(root:root)
+        precondition(resumed?.phase == "Battle" && resumed?.match.serial == 3)
+        let replay = await LiveFeed().poll(root:root)
+        precondition(replay?.phase == resumed?.phase && replay?.gameKey == resumed?.gameKey)
+        // An older network batch arriving after CREATE_GAME must not
+        // invalidate the new window. A subsequent disconnect must.
+        try append("GameNetLogger","00:00:14","Network.OnGameServerDisconnectEvent()")
+        let late = await feed.poll(root:root)
+        precondition(late?.phase == "Battle")
+        try append("GameNetLogger","00:01:00","Network.OnGameServerDisconnectEvent()")
+        let disconnected = await feed.poll(root:root)
+        precondition(disconnected?.phase == "")
+        try append("Power","00:01:01","GameState.DebugPrintPower() - TAG_CHANGE Entity=GameEntity tag=STATE value=COMPLETE")
+        let result = await feed.poll(root:root)
+        precondition(result?.match.phase == .ended && result?.phase == "")
+        print("PASS tracker feed: missing scene and result, menu, late Power, midnight, reconnect and cold replay")
+    }
+
+    private static func checkTrackerNames() {
+        var m = LiveMatch()
+        func line(_ text:String) { m.consume("D 12:00:02.0000000 "+text) }
+        let start = "GameState.DebugPrintPower() - CREATE_GAME"
+        let game = "GameState.DebugPrintGame() - "
+        let task = "PowerTaskList.DebugPrintPower() -     TAG_CHANGE Entity="
+        line(start)
+        line(game+"GameType=GT_RANKED")
+        line(game+"FormatType=FT_WILD")
+        line(game+"PlayerID=1, PlayerName=UNKNOWN HUMAN PLAYER")
+        line(game+"PlayerID=2, PlayerName=测试玩家#1111")
+        line("GameState.DebugPrintPower() - TAG_CHANGE Entity=GameEntity tag=STEP value=BEGIN_MULLIGAN")
+        line(task+"测试玩家#1111 tag=PLAYSTATE value=PLAYING")
+        precondition(m.me == 2 && m.trackerName(2,streamer:false) == "测试玩家#1111")
+        precondition(m.trackerName(1,streamer:false) == nil)
+        line(task+"测试玩家#2222 tag=CURRENT_PLAYER value=1")
+        line(task+"测试玩家#2222 tag=PLAYSTATE value=LOST")
+        precondition(m.trackerName(1,streamer:false) == "测试玩家#2222" && m.phase == .mulligan)
+        precondition(m.outcome == nil && m.events.isEmpty && m.serial == 1)
+        precondition(m.trackerName(1,streamer:true) == nil && m.trackerName(2,streamer:true) == nil)
+        var log = LiveDeckLog()
+        let code = Data([0,1,2,1,7,1,9,0,1,8,29,0]).base64EncodedString()
+        for body in ["Finding Game With Deck:","### Test","# Deck ID: 1",code] {
+            log.consume("D 12:00:01.0000000 "+body)
+        }
+        let deck = log.queued(for:m)
+        precondition(deck?.code == code && deck?.format == "Wild" && log.selected?.format == "Standard")
+        m.format = "Twist"
+        precondition(log.queued(for:m) == nil)
+        m.format = "Wild"
+        log.consume("D 12:00:01.5000000 Finding Game With Deck:")
+        precondition(log.queued(for:m) == nil)
+        line(start)
+        precondition(m.trackerName(1,streamer:false) == nil && m.trackerName(2,streamer:false) == nil)
+        line(game+"PlayerID=2, PlayerName=UNKNOWN HUMAN PLAYER")
+        line(task+"新对手#3333 tag=CURRENT_PLAYER value=1")
+        precondition(m.trackerName(2,streamer:false) == nil)
+        line(game+"PlayerID=1, PlayerName=本机#4444")
+        precondition(m.trackerName(2,streamer:false) == "新对手#3333")
+        line(game+"PlayerID=2, PlayerName=正式名称#5555")
+        precondition(m.trackerName(2,streamer:false) == "正式名称#5555")
+        print("PASS Wild: early BattleTags for both seats, privacy, new games and explicit Standard queue")
+    }
+
     private static func checkTrackerBoundaries() {
         var state = LiveSnapshot(scene:"GAMEPLAY",session:"/fixture/Hearthstone_2026_11_10_23_00_00")
         state.match.sessionDate = LiveFeed.date(URL(fileURLWithPath:state.session))
@@ -836,9 +998,28 @@ enum LiveChecks {
             precondition(!state.isArenaRecapPhase && state.phase.isEmpty)
         }
         print("PASS tracker isolation: midnight, cancelled queue, late code, reconnect, Arena and Underground")
+        for header in [finding,"Starting Arena Game With Deck:"] {
+            state = LiveSnapshot(scene:"GAMEPLAY")
+            game("13:00:00","GT_RANKED")
+            state.match.phase = .battle
+            state.consumeDeck("I 13:02:00.0000000 "+header)
+            precondition(state.phase.isEmpty && state.queuedDeck == nil)
+            game("13:02:03","GT_RANKED")
+            state.match.phase = .battle
+            precondition(state.phase == "Battle")
+            state.match.outcome = false
+            precondition(state.phase.isEmpty)
+            state.match.phase = .ended
+            precondition(state.phase == "Result")
+            state.consumeScene("D 13:05:00.0000000 LoadingScreen.OnSceneLoaded() - currMode=HUB")
+            state.consumeScene("D 13:05:06.0000000 LoadingScreen.OnSceneLoaded() - currMode=GAMEPLAY")
+            precondition(state.phase.isEmpty)
+        }
+        print("PASS tracker retirement without network logs: requeue, terminal player, result, partial scene transitions")
     }
 
     static func run(_ path:String?) throws {
+        checkTrackerNames()
         checkTrackerBoundaries()
         checkIdleOverlayWork()
         checkBattleWidgets()

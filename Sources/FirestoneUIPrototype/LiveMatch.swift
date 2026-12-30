@@ -59,10 +59,13 @@ struct LiveDeckLog {
     func queued(for match:LiveMatch) -> LiveDeck? {
         guard !match.isArena else { return nil }
         let attempt = attempts.last { belongs($0,to:match) }
-        guard let entry = queues.last(where:{ belongs($0.0,to:match) }),
-              attempt == nil || attempt == entry.0,
-              match.format.isEmpty || match.format == entry.1.format else { return nil }
-        return entry.1
+        guard let (stamp,deck) = queues.last(where:{ belongs($0.0,to:match) }),
+              attempt == nil || attempt == stamp else { return nil }
+        if match.format.isEmpty || match.format == deck.format { return deck }
+        // A Standard deck can be queued unchanged on the Wild ladder.
+        // Require this game's explicit queue and use the played format for stats.
+        guard match.constructed, attempt == stamp, match.format == "Wild", deck.format == "Standard" else { return nil }
+        return LiveDeck(name:deck.name,code:deck.code,cards:deck.cards,format:match.format)
     }
     func arenaLaunch(for match:LiveMatch) -> (started:Bool, deck:ArenaLaunch?) {
         guard match.isArena, let stamp = arenaStarts.last(where:{ belongs($0,to:match) }) else {
@@ -238,6 +241,10 @@ struct LiveMatch {
     var argusPortalShuffles = [Int:Int]()
     private var pendingArgusPortalDeck = Set<Int>()
     static let argusPortalIDs: Set<String> = ["TIME_020t2","TIME_020t3","TIME_020t4","TIME_020t5"]
+    static func isArgusSource(_ id:String) -> Bool {
+        // TIME_020t2t / TIME_020t3t are minions spawned for the other player.
+        id == "TIME_020" || argusPortalIDs.contains(id)
+    }
     var opening = [Int:String]()
     var decisions = [String:Bool]()
     var outcome: Bool?
@@ -248,7 +255,8 @@ struct LiveMatch {
     var startStamp = ""
     var duration: Int?
     var displayNames = [Int:String]()
-    var nameCandidates = Set<String>()
+    private var reportedNames = [Int:String]()
+    private var nameCandidates = Set<String>()
     var accountIDs = [Int:String]()
     var classes = [Int:String]()
     var startDate: Date?
@@ -373,18 +381,29 @@ struct LiveMatch {
         number(s, " id=") ?? number(s, "Entity=")
     }
 
-    /// The real opponent BattleTag is exposed through named player entities even when
-    /// PlayerName=UNKNOWN HUMAN PLAYER. My name is already in displayNames[me], so the
-    /// other candidate is the opponent.
+    // Keep full player tags local to this match. History and timers can
+    // continue using their short display names.
+    func trackerName(_ seat:Int, streamer:Bool) -> String? {
+        guard !streamer else { return nil }
+        return reportedNames[seat] ?? displayNames[seat]
+    }
+
+    private mutating func observeName(_ text:String, field:String) {
+        guard let r = text.range(of:field) else { return }
+        let token = text[r.upperBound...].prefix { !$0.isWhitespace && $0 != "," }
+        guard let separator = token.lastIndex(of:"#"), separator != token.startIndex,
+              !token.hasPrefix("["), !token.hasPrefix("UNKNOWN") else { return }
+        let digits = token[token.index(after:separator)...]
+        guard !digits.isEmpty, digits.allSatisfy(\.isNumber) else { return }
+        if nameCandidates.insert(String(token)).inserted { reconcileOpponentName() }
+    }
+
     private mutating func reconcileOpponentName() {
-        guard let me else { return }
-        for token in nameCandidates {
-            let bare = token.components(separatedBy: "#")[0]
-            if bare != displayNames[me] {
-                displayNames[3-me] = token
-                return
-            }
+        guard let me, let own = reportedNames[me], reportedNames[3-me] == nil else { return }
+        let other = nameCandidates.filter { token in
+            own.contains("#") ? token != own : token.prefix(while:{ $0 != "#" }) != own
         }
+        displayNames[3-me] = other.count == 1 ? other.first : nil
     }
 
     mutating func consume(_ line: String) {
@@ -395,7 +414,10 @@ struct LiveMatch {
             if let id = number(s,"PlayerID="), let r = s.range(of:"PlayerName=") {
                 let name = String(s[r.upperBound...])
                 aliases[name] = id
-                if !name.hasPrefix("UNKNOWN") { displayNames[id] = name.components(separatedBy:"#")[0] }
+                if !name.isEmpty, !name.hasPrefix("UNKNOWN") {
+                    reportedNames[id] = name
+                    displayNames[id] = name.components(separatedBy:"#")[0]
+                }
             }
             if let id = number(s,"PlayerID="), s.contains("PlayerName=UNKNOWN HUMAN PLAYER") {
                 masked.insert(id)
@@ -405,6 +427,18 @@ struct LiveMatch {
             }
             reconcileOpponentName()
             return
+        }
+        // During mulligan the task list can name the current player long
+        // before GameState does. Never replay its card, turn or counter events.
+        if serial > 0, !type.hasPrefix("GT_BATTLEGROUNDS"), phase != .ended,
+           me.flatMap({ displayNames[3-$0] }) == nil, line.utf8.contains(UInt8(ascii:"#")) {
+            if line.contains("PowerTaskList.DebugPrintPower() - ") {
+                observeName(line,field:" Entity=")
+                return
+            }
+            if line.contains("GameState.DebugPrintEntityChoices() - ") || line.contains("GameState.DebugPrintEntitiesChosen() - ") {
+                observeName(line,field:" Player=")
+            }
         }
         if phase == .battle, let start = line.range(of:"GameState.DebugPrintEntityChoices() - ") {
             let data = String(line[start.upperBound...]).trimmingCharacters(in:.whitespaces)
@@ -438,14 +472,7 @@ struct LiveMatch {
         }
         guard let r = line.range(of: "GameState.DebugPrintPower() - ") else { return }
         let s = line[r.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
-        // Hearthstone masks PlayerName in DebugPrintGame as UNKNOWN HUMAN PLAYER, but the
-        // player entity is still named in TAG_CHANGE/BLOCK_START lines (e.g. Entity=屁屁灰#5727).
-        if let e = s.range(of: "Entity=") {
-            let token = String(s[e.upperBound...].prefix { $0 != " " })
-            if token.contains("#"), !token.hasPrefix("["), !token.hasPrefix("UNKNOWN") {
-                if nameCandidates.insert(token).inserted { reconcileOpponentName() }
-            }
-        }
+        if s.utf8.contains(UInt8(ascii:"#")) { observeName(s,field:"Entity=") }
         if s == "CREATE_GAME" {
             let next = serial + 1
             let previous = startStamp
@@ -572,6 +599,7 @@ struct LiveMatch {
                 let openingDeal = phase == .waiting
                 phase = .mulligan
                 if me == nil && masked.isEmpty && localCandidates.count == 1 { me = localCandidates.first }
+                reconcileOpponentName()
                 markEntitiesInMyDeck()
                 if openingDeal {
                     markOpeningCoin()

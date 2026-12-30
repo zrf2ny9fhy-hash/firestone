@@ -392,7 +392,13 @@ final class LiveOverlay: ObservableObject {
     func cardReference(_ id:String) -> RefCard? {
         OfficialCardCatalog.shared.reference(id, fallback:catalog[id])
     }
-    private var columnScope: String?
+    private enum TrackerScope: Equatable {
+        case lobby(String)
+        case match(String,Int,String,String)
+    }
+    private var columnScope: TrackerScope?
+    private var ownsTrackers = true
+    private var instanceEvents: AnyCancellable?
     private var showingArenaOverview = false
     fileprivate var arenaRun: DraftRun? { state.arenaRun(ArenaStore.shared.current) }
 
@@ -408,8 +414,36 @@ final class LiveOverlay: ObservableObject {
         return state.queuedDeck
     }
 
+    // Two installed copies can have the same bundle ID but independent
+    // NSPanel dictionaries. Elect one owner only on app lifecycle events.
+    private static func trackerOwner(_ instances:[(start:Date,pid:pid_t)]) -> pid_t? {
+        instances.min { ($0.start,$0.pid) < ($1.start,$1.pid) }?.pid
+    }
+    private func watchTrackerInstances() {
+        guard let id = Bundle.main.bundleIdentifier else { return }
+        let center = NSWorkspace.shared.notificationCenter
+        instanceEvents = center.publisher(for:NSWorkspace.didLaunchApplicationNotification)
+            .merge(with:center.publisher(for:NSWorkspace.didTerminateApplicationNotification))
+            .receive(on:DispatchQueue.main)
+            .sink { [weak self] event in
+                guard let app = event.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                      app.bundleIdentifier == id else { return }
+                self?.updateTrackerOwner(id)
+            }
+        updateTrackerOwner(id)
+    }
+    private func updateTrackerOwner(_ id:String) {
+        let instances = NSRunningApplication.runningApplications(withBundleIdentifier:id)
+            .filter { !$0.isTerminated && $0.activationPolicy != .prohibited }
+            .map { ($0.launchDate ?? .distantFuture,$0.processIdentifier) }
+        let pid = NSRunningApplication.current.processIdentifier
+        ownsTrackers = (Self.trackerOwner(instances) ?? pid) == pid
+        if !ownsTrackers { retirePreviousColumns(for:state) }
+    }
+
     func start(_ library: ReferenceLibraryBackend) {
         guard task == nil else { return }
+        watchTrackerInstances()
         OverlayPosition.shared.watch()
         outside = NSEvent.addGlobalMonitorForEvents(matching:[.leftMouseDown,.rightMouseDown]) { [weak self] _ in
             Task { @MainActor in
@@ -452,10 +486,14 @@ final class LiveOverlay: ObservableObject {
                             for game in recovered { BGStore.shared.recoverConcession(game) }
                         }
                     }
-                    if next.session != state.session || next.scene != state.scene ||
-                        next.decks.selected != state.decks.selected { manualCode = nil }
-                    if next.session != state.session || next.match.serial != state.match.serial || next.scene != state.scene || next.gameKey != state.gameKey { resetTrackers() }
-                    if next.scene != state.scene || next.gameKey != state.gameKey {
+                    // Tear down old hosts before publishing the next match or
+                    // processing potentially slow history and statistics writes.
+                    retirePreviousColumns(for:next)
+                    let changed = next.session != state.session || next.match.serial != state.match.serial ||
+                        next.scene != state.scene || next.gameKey != state.gameKey
+                    if changed || next.decks.selected != state.decks.selected { manualCode = nil }
+                    if changed {
+                        resetTrackers()
                         epoch = UUID()
                         candidate = nil
                         ladder = nil
@@ -482,7 +520,7 @@ final class LiveOverlay: ObservableObject {
                     objectWillChange.send()
                 }
                 let isBG = state.scene=="BACON" || (state.scene=="GAMEPLAY" && state.battleground != nil)
-                let needsArea = !state.phase.isEmpty || (state.drafting && state.trackerReady)
+                let needsArea = ownsTrackers && (!state.phase.isEmpty || (state.drafting && state.trackerReady))
                 let gameRect = enabled && (needsArea || isBG) ? Self.gameRect() : nil
                 let area = needsArea ? gameRect : nil
                 bgPanels.update(isBG ? gameRect : nil,scene:state.scene,library:library,locked:locked)
@@ -732,8 +770,8 @@ final class LiveOverlay: ObservableObject {
         // Argus portal settlement counter: every portal shuffled into the deck after game start +1;
         // the opening 第一道阿古斯传送门 is not counted (it starts at 0).
         let hasArgus = match.argusPortalShuffles[player, default: 0] > 0
-            || match.entities.values.contains { $0.owner == player && $0.card.hasPrefix("TIME_020") }
-            || (player == match.me && selected?.cards.keys.contains(where: { $0.hasPrefix("TIME_020") }) == true)
+            || match.entities.values.contains { $0.owner == player && (!$0.concealed || $0.knownReturn) && LiveMatch.isArgusSource($0.card) }
+            || (player == match.me && selected?.cards.keys.contains(where:LiveMatch.isArgusSource) == true)
         if hasArgus {
             let count = match.argusPortalShuffles[player] ?? 0
             items.append(.init(id:"argus-portal",label:"阿古斯传送门",value:"\(count)",cardID:"TIME_020t2",icon:nil,
@@ -819,8 +857,15 @@ final class LiveOverlay: ObservableObject {
     }
 
     private func refreshWidgets() {
-        defer { refreshCounterPanel() }
         let m = state.match
+        guard state.scene == "GAMEPLAY", state.trackerReady, m.phase == .battle || m.phase == .mulligan else {
+            effects = .init(player:[],opponent:[])
+            if !groupedCounters.player.isEmpty || !groupedCounters.opponent.isEmpty {
+                groupedCounters = .init(player:[],opponent:[])
+            }
+            return
+        }
+        defer { refreshCounterPanel() }
         guard let me = m.me, m.constructed || m.isArena, m.phase == .battle else {
             effects = .init(player:[],opponent:[])
             return
@@ -905,26 +950,41 @@ final class LiveOverlay: ObservableObject {
         return Self.attackSpace(reference:reference,field:field)
     }
 
-    // Retain the NSPanel and its saved geometry, never a prior match's
-    // hosting tree or scroll position. The left Arena column switches roles
-    // from the player's mulligan overview to the opponent's battle tracker.
-    private func retirePreviousColumns() {
-        let scope = state.phase.isEmpty ? nil : state.scene == "TOURNAMENT" ?
-            "lobby|"+state.session : "\(state.session)|\(state.match.serial)|\(state.match.startStamp)|\(state.match.type)"
-        let overview = scope != nil && state.scene == "GAMEPLAY" && state.match.isArena && state.match.phase == .mulligan
+    // Saved geometry lives in OverlayPosition. Windows and their hosting
+    // trees live for one match, including panels hidden on another Space.
+    private func retirePreviousColumns(for snapshot:LiveSnapshot) {
+        let m = snapshot.match
+        let scope:TrackerScope? = !ownsTrackers || snapshot.phase.isEmpty ? nil : snapshot.scene == "TOURNAMENT" ?
+            .lobby(snapshot.session) : .match(snapshot.session,m.serial,m.startStamp,m.type)
+        let overview = scope != nil && snapshot.scene == "GAMEPLAY" && m.isArena && m.phase == .mulligan
         let changedGame = scope != columnScope
         guard changedGame || showingArenaOverview != overview else { return }
         columnScope = scope
         showingArenaOverview = overview
-        for slot in changedGame ? [0,1,8] : [1] {
-            guard let window = panels[slot] else { continue }
+        func discard(_ window:OverlayPanel) {
             window.orderOut(nil)
             window.contentView = nil
-            fitProbes[slot] = nil
+            window.isReleasedWhenClosed = false
+            window.close()
         }
-        detail?.orderOut(nil)
+        if changedGame {
+            let hover = CounterHover.shared
+            if let counters = panels[30], hover.host === counters {
+                hover.hide()
+                hover.host = nil
+                hover.regions = []
+            }
+            playerListHeight = 0
+            secretsFolded = false
+        }
+        // Arena changes only the overview column on the way into battle.
+        for slot in changedGame ? Array(panels.keys) : [1] {
+            endResize(slot:slot)
+            fitProbes[slot] = nil
+            if let window = panels.removeValue(forKey:slot) { discard(window) }
+        }
+        if let detail { discard(detail); self.detail = nil }
         detailSlot = nil
-        if changedGame { playerListHeight = 0 }
         opponentListHeight = 0
         compactOpponentLimit = nil
         phaseFitPending = true
@@ -934,13 +994,14 @@ final class LiveOverlay: ObservableObject {
     // can be checked for an otherwise invisible orderOut/orderFront cycle.
     @discardableResult
     func present(_ area: CGRect?, library: ReferenceLibraryBackend) -> Int {
-        retirePreviousColumns()
+        retirePreviousColumns(for:state)
+        guard columnScope != nil else { return 0 }
         var shown = 0
         let prefs = SettingsCenterBackend.shared
         let modes = ["GT_RANKED":"Ranked","GT_CASUAL":"Casual","GT_FRIENDLY":"Friendly","GT_VS_AI":"Practice","GT_PRACTICE":"Practice","GT_TAVERNBRAWL":"TavernBrawl"]
         let suffix = state.match.isArena ? "Arena" : modes[state.match.type] ?? ""
         let allowed = state.scene != "GAMEPLAY" || prefs.flag("decktrackerShow"+suffix)
-        if !allowed || !prefs.flag("overlayShowTooltipsOnHover") || area == nil || locked || state.phase.isEmpty || (detailSlot == 6 && state.match.secretIDs().isEmpty) || detailSlot.map({hidden.contains($0)}) == true { detail?.orderOut(nil) }
+        if !allowed || !prefs.flag("overlayShowTooltipsOnHover") || area == nil || locked || (detailSlot == 6 && state.match.secretIDs().isEmpty) || detailSlot.map({hidden.contains($0)}) == true { detail?.orderOut(nil) }
         if let area {
             lastArea = area
             let title = GameWindowLayout.titleHeight(for:area)
@@ -1006,7 +1067,7 @@ final class LiveOverlay: ObservableObject {
                          2:"showTurnTimer",9:"showTurnTimer",4:"opponentAttackCounter",5:"playerAttackCounter",6:"secretsHelper"]
             guard !(state.scene == "GAMEPLAY" && state.match.phase == .ended && prefs.flag("decktrackerCloseOnGameEnd")),
                   allowed, prefs.flag(gates[slot] ?? ""),
-                  slot != 6 || secretContext != nil, let area, !state.phase.isEmpty, !hidden.contains(slot),
+                  slot != 6 || secretContext != nil, let area, !hidden.contains(slot),
                   slot == 0 || battle || extras.contains(slot) || (slot == 1 && mulligan) || (mulligan && attackDisc && (opening || state.match.isArena))
                     || (slot == 3 && mulligan && (!state.match.isArena || prefs.flag("arenaShowMulliganCardImpact"))) else {
                 if let panel = panels[slot], panel.isVisible { panel.orderOut(nil) }
@@ -1102,6 +1163,7 @@ final class LiveOverlay: ObservableObject {
             if let existing = panels[slot] { window = existing }
             else {
                 window = OverlayPanel(contentRect: rect, styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
+                window.isRestorable = false
                 window.isOpaque = false
                 window.animationBehavior = .none
                 window.backgroundColor = .clear
@@ -1315,7 +1377,7 @@ final class LiveOverlay: ObservableObject {
         guard panels.values.filter(\.isVisible).count == 8, panels[3]?.isVisible == true,
               panels[2]?.isVisible != true, panels[8]?.isVisible == true,
               let right = panels[0], let left = panels[1] else { print("Overlay check failed at", #line); return false }
-        guard let timer = panels[9], let counters = panels[30] else { print("Overlay check failed at", #line); return false }
+        guard let timer = panels[9], var counters = panels[30] else { print("Overlay check failed at", #line); return false }
         let ownFrame = right.frame, opponentFrame = left.frame
         let timerFrame = timer.frame, countersFrame = counters.frame
         guard let upper = panels[4], let lower = panels[5], upper.frame.minY > lower.frame.maxY else { print("Overlay check failed at", #line); return false }
@@ -1379,11 +1441,12 @@ final class LiveOverlay: ObservableObject {
               panels[30] === counters,
               !SettingsCenterBackend.shared.flag("opponentOverlayShowGlobalEffects") || effects.opponent.contains(where: { $0.cardID == "REV_018" }) else { print("Overlay check failed at", #line); return false }
         func alignedSecrets() -> Bool {
-            guard let panel = panels[6] else { return false }
+            guard let panel = panels[6], let left = panels[1] else { return false }
             return abs(panel.trackerFrame.width-left.trackerFrame.width*SettingsCenterBackend.shared.factor("secretsHelperScale")) <= 2
         }
         guard alignedSecrets() else { print("Constructed secret width failed"); return false }
         func independentAttackFrames() -> Bool {
+            guard let right = panels[0], let upper = panels[4], let lower = panels[5] else { return false }
             let positions = OverlayPosition.shared
             let saved = positions.snapshot
             defer { positions.restore(saved); present(bounds,library:library) }
@@ -1426,13 +1489,15 @@ final class LiveOverlay: ObservableObject {
         }
         print("PASS Arena attack drag offsets preserved in six layouts")
         for mode in ["GT_ARENA","GT_UNDERGROUND_ARENA"] {
+            let retired = panels
             state.match.type = mode
             refreshWidgets()
             present(bounds,library:library)
             guard independentAttackFrames() else { print("Arena attack moved with deck"); return false }
             guard state.match.compactTrackers, alignedSecrets(),
                   Set(panels.filter { $0.value.isVisible }.keys) == [0,1,3,4,5,6,9,30],
-                  panels[0] === right, panels[1] === left, panels[9] === timer, panels[30] === counters,
+                  retired.values.allSatisfy({ !$0.isVisible && $0.contentView == nil }),
+                  let right = panels[0], let timer = panels[9], let counters = panels[30],
                   [timer,counters].allSatisfy({ !$0.frame.intersects(right.frame) }),
                   !SettingsCenterBackend.shared.flag("opponentOverlayShowGlobalEffects") ||
                     groupedCounters.opponent.filter({ $0.cardID == "REV_018" }).count == 1
@@ -1444,6 +1509,8 @@ final class LiveOverlay: ObservableObject {
         present(bounds,library:library)
         print("PASS independent attack placement across deck drags in Constructed and both Arena modes")
         print("PASS Arena and Underground compact columns, shared timer and single effect panel")
+        guard let currentCounters = panels[30] else { return false }
+        counters = currentCounters
         let sampleHover = CounterHover()
         sampleHover.area = bounds
         for theme:TrackerTheme in [.arena,.constructed] {
@@ -1496,27 +1563,62 @@ final class LiveOverlay: ObservableObject {
         state.scene = "TOURNAMENT"
         present(bounds,library:library)
         guard panels[0]?.isVisible == true else { return false }
-        let lobbyHost = right.contentView
+        let lobbyHost = panels[0]?.contentView
         state.scene = "GAMEPLAY"
-        state.match.phase = .battle
         for (i,mode) in ["GT_RANKED","GT_RANKED","GT_ARENA","GT_UNDERGROUND_ARENA","GT_CASUAL"].enumerated() {
-            let oldLeft = left.contentView, oldRight = right.contentView
-            state.match.serial += 1
+            let retired = panels
+            let oldLeft = panels[1]?.contentView, oldRight = panels[0]?.contentView
+            state.match.consume("D 13:00:0\(i).0000000 GameState.DebugPrintPower() - CREATE_GAME")
             state.match.type = mode
-            state.match.startStamp = "13:00:0"+String(i)
+            state.match.me = 1
+            state.match.phase = .battle
+            refreshWidgets()
             present(bounds,library:library)
-            guard panels[0] === right, panels[1] === left, right.isVisible, left.isVisible,
+            guard let right = panels[0], let left = panels[1], right.isVisible, left.isVisible,
+                  retired.values.allSatisfy({ !$0.isVisible && $0.contentView == nil }),
+                  panels[30]?.isVisible == true, panels[30] !== retired[30],
                   right.contentView !== oldRight, right.contentView !== lobbyHost, left.contentView !== oldLeft,
                   oldRight?.window == nil, oldLeft?.window == nil,
                   right.contentView?.subviews.count == 1, left.contentView?.subviews.count == 2,
                   panels[8]?.isVisible != true else { print("Window isolation failed",mode); return false }
-            let stable = right.contentView
-            guard present(bounds,library:library) == 0, right.contentView === stable else { return false }
+            let stable = panels
+            guard present(bounds,library:library) == 0, stable.allSatisfy({ panels[$0.key] === $0.value }) else { return false }
         }
+        let last = panels
+        state.match.played[1] = ["BE_013"]
+        refreshWidgets()
+        guard !groupedCounters.player.isEmpty else { return false }
+        beginResize(slot:1)
+        state.consumeScene("D 13:05:00.0000000 LoadingScreen.OnSceneLoaded() - prevMode=GAMEPLAY currMode=HUB")
+        refreshWidgets()
+        present(nil,library:library)
+        guard panels.isEmpty, groupedCounters.player.isEmpty, groupedCounters.opponent.isEmpty,
+              resizingSlot == nil, CounterHover.shared.host == nil, CounterHover.shared.regions.isEmpty,
+              last.values.allSatisfy({ !$0.isVisible && $0.contentView == nil }),
+              present(bounds,library:library) == 0 else { print("Menu teardown failed"); return false }
+        state.consumeScene("D 13:05:02.0000000 LoadingScreen.OnSceneLoaded() - prevMode=TOURNAMENT currMode=GAMEPLAY")
+        guard present(bounds,library:library) == 0, panels.isEmpty else { return false }
+        state.match.consume("D 13:05:03.0000000 GameState.DebugPrintPower() - CREATE_GAME")
+        state.match.type = "GT_RANKED"
+        state.match.phase = .battle
+        refreshWidgets()
+        present(bounds,library:library)
+        guard panels[0]?.isVisible == true, panels[1]?.isVisible == true, groupedCounters.player.isEmpty else { return false }
+        let first = Date(timeIntervalSince1970:1), second = Date(timeIntervalSince1970:2)
+        guard Self.trackerOwner([(second,1),(first,3),(first,2)]) == 2,
+              Self.trackerOwner([(second,1)]) == 1 else { return false }
+        let duplicate = panels
+        ownsTrackers = false
+        guard present(bounds,library:library) == 0, panels.isEmpty,
+              duplicate.values.allSatisfy({ !$0.isVisible && $0.contentView == nil }) else { return false }
+        ownsTrackers = true
+        guard present(bounds,library:library) > 0, panels[0]?.isVisible == true, panels[1]?.isVisible == true else { return false }
+        print("PASS duplicate app owner selection, panel teardown and takeover")
+        let loading = panels
         state.trackerLoading = true
         present(bounds,library:library)
-        guard panels.values.allSatisfy({ !$0.isVisible }), right.contentView == nil, left.contentView == nil else { return false }
-        print("PASS window isolation: no stale hosting views across 5 games and loading")
+        guard panels.isEmpty, loading.values.allSatisfy({ !$0.isVisible && $0.contentView == nil }) else { return false }
+        print("PASS window isolation: both trackers, counters and hover retired through 5 games, HUB, delayed start and loading")
         return true
     }
 
@@ -1821,19 +1923,16 @@ struct LiveWidget: View {
             matchupWinRate: totals.flatMap { $0.games > 0 ? $0.winRate : nil },
             matchupWins: totals?.wins, matchupLosses: totals?.losses,
             globalEffects: [], zones: !own && match.constructed && match.phase == .mulligan ? [] : zones)
+        let streamer = prefs.flag("global-streamer::useStreamerMode",false)
         let title: String
-        if SettingsCenterBackend.shared.flag("global-streamer::useStreamerMode",false) {
-            title = own ? "玩家" : "对手"
-        } else if arenaBattle && own {
+        if let name = match.trackerName(player,streamer:streamer) {
+            title = name
+        } else if arenaBattle && own && !streamer {
             let mode = match.type == "GT_UNDERGROUND_ARENA" ? "地下竞技场" : "竞技场"
             let hero = arenaClass ?? ""
-            title = match.displayNames[player] ?? (mode + " · " + arenaClassZh(hero))
-        } else if own {
-            title = compactSide ? model.selected?.name ?? "Player" : match.displayNames[player] ?? "Player"
+            title = mode + " · " + arenaClassZh(hero)
         } else {
-            // The opponent name is for display only,
-            // never the class prefix (was "Rogue 郭斯宇#5702").
-            title = match.displayNames[player] ?? "对手"
+            title = own ? "玩家" : "对手"
         }
         let runeKey = own ? "overlayShowDkRunes" : "opponentOverlayShowDkRunes"
         var runes = [String]()
@@ -1893,7 +1992,7 @@ struct LiveWidget: View {
         VStack(spacing:2) {
             HStack {
                 Image(systemName:"flame.fill").foregroundStyle(FS.accent)
-                Text(lobby ? "Choose Your Deck" : player.flatMap { match.displayNames[$0] } ?? (own ? "Player" : "Opponent")).lineLimit(1)
+                Text(lobby ? "Choose Your Deck" : player.flatMap { match.trackerName($0,streamer:prefs.flag("global-streamer::useStreamerMode",false)) } ?? (own ? "玩家" : "对手")).lineLimit(1)
                 Spacer()
                 Button { withAnimation(.easeOut(duration:0.15)) { compact.toggle() } } label: {
                     Image(systemName:compact ? "plus" : "minus")
@@ -2037,10 +2136,9 @@ struct LiveWidget: View {
         let remaining = own && !prefs.flag("decktrackerNoDeckMode",false) ? model.selected.flatMap { match.remaining($0) } : nil
         let deckEntities = match.cards(player,"DECK")
         let generatedInDeck = Set(deckEntities.filter { $0.generated && (own || !$0.concealed) }.map(\.card))
-        // The opponent's deck is mostly unknown to us, but some cards are known (for
-        // example a 莱恩国王 shuffled into it by our TIME_875t trigger). Show those by
-        // name and count only the rest as Unknown.
-        let deckCounts = own ? (remaining ?? [:]) : LiveMatch.knownDeckCounts(in:deckEntities)
+        // A missing deck code must not discard observed cards. Use only
+        // entities still in this deck and leave unidentified slots unknown.
+        let deckCounts = remaining ?? LiveMatch.knownDeckCounts(in:deckEntities)
         result.append(zone("Deck",deckCounts,total:deckEntities.count, generated: generatedInDeck,showUnknown:showUnknown))
         let prefix = own ? "overlay" : "opponentOverlay"
         let combine = prefs.flag("overlayGroupSameCardsTogether",false)
@@ -2151,7 +2249,7 @@ struct LiveWidget: View {
                     TrackerTimerPanel(timer:.init(turn:match.turn,
                         turnTime:clock((match.elapsed[me] ?? 0) + (match.elapsed[3-me] ?? 0) + seconds),
                         playerName:prefs.flag("global-streamer::useStreamerMode",false) ? "Player" : match.displayNames[me] ?? "Player",
-                        opponentName:prefs.flag("global-streamer::useStreamerMode",false) ? "Opponent" : match.displayNames[3-me] ?? match.accountIDs[3-me] ?? "Opponent",
+                        opponentName:prefs.flag("global-streamer::useStreamerMode",false) ? "Opponent" : match.displayNames[3-me] ?? "Opponent",
                         playerTurnTime:active == me ? clock(seconds) : "–",
                         opponentTurnTime:active == 3-me ? clock(seconds) : "–",
                         playerTotalTime:clock((match.elapsed[me] ?? 0)+(active == me ? seconds : 0)),

@@ -2,34 +2,58 @@ import Foundation
 
 struct LiveSnapshot {
     var scene = ""
-    // LoadingScreen and Power arrive independently. Keep the last match for
-    // history, but retire its tracker as soon as its scene begins unloading.
+    // These logs are read in separate batches, not chronological order. Keep
+    // the last match for history but never show it past the newest boundary.
     var trackerLoading = false
-    var lastGameExit: Double?
+    var trackerBoundary: Double?
     private func clock(_ raw:String) -> Double? {
         guard let time = LiveDeckLog.seconds(raw) else { return nil }
         let base = match.sessionDate.map { Calendar.current.dateComponents([.hour,.minute,.second], from:$0) }
         let start = (base?.hour ?? 0)*3600 + (base?.minute ?? 0)*60 + (base?.second ?? 0)
         return time < Double(start) ? time + 86400 : time
     }
+    private mutating func markBoundary(_ line:String) {
+        guard let time = clock(String(line.dropFirst(2).prefix(16))) else { return }
+        trackerBoundary = max(trackerBoundary ?? time,time)
+    }
     mutating func consumeScene(_ line:String) {
-        let leaving = line.contains(" prevMode=GAMEPLAY ")
-        if line.contains(" nextMode=") && (line.contains("OnScenePreUnload()") || line.contains("OnSceneUnloaded()")) {
+        guard line.contains("Mode=") else { return }
+        let fields = line.split(whereSeparator:\.isWhitespace)
+        let leaving = fields.contains("prevMode=GAMEPLAY") || scene == "GAMEPLAY"
+        if fields.contains(where:{ $0.hasPrefix("nextMode=") }) &&
+            (line.contains("OnScenePreUnload()") || line.contains("OnSceneUnloaded()")) {
+            if leaving || (fields.contains("nextMode=GAMEPLAY") && !trackerLoading) { markBoundary(line) }
             trackerLoading = true
-            if leaving { lastGameExit = clock(String(line.dropFirst(2).prefix(16))) }
-        } else if let r = line.range(of:" currMode=") {
-            let next = String(line[r.upperBound...].prefix { !$0.isWhitespace })
-            if !trackerLoading && (leaving || scene == "GAMEPLAY") && next != "GAMEPLAY" {
-                lastGameExit = clock(String(line.dropFirst(2).prefix(16)))
-            }
+        } else if let field = fields.first(where:{ $0.hasPrefix("currMode=") }) {
+            let next = String(field.dropFirst("currMode=".count))
+            // CREATE_GAME often precedes OnSceneLoaded for the new game.
+            if next != "GAMEPLAY" { markBoundary(line) }
             trackerLoading = false
             scene = next
         }
     }
+    mutating func consumeTrackerNetwork(_ line:String) -> Bool {
+        guard line.contains("Network.DisconnectFromGameServer()") ||
+              line.contains("Network.OnGameServerDisconnectEvent()") ||
+              line.contains("Network.OnFatalBnetError()") ||
+              line.contains("Player conceded the game") ||
+              line.contains("GameMgr.OnGameSetup()") else { return false }
+        markBoundary(line)
+        return true
+    }
+    mutating func consumeDeck(_ line:String) {
+        if line.contains("Finding Game With Deck:") || line.contains("Starting Arena Game With Deck:") {
+            markBoundary(line)
+        }
+        decks.consume(line)
+    }
     var trackerReady: Bool {
         if trackerLoading { return false }
-        guard scene == "GAMEPLAY", let exit = lastGameExit else { return true }
-        return clock(match.startStamp).map { $0 >= exit } ?? false
+        guard scene == "GAMEPLAY" else { return true }
+        // A terminal player tag can arrive without FINAL_* or COMPLETE.
+        if match.phase == .battle && (match.outcome != nil || match.tied) { return false }
+        guard let boundary = trackerBoundary else { return true }
+        return clock(match.startStamp).map { $0 >= boundary } ?? false
     }
     var battleground: BGFrame?
     var bgCompleted = [BGGame]()
@@ -54,7 +78,7 @@ struct LiveSnapshot {
             }
             return decks.selected
         }
-        return decks.queued(for:match)
+        return scene == "GAMEPLAY" ? decks.queued(for:match) : nil
     }
     // Both the left mulligan overview and the right remaining list use this
     // same run. A launch header with an incomplete code blocks the saved run.
@@ -161,9 +185,9 @@ actor LiveFeed {
             if let session = state.match.sessionDate {
                 do {
                     let lines = try tails[name,default:LogTail()].lines(dir.appendingPathComponent(name+".log"))
-                    for line in lines where line.contains("Player conceded the game") {
-                        concessions.consume(line,session:session)
-                        changed = true
+                    for line in lines {
+                        if state.consumeTrackerNetwork(line) { changed = true }
+                        if line.contains("Player conceded the game") { concessions.consume(line,session:session) }
                     }
                 } catch { tails[name] = nil }
             }
@@ -177,7 +201,7 @@ actor LiveFeed {
                         state.consumeScene(line)
                     case "Arena":
                         state.arenaMessages.append(.init(time:String(line.dropFirst(2).prefix(16)),event:.draft(line)))
-                    case "Decks": state.decks.consume(line)
+                    case "Decks": state.consumeDeck(line)
                     default:
                         if line.contains("GameState.DebugPrintPower() - CREATE_GAME") || line.contains("GameType=GT_BATTLEGROUNDS") ||
                            state.match.type.hasPrefix("GT_BATTLEGROUNDS") || state.match.type.isEmpty {
@@ -214,7 +238,7 @@ actor LiveFeed {
             }
             if changed {
                 // Once Power has caught up, avoid parsing clocks during redraws.
-                if state.scene == "GAMEPLAY", state.trackerReady { state.lastGameExit = nil }
+                if state.scene == "GAMEPLAY", state.trackerReady { state.trackerBoundary = nil }
                 settleConcession()
                 state.battleground = bg.frame
             }

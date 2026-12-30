@@ -82,6 +82,7 @@ enum OverlayChecks {
   }
 
   @MainActor static func run() async throws {
+    try await LiveChecks.checkTrackerFeed()
     let suite = "hud-test-" + UUID().uuidString
     let defaults = UserDefaults(suiteName: suite)!
     defer { defaults.removePersistentDomain(forName: suite) }

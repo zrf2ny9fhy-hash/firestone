@@ -1,5 +1,7 @@
 # Firestone for macOS
 
+v0.10.36 [closes both deck trackers and counters between matches](docs/releases/v0.10.36.md), displays player IDs earlier, recognizes Standard decks queued in Wild and corrects the Argus portal counter.
+
 v0.10.35 [fixes Huya’s browser upgrade redirect](docs/releases/v0.10.35.md) in the stream learning window and adds an option to open the selected room in your browser.
 
 v0.10.34 [screens one local batch at a time](docs/releases/v0.10.34.md) and adds freeze and unfreeze suggestions. Review uncertain groups separately and confirm actions before export.
