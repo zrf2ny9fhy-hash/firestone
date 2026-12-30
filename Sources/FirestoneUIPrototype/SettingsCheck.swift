@@ -232,8 +232,8 @@ import SwiftUI
     try verify(SettingsShortcut.valid("Ctrl+Shift+G",for:"bgShortcut") &&
       !SettingsShortcut.valid("Shift+G",for:"bgShortcut") && !SettingsShortcut.valid("Tab",for:"mainShortcut"),"safe shortcuts")
     let history = ReplaysBackend()
-    func sample(_ id:Int,_ mode:String,at date:Date = Date()) -> ReplayRecord {
-      ReplayRecord(id:String(id),dateGroup:"",outcome:.win,gameMode:mode,region:"Local",
+    func sample(_ id:Int,_ mode:String,at date:Date = Date(),outcome:ReplayOutcome = .win) -> ReplayRecord {
+      ReplayRecord(id:String(id),dateGroup:"",outcome:outcome,gameMode:mode,region:"Local",
                    playerClass:"Mage",opponentClass:"Hunter",opponent:"",duration:"",rankText:"",
                    placement:nil,timeline:[],playedAt:date)
     }
@@ -279,11 +279,12 @@ import SwiftUI
     let start = Calendar.current.date(byAdding:.day,value:-7,to:now)!
     history.records = [
       sample(0,"Standard",at:start), sample(1,"Casual",at:now.addingTimeInterval(-120)),
-      sample(2,"Friendly",at:now.addingTimeInterval(-60)), sample(3,"Wild",at:now),
+      sample(2,"Friendly",at:now.addingTimeInterval(-60),outcome:.tie), sample(3,"Wild",at:now,outcome:.loss),
       sample(4,"Battlegrounds",at:now), sample(5,"Arena",at:now), sample(6,"Brawl",at:now),
       sample(14,"Wild",at:start.addingTimeInterval(-1)), sample(15,"Standard",at:now.addingTimeInterval(1))
     ]
     let recent = history.recentConstructed(asOf:now)
+    try verify(recent.map(\.outcome.shortLabel) == ["负","平","胜","胜"],"weekly replay results are independent of turn order")
     try verify(history.filteredRecords.isEmpty && recent.map(\.id) == ["3","2","1","0"],"rolling week across years, independent filters and modes")
     try verify(history.recentConstructed(asOf:now.addingTimeInterval(1)).map(\.id) == ["15","3","2","1"],"rolling replay boundary")
     try verify(history.recentConstructed(asOf:start.addingTimeInterval(-2)).isEmpty,"empty week")

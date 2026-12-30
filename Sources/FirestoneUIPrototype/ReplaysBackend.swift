@@ -5,6 +5,21 @@ import SwiftUI
 enum ReplayOutcome: String, Hashable {
     case win, loss, tie
     var color: Color { self == .win ? FS.win : (self == .tie ? FS.textDim : FS.loss) }
+    var shortLabel:String {
+        switch self {
+        case .win: return "胜"
+        case .loss: return "负"
+        case .tie: return "平"
+        }
+    }
+    var label:String {
+        switch self {
+        case .win: return "胜利"
+        case .loss: return "失败"
+        case .tie: return "平局"
+        }
+    }
+    static func result(_ won:Bool?) -> Self { won.map { $0 ? .win : .loss } ?? .tie }
 }
 
 struct ReplayTimelinePoint: Identifiable, Hashable {
@@ -30,6 +45,8 @@ struct ReplayRecord: Identifiable, Hashable {
     var stars: Int? = nil
     var isFirst: Bool? = nil
     var arenaWins: Int? = nil
+    var arenaRunID: String? = nil
+    var arenaGameKey: String? = nil
     var bgBefore: Int? = nil
     var bgAfter: Int? = nil
     var bgDelta: Int? = nil
@@ -64,28 +81,17 @@ final class ReplaysBackend: ObservableObject {
     private var subscriptions = Set<AnyCancellable>()
 
     init() {
-        Publishers.CombineLatest3(LocalHistory.shared.$games, ArenaStore.shared.$book,
+        let arena = ArenaStore.shared.$book.map(\.runs).removeDuplicates().map(ReplayRecord.arenaGames)
+        Publishers.CombineLatest3(LocalHistory.shared.$games, arena,
                                    BGStore.shared.$games.map { $0.filter(\.hasResult) }.removeDuplicates())
-            .sink { [weak self] local,book,completed in
-                self?.rebuild(local:local,book:book,completed:completed)
+            .sink { [weak self] local,arena,completed in
+                self?.rebuild(local:local,arena:arena,completed:completed)
             }.store(in:&subscriptions)
     }
 
-    private func rebuild(local:[LocalGame],book:DraftBook,completed:[BGGame]) {
+    private func rebuild(local:[LocalGame],arena:[ReplayRecord],completed:[BGGame]) {
         var out = (local + LocalHistory.shared.brawls).map(\.record)
-        out += book.runs.filter { !$0.games.isEmpty }.map { run in
-            var timeline = [ReplayTimelinePoint(id: 0, turn: "0", text: "Arena · \(run.heroClass) · \(run.wins)-\(run.losses)")]
-            for (i, g) in run.games.enumerated() {
-                timeline.append(.init(id: i + 1, turn: "", text: "\(g.opponent) · \(g.won == true ? "Win" : (g.won == false ? "Loss" : "Tie"))"))
-            }
-            let outcome: ReplayOutcome = run.finished ? (run.wins > run.losses ? .win : .loss) : .tie
-            return ReplayRecord(id: "arena-" + run.id,
-                dateGroup: run.created.formatted(.dateTime.month(.abbreviated).day().year().locale(Locale(identifier:"en_US"))),
-                outcome: outcome, gameMode: "Arena", region: "Local", playerClass: run.heroClass,
-                opponentClass: "", opponent: "Arena", duration: "—", rankText: "\(run.wins) wins", placement: nil,
-                timeline: timeline, arenaWins: run.wins, variant: run.mode == "Underground" ? "Arena Underground" : "Arena Normal",
-                opponentAliases: run.games.flatMap { [$0.opponent,arenaClassZh($0.opponent)] }, playedAt: run.created)
-        }
+        out += arena
         out += completed.map { g in
             let p = g.placement ?? 0
             let dur = g.duration > 0 ? String(format: "%d:%02d", g.duration / 60, g.duration % 60) : "—"
@@ -181,6 +187,47 @@ final class ReplaysBackend: ObservableObject {
 }
 
 extension ReplayRecord {
+    // One row per recorded match. Retain the old run URL for the first
+    // game, which is also where the high-wins page opens a run.
+    static func arenaGames(_ runs:[DraftRun]) -> [ReplayRecord] {
+        var sessions = [String:Date]()
+        func start(_ key:String, fallback:Date) -> Date {
+            guard let split = key.lastIndex(of:"-") else { return fallback }
+            let folder = String(key[..<split])
+            let stamp = String(key[key.index(after:split)...])
+            guard let session = sessions[folder] ?? LiveFeed.date(URL(fileURLWithPath:folder)),
+                  let seconds = LiveDeckLog.seconds(stamp), (0..<86400).contains(seconds) else { return fallback }
+            sessions[folder] = session
+            let calendar = Calendar.current
+            let time = calendar.startOfDay(for:session).addingTimeInterval(seconds)
+            return time < session ? calendar.date(byAdding:.day,value:1,to:time) ?? fallback : time
+        }
+        var rows = [ReplayRecord]()
+        for run in runs where !run.games.isEmpty {
+            let underground = run.mode == "Underground"
+            let mode = underground ? "地下竞技场" : "竞技场"
+            let hero = run.replayHeroClass
+            let wins = run.wins
+            for (i,match) in run.replayMatches.enumerated() {
+                let game = run.games[i]
+                let date = start(game.key,fallback:run.created)
+                let outcome = ReplayOutcome.result(game.won)
+                let title = "\(arenaClassZh(match.opponentClass)) · 第\(i+1)场"
+                let id = i == 0 ? "arena-"+run.id : "arenaGame-"+run.id+"-"+game.key
+                let duration = game.durationSeconds.map { String(format:"%d:%02d",$0/60,$0%60) } ?? "—"
+                rows.append(ReplayRecord(id:id,
+                    dateGroup:date.formatted(.dateTime.month(.abbreviated).day().year().locale(Locale(identifier:"en_US"))),
+                    outcome:outcome,gameMode:"Arena",region:"Local",playerClass:hero,
+                    opponentClass:match.opponentClass,opponent:title,duration:duration,
+                    rankText:"\(mode) · 赛前 \(match.scoreBefore) · 本轮 \(wins) 胜",placement:nil,
+                    timeline:[.init(id:0,turn:"",text:title+" · "+outcome.label)],
+                    isFirst:game.wentFirst,arenaWins:wins,arenaRunID:run.id,arenaGameKey:game.key,
+                    variant:underground ? "Arena Underground" : "Arena Normal",playedAt:date))
+            }
+        }
+        return rows
+    }
+
     static let empty = ReplayRecord(id:"",dateGroup:"—",outcome:.tie,gameMode:"—",region:"Local",playerClass:"—",
         opponentClass:"—",opponent:"—",duration:"—",rankText:"—",placement:nil,timeline:[.init(id:0,turn:"—",text:"暂无本地对局")])
 }
@@ -196,7 +243,7 @@ extension LocalGame {
         }
         timeline.append(.init(id:timeline.count,turn:String(turns),text:result))
         return ReplayRecord(id:id,dateGroup:ended.formatted(.dateTime.month(.abbreviated).day().year().locale(Locale(identifier:"en_US"))),
-            outcome:won.map { $0 ? .win : .loss } ?? .tie,gameMode:mode,region:"Local",playerClass:deck.heroClass,
+            outcome:.result(won),gameMode:mode,region:"Local",playerClass:deck.heroClass,
             opponentClass:opponent,opponent:opponentLabel ?? opponent,duration:time,rankText:deck.format+" · "+progression,placement:nil,timeline:timeline,
             rankName: inferredBefore?.rank ?? deck.rank, stars: inferredBefore?.stars ?? deck.stars, isFirst: first, playedAt: started)
     }

@@ -138,6 +138,10 @@ struct ArenaOutcome: Codable, Equatable {
     var durationSeconds:Int?
     var seat:Int?
     var events:[MatchEvent]?
+
+    var opponentClass:String {
+        ArenaVision.className(opponent) ?? DraftRun.classForHero(opponent) ?? "Unknown"
+    }
 }
 
 struct DraftRun: Identifiable, Codable, Equatable {
@@ -193,6 +197,9 @@ struct DraftRun: Identifiable, Codable, Equatable {
         awaitingDeckConfirmation ? [:] : Dictionary(grouping:cards,by:{$0}).mapValues(\.count)
     }
     var totals:TrackerStatTotals { .init(wins:wins,losses:losses) }
+    var replayHeroClass:String {
+        ArenaVision.className(heroClass) ?? Self.classForHero(hero) ?? "Unknown"
+    }
     mutating func setHero(_ id:String) {
         guard id.hasPrefix("HERO_") else { return }
         hero = id
@@ -432,7 +439,7 @@ struct DraftBook: Codable {
             guard let i = runs.firstIndex(where:{$0.id == active}) else { return }
             beforeSnapshot = nil
             runs[i].mode = m.type == "GT_UNDERGROUND_ARENA" ? "Underground" : "Arena"
-            if let hero = m.classes[me] { runs[i].heroClass = refClassLabel(hero) }
+            if let hero = m.arenaTrackerClass(for:me,run:nil) { runs[i].heroClass = hero }
             if redrafting || runs[i].cards.count != 30 || m.phase == .mulligan {
                 let cards = m.entities.values.filter {
                     $0.owner == me && !$0.generated && $0.isCard && !$0.original.isEmpty &&
@@ -451,7 +458,7 @@ struct DraftBook: Codable {
             if m.arenaFinished && !runs[i].games.contains(where:{$0.key == key}) {
                 let deck = runs[i].cards.count == 30 ? runs[i].cards : nil
                 let draws = m.events.filter { $0.player == me && $0.action == "Draw" }.map(\.card)
-                runs[i].games.append(.init(key:key,won:m.outcome,opponent:refClassLabel(m.classes[3-me] ?? "Unknown"),
+                runs[i].games.append(.init(key:key,won:m.outcome,opponent:m.arenaTrackerClass(for:3-me,run:nil) ?? "Unknown",
                                            deck:deck,draws:draws,
                                            wentFirst:m.firstPlayer.flatMap { [1,2].contains($0) ? $0 == me : nil },
                                            durationSeconds:m.duration.flatMap { $0 > 0 ? $0 : nil },seat:me,events:m.events))

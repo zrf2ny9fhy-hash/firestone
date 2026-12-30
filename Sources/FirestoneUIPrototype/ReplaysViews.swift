@@ -218,9 +218,15 @@ struct ReplayMatchDetailsView: View {
                     Spacer()
                     Text("对局详情").font(FSFont.ui(15)).foregroundStyle(FS.textDim)
                 }
-                if !record.isBattlegrounds { replayHeader }
+                if !record.isBattlegrounds && record.arenaRunID == nil { replayHeader }
                 if let game = (history.games + history.brawls).first(where:{ $0.id == record.id }) { LocalReplayView(game:game) }
-                else if let run = ArenaStore.shared.book.runs.first(where:{ "arena-"+$0.id == record.id }) { ArenaPlayback(run:run) }
+                else if let id = record.arenaRunID, let run = ArenaStore.shared.book.runs.first(where:{ $0.id == id }) {
+                    ArenaPlayback(run:run,gameKey:record.arenaGameKey,useClassIcons:backend.useClassIcons) { key in
+                        if let game = backend.records.first(where:{ $0.arenaRunID == id && $0.arenaGameKey == key }) {
+                            backend.watch(game)
+                        }
+                    }
+                }
                 else if record.id.isEmpty { Text("暂无本地对局") }
                 else { viewer }
             }
@@ -246,8 +252,7 @@ struct ReplayMatchDetailsView: View {
 
     private var replayHeader: some View {
         HStack(spacing: 10) {
-            Circle().fill(record.outcome.color).frame(width: 8, height: 8)
-            Text(record.outcome.rawValue.capitalized).font(FSFont.ui(13, weight: .semibold)).foregroundStyle(record.outcome.color)
+            ReplayResultBadge(outcome:record.outcome)
             Text(record.playerClass).font(FSFont.ui(14)).foregroundStyle(FS.text)
             Text("对阵").font(FSFont.ui(11)).foregroundStyle(FS.textDim)
             Text(record.opponent).font(FSFont.ui(15, weight: .medium)).foregroundStyle(FS.textBright)
@@ -426,6 +431,20 @@ struct LadderMedal: View {
     }
 }
 
+struct ReplayResultBadge:View {
+    let outcome:ReplayOutcome
+    var compact = false
+    var body:some View {
+        let tint = Color(hex:outcome == .win ? 0x9EE6A8 : (outcome == .loss ? 0xFF9790 : 0xC8D2E9))
+        Text(compact ? outcome.shortLabel : outcome.label)
+            .font(FSFont.ui(12,weight:.bold)).foregroundStyle(tint)
+            .frame(width:compact ? 23 : 40,height:22)
+            .background(tint.opacity(0.12),in:RoundedRectangle(cornerRadius:5))
+            .overlay(RoundedRectangle(cornerRadius:5).stroke(tint.opacity(0.48),lineWidth:1))
+            .fixedSize().accessibilityLabel(outcome.label).help(outcome.label)
+    }
+}
+
 struct ReplayMatchup:View {
     let record:ReplayRecord
     let useClassIcons:Bool
@@ -437,14 +456,16 @@ struct ReplayMatchup:View {
         HStack(spacing:0) {
             rankBadge(record).frame(width:compact ? 48 : 55).help(record.rankText)
             divider
-            HStack(spacing:8) {
-                replayHeroIcon(record.playerClass,size:30)
-                Text("对阵").font(FSFont.ui(11))
-                replayHeroIcon(record.opponentClass,size:30)
+            HStack(spacing:compact ? 6 : 8) {
+                ArenaClassArt(name:record.playerClass,icons:useClassIcons,size:30,portraitScale:1.52)
+                Text("对阵").font(FSFont.ui(11)).fixedSize()
+                ArenaClassArt(name:record.opponentClass,icons:useClassIcons,size:30,portraitScale:1.52)
                 Text(record.opponent).foregroundStyle(ink.opacity(0.75)).lineLimit(1)
                     .help(record.opponent+" · "+record.opponentClass)
-            }.padding(.leading,10).frame(width:compact ? nil : 220,alignment:.leading)
+            }.padding(.leading,compact ? 8 : 10).frame(width:compact ? nil : 220,alignment:.leading)
                 .frame(maxWidth:compact ? .infinity : nil,alignment:.leading)
+            ReplayResultBadge(outcome:record.outcome,compact:compact)
+                .padding(.horizontal,compact ? 7 : 12)
             divider
             coinIcon(record.isFirst).frame(width:compact ? 44 : 50)
         }
@@ -461,17 +482,6 @@ struct ReplayMatchup:View {
                 }
         } else {
             LadderMedal(rank:record.rankName,mode:record.gameMode)
-        }
-    }
-
-    @ViewBuilder private func replayHeroIcon(_ heroClass:String,size:CGFloat) -> some View {
-        let crest = ClassCrestStore.image(heroClass)
-        if let art = (useClassIcons ? crest : HeroPortraitStore.image(heroClass)) ?? crest {
-            Image(nsImage:art).resizable().interpolation(.high).scaledToFill()
-                .frame(width:size,height:size).scaleEffect(useClassIcons ? 1 : 1.52)
-                .clipShape(Circle()).help(heroClass)
-        } else {
-            Text(String(heroClass.prefix(1))).frame(width:size,height:size).background(FS.surfaceRaised,in:Circle())
         }
     }
 

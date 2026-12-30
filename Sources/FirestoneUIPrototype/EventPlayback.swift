@@ -71,15 +71,39 @@ struct EventPlayback:View {
 
 struct ArenaPlayback:View {
     let run:DraftRun
-    @State private var selected = 0
+    let useClassIcons:Bool
+    let onSelect:((String) -> Void)?
+    @State private var selected:Int
+
+    init(run:DraftRun,gameKey:String? = nil,useClassIcons:Bool = false,onSelect:((String) -> Void)? = nil) {
+        self.run = run
+        self.useClassIcons = useClassIcons
+        self.onSelect = onSelect
+        _selected = State(initialValue:run.games.firstIndex { $0.key == gameKey } ?? 0)
+    }
+
     var body:some View {
         VStack(alignment:.leading,spacing:12) {
-            Text("\(run.mode == "Underground" ? "地下竞技场":"竞技场") · \(arenaClassZh(run.heroClass)) · \(run.wins) 胜 \(run.losses) 负").foregroundStyle(FS.accent)
+            if run.games.indices.contains(selected) {
+                let game = run.games[selected]
+                HStack(spacing:8) {
+                    ArenaClassArt(name:run.replayHeroClass,icons:useClassIcons,size:30,portraitScale:1.52)
+                    Text(arenaClassZh(run.replayHeroClass))
+                    Text("对阵").foregroundStyle(FS.textDim)
+                    ArenaClassArt(name:game.opponentClass,icons:useClassIcons,size:30,portraitScale:1.52)
+                    Text(arenaClassZh(game.opponentClass))
+                    ReplayResultBadge(outcome:.result(game.won))
+                    Spacer()
+                    Text("\(run.mode == "Underground" ? "地下竞技场":"竞技场") · 本轮 \(run.wins) 胜 \(run.losses) 负").foregroundStyle(FS.accent)
+                }
+            }
             Picker("选择场次",selection:$selected) {
                 ForEach(run.games.indices,id:\.self) { i in
                     let g = run.games[i]
-                    Text("第 \(i+1) 场 · \(arenaClassZh(g.opponent)) · "+(g.won.map { $0 ? "胜":"负" } ?? "平")).tag(i)
+                    Text("第 \(i+1) 场 · \(arenaClassZh(g.opponentClass)) · \(ReplayOutcome.result(g.won).label)").tag(i)
                 }
+            }.onChange(of:selected) { i in
+                if run.games.indices.contains(i) { onSelect?(run.games[i].key) }
             }
             if run.games.indices.contains(selected) {
                 let g = run.games[selected]

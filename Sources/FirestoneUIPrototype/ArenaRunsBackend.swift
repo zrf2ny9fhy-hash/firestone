@@ -4,9 +4,27 @@ import Combine
 
 struct ArenaRunMatch: Identifiable, Hashable {
     let id: String
-    let opponent: String
+    var opponent: String = ""
     let opponentClass: String
     let scoreBefore: String
+    var outcome:ReplayOutcome? = nil
+}
+
+extension DraftRun {
+    // One entry per recorded game, including repeat opponents. A manual
+    // score correction never implies an additional opponent or a replay.
+    var replayMatches:[ArenaRunMatch] {
+        var w = 0, l = 0
+        return games.map { g in
+            if let score = confirmedScore, !score.precedesCheckpoint(g.key) {
+                w = max(w,score.wins)
+                l = max(l,score.losses)
+            }
+            let before = "\(w) - \(l)"
+            if g.won == true { w += 1 } else if g.won == false { l += 1 }
+            return ArenaRunMatch(id:g.key,opponentClass:g.opponentClass,scoreBefore:before,outcome:.result(g.won))
+        }
+    }
 }
 
 struct ArenaRunRow: Identifiable, Hashable {
@@ -49,20 +67,9 @@ final class ArenaRunsBackend: ObservableObject {
         if fixtures { runs = MockArenaRunData.runs; return }
         subscription = ArenaStore.shared.$book.sink { [weak self] book in
             self?.runs = book.runs.map { run in
-                var w = 0, l = 0
-                let matches = run.games.map { g in
-                    if let score = run.confirmedScore, !score.precedesCheckpoint(g.key) {
-                        w = max(w,score.wins)
-                        l = max(l,score.losses)
-                    }
-                    let before = "\(w) - \(l)"
-                    if g.won == true { w += 1 } else if g.won == false { l += 1 }
-                    return ArenaRunMatch(id:g.key,opponent:g.won.map { $0 ? "Win" : "Loss" } ?? "Tie",
-                                         opponentClass:g.opponent,scoreBefore:before)
-                }
                 let age = Calendar.current.dateComponents([.day],from:run.created,to:Date()).day ?? 0
                 return ArenaRunRow(id:run.id,dateGroup:run.created.formatted(date:.abbreviated,time:.omitted),
-                    heroClass:run.heroClass,region:"Local",wins:run.wins,losses:run.losses,daysAgo:age,matches:matches,rewards:[],mode:run.mode,patch:run.patch,season:run.season)
+                    heroClass:run.replayHeroClass,region:"Local",wins:run.wins,losses:run.losses,daysAgo:age,matches:run.replayMatches,rewards:[],mode:run.mode,patch:run.patch,season:run.season)
             }
         }
     }

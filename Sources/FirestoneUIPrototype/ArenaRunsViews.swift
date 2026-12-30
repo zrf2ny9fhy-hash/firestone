@@ -119,9 +119,9 @@ struct ArenaRunsView: View {
         HStack(spacing: 12) {
             Text(match.scoreBefore).font(FSFont.ui(15, weight: .semibold)).monospacedDigit().foregroundStyle(FS.textBright).frame(width: 56, alignment: .leading)
             Text("VS").font(FSFont.ui(12)).foregroundStyle(FS.textDim)
-            Circle().fill(Color(hex: 0x3d6475)).frame(width: 30, height: 30)
-                .overlay(Text(String(match.opponentClass.prefix(1))).font(FSFont.ui(12, weight: .bold)).foregroundStyle(FS.background))
-            Text(["Win":"胜","Loss":"负","Tie":"平"][match.opponent] ?? match.opponent).font(FSFont.ui(15, weight: .medium)).foregroundStyle(FS.textBright)
+            ArenaClassArt(name:match.opponentClass,icons:backend.useClassIcons,size:30,portraitScale:1.52)
+            if let result = match.outcome { ReplayResultBadge(outcome:result) }
+            if !match.opponent.isEmpty { Text(match.opponent).font(FSFont.ui(15, weight: .medium)).foregroundStyle(FS.textBright) }
             Text(arenaClassZh(match.opponentClass)).font(FSFont.ui(12)).foregroundStyle(FS.textDim)
             Spacer()
 
@@ -139,13 +139,27 @@ struct ArenaClassArt: View {
     let name:String
     let icons:Bool
     var size:CGFloat = 26
+    var portraitScale:CGFloat = 1
+    private static let images = NSCache<NSString,NSImage>()
+
+    private func image(crest:Bool) -> NSImage? {
+        let key = ((crest ? "crest-" : "hero-") + name) as NSString
+        if let art = Self.images.object(forKey:key) { return art }
+        guard let art = crest ? ClassCrestStore.image(name) : HeroPortraitStore.image(name),
+              art.isValid else { return nil }
+        Self.images.setObject(art,forKey:key)
+        return art
+    }
+
     var body:some View {
         Group {
-            if let image = icons ? ClassCrestStore.image(name) : HeroPortraitStore.image(name) {
-                Image(nsImage:image).resizable().interpolation(.high).scaledToFill().clipShape(Circle())
+            if !icons, let art = image(crest:false) {
+                Image(nsImage:art).resizable().interpolation(.high).scaledToFill().scaleEffect(portraitScale)
+            } else if let crest = image(crest:true) {
+                Image(nsImage:crest).resizable().interpolation(.high).scaledToFit()
             } else {
-                Text(String(arenaClassZh(name).prefix(1))).foregroundStyle(FS.textDim)
+                Image(systemName:"questionmark.circle.fill").foregroundStyle(FS.textDim)
             }
-        }.frame(width:size,height:size).help(arenaClassZh(name))
+        }.frame(width:size,height:size).clipShape(Circle()).help(arenaClassZh(name))
     }
 }

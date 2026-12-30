@@ -711,6 +711,6 @@ struct ConstructedReplaySidebar: View {
               .background(LinearGradient(colors:[record.outcome.color.opacity(0.22),.clear],startPoint:.leading,endPoint:.trailing))
               .background(Color.white.opacity(hovered == record.id ? 0.075 : 0))
         }.buttonStyle(.plain).onHover { hovered = $0 ? record.id : nil }
-         .help("查看回放 · "+record.playedAt.formatted(date:.numeric,time:.shortened)+" · "+record.rankText)
+         .help("查看回放 · "+record.outcome.label+" · "+record.playedAt.formatted(date:.numeric,time:.shortened)+" · "+record.rankText)
     }
 }

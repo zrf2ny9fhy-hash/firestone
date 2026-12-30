@@ -402,6 +402,7 @@ enum ArenaChecks {
             let name = ArenaVision.className(key)!
             precondition(ArenaVision.className(arenaClassZh(name)) == name)
             precondition(ClassCrestStore.image(name)?.isValid == true)
+            precondition(HeroPortraitStore.image(name)?.isValid == true)
         }
         print("PASS Arena tracker crests: 11 classes, both controllers, hero skins and missing opponent")
     }
@@ -605,7 +606,42 @@ enum ArenaChecks {
         print("PASS Arena pre-pick evidence: legacy decode, copies, count, conflicting offer, re-entry, redraft, SQLite")
     }
 
+    @inline(never)
+    private static func checkReplayRows() {
+        let session = "Hearthstone_2026_11_10_23_00_00-"
+        var run = DraftRun(id:"replay",season:"test",mode:"Underground")
+        run.hero = "HERO_11"
+        run.confirmedScore = .init(beforeGame:session+"23:59:56.0000000",wins:1,losses:0)
+        precondition(ReplayRecord.arenaGames([run]).isEmpty)
+        run.games = [
+            .init(key:session+"23:59:56.0000000",won:true,opponent:"DEMONHUNTER",wentFirst:false,durationSeconds:75),
+            .init(key:session+"00:02:00.0000000",won:false,opponent:"法师",wentFirst:true),
+            .init(key:session+"00:10:00.0000000",won:nil,opponent:"HERO_08")
+        ]
+        let rows = ReplayRecord.arenaGames([run])
+        precondition(rows.count == 3 && Set(rows.map(\.id)).count == 3)
+        precondition(rows[0].id == "arena-replay" && rows[0].duration == "1:15" && rows[0].isFirst == false)
+        precondition(rows.allSatisfy { $0.arenaRunID == run.id && $0.playerClass == "Death Knight" && $0.variant == "Arena Underground" })
+        precondition(rows.map(\.opponentClass) == ["Demon Hunter","Mage","Mage"])
+        precondition(rows.map(\.outcome.label) == ["胜利","失败","平局"])
+        precondition(rows.map(\.outcome.shortLabel) == ["胜","负","平"])
+        precondition(rows[1].playedAt.timeIntervalSince(rows[0].playedAt) == 124)
+        precondition(run.replayMatches.map(\.scoreBefore) == ["1 - 0","2 - 0","2 - 1"])
+        let backend = ReplaysBackend()
+        backend.records = rows
+        for (index,row) in rows.enumerated() {
+            precondition(backend.openLocal(URL(string:"firestone://replay/"+row.id)!))
+            precondition(backend.selectedReplay.arenaGameKey == run.games[index].key)
+        }
+        run.mode = "Arena"
+        run.games = [.init(key:"old",won:false,opponent:"")]
+        let old = ReplayRecord.arenaGames([run])[0]
+        precondition(old.variant == "Arena Normal" && old.opponentClass == "Unknown" && old.playedAt == run.created)
+        print("PASS Arena per-game replay links, portraits, result labels, score correction and midnight")
+    }
+
     static func run(_ paths:[String]) async throws {
+        checkReplayRows()
         try checkPickEvidence()
         try checkOpening()
         checkRecap()
