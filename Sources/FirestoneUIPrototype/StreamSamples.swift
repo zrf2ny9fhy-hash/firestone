@@ -68,11 +68,42 @@ struct StreamSamples {
         let reviewed = true
         let game, build, action: String
         let frames: [String]
+        let sourceCode: String?
+    }
+
+    // Store only the stable directory code. No host name, account or URL query.
+    private struct SourceNote: Codable {
+        let version: Int
+        let code: String
+    }
+
+    static func sourceFile(_ folder: URL, _ batch: String) -> URL {
+        folder.appendingPathComponent("firestone-source-" + batch + ".json")
+    }
+
+    static func writeSource(_ source: StreamSource?, batch: String, folder: URL) throws {
+        guard let source else { return }
+        guard UUID(uuidString:batch) != nil else { throw Problem("无效采样批次") }
+        try JSONEncoder().encode(SourceNote(version:1,code:source.id))
+            .write(to:sourceFile(folder,batch),options:.withoutOverwriting)
+    }
+
+    private static func readSource(_ folder: URL,_ batch: String) throws -> StreamSource? {
+        guard UUID(uuidString:batch) != nil else { throw Problem("无效采样批次") }
+        let url = sourceFile(folder,batch)
+        guard (try? FileManager.default.attributesOfItem(atPath:url.path)) != nil else { return nil }
+        let data = try local(url,maxSize:512)
+        guard let tag = try? JSONDecoder().decode(SourceNote.self,from:data),
+              tag.version == 1, let source = StreamSource.all.first(where:{ $0.id == tag.code }) else {
+            throw Problem("批次来源编号无效，请核对 " + url.lastPathComponent)
+        }
+        return source
     }
 
     let folder: URL
     let clips: [Clip]
     let frameCount: Int
+    let sources: [String:StreamSource]
     private var state: State
     private var revision: Data?
     private var stateURL: URL { folder.appendingPathComponent(Self.stateFile) }
@@ -145,7 +176,12 @@ struct StreamSamples {
         }
         clips.sort { $0.id < $1.id }
         guard !clips.isEmpty else { throw Problem("没有同批连续三帧。请选择包含 Firestone 采样 JPG 的文件夹。") }
-        return Self(folder:folder,clips:clips,frameCount:groups.values.reduce(0) { $0 + $1.count },
+        var sources = [String:StreamSource]()
+        for batch in Set(clips.map(\.batch)) {
+            try Task.checkCancellation()
+            sources[batch] = try readSource(folder,batch)
+        }
+        return Self(folder:folder,clips:clips,frameCount:groups.values.reduce(0) { $0 + $1.count },sources:sources,
                     state:state,revision:raw)
     }
 
@@ -348,9 +384,22 @@ struct StreamSamples {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         var data = Data()
+        var checked = Set<String>()
+        var gameSources = [String:String]()
         for row in summary.clean {
             try Task.checkCancellation()
-            let item = TrainingRow(game:row.game,build:build,action:row.action,frames:clips[row.index].frames)
+            let clip = clips[row.index], code = sources[clip.batch]?.id
+            if checked.insert(clip.batch).inserted, try Self.readSource(folder,clip.batch) != sources[clip.batch] {
+                throw Problem("房间来源已变化，请重新打开样本库核对。")
+            }
+            if let code {
+                let key = row.game.lowercased()
+                if let prior = gameSources[key], prior != code {
+                    throw Problem("同一对局包含不同直播间，请按对局编号核对并只保留一个视角。")
+                }
+                gameSources[key] = code
+            }
+            let item = TrainingRow(game:row.game,build:build,action:row.action,frames:clip.frames,sourceCode:code)
             data.append(try encoder.encode(item))
             data.append(10)
         }

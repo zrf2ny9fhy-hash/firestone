@@ -385,6 +385,10 @@ struct StreamReview: View {
             HStack {
                 Text("第 \(model.index+1) / \(data.clips.count) 组").monospacedDigit()
                 Text("批次 \(clip.batch.prefix(8)) · \(clip.range)").foregroundStyle(FS.textDim)
+                if let source = data.sources[clip.batch] {
+                    Text(source.name + " · " + source.id).foregroundStyle(FS.accent)
+                        .lineLimit(1).help(source.title + "，请核对实际视角")
+                }
                 Spacer()
                 Button("上一组") { leave { model.visit(model.index-1) } }.disabled(model.index == 0)
                 Button("下一组") { leave { model.visit(model.index+1) } }.disabled(model.index+1 >= data.clips.count)

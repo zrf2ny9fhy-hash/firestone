@@ -1,5 +1,7 @@
 # Firestone for macOS
 
+v0.10.38 [expands Battlegrounds stream learning](docs/releases/v0.10.38.md) to 13 streamers and a separate tournament channel. Search rooms by name, platform or number and review the source of a local sample batch.
+
 v0.10.37 [shows wins, losses and ties in replay lists](docs/releases/v0.10.37.md), including the weekly Constructed sidebar. Arena replays now open individual games with portraits for both classes.
 
 v0.10.36 [closes both deck trackers and counters between matches](docs/releases/v0.10.36.md), displays player IDs earlier, recognizes Standard decks queued in Wild and corrects the Argus portal counter.

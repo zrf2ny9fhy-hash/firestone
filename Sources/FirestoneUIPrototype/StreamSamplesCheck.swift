@@ -2,6 +2,26 @@ import Foundation
 import ImageIO
 
 enum StreamSamplesCheck {
+    private static func directoryCheck() -> Bool {
+        let all = StreamSource.all
+        guard all.filter({ !$0.event }).count == 13, all.filter(\.event).count == 1,
+              Set(all.map(\.id)).count == all.count,
+              Set(all.map(\.address)).count == all.count,
+              all.allSatisfy({ StreamSource.resolve(URL(string:$0.address)) == $0 }),
+              StreamSource.matching("郭凤荷").first?.id == "S02",
+              StreamSource.matching(" KIMMY ").first?.id == "S09",
+              StreamSource.matching("48699").first?.id == "S03",
+              StreamSource.matching("赛事").map(\.id) == ["E01"],
+              StreamSource.resolve(URL(string:"https://www.huya.com/clkimmy/?from=list"))?.id == "S09",
+              StreamSource.resolve(URL(string:"https://www.huya.com/hyls1"))?.event == true,
+              StreamSource.resolve(URL(string:"https://douyu.com/8834570?tag=demo"))?.id == "S01"
+        else { return false }
+        return ["https://www.huya.com/8834570","https://huya.com.example.org/139473",
+                "https://www.huya.com/139473/video","https://www.huya.com/139473%2F",
+                "https://www.huya.com/?room=139473","http://www.douyu.com/48699",
+                "https://www.douyu.com/11111111111111"].allSatisfy { StreamSource.resolve(URL(string:$0)) == nil }
+    }
+
     private static func suggestions() -> Bool {
         typealias Gold = StreamSuggestion.Gold
         let valid = ["0/1","1/1","9/10","11/10","60/30"]
@@ -36,7 +56,7 @@ enum StreamSamplesCheck {
     }
 
     static func run() throws -> Bool {
-        guard suggestions() else { return false }
+        guard suggestions(), directoryCheck() else { return false }
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory:true)
         try fm.createDirectory(at:root, withIntermediateDirectories:false)
@@ -129,6 +149,22 @@ enum StreamSamplesCheck {
                       row["build"] as? String == version, row["game"] as? String == game else { return false }
             }
         }
+        let source = StreamSource.quick[0]
+        let marker = StreamSamples.sourceFile(root,first.batch)
+        try StreamSamples.writeSource(source,batch:first.batch,folder:root)
+        guard try rejected({ try set.export(build:build) }) else { return false }
+        let tagged = try StreamSamples.open(root)
+        guard tagged.sources[first.batch] == source, tagged.sources[other.batch] == nil else { return false }
+        let fileRows = try Data(contentsOf:tagged.export(build:build).url).split(separator:10)
+        guard fileRows.count == 2 else { return false }
+        for line in fileRows {
+            guard let row = try JSONSerialization.jsonObject(with:line) as? [String:Any],row.count == 7,
+                  row["sourceCode"] as? String == source.id else { return false }
+        }
+        try Data("{}".utf8).write(to:marker,options:.atomic)
+        guard try rejected({ try StreamSamples.open(root) }) else { return false }
+        try fm.removeItem(at:marker)
+        guard try rejected({ try tagged.export(build:build) }) else { return false }
         // A hand-merged progress file must not report incompatible games as usable.
         let progress = root.appendingPathComponent(StreamSamples.stateFile)
         let original = try Data(contentsOf:progress)

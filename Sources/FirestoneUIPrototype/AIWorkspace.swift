@@ -172,7 +172,7 @@ struct AIWorkspace: View {
                                     guard !PartnerAccess.inGame else { message = PartnerAccess.paused; return }
                                     StreamWindow.shared.show()
                                 }
-                                .help("在独立窗口打开斗鱼或虎牙，手动选择已获授权的样本")
+                                .help("按主播、平台或房间号查找直播和赛事，仅采集已获授权的样本")
                                 Button("样本库") {
                                     guard !PartnerAccess.inGame else { message = PartnerAccess.paused; return }
                                     reviewing = .catalog

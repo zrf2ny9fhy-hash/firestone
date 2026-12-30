@@ -100,6 +100,8 @@ final class StreamPlayer: NSObject, ObservableObject, WKNavigationDelegate {
     @Published var sampling = false
     @Published var ready = false
     @Published private(set) var roomURL: URL?
+    @Published private(set) var source: StreamSource?
+    private var captureURL: URL?
     private var task: Task<Void, Never>?
     private var directory: URL?
     private var batch = UUID().uuidString
@@ -133,6 +135,8 @@ final class StreamPlayer: NSObject, ObservableObject, WKNavigationDelegate {
         }
         stop()
         ready = false
+        count = 0
+        source = nil
         roomURL = url
         note = ""
         web.customUserAgent = StreamRoom.playerAgent(url)
@@ -165,6 +169,8 @@ final class StreamPlayer: NSObject, ObservableObject, WKNavigationDelegate {
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         stop()
         ready = false
+        count = 0
+        source = nil
         selectQuality = false
         status = "正在加载官方页面…"
     }
@@ -172,7 +178,9 @@ final class StreamPlayer: NSObject, ObservableObject, WKNavigationDelegate {
     // Huya can leave subresources loading long after its main document becomes
     // interactive. Start the existing two-second probe without waiting for them.
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
-        guard let url = webView.url, StreamRoom.isHuya(url), !PartnerAccess.inGame else { return }
+        guard let url = webView.url, StreamRoom.allowed(url), !PartnerAccess.inGame else { return }
+        source = StreamSource.resolve(url)
+        guard StreamRoom.isHuya(url) else { return }
         if StreamRoom.updatePage(url) {
             stop()
             ready = false
@@ -212,10 +220,12 @@ final class StreamPlayer: NSObject, ObservableObject, WKNavigationDelegate {
     func requestQuality() { selectQuality = true; poll() }
 
     func start() {
-        guard ready, !PartnerAccess.inGame, let room = web.url else { return }
+        guard ready, !PartnerAccess.inGame, let room = web.url, StreamRoom.allowed(room) else { return }
         let token = generation
+        let selected = StreamSource.resolve(room)
         let panel = NSOpenPanel()
-        panel.message = "仅限已获授权的内容。约每 2 秒保存一张 JPEG，最多 30 张，仅保存在所选文件夹。"
+        let hint = selected.map { "本批记录房间来源 \($0.id)（\($0.name)），导出时仅附来源编号。" } ?? "未识别房间，需手动核对来源。"
+        panel.message = "仅限已获授权的内容。约每 2 秒保存一张 JPEG，最多 30 张，仅保存在所选文件夹。" + hint
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.canCreateDirectories = true
@@ -223,6 +233,8 @@ final class StreamPlayer: NSObject, ObservableObject, WKNavigationDelegate {
         guard panel.runModal() == .OK, let url = panel.url, ready, token == generation,
               room == web.url, !PartnerAccess.inGame else { return }
         generation += 1
+        captureURL = room
+        source = selected
         batch = UUID().uuidString
         directory = url
         lastWrite = nil
@@ -236,6 +248,7 @@ final class StreamPlayer: NSObject, ObservableObject, WKNavigationDelegate {
         generation += 1
         sampling = false
         directory = nil
+        captureURL = nil
     }
 
     func close() {
@@ -253,6 +266,14 @@ final class StreamPlayer: NSObject, ObservableObject, WKNavigationDelegate {
         busy = true
         let token = generation
         let url = web.url
+        if sampling && captureURL != url {
+            stop()
+            count = 0
+            note = "直播间已变化，采样已停止。请核对新房间后再开始。"
+        }
+        let current = StreamSource.resolve(url)
+        if source != current { source = current }
+        guard token == generation else { return }
         let threshold = minimum
         let args: [String:Any] = ["capture":sampling, "minimum":threshold, "selectQuality":selectQuality]
         selectQuality = false
@@ -277,7 +298,11 @@ final class StreamPlayer: NSObject, ObservableObject, WKNavigationDelegate {
                 if StreamRoom.needsNewBatch(lastWrite:self.lastWrite,now:ProcessInfo.processInfo.systemUptime,
                                             cut:value["cut"] as? Bool == true) {
                     batch = UUID().uuidString
+                    self.lastWrite = nil
                     note = "画面中断或尺寸变化，已从新批次继续保存。"
+                }
+                if self.lastWrite == nil {
+                    try StreamSamples.writeSource(self.source, batch:batch, folder:folder)
                 }
                 let name = "firestone-\(batch)-\(String(format: "%02d", self.count + 1)).jpg"
                 try data.write(to: folder.appendingPathComponent(name), options: .withoutOverwriting)
@@ -301,18 +326,38 @@ private struct StreamBrowser: NSViewRepresentable {
 private struct StreamPanel: View {
     @ObservedObject var player: StreamPlayer
     @State private var address = ""
+    private func open(_ source: StreamSource) {
+        address = source.address
+        player.open(source.address)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Button("斗鱼 · 墨衣") { address = "https://www.douyu.com/8834570"; player.open(address) }
-                Button("虎牙 · 郭枫荷") { address = "https://www.huya.com/139473"; player.open(address) }
+                Menu("主播目录") {
+                    ForEach([StreamSource.Platform.douyu,.huya],id:\.rawValue) { platform in
+                        Section(platform.rawValue) {
+                            ForEach(StreamSource.all.filter { $0.platform == platform && !$0.event }) { item in
+                                Button(item.name) { open(item) }
+                            }
+                        }
+                    }
+                    Section("赛事") {
+                        ForEach(StreamSource.all.filter(\.event)) { item in
+                            Button(item.name) { open(item) }
+                        }
+                    }
+                }.fixedSize()
+                ForEach(StreamSource.quick) { item in
+                    Button(item.title) { open(item) }
+                }
                 TextField("粘贴直播间 HTTPS 链接", text: $address)
                     .onSubmit { player.open(address) }
                 Button("打开") { player.open(address) }
                 Button("尝试最高画质") { player.requestQuality() }.disabled(!player.ready)
             }
             HStack {
-                Text(player.web.url?.host ?? "请在官方页面登录或退出账号")
+                Text(player.source.map { $0.title + " · " + $0.id } ?? player.web.url?.host ?? "请在官方页面登录或退出账号")
                     .font(.caption).foregroundColor(.secondary).lineLimit(1)
                 Spacer()
                 if player.roomURL != nil {
@@ -322,15 +367,7 @@ private struct StreamPanel: View {
             }
             ZStack {
                 StreamBrowser(web: player.web)
-                if player.web.url == nil && !player.ready {
-                    VStack(spacing:14) {
-                        Image(systemName:"play.rectangle").font(.system(size:44)).foregroundStyle(FS.accent)
-                        Text("选择直播间，查看画质与播放状态").font(FSFont.ui(20,weight:.bold))
-                        Text("默认静音。开始采样前请选择本机文件夹，进入对局后自动关闭此窗口。")
-                            .foregroundStyle(FS.textDim)
-                    }.frame(maxWidth:.infinity,maxHeight:.infinity).background(FS.background)
-                        .foregroundStyle(FS.textBright)
-                }
+                if player.roomURL == nil { StreamDirectory(open:open) }
             }
             HStack {
                 Text(player.status).monospacedDigit()
