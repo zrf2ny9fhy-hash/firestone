@@ -9,7 +9,7 @@ function setup(hostname = 'www.douyu.com') {
   const v = {clientWidth:900, clientHeight:600, readyState:4, currentTime:1,
     videoWidth:1920, videoHeight:1080, muted:false};
   const ctx = {performance:{now:()=>0},location:{hostname,protocol:'https:'}, document:{
-    addEventListener(){}, querySelectorAll:s=>s==='video'?[v]:[],
+    addEventListener(){}, querySelector:()=>null, querySelectorAll:s=>s==='video'?[v]:[],
     getElementById:id=>id==='player-wrap'?{clientWidth:950,contains:video=>video===v}:null,
     createElement:()=>({getContext:()=>({drawImage(){}}),toDataURL:()=>{
       if (v.blocked) throw Error('SecurityError');
@@ -21,6 +21,20 @@ function setup(hostname = 'www.douyu.com') {
 }
 
 test('非官方域名不注入',()=>assert.equal(setup('douyu.com.example.org').probe,undefined));
+test('仅在缺少虎牙主画面时显示可见的上次开播时间，恢复后以视频为准',()=>{
+  const {ctx,v,probe}=setup('www.huya.com');
+  const last={innerText:'上次开播\u00a05天前 17:58',getClientRects:()=>[{}]};
+  ctx.document.querySelector=s=>s==='#J_roomHeader .host-prevStartTime'?last:null;
+  v.readyState=0;
+  assert.match(probe(false,720).status,/上次开播 5天前 17:58/);
+  last.getClientRects=()=>[];
+  assert.doesNotMatch(probe(false,720).status,/上次开播/);
+  last.getClientRects=()=>[{}];
+  v.readyState=4;
+  probe(false,720);
+  v.currentTime++;
+  assert.match(probe(false,720).status,/播放中/);
+});
 test('虎牙忽略侧栏和小窗视频，主播放器恢复后重新确认播放进度',()=>{
   const {v,probe,ctx}=setup('www.huya.com');
   const preview={...v,clientWidth:1100,clientHeight:800};

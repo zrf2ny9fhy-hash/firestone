@@ -41,6 +41,13 @@
       .sort((a,b) => area(b) - area(a))[0];
     if (!v) {
       previous = undefined;
+      // Quote only the visible time field. A stale header must not override
+      // observed video or turn a slow connection into a definite offline label.
+      const last = huya && document.querySelector('#J_roomHeader .host-prevStartTime');
+      if (last && last.getClientRects().length) {
+        const label = last.innerText.replace(/\s+/g,' ').trim().slice(0,32);
+        if (/^上次开播\s*\d/.test(label)) return {status:'虎牙显示' + label + ' · 尚未检测到主画面'};
+      }
       return {status:huya ? '等待虎牙主画面，请检查开播状态或点「用浏览器打开」'
         : '等待直播画面，请检查登录、开播状态和播放按钮'};
     }
