@@ -998,29 +998,37 @@ enum LiveChecks {
             precondition(!state.isArenaRecapPhase && state.phase.isEmpty)
         }
         print("PASS tracker isolation: midnight, cancelled queue, late code, reconnect, Arena and Underground")
-        for header in [finding,"Starting Arena Game With Deck:"] {
-            state = LiveSnapshot(scene:"GAMEPLAY")
-            game("13:00:00","GT_RANKED")
-            state.match.phase = .battle
-            state.consumeDeck("I 13:02:00.0000000 "+header)
-            precondition(state.phase.isEmpty && state.queuedDeck == nil)
-            game("13:02:03","GT_RANKED")
-            state.match.phase = .battle
-            precondition(state.phase == "Battle")
-            state.match.outcome = false
-            precondition(state.phase.isEmpty)
-            state.match.phase = .ended
-            precondition(state.phase == "Result")
-            state.consumeScene("D 13:05:00.0000000 LoadingScreen.OnSceneLoaded() - currMode=HUB")
-            state.consumeScene("D 13:05:06.0000000 LoadingScreen.OnSceneLoaded() - currMode=GAMEPLAY")
-            precondition(state.phase.isEmpty)
-        }
-        print("PASS tracker retirement without network logs: requeue, terminal player, result, partial scene transitions")
+    }
+
+    @inline(never) private static func checkTrackerWithoutNetwork(_ header:String, mode:String) {
+        var state = LiveSnapshot(scene:"GAMEPLAY")
+        let power = " GameState.DebugPrintPower() - "
+        state.match.consume("D 13:00:00.0000000"+power+"CREATE_GAME")
+        state.match.type = "GT_RANKED"
+        state.match.consume("D 13:00:02.0000000"+power+"TAG_CHANGE Entity=GameEntity tag=STEP value=MAIN_READY")
+        state.consumeDeck("I 13:02:00.0000000 "+header)
+        precondition(state.phase.isEmpty && state.queuedDeck == nil)
+        state.match.consume("D 13:02:03.0000000"+power+"CREATE_GAME")
+        state.match.type = mode
+        state.match.consume("D 13:02:03.0000000 GameState.DebugPrintGame() - PlayerID=2, PlayerName=UNKNOWN HUMAN PLAYER")
+        state.match.consume("D 13:02:03.0000000 GameState.DebugPrintGame() - PlayerID=1, PlayerName=Local")
+        state.match.consume("D 13:02:04.0000000"+power+"TAG_CHANGE Entity=GameEntity tag=STEP value=MAIN_READY")
+        precondition(state.phase == "Battle")
+        state.match.consume("D 13:04:58.0000000"+power+"TAG_CHANGE Entity=Local tag=PLAYSTATE value=LOST")
+        precondition(state.phase.isEmpty)
+        state.match.consume("D 13:04:59.0000000"+power+"TAG_CHANGE Entity=GameEntity tag=STATE value=COMPLETE")
+        precondition(state.phase == "Result")
+        state.consumeScene("D 13:05:00.0000000 LoadingScreen.OnSceneLoaded() - currMode=HUB")
+        state.consumeScene("D 13:05:06.0000000 LoadingScreen.OnSceneLoaded() - currMode=GAMEPLAY")
+        precondition(state.phase.isEmpty)
+        print("PASS tracker retirement without network logs:",mode,"requeue, terminal player, result, partial scene transitions")
     }
 
     static func run(_ path:String?) throws {
         checkTrackerNames()
         checkTrackerBoundaries()
+        checkTrackerWithoutNetwork("Finding Game With Deck:",mode:"GT_RANKED")
+        checkTrackerWithoutNetwork("Starting Arena Game With Deck:",mode:"GT_ARENA")
         checkIdleOverlayWork()
         checkBattleWidgets()
         checkOpponentZones()
