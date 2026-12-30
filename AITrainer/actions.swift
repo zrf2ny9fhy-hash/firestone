@@ -23,6 +23,8 @@ struct ActionAudit: Encodable {
     var rows = [ActionRow]()
 
     private var previous: ActionStep?
+    // Optional in-memory observer for offline counterfactuals. Never encode the raw state.
+    var observeConfirmed: ((Int, AIShopState) -> Void)?
     var recovered = [String:Int]()
     private(set) var purchases = [RecruitSample]()
     enum CodingKeys: String, CodingKey { case attempts, rejected, rows, recovered }
@@ -86,6 +88,7 @@ struct ActionAudit: Encodable {
             $0.id == step.target?.0 && $0.card == step.target?.1
         } : nil
         previous = step
+        observeConfirmed?(step.group, pre)
         rows.append(ActionRow(group:step.group,turn:pre.turn,tier:pre.tier,hand:pre.hand,gold:pre.gold,
                               shop:pre.shop.map(\.card),board:pre.board.map(\.card),
                               strength:pre.shop.map(\.strength),stars:pre.shop.map(\.tier),
