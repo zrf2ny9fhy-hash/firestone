@@ -227,7 +227,13 @@ def logits(w, data):
 
 def fit(rows, menus, cards):
     guard()
-    items = list(batches(rows, menus, cards))
+    return fit_decisions(rows, list(batches(rows, menus, cards)))
+
+
+def fit_decisions(rows, items, auxiliary=None):
+    """Allow controlled feature and loss comparisons with the same route optimizer."""
+    if [i for i, _, _ in items] != list(range(len(rows))):
+        raise ValueError("training decision alignment")
     data = tensors(items)
     truth = torch.zeros_like(data["index"], dtype=torch.bool)
     for i, routes, _ in items:
@@ -245,6 +251,8 @@ def fit(rows, menus, cards):
             guard()
         scores = logits(w, data)
         loss = (scores.logsumexp(1) - scores.masked_fill(~truth, -torch.inf).logsumexp(1)).mean()
+        if auxiliary is not None:
+            loss = loss + auxiliary(scores)
         if not torch.isfinite(loss):
             raise ValueError("non-finite route loss")
         optimizer.zero_grad()
@@ -276,6 +284,11 @@ def choose(routes, probabilities):
 def predict(weights, rows, menus, cards):
     guard()
     items = [item for item in batches(rows, menus, cards) if sum(mask_for(rows[item[0]])) > 1]
+    return predict_decisions(weights, items)
+
+
+@torch.inference_mode()
+def predict_decisions(weights, items):
     if not items:
         return {}
     scores = logits(weights, tensors(items)).softmax(1)
