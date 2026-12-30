@@ -10,6 +10,8 @@ def render(report, rows):
     for row in rows:
         x = project(row, "fold turn tier gold life board shop prices probs original learned priority routePriority buy actual")
         x["ideas"] = [project(q, "name target decision need order") for q in row["ideas"]]
+        if row.get("usage"):
+            x["usage"] = project(row["usage"], "result boughtGold playedAt lastSlot soldGold")
         if row.get("trials") or row.get("stress"):
             x["layouts"] = row["layouts"]
             for name in ("trials", "stress"):
@@ -98,7 +100,9 @@ for(const [label,key] of [['原路线','original'],['独立购买模型','learne
 $('summary').textContent='原模型猜中购买动作 '+correct.length+' 次。核心优先只改变目标，未改动购买时机。';
 const filters=[['下一战对照',r=>r.trials],['调位差 ≥10 点',r=>r.trials&&r.plans.some(p=>Math.abs(r.trials[p.base].wins-r.trials[p.moved].wins)>=102.4)],
  ['双卡方案',r=>r.plans?.some(p=>p.targets.length===2)],['核心优先改选',r=>r.routePriority!==r.original],
- ['模型分歧',r=>r.original!==r.learned],['实际购买',r=>r.actual!=null],['全部可买',()=>true]];
+ ['模型分歧',r=>r.original!==r.learned],['实际购买',r=>r.actual!=null],['全部可买',()=>true],
+ ['打出后卖掉',r=>r.usage?.result==='sold'],['末次在场',r=>r.usage?.result==='board'],
+ ['末次在手',r=>r.usage?.result==='hand'],['去向待核',r=>r.usage?.result==='unknown']];
 let list=[],pos=0,revealed=false;
 const nav=document.querySelector('nav');
 for(const [name,fn] of filters){
@@ -124,6 +128,15 @@ function answer(){
  const text=x.actual==null?'本步未购买随从':'实际购买第 '+(x.actual+1)+' 位「'+x.shop[x.actual]+'」';
  $('answer').replaceChildren(tag('b',revealed?text:'实际选择已隐藏'));
  if(revealed&&x.actual!=null)$('answer').append(tag('p',!x.buy?'原路线没有选择购买。':x.routePriority===x.actual?'原路线加核心优先选中了这张牌。':'原路线加核心优先仍选错了目标。'));
+ if(revealed&&x.usage){
+  const u=x.usage,steps=['买后余 '+(u.boughtGold??'未知')+' 金'];
+  if(u.playedAt)steps.push('打到第 '+u.playedAt+' 位');
+  if(u.result==='sold')steps.push('本轮卖掉，卖后余 '+(u.soldGold??'未知')+' 金');
+  else if(u.result==='board')steps.push('末次在场第 '+u.lastSlot+' 位');
+  else if(u.result==='hand')steps.push('末次仍在手中');
+  else steps.push('证据不足，后续待核');
+  $('answer').append(tag('p',steps.join(' → ')),tag('small','只追踪本轮同一张牌。末次指最后可核对的招募记录，进战斗时可能已有变化。'));
+ }
 }
 function combat(x,stress=!x.trials,selected=0){
  const results=stress?x.stress:x.trials;

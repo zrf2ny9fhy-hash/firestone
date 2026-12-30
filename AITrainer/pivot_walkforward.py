@@ -10,6 +10,7 @@ import tempfile
 
 import torch
 from phase_one import read
+from pivot_followup import followups
 import pivot_lab as lab
 import route_policy as policy
 from price_walkforward import development, guard, WARMUP
@@ -21,10 +22,12 @@ def predict(folder):
     batch, trace = read(folder, "batch.json"), read(folder, "trace.json")
     cards = verify(batch, read(folder, "library.json"))
     rows, _, groups, reserved, _ = development(batch, trace)
-    events = [e for e in trace["events"] if e["group"] in groups and "row" in e]
+    history = [e for e in trace["events"] if e["group"] in groups]
+    events = [e for e in history if "row" in e]
     frames = [lab.frame(r, e, cards, batch["build"]) for r, e in zip(rows, events, strict=True)]
     menus = [replace(f.prices, situation=f.state) for f in frames]
     reports, examples, requests, seen = [], [], [], set()
+    purchases = {}
     for fold, group in enumerate(groups[WARMUP:], 1):
         guard()
         a = sum(r["group"] < group for r in rows)
@@ -60,10 +63,17 @@ def predict(folder):
         for i, example in current:
             row = rows[a+i]
             example["actual"] = row["boughtSlot"] if row["label"]=="buy" else None
+            if example["actual"] is not None:
+                purchases[a+i] = example
             examples.append(example)
         reports.append(dict(fold=fold, trainingPurchases=count, scores=score([x for _,x in current])))
     model = dict(build=batch["build"], trainingGroups=len(groups)-1, features=lab.FEATURES, weights=weights)
     report = dict(build=batch["build"], reservedRows=reserved, folds=reports, pooled=score(examples))
+    # Never feed the answer or any later action to ranking or combat requests.
+    observed = followups(history)
+    for index, case in purchases.items():
+        case["usage"] = observed[index]
+    report["usage"] = dict(Counter(case["usage"]["result"] for case in purchases.values()))
     return report, model, examples, requests
 
 

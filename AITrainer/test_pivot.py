@@ -9,10 +9,58 @@ import directions
 import pivot_lab as lab
 import pivot_walkforward as walk
 from pivot_review import render
+from pivot_followup import followups
 from test_operations import step
 
 CARDS = {"A": {}, "B": {}, "D": {"mechanics": ["DEATHRATTLE"]}, "BG25_354": {},
          "BGS_018": {"mechanics": ["DEATHRATTLE"], "races": ["BEAST"]}}
+
+
+class PurchaseUsageTest(TestCase):
+    def setUp(self):
+        a, b = (dict(card="A", token=i) for i in (1, 2))
+        def state(gold, board, hand):
+            return dict(gold=gold, board=board, hand=hand, shop=[], spells=[])
+        def event(kind, before, after, **kw):
+            return dict(kind=kind, group=1, segment=2, turn=3, boundary="end",
+                        status="confirmed", before=before, after=after, **kw)
+        h = state(0, [b], [a])
+        p = state(0, [b,a], [])
+        m = state(0, [a,b], [])
+        self.buy = event("buy", {}, h, target=a, row=0)
+        self.play = event("play", h, p, source=a)
+        self.move = event("move", p, m, source=a)
+        self.sell = event("sell", m, state(1, [b], []), target=a)
+        self.steps = [self.buy,self.play,self.move,self.sell]
+
+    def test_placement_and_gold(self):
+        self.assertEqual(followups(self.steps[:1])[0], dict(result="hand", boughtGold=0))
+        self.assertEqual(followups(self.steps[:3])[0],
+                         dict(result="board", boughtGold=0, playedAt=2, lastSlot=1))
+        self.assertEqual(followups(self.steps)[0],
+                         dict(result="sold", boughtGold=0, playedAt=2, soldGold=1))
+
+    def test_same_name_sale_is_different(self):
+        other = self.move["after"]["board"][1]
+        self.sell["target"] = other
+        self.sell["after"]["board"] = [self.buy["target"]]
+        self.assertEqual(followups(self.steps)[0]["result"], "board")
+
+    def test_disconnect_or_next_turn_never_supplies_sale(self):
+        for name in ("segment","group","turn"):
+            events = self.steps[:3] + [dict(self.sell, **{name:5})]
+            self.assertEqual(followups(events)[0]["result"], "board")
+
+    def test_insufficient_evidence(self):
+        for change in (dict(gap=True), dict(after=None), dict(status="incomplete"),
+                       dict(boundary="interrupted"), dict(before={})):
+            self.assertEqual(followups([self.buy,dict(self.play,**change)])[0]["result"], "unknown")
+        self.play["after"]["board"][1] = dict(card="B", token=1)
+        self.assertEqual(followups(self.steps[:2])[0]["result"], "unknown")
+
+    def test_duplicate_rejected(self):
+        with self.assertRaises(ValueError):
+            followups([self.buy,self.buy])
 
 
 def scene(board=("A", "BGS_018"), shop=("D", "BG25_354"), gold=5, life=30, cost=3, **kw):
@@ -130,7 +178,8 @@ class PurchaseTests(TestCase):
         self.assertEqual([r["stress"] for r in request["probes"]], [False,False,True,True])
 
     def test_review_escapes_payload_and_drops_internal_fields(self):
-        row = dict(board=["</script>"], profile="private-data", ideas=[dict(target=1,raw="private-data")])
+        row = dict(board=["</script>"], profile="private-data", ideas=[dict(target=1,raw="private-data")],
+                   usage=dict(result="sold", token="private-data", source="private-data"))
         page = render(dict(build=directions.BUILD,combat={}),[row])
         self.assertNotIn("private-data",page)
         self.assertNotIn('["</script>"]',page)
