@@ -9,7 +9,7 @@ from PIL import Image
 
 from models import ACTIONS
 from video_shadow import fit
-from video_sources import prepare, partition_sources
+from video_sources import prepare, partition_sources, room_hints
 
 BUILD = "37.2.258741"
 
@@ -103,6 +103,52 @@ class VideoSourceTests(unittest.TestCase):
         self.reject_change("train-holdout", 2, origin="S02")
         self.reject_change("train-challenge", 3, origin="S02")
         self.reject_change("holdout-challenge", 3, origin="S03")
+
+    def tagged(self):
+        for row, code in zip(self.rows, ("S01", "E01", "S05", "S11", "S11"), strict=True):
+            row["sourceCode"] = code
+        for record, code in zip(self.records, ("S01", "E01", "S05", "S11"), strict=True):
+            record.update(sourceCode=code, kind="tournament" if code == "E01" else "stream",
+                          player="guest" if code == "E01" else code, origin=code)
+
+    def test_directory_groups_are_hints_only_and_no_private_ids_in_report(self):
+        self.tagged()
+        report = self.run_fit("tagged")
+        self.assertEqual(report["directoryRooms"], {"learn": 2, "holdout": 1, "challenge": 1})
+        for name in ("report.json", "review.html"):
+            result = (self.root / "tagged" / name).read_text()
+            for private in ('"S05"', '"guest"', '"E01"'):
+                self.assertNotIn(private, result)
+        output = self.root / "pending.json"
+        prepare(self.root / "clips.jsonl", output)
+        draft = json.loads(output.read_text())
+        self.assertEqual([r["kind"] for r in draft], ["stream", "tournament", "stream", "stream"])
+        self.assertEqual([r["player"] for r in draft], ["S01", "", "S05", "S11"])
+        self.assertTrue(all(r["permission"] == "pending" and not r["continuous"] for r in draft))
+        with self.assertRaises(ValueError):
+            fit(self.root / "clips.jsonl", self.root / "override", build=BUILD,
+                holdout={"M03"}, source="synthetic")
+
+    def test_room_and_player_cannot_leak_even_under_another_origin(self):
+        self.tagged()
+        self.reject_change("missing-code", 2, sourceCode="")
+        self.reject_change("room-swap", 2, sourceCode="S06")
+        self.reject_change("missing-player", 1, player="")
+        self.reject_change("event-as-stream", 1, kind="stream")
+        self.reject_change("other-channel", 1, player="s05")
+        self.reject_change("other-player", 1, player="S11")
+        self.rows[2]["sourceCode"] = "S01"
+        self.reject_change("repeat-room", 2, sourceCode="S01", player="guest2", origin="other")
+        self.rows[-1]["sourceCode"] = "S10"
+        with self.assertRaisesRegex(ValueError, "多个房间"):
+            room_hints(self.rows)
+
+    def test_all_directory_codes_and_invalid_inputs(self):
+        for code in [f"S{i:02}" for i in range(1,14)] + ["E01"]:
+            self.assertEqual(room_hints([dict(game="G", sourceCode=code)]), {"G":code})
+        for code in ("S00", "S14", "E02", "", None, "https://example.org", ["S01"]):
+            with self.assertRaises(ValueError):
+                room_hints([dict(game="G", sourceCode=code)])
 
     def test_source_permission(self):
         self.reject_change("evaluate-only", 1, permission="evaluate")

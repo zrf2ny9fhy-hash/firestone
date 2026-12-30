@@ -7,6 +7,9 @@ def render(report: dict) -> str:
     if report["schema"] != 1 or report["source"] not in ("synthetic", "reviewed"):
         raise ValueError("unsupported video report")
     data = {key: report[key] for key in ("build", "source")}
+    counts = report.get("directoryRooms", {})
+    data["directoryRooms"] = {k: counts[k] for k in ("learn", "holdout", "challenge")
+                              if type(counts.get(k)) is int and counts[k] >= 0}
     data["gameKinds"] = {k: v for k, v in report.get("gameKinds", {}).items()
                          if k.isdecimal() and v in ("personal", "stream", "tournament")}
     data["rounds"] = []
@@ -122,11 +125,17 @@ tr.active{background:#4a263e;color:var(--gold)}tr.active button{border-color:var
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
-const {source,build,rounds,gameKinds}=JSON.parse($('data').textContent);
+const {source,build,rounds,gameKinds,directoryRooms}=JSON.parse($('data').textContent);
 const kinds={personal:'本机',stream:'主播',tournament:'赛事'};
 const test=source==='synthetic';
 $('source').textContent=test?'合成数据测试 · 仅验证流程，不能代表真实水平':'已审核示范 · 离线评测';
 $('source').classList.toggle('test',test);
+if(Object.values(directoryRooms).some(n=>n>0)){
+  const el=document.createElement('small');
+  el.textContent='已匹配目录房间 · 学习 '+(directoryRooms.learn||0)+' · 留出 '+(directoryRooms.holdout||0)+
+    ' · 精选 '+(directoryRooms.challenge||0)+'　仅统计有编号的房间';
+  document.querySelector('header').append(el);
+}
 $('build').textContent='游戏构建号 '+build;
 const pct=v=>(100*v).toFixed(1)+'%';
 const key=x=>JSON.stringify([x.game,x.clip]);

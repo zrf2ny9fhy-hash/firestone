@@ -16,7 +16,7 @@ from dataset import image_tensor, read_rows
 from models import ACTIONS, VideoPolicy
 from recruit import check_scene
 from video_shadow_report import render
-from video_sources import BUILD, ID, partition_sources
+from video_sources import BUILD, ID, partition_sources, room_hints
 
 
 def frame_bytes(path):
@@ -29,11 +29,10 @@ def frame_bytes(path):
     return raw, hashlib.sha256(raw).digest()
 
 
-def group_manifest(manifest, build, holdout, kinds):
+def group_manifest(manifest, build, holdout, kinds, rows):
     if not BUILD.fullmatch(build):
         raise ValueError("需要完整的游戏构建号")
     # Strict mode rejects a broken export instead of silently dropping rows.
-    rows = read_rows(manifest, "video", training=False)
     if kinds and set(kinds) != {row["game"] for row in rows}:
         raise ValueError("来源清单必须逐局对应导出的样本")
     groups, digests, owners, windows = {}, {}, {}, set()
@@ -116,8 +115,13 @@ def fit(manifest, output, *, build, holdout, source, sources=None, seed=42, epoc
         raise ValueError("输出已存在，请换用新目录")
     if source == "reviewed" and sources is None:
         raise ValueError("真实样本需要 --sources 来源清单，请先运行 video_sources.py")
-    kinds, challenges = ({}, set()) if sources is None else partition_sources(Path(sources), build, holdout)
-    groups, digests = group_manifest(manifest, build, holdout, kinds)
+    rows = read_rows(manifest, "video", training=False)
+    hints = room_hints(rows)
+    if hints and source != "reviewed":
+        raise ValueError("带房间编号的采样不能作为合成示范")
+    kinds, challenges = ({}, set()) if sources is None else partition_sources(
+        Path(sources), build, holdout, hints=hints)
+    groups, digests = group_manifest(manifest, build, holdout, kinds, rows)
     ids = {name: i+1 for i, name in enumerate(groups)}
     held = [r for game, rows in groups.items() if game in holdout for r in rows]
     held_inputs = [r["frames"] for r in held]
@@ -134,6 +138,9 @@ def fit(manifest, output, *, build, holdout, source, sources=None, seed=42, epoc
     # into model inputs, checkpoint, or output examples.
     report["gameKinds"] = {str(ids[name]): kind for name, kind in kinds.items()}
     report["challengeGames"] = len(challenges)
+    report["directoryRooms"] = {key: len({hints[g] for g in split if g in hints})
+                                for key, split in (("learn", groups.keys() - holdout - challenges),
+                                                   ("holdout", holdout), ("challenge", challenges))}
     learned = 0
 
     def evaluate(**metrics):
