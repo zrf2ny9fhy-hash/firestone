@@ -1,5 +1,8 @@
 """Display-only evidence of what happened to a purchase during recruitment."""
 from itertools import groupby
+from collections import Counter
+import json
+import subprocess
 
 from phase_one import key
 
@@ -57,3 +60,44 @@ def followups(events):
                     raise ValueError("unverified or duplicate purchase")
                 found[event["row"]] = outcome(sequence, index)
     return found
+
+
+def verify_lineups(probe, build, events, rows, purchases):
+    """Compare card order only. Keep the final board out of combat inputs."""
+    pending, requests, boards = [], [], []
+    offsets = Counter()
+    for _, series in groupby(events, key):
+        seq = list(series)
+        last = seq[-1]
+        post = last.get("after") or {}
+        board = [c["card"] for c in post.get("board", [])]
+        for e in seq:
+            if "row" not in e:
+                continue
+            group, index = e["group"], e["row"]
+            offset = offsets[group]
+            offsets[group] += 1
+            if index not in purchases:
+                continue
+            usage = purchases[index]["usage"]
+            usage["lineup"] = "missing"
+            r = rows[index]
+            if (group < 0 or not board or not all(board) or r.get("gold") is None or
+                    last["boundary"] not in ("options", "end")):
+                continue
+            fields = "group turn tier gold hand board shop boardStrength strength"
+            req = {k:r[k] for k in fields.split()}
+            requests.append(dict(req, offset=offset, layouts=[], life=0, stress=False))
+            boards.append(board)
+            pending.append(usage)
+    if pending:
+        raw = json.dumps(dict(build=build, probes=requests, checkBoards=boards)).encode()
+        res = subprocess.run([str(probe.resolve(strict=True)), "--verify-lineups"],
+                             input=raw, stdout=subprocess.PIPE, check=True)
+        labels = json.loads(res.stdout)
+        if (not isinstance(labels, list) or len(labels) != len(pending) or
+                any(v not in ("same", "different", "missing") for v in labels)):
+            raise ValueError("invalid lineup response, rebuild the offline probe")
+        for usage, label in zip(pending, labels, strict=True):
+            usage["lineup"] = label
+    return dict(Counter(x["usage"]["lineup"] for x in purchases.values()))

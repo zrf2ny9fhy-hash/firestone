@@ -9,7 +9,8 @@ import directions
 import pivot_lab as lab
 import pivot_walkforward as walk
 from pivot_review import render
-from pivot_followup import followups
+from pivot_followup import followups, verify_lineups
+from pathlib import Path
 from test_operations import step
 
 CARDS = {"A": {}, "B": {}, "D": {"mechanics": ["DEATHRATTLE"]}, "BG25_354": {},
@@ -61,6 +62,28 @@ class PurchaseUsageTest(TestCase):
     def test_duplicate_rejected(self):
         with self.assertRaises(ValueError):
             followups([self.buy,self.buy])
+
+    @patch("pivot_followup.subprocess.run")
+    def test_end_of_recruitment_is_checked_separately(self, process):
+        row = dict(group=1, turn=3, tier=2, gold=3, hand=0, board=["A"], shop=["A"],
+                   boardStrength=[5], strength=[2], boughtSlot=0)
+        purchases = {0:dict(usage=followups(self.steps)[0])}
+        def check(events):
+            return verify_lineups(Path(__file__), "1", events, [row], purchases)
+        self.assertEqual(check([dict(self.buy,group=-1)]), {"missing":1})
+        process.assert_not_called()
+        process.return_value.stdout = b'["different"]'
+        self.assertEqual(check(self.steps), {"different":1})
+        self.assertEqual(purchases[0]["usage"]["result"], "sold")
+        request = json.loads(process.call_args.kwargs["input"])
+        self.assertEqual(request["checkBoards"], [["A"]])
+        self.assertEqual(process.call_args.args[0][-1], "--verify-lineups")
+        self.assertNotIn("boughtSlot", request["probes"][0])
+        self.assertEqual(request["probes"][0]["layouts"], [])
+        for invalid in (b'[]', b'[{"trials":[]}]', b'["different","same"]'):
+            process.return_value.stdout = invalid
+            with self.assertRaises(ValueError):
+                check(self.steps)
 
 
 def scene(board=("A", "BGS_018"), shop=("D", "BG25_354"), gold=5, life=30, cost=3, **kw):

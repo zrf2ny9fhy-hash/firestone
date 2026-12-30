@@ -11,7 +11,7 @@ def render(report, rows):
         x = project(row, "fold turn tier gold life board shop prices probs original learned priority routePriority buy actual")
         x["ideas"] = [project(q, "name target decision need order") for q in row["ideas"]]
         if row.get("usage"):
-            x["usage"] = project(row["usage"], "result boughtGold playedAt lastSlot soldGold")
+            x["usage"] = project(row["usage"], "result boughtGold playedAt lastSlot soldGold lineup")
         if row.get("trials") or row.get("stress"):
             x["layouts"] = row["layouts"]
             for name in ("trials", "stress"):
@@ -135,7 +135,8 @@ function answer(){
   else if(u.result==='board')steps.push('末次在场第 '+u.lastSlot+' 位');
   else if(u.result==='hand')steps.push('末次仍在手中');
   else steps.push('证据不足，后续待核');
-  $('answer').append(tag('p',steps.join(' → ')),tag('small','只追踪本轮同一张牌。末次指最后可核对的招募记录，进战斗时可能已有变化。'));
+  const check={same:'与战斗开始时的整排卡牌顺序一致。',different:'与战斗开始时的整排卡牌顺序有差异。',missing:'缺少可核对的战斗开场记录。'};
+  $('answer').append(tag('p',steps.join(' → ')),tag('small','末次指本轮最后的招募记录。'+(check[u.lineup]||'')+'同名卡无法仅凭顺序区分。'));
  }
 }
 function combat(x,stress=!x.trials,selected=0){

@@ -21,6 +21,7 @@ struct Probe: Decodable {
 struct Request: Decodable {
     let build: String
     let probes: [Probe]
+    let checkBoards: [[String]]?
 }
 
 struct Trial: Encodable {
@@ -127,6 +128,25 @@ func replay() async throws {
     _ = try RecruitSample.extract(games, excluded:excluded, logs:AIReport.logs, requiredBuild:258741,
         observe:{ parser.read($0,$1,$2) },check:AITraining.checkScene)
     parser.finish()
+    // Post-prediction audit only. No combat, opposing board or entity IDs.
+    if CommandLine.arguments.dropFirst().first == "--verify-lineups" {
+        guard let boards = request.checkBoards, boards.count == request.probes.count,
+              request.probes.allSatisfy({ $0.layouts.isEmpty && !$0.stress })
+        else { throw CocoaError(.fileReadCorruptFile) }
+        let labels = zip(request.probes,boards).map { p, board -> String in
+            let game = games[p.group]
+            guard let rows = states[p.group], rows.indices.contains(p.offset),
+                  p.matches(rows[p.offset]), rows[p.offset].me == game.me else { return "missing" }
+            let matches = game.rounds.filter { $0.id == p.turn }
+            guard matches.count == 1, let round = matches.first,
+                  !round.mine.isEmpty, !board.isEmpty else { return "missing" }
+            return round.mine.map(\.card) == board ? "same" : "different"
+        }
+        try AITraining.checkScene()
+        FileHandle.standardOutput.write(try JSONEncoder().encode(labels))
+        return
+    }
+    guard request.checkBoards == nil else { throw CocoaError(.fileReadCorruptFile) }
     var results = [Result]()
     let first = request.probes.map(\.group).min() ?? 0
     let earlier = games.prefix(first).filter {

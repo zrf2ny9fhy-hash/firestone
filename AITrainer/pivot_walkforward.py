@@ -10,14 +10,14 @@ import tempfile
 
 import torch
 from phase_one import read
-from pivot_followup import followups
+from pivot_followup import followups, verify_lineups
 import pivot_lab as lab
 import route_policy as policy
 from price_walkforward import development, guard, WARMUP
 from recruit_catalog import verify
 
 
-def predict(folder):
+def predict(folder, audit_probe=None):
     guard()
     batch, trace = read(folder, "batch.json"), read(folder, "trace.json")
     cards = verify(batch, read(folder, "library.json"))
@@ -74,6 +74,9 @@ def predict(folder):
     for index, case in purchases.items():
         case["usage"] = observed[index]
     report["usage"] = dict(Counter(case["usage"]["result"] for case in purchases.values()))
+    if audit_probe is not None:
+        guard()
+        report["lineups"] = verify_lineups(audit_probe, batch["build"], history, rows, purchases)
     return report, model, examples, requests
 
 
@@ -137,7 +140,7 @@ def simulate(rows, requests, probe, build):
 def run(folder, output, probe):
     if output.exists() or output.is_symlink():
         raise ValueError("请使用新的输出目录")
-    report, model, rows, requests = predict(folder)
+    report, model, rows, requests = predict(folder, audit_probe=probe)
     guard()
     print("Targets",report["pooled"],"probes",len(requests),flush=True)
     if requests:
