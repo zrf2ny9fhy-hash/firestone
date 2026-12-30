@@ -3,12 +3,12 @@ import collections
 import json
 import math
 import pathlib
-import subprocess
 import sys
 import time
 
 import torch
 from recruit_catalog import verify
+from scene_guard import check_scene
 from torch import nn
 from torch.nn import functional as F
 
@@ -17,18 +17,6 @@ FEATURES = BASE + ["shared_tribe", "tribe_fraction", "pair_on_board", "battlecry
                    "deathrattle", "spell", "magnetic", "battlecry_full", "prior_games"]
 MODELS = ("linear", "mlp")
 SEEDS = (42, 43, 44)
-
-
-def check_scene():
-    if sys.platform != "darwin" or subprocess.run(["pgrep", "-x", "Hearthstone"], stdout=subprocess.DEVNULL).returncode == 1:
-        return
-    path = max(pathlib.Path("/Applications/Hearthstone/Logs").glob("Hearthstone_*/LoadingScreen.log"))
-    with path.open("rb") as f:
-        f.seek(max(0, path.stat().st_size - 65536))
-        modes = [s.split(b"=")[-1] for s in f.read().split()
-                 if s.startswith((b"currMode=", b"nextMode="))]
-    if not modes or modes[-1].startswith((b"GAMEPLAY", b"LOADING", b"FATAL_ERROR")):
-        raise SystemExit("进入对局或场景不明，已停止。")
 
 
 def partition(rows):
