@@ -2,6 +2,7 @@
 (() => {
   const allowed = /^(www\.)?(douyu\.com|huya\.com)$/;
   if (!allowed.test(location.hostname) || location.protocol !== 'https:') return;
+  const huya = /^(www\.)?huya\.com$/.test(location.hostname);
   const mute = event => {
     if (event.target instanceof HTMLMediaElement && !event.target.muted) event.target.muted = true;
   };
@@ -31,10 +32,18 @@
     }
     const videos = Array.from(document.querySelectorAll('video'));
     videos.forEach(v => { if (!v.muted) v.muted = true; });
+    // Ignore Huya's sidebar previews and small opening clips. Their encoded
+    // resolution alone is not evidence that the room player has started.
+    const room = huya && document.getElementById('player-wrap');
     const area = v => v.clientWidth * v.clientHeight;
     const v = videos.filter(v => area(v) && v.readyState >= 2 && v.videoWidth)
+      .filter(v => !huya || (room && room.contains(v) && v.clientWidth >= room.clientWidth * 0.7))
       .sort((a,b) => area(b) - area(a))[0];
-    if (!v) return {status:'等待直播画面，请检查登录、开播状态和播放按钮'};
+    if (!v) {
+      previous = undefined;
+      return {status:huya ? '等待虎牙主画面，请检查开播状态或点「用浏览器打开」'
+        : '等待直播画面，请检查登录、开播状态和播放按钮'};
+    }
     const w = v.videoWidth, h = v.videoHeight;
     const moving = previous === v && v.currentTime > time && !v.paused;
     previous = v;

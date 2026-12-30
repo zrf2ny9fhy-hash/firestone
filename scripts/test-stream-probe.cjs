@@ -10,6 +10,7 @@ function setup(hostname = 'www.douyu.com') {
     videoWidth:1920, videoHeight:1080, muted:false};
   const ctx = {performance:{now:()=>0},location:{hostname,protocol:'https:'}, document:{
     addEventListener(){}, querySelectorAll:s=>s==='video'?[v]:[],
+    getElementById:id=>id==='player-wrap'?{clientWidth:950,contains:video=>video===v}:null,
     createElement:()=>({getContext:()=>({drawImage(){}}),toDataURL:()=>{
       if (v.blocked) throw Error('SecurityError');
       return 'data:image/jpeg;base64,YQ==';
@@ -20,6 +21,26 @@ function setup(hostname = 'www.douyu.com') {
 }
 
 test('非官方域名不注入',()=>assert.equal(setup('douyu.com.example.org').probe,undefined));
+test('虎牙忽略侧栏和小窗视频，主播放器恢复后重新确认播放进度',()=>{
+  const {v,probe,ctx}=setup('www.huya.com');
+  const preview={...v,clientWidth:1100,clientHeight:800};
+  ctx.document.querySelectorAll=()=>[v,preview];
+  probe(true,720);
+  v.clientWidth=340;
+  v.currentTime++; preview.currentTime++;
+  const waiting=probe(true,720);
+  assert.match(waiting.status,/用浏览器打开/);
+  assert.equal(waiting.jpeg,undefined);
+  assert.equal(preview.muted,true);
+  v.clientWidth=900;
+  v.currentTime++;
+  assert.equal(probe(true,720).jpeg,undefined);
+  v.currentTime++;
+  assert.equal(probe(true,720).jpeg,'YQ==');
+  ctx.document.getElementById=()=>null;
+  v.currentTime++;
+  assert.equal(probe(true,720).jpeg,undefined);
+});
 test('静音，停帧和低画质不采样，恢复后才输出',()=>{
   const {v,probe}=setup();
   assert.equal(probe(true,1080).jpeg,undefined);

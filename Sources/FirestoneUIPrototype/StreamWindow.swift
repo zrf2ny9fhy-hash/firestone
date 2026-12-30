@@ -4,6 +4,31 @@ import AppKit
 import Combine
 
 enum StreamRoom {
+    // Desktop Huya sends bare WKWebView user agents to /updateVersion. Match
+    // the local Safari major/minor version only for this site's player.
+    private static let safariVersion: String? = {
+        guard let version = Bundle(path: "/Applications/Safari.app")?
+            .object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String else { return nil }
+        let parts = version.split(separator: ".").prefix(2)
+        guard parts.count == 2, parts.allSatisfy({ Int($0) != nil }) else { return nil }
+        return parts.joined(separator: ".")
+    }()
+
+    static func isHuya(_ url: URL) -> Bool {
+        guard allowed(url), let host = url.host?.lowercased() else { return false }
+        return host == "www.huya.com" || host == "huya.com"
+    }
+
+    static func playerAgent(_ url: URL) -> String? {
+        guard isHuya(url), let version = safariVersion else { return nil }
+        return "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/\(version) Safari/605.1.15"
+    }
+
+    static func updatePage(_ url: URL) -> Bool {
+        guard isHuya(url) else { return false }
+        return url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/")).lowercased() == "updateversion"
+    }
+
     static var script: String? {
         FSResources.roots.lazy.compactMap {
             try? String(contentsOf: $0.appendingPathComponent("StreamProbe.js"), encoding: .utf8)
@@ -74,6 +99,7 @@ final class StreamPlayer: NSObject, ObservableObject, WKNavigationDelegate {
     @Published var count = 0
     @Published var sampling = false
     @Published var ready = false
+    @Published private(set) var roomURL: URL?
     private var task: Task<Void, Never>?
     private var directory: URL?
     private var batch = UUID().uuidString
@@ -101,14 +127,27 @@ final class StreamPlayer: NSObject, ObservableObject, WKNavigationDelegate {
 
     func open(_ text: String) {
         guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
-              StreamRoom.allowed(url), !PartnerAccess.inGame else {
+              StreamRoom.allowed(url), !StreamRoom.updatePage(url), !PartnerAccess.inGame else {
             note = "请输入斗鱼或虎牙官方 HTTPS 直播间链接"
             return
         }
         stop()
         ready = false
+        roomURL = url
         note = ""
-        web.load(URLRequest(url: url))
+        web.customUserAgent = StreamRoom.playerAgent(url)
+        web.load(URLRequest(url: url, cachePolicy: StreamRoom.isHuya(url) ? .reloadIgnoringLocalCacheData : .useProtocolCachePolicy))
+    }
+
+    func openExternally() {
+        guard let url = roomURL, StreamRoom.allowed(url), !PartnerAccess.inGame else { return }
+        guard NSWorkspace.shared.open(url) else { note = "无法打开默认浏览器"; return }
+        stop()
+        ready = false
+        web.stopLoading()
+        web.pauseAllMediaPlayback()
+        status = "已在浏览器打开原直播间，外部播放不参与采样。"
+        note = "点「打开」可返回内嵌播放。"
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
@@ -130,14 +169,37 @@ final class StreamPlayer: NSObject, ObservableObject, WKNavigationDelegate {
         status = "正在加载官方页面…"
     }
 
+    // Huya can leave subresources loading long after its main document becomes
+    // interactive. Start the existing two-second probe without waiting for them.
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        guard let url = webView.url, StreamRoom.isHuya(url), !PartnerAccess.inGame else { return }
+        if StreamRoom.updatePage(url) {
+            stop()
+            ready = false
+            status = "虎牙未识别内嵌播放器，请重试或点「用浏览器打开」"
+            return
+        }
+        ready = true
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        guard let url = web.url, StreamRoom.allowed(url), !PartnerAccess.inGame else { return }
+        guard let url = webView.url, StreamRoom.allowed(url), !StreamRoom.isHuya(url), !PartnerAccess.inGame else { return }
         ready = true
         poll()
     }
 
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        navigationFailed(error)
+    }
+
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        navigationFailed(error)
+    }
+
+    private func navigationFailed(_ error: Error) {
+        guard (error as? URLError)?.code != .cancelled else { return }
         stop()
+        ready = false
         status = error.localizedDescription
     }
 
@@ -249,8 +311,15 @@ private struct StreamPanel: View {
                 Button("打开") { player.open(address) }
                 Button("尝试最高画质") { player.requestQuality() }.disabled(!player.ready)
             }
-            Text(player.web.url?.host ?? "请在官方页面登录或退出账号")
-                .font(.caption).foregroundColor(.secondary).lineLimit(1)
+            HStack {
+                Text(player.web.url?.host ?? "请在官方页面登录或退出账号")
+                    .font(.caption).foregroundColor(.secondary).lineLimit(1)
+                Spacer()
+                if player.roomURL != nil {
+                    Button("用浏览器打开") { player.openExternally() }
+                        .controlSize(.small).help("使用默认浏览器打开原直播间，不采样外部画面")
+                }
+            }
             ZStack {
                 StreamBrowser(web: player.web)
                 if player.web.url == nil && !player.ready {
