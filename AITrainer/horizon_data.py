@@ -57,7 +57,7 @@ def board(r, me, cards):
                  sum(u.get("shield") is True for u in units))
 
 
-def archives(root, last, cards):
+def archive_prefix(root, last):
     # Limit the query before decoding. A newly finished game cannot move the
     # reserved boundary in an older training export.
     if type(last) is not int or last < 0:
@@ -85,15 +85,24 @@ def archives(root, last, cards):
         if g["id"] in parts or g.get("reconnectRound") is not None or len(g.get("segments", [])) > 1:
             skipped["reconnect"] += 1
             continue
-        turns = {}
-        for r in g["rounds"]:
-            turn = r["id"]
-            if type(turn) is not int or turn < 1 or turn in turns:
-                raise ValueError("ambiguous combat number")
-            turns[turn] = board(r, g["me"], cards)
-        end = g["start"]+g["duration"] if g["ended"] and g["duration"] > 0 else None
-        result.append(Game(i, g["start"], end, {t:b for t,b in turns.items() if b}))
+        result.append((i, g))
     return result, dict(skipped)
+
+
+def as_game(i, g, cards):
+    turns = {}
+    for r in g["rounds"]:
+        turn = r["id"]
+        if type(turn) is not int or turn < 1 or turn in turns:
+            raise ValueError("ambiguous combat number")
+        turns[turn] = board(r, g["me"], cards)
+    end = g["start"]+g["duration"] if g["ended"] and g["duration"] > 0 else None
+    return Game(i, g["start"], end, {t:b for t,b in turns.items() if b})
+
+
+def archives(root, last, cards):
+    records, skipped = archive_prefix(root, last)
+    return [as_game(i, g, cards) for i, g in records], skipped
 
 
 def recruit_notes(events, games, cards):
